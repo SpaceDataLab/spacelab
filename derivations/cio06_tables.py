@@ -26,7 +26,7 @@ from pathlib import Path
 
 import erfa
 
-SOFA_SRC = Path("/home/ilgrad/Documents/projects/space_work/repos/sofa_c-20231011/sofa/20231011/c/src")
+SOFA_SRC = Path("/home/ilgrad/Documents/projects/reference/sofa_c-20231011/sofa/20231011/c/src")
 OUT = Path(__file__).resolve().parent.parent / "crates/spacelab-fa/src/cio_tables.rs"
 
 DAS2R = 4.848136811095359935899141e-6  # arcsec -> rad (sofam.h)

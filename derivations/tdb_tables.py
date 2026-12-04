@@ -35,7 +35,7 @@ import erfa
 import numpy as np
 
 SOFA_SRC = Path(
-    "/home/ilgrad/Documents/projects/space_work/repos/sofa_c-20231011/sofa/20231011/c/src"
+    "/home/ilgrad/Documents/projects/reference/sofa_c-20231011/sofa/20231011/c/src"
 )
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "crates/spacelab-fa/src/tdb_tables.rs"

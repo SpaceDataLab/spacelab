@@ -732,11 +732,17 @@ each passes through a chain of nine divisions. Since Ф32.O they are proved over
 integers instead, on a model of both functions in SMT-LIB with Rust's truncating `/`; Kani's proofs
 above exclude every overflow, so the model is the code. Each file asserts a lemma's negation, and
 Z3 and cvc5 both answer `unsat`; each has a planted twin, one constant changed, that both answer
-`sat` (`verify.sh` runs all eight).
+`sat` (`verify.sh` runs all sixteen). Each query is answered in seconds, far below the 50 s limit
+`verify.sh` gives it: as one query the forward round trip took Z3 most of 880 s and timed out under
+load, so it is five steps, the last of which composes the other four.
 
 | File | Lemma, for every integer |
 |---|---|
-| `calendar_roundtrip_forward.smt2` | `civil_from_days(z)` has every field in range and `days_from_civil` of it is `z` |
+| `calendar_forward_era.smt2` | the day of the era `civil_from_days` computes lies in [0, 146 096] |
+| `calendar_forward_year_of_era.smt2` | for that day, the year of the era lies in [0, 399], the day of the March-based year in [0, 365], and 365 only before a leap year's March |
+| `calendar_forward_month_day.smt2` | for that day of the year, the month index lies in [0, 11], the day in the month, 29 February only at day 365 |
+| `calendar_forward_recovery.smt2` | `days_from_civil` of the result recovers the era, the year of the era and the month index |
+| `calendar_forward_compose.smt2` | from the four above at the values the code computes: `civil_from_days(z)` has every field in range and `days_from_civil` of it is `z` |
 | `calendar_era_shift_dfc.smt2` | `days_from_civil(y + 400, m, d) = days_from_civil(y, m, d) + 146097` |
 | `calendar_era_shift_cfd.smt2` | `civil_from_days(n + 146097)` is `civil_from_days(n)` 400 years later, for any inner division |
 | `calendar_leap_period.smt2` | `(y, m, d)` is valid exactly when `(y + 400, m, d)` is |

@@ -3,8 +3,8 @@
 ; model is crates/spacelab-core/src/calendar.rs::days_from_civil; tdiv is Rust's `/`. `unsat` of the
 ; negation proves it.
 ;
-;   timeout 900 z3 -T:880 calendar_era_shift_dfc.smt2 -> unsat
-;   timeout 1000 cvc5 --no-arith-brab --tlimit-per=900000 calendar_era_shift_dfc.smt2 -> unsat
+;   timeout 60 z3 -T:50 calendar_era_shift_dfc.smt2 -> unsat
+;   ulimit -c 0; timeout 60 cvc5 --no-arith-brab --tlimit-per=50000 calendar_era_shift_dfc.smt2 -> unsat
 ; Planted twin (verify.sh): 146096 in the claim -> sat.
 (set-logic ALL)
 (define-fun tdiv ((a Int) (b Int)) Int (ite (>= a 0) (div a b) (- (div (- a) b))))

@@ -5,8 +5,8 @@
 ; crates/spacelab-core/src/calendar.rs::is_leap_year and days_in_month; trem is Rust's `%`, whose
 ; sign follows the dividend. `unsat` of the negation proves it.
 ;
-;   timeout 900 z3 -T:880 calendar_leap_period.smt2 -> unsat
-;   timeout 1000 cvc5 --no-arith-brab --tlimit-per=900000 calendar_leap_period.smt2 -> unsat
+;   timeout 60 z3 -T:50 calendar_leap_period.smt2 -> unsat
+;   ulimit -c 0; timeout 60 cvc5 --no-arith-brab --tlimit-per=50000 calendar_leap_period.smt2 -> unsat
 ; Planted twin (verify.sh): a period of 100 for 400 -> sat (1900 is not a leap year, 2000 is).
 (set-logic ALL)
 (define-fun trem ((a Int) (b Int)) Int (ite (>= a 0) (mod a b) (- (mod (- a) b))))

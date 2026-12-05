@@ -5,8 +5,8 @@
 ; day only through doe, so it is an uninterpreted function q: `unsat` proves the lemma for every q,
 ; Rust's `/` among them. (With every division interpreted, both solvers reach 380 s undecided.)
 ;
-;   timeout 900 z3 -T:880 calendar_era_shift_cfd.smt2 -> unsat
-;   timeout 1000 cvc5 --no-arith-brab --tlimit-per=900000 calendar_era_shift_cfd.smt2 -> unsat
+;   timeout 60 z3 -T:50 calendar_era_shift_cfd.smt2 -> unsat
+;   ulimit -c 0; timeout 60 cvc5 --no-arith-brab --tlimit-per=50000 calendar_era_shift_cfd.smt2 -> unsat
 ; Planted twin (verify.sh): n + 146096 for n + 146097 -> sat.
 (set-logic ALL)
 (define-fun tdiv ((a Int) (b Int)) Int (ite (>= a 0) (div a b) (- (div (- a) b))))

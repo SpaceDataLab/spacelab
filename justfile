@@ -195,8 +195,8 @@ _capi-matrix DIR CC CXX:
 # takes returns what the `std` method returns. The route each run took is checked, so the comparison
 # is never a run against itself.
 #
-# Not in `gates`, which holds static checks: this compiles every such crate twice. Not in `check`
-# either until Ф32.B gives it a CI job. It needs both targets on the pinned toolchain:
+# Not in `gates`, which holds static checks: this compiles every such crate twice. `fast.yml` runs it
+# on every push to the public repository. It needs both targets on the pinned toolchain:
 #     rustup target add thumbv7em-none-eabihf wasm32-unknown-unknown
 no-std:
     #!/usr/bin/env bash

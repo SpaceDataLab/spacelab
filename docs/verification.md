@@ -5246,7 +5246,7 @@ check it carries; and an advisories verdict that refreshed without a commit.
 **Two other workflows start on their own, and only in `SpaceDataLab/spacelab`**, where standard
 runners on a public repository cost nothing. There a push or a pull request starts `fast.yml` and
 nothing else. Its one job runs the format check, clippy, the suite under nextest, the doc tests, the
-build of every example, every row of `just gates` but the signature of `HEAD` (a
+build of every example, `just no-std`, every row of `just gates` but the signature of `HEAD` (a
 runner holds no key to verify it with, and a pull request's `HEAD` is GitHub's merge commit), and
 the mutation ledger against the event's base commit with `--since`. `scheduled.yml` runs `cargo
 deny` and `cargo audit` each Monday, so the advisories verdict refreshes without a commit again.

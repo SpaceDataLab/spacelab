@@ -47,7 +47,7 @@ import sys
 import zipfile
 
 import numpy as np
-import pandas as pd
+import polars as pl
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ARCHIVE = ROOT / "data" / "validation" / "tudelft-v02" / "Archive.zip"
@@ -61,6 +61,7 @@ MEMBER = re.compile(
     r"(?P<year>\d{4})[-_](?P<month>\d{2})_(?P<version>v02[a-z]?)\.(?P<kind>zip|txt)$"
 )
 EPOCH = dt.datetime(2000, 1, 1)
+EPOCH_US = (EPOCH - dt.datetime(1970, 1, 1)) // dt.timedelta(microseconds=1)
 CADENCE_S = 120
 GPS_MINUS_TAI = -19
 
@@ -103,27 +104,34 @@ def payload(archive: zipfile.ZipFile, name: str) -> bytes:
 def parse(
     text: bytes, sat: str, gps: tuple[np.ndarray, np.ndarray]
 ) -> tuple[dict, dict]:
-    frame = pd.read_csv(
-        io.BytesIO(text),
-        sep=r"\s+",
-        comment="#",
-        header=None,
-        engine="c",
-        dtype={0: str, 1: str, 2: str},
+    # Columns are split by runs of blanks; `#` opens a comment line.
+    lines = pl.Series(text.decode().splitlines())
+    body = lines.str.strip_chars()
+    fields = lines.filter((body != "") & ~body.str.starts_with("#")).str.extract_all(
+        r"\S+"
     )
-    tsys = set(frame[2].unique())
+    widths = fields.list.len().unique()
+    if widths.len() != 1:
+        sys.exit(f"{sat}: rows of {sorted(widths.to_list())} columns")
+    column = {
+        k: fields.list.get(k) if k < 3 else fields.list.get(k).cast(pl.Float64)
+        for k in range(widths[0])
+    }
+    tsys = set(column[2].unique().to_list())
     if len(tsys) != 1 or not tsys <= {"GPS", "UTC"}:
         sys.exit(f"{sat}: time system {tsys}")
-    clock = pd.to_datetime(frame[0] + " " + frame[1], format="%Y-%m-%d %H:%M:%S.%f")
-    t_ms = ((clock - pd.Timestamp(EPOCH)) // pd.Timedelta(milliseconds=1)).to_numpy()
-    read = len(frame)
-    flagged = np.zeros(read, dtype=bool)
-    if frame.shape[1] >= 11:
-        flagged = frame[10].to_numpy() != 0.0
-    degraded = (
-        frame[12].to_numpy() != 0.0 if sat == "GO" else np.zeros(read, dtype=bool)
+    clock = (column[0] + " " + column[1]).str.to_datetime(
+        "%Y-%m-%d %H:%M:%S%.f", time_unit="us"
     )
-    rho = frame[8].to_numpy(dtype=float)
+    t_ms = (clock.dt.epoch("us").to_numpy() - EPOCH_US) // 1000
+    read = fields.len()
+    flagged = np.zeros(read, dtype=bool)
+    if len(column) >= 11:
+        flagged = column[10].to_numpy() != 0.0
+    degraded = (
+        column[12].to_numpy() != 0.0 if sat == "GO" else np.zeros(read, dtype=bool)
+    )
+    rho = column[8].to_numpy()
     on_grid = t_ms % (CADENCE_S * 1000) == 0
     keep = on_grid & ~flagged & (rho > 0.0)
     if tsys == {"GPS"}:
@@ -131,11 +139,11 @@ def parse(
         t_ms = t_ms - offsets[np.searchsorted(starts, t_ms, side="right") - 1]
     out = {
         "t_ms": t_ms[keep],
-        "altitude_m": frame[3].to_numpy(dtype=float)[keep],
-        "longitude": frame[4].to_numpy(dtype=float)[keep],
-        "latitude": frame[5].to_numpy(dtype=float)[keep],
-        "lst": frame[6].to_numpy(dtype=float)[keep],
-        "arglat": frame[7].to_numpy(dtype=float)[keep],
+        "altitude_m": column[3].to_numpy()[keep],
+        "longitude": column[4].to_numpy()[keep],
+        "latitude": column[5].to_numpy()[keep],
+        "lst": column[6].to_numpy()[keep],
+        "arglat": column[7].to_numpy()[keep],
         "rho": rho[keep],
         "degraded": degraded[keep].astype(np.int8),
     }

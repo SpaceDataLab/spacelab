@@ -23,6 +23,7 @@ MODEL = "crates/x/src/model.rs"
 PARSER = "crates/x/src/parse.rs"
 GATE = "crates/x/tests/model_gate.rs"
 LEDGER = "docs/verification.md"
+VERIFY = "derivations/verify.sh"
 TREE = {
     LEDGER: "\n".join(
         [
@@ -38,6 +39,14 @@ TREE = {
     MODEL: "//! The model; its gate is tests/model_gate.rs.\n\npub fn f() {}\n",
     PARSER: "//! A parser.\n\npub fn parse() {}\n",
     GATE: "/// The defining equation holds (G2).\n#[test]\nfn defining_equation() {}\n",
+    VERIFY: "\n".join(
+        [
+            "# unrun.mac is only mentioned in this comment.",
+            'mac_zeros x.mac 1 "the identity"',
+            'for f in seed; do second_engine "$f.gp" "the seed"; done',
+            "",
+        ]
+    ),
 }
 
 
@@ -87,10 +96,38 @@ def test_a_new_module_that_names_no_check_fails() -> None:
 
 def test_a_ledger_entry_that_now_names_a_check_fails() -> None:
     code, out = run(
-        lambda root: edit(root, PARSER, "A parser.", "A parser; derivations/p.mac.")
+        lambda root: edit(root, PARSER, "A parser.", "A parser; derivations/x.mac.")
     )
     want = f"stale ledger entry: {PARSER} (now names a check"
     assert code == 1 and want in out, out
+
+
+def test_a_named_cas_file_verify_sh_does_not_run_fails() -> None:
+    code, out = run(
+        lambda root: edit(root, "crates/x/src/lib.rs", "x.mac", "printed_only.mac")
+    )
+    want = "names no check and is not in the ledger: crates/x/src/lib.rs"
+    assert code == 1 and want in out, out
+
+
+def test_a_file_named_only_in_a_verify_sh_comment_fails() -> None:
+    code, out = run(
+        lambda root: edit(root, "crates/x/src/lib.rs", "x.mac", "unrun.mac")
+    )
+    want = "names no check and is not in the ledger: crates/x/src/lib.rs"
+    assert code == 1 and want in out, out
+
+
+def test_a_file_run_by_base_name_in_a_loop_counts() -> None:
+    code, out = run(lambda root: edit(root, "crates/x/src/lib.rs", "x.mac", "seed.gp"))
+    assert code == 0, out
+
+
+def test_a_ledger_entry_naming_an_unrun_file_stays_in_the_ledger() -> None:
+    code, out = run(
+        lambda root: edit(root, PARSER, "A parser.", "A parser; derivations/p.mac.")
+    )
+    assert code == 0, out
 
 
 if __name__ == "__main__":

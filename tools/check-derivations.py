@@ -3,9 +3,9 @@
 
 `docs/verification.md` publishes what was measured. This script asks the complementary question of
 each module under `crates/*/src`: does its *own* documentation name the thing that would catch a
-wrong formula — a `derivations/*.mac` identity, a `spec_seals` / `table_seals` seal, or a test whose
-own doc names its gate, `(G1)` ... `(G5)` (`plans/17` §1.2), in a test file the doc names or in the
-module's own test module? A module that names none is not wrong; it
+wrong formula — a `derivations/*.mac` identity that `derivations/verify.sh` runs, a `spec_seals` /
+`table_seals` seal, or a test whose own doc names its gate, `(G1)` ... `(G5)` (`plans/17` §1.2), in a
+test file the doc names or in the module's own test module? A module that names none is not wrong; it
 is unverified by anything a reader can re-run from the module itself, and the ledger in
 `docs/verification.md` (§12)
 records each such module with a category, so that the number can only go down deliberately.
@@ -28,6 +28,7 @@ hardware-gated and its verdicts sit in §2.
 
 from __future__ import annotations
 
+import functools
 import pathlib
 import re
 import sys
@@ -52,6 +53,12 @@ CATEGORIES = {"physics", "parser", "generated", "infra"}
 GATE = re.compile(
     r"derivations/[\w./-]+\.(?:mac|py|m|gp|input|sh|jl|c|g)|\b(?:spec_seals|table_seals)\b"
 )
+# A CAS file is a check only if `derivations/verify.sh` runs it: a file that prints numbers and is
+# never run asserts nothing, however exact its name looks in a module doc. verify.sh runs some files
+# by full name (`mac_zeros x.mac 3 ...`) and others by base name (`for f in x y; do second_engine
+# "$f.gp"`), so the base name is matched as a word, on lines that are not comments.
+CAS_SUFFIXES = (".mac", ".gp", ".g", ".input", ".jl")
+VERIFY = pathlib.PurePosixPath("derivations/verify.sh")
 TEST_PATH = re.compile(r"tests/[\w/]+\.rs")
 GATE_TAG = re.compile(r"\(G[1-5]\)")
 TEST_ATTR = re.compile(r"^\s*#\[(?:\w+::)*test\]")
@@ -158,9 +165,24 @@ def test_files(module: str, rel: str) -> list[pathlib.Path]:
     return sorted(ROOT.glob(f"crates/*/{rel}"))
 
 
+@functools.cache
+def verify_script(root: pathlib.Path) -> str:
+    """`derivations/verify.sh` without its comment lines: the text that runs."""
+    lines = (root / VERIFY).read_text(encoding="utf-8").splitlines()
+    return "\n".join(line for line in lines if not line.lstrip().startswith("#"))
+
+
+def runs(named: str) -> bool:
+    """Whether a `derivations/...` path a doc names is a CAS file verify.sh runs, or not a CAS file."""
+    if not named.endswith(CAS_SUFFIXES):
+        return True
+    stem = re.escape(pathlib.PurePosixPath(named).stem)
+    return re.search(rf"(?<![\w.-]){stem}(?![\w-])", verify_script(ROOT)) is not None
+
+
 def names_a_check(module: str) -> bool:
     doc = module_doc(ROOT / module)
-    if GATE.search(doc) or gated(ROOT / module):
+    if any(runs(m.group(0)) for m in GATE.finditer(doc)) or gated(ROOT / module):
         return True
     return any(
         gated(f) for rel in TEST_PATH.findall(doc) for f in test_files(module, rel)
@@ -243,7 +265,8 @@ def main() -> int:
         print(
             "\nThe ledger in docs/verification.md §12 is the list of modules whose formulas nothing "
             "named in the module re-runs. Name the derivation, seal or gate-tagged test in the "
-            "module doc, or add the module to the ledger with a category -- but not silently."
+            "module doc -- a CAS file counts once derivations/verify.sh runs it -- or add the "
+            "module to the ledger with a category, but not silently."
         )
         return 1
     print(

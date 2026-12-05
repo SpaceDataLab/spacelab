@@ -12697,8 +12697,8 @@ routines (`FUNDARG`, `ORTHO_EOP`, `PMSDNUT2`, `UTLIBR`) print the values their t
 
 Every row above says what was *measured*. This section asks the complementary question of every
 module under `crates/*/src`: does the module's own documentation name the thing a reader can re-run
-to catch a wrong formula — a `derivations/*.mac` identity, a `spec_seals` / `table_seals` seal, or a
-test file holding a test whose own doc names its gate kind, `(G1)` … `(G5)`? `tools/check-derivations.py` sweeps the module
+to catch a wrong formula — a `derivations/*.mac` identity that `derivations/verify.sh` runs, a
+`spec_seals` / `table_seals` seal, or a test file holding a test whose own doc names its gate kind, `(G1)` … `(G5)`? `tools/check-derivations.py` sweeps the module
 docs with that rule, and the block below is the ledger of modules that name none, each with a
 category: **physics** (a formula or algorithm whose correctness is a mathematical claim, and the
 only category that matters for "every formula checked"), **parser** (a format reader or writer,
@@ -12711,8 +12711,8 @@ not** — 139 physics, 22 parsers, 6 generated tables, 51 infrastructure. The nu
 verdict on the modules — most of the 139 are covered by tests and by the oracle rows of §1–§5; what they lack is a re-runnable identity
 named where the formula lives. The CI step fails when a module joins this list silently or when an
 entry goes stale, so the list can only shrink deliberately, one named derivation at a time
-(`plans/16` Ф17.B orders them). **Today, in the public tree: 345 modules, 260 name a check, 85 do
-not** — no physics module, 26 parsers, 4 generated and 55 infrastructure. Ф17.B batches 4 and 5 (2026-10-27) took out
+(`plans/16` Ф17.B orders them). **Today, in the public tree: 345 modules, 259 name a check, 86 do
+not** — one physics module, 26 parsers, 4 generated and 55 infrastructure. Ф17.B batches 4 and 5 (2026-10-27) took out
 the last 42 — GNSS, SLR, the NeQuick ionosphere, earthvision, signal, vision, sensors and
 astrometry (`earthvision/sfm.rs` and `cloud.rs` hold no formula of their own and moved to
 infrastructure) — and fixed what the gates found: the GLONASS `J2` was the ICD's 8-digit
@@ -12818,6 +12818,7 @@ crates/spacelab-fa/src/lib.rs | infra | types, traits, drivers or re-exports; no
 crates/spacelab-fa/src/nut_tables.rs | generated | emitted by a generator under derivations/ and sealed by table_seals.py; the seal is not named in the module doc
 crates/spacelab-fa/src/tdb_tables.rs | generated | emitted by a generator under derivations/ and sealed by table_seals.py; the seal is not named in the module doc
 crates/spacelab-frames/src/lib.rs | infra | types, traits, drivers or re-exports; nothing to derive
+crates/spacelab-frames/src/rotation.rs | physics | names derivations/frame_transform.mac, which prints its algebra but asserts nothing and verify.sh does not run
 crates/spacelab-geomagnetism/src/lib.rs | infra | types, traits, drivers or re-exports; nothing to derive
 crates/spacelab-geometry/src/lib.rs | infra | types, traits, drivers or re-exports; nothing to derive
 crates/spacelab-gnss/src/almanac.rs | parser | format reader/writer; conformance is the crate's fixture tests, not a formula

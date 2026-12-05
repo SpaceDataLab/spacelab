@@ -67,6 +67,7 @@ checker-tests:
     uv run --no-project python -I tools/test_check_set_numbers.py
     uv run --no-project python -I tools/test_check_classes.py
     uv run --no-project python -I tools/test_check_claims.py
+    uv run --no-project python -I tools/test_check_doctests.py
     uv run --no-project python -I tools/test_celestrak_client.py
     uv run --no-project python -I tools/test_archive_hpo_forecast.py
     uv run --no-project python -I tools/test_verify_strict.py

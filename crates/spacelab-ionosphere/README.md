@@ -12,6 +12,22 @@ another code's output is a comparison, never the proof. This crate is verified i
 - API documentation: <https://docs.rs/spacelab-ionosphere>
 - Homepage: <https://spacedatalab.org>
 
+## Example
+
+```rust
+use spacelab_ionosphere::{DateTimeComponents, GeodeticPoint, NeQuickGalileo};
+
+// High solar activity broadcast coefficients.
+let model = NeQuickGalileo::new([236.831641, -0.39362878, 0.00402826613]);
+let receiver = GeodeticPoint::new(82.49_f64.to_radians(), 297.66_f64.to_radians(), 78.11);
+let satellite = GeodeticPoint::new(54.29_f64.to_radians(), 8.23_f64.to_radians(), 20_281_546.18);
+// 2018-04-02 00:00:00 UTC → April, midnight.
+let epoch = DateTimeComponents::new(4, 0.0);
+let stec = model.stec(epoch, receiver, satellite);
+// ICD Annex E prints 20.40 TECU; the JRC reference implementation gives 20.40224.
+assert!((stec - 20.40224).abs() < 1.0e-5);
+```
+
 ## Licence
 
 Licensed under either of [Apache-2.0](https://github.com/SpaceDataLab/spacelab/blob/main/LICENSE-APACHE) or

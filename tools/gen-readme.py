@@ -19,7 +19,9 @@ Two columns are derived rather than transcribed:
   not a formatting problem.
 
 Each published crate's own `README.md` is the same projection for one crate: crates.io renders it
-from the package, where no relative link resolves, so its links are absolute.
+from the package, where no relative link resolves, so its links are absolute. Its example is the
+first block of the crate doc's `# Example` section, copied; the crate's `lib.rs` hands the README to
+rustdoc under `cfg(doctest)`, so `cargo test --doc` runs the example as the README ships it.
 
     python3 tools/gen-readme.py            # rewrite README.md and the crate READMEs in place
     python3 tools/gen-readme.py --check    # exit 1 if it is stale (this is what CI runs)
@@ -168,6 +170,40 @@ def table() -> str:
     return "\n".join(lines)
 
 
+def example(pkg: dict) -> list[str]:
+    """The README's `## Example` section: the first fenced block of the crate doc's `# Example`.
+
+    Copied, not written here, so the example the README shows is the one rustdoc runs on the crate
+    page; and the README itself is handed to rustdoc under `cfg(doctest)`, so the copy runs too. A
+    line rustdoc hides (`# ...`) is refused: crates.io would print it, and dropping it would publish
+    code that does not compile.
+    """
+    lib = Path(pkg["manifest_path"]).parent / "src" / "lib.rs"
+    head = []
+    for line in lib.read_text().splitlines():
+        if not line.startswith("//!"):
+            break
+        head.append(line.removeprefix("//!").removeprefix(" "))
+    if "# Example" not in head:
+        return []
+    rest = head[head.index("# Example") + 1 :]
+    opens = [i for i, line in enumerate(rest) if line.startswith("```")]
+    # `no_run` only where the example needs what the repository does not carry: a kernel, a device.
+    fences = {"```": "```rust", "```rust": "```rust", "```no_run": "```rust,no_run"}
+    if len(opens) < 2 or rest[opens[0]] not in fences:
+        raise SystemExit(
+            f"{lib}: the `# Example` section must open with a ```, ```rust or ```no_run block"
+        )
+    code = rest[opens[0] + 1 : opens[1]]
+    hidden = [line for line in code if line == "#" or line.startswith("# ")]
+    if hidden:
+        raise SystemExit(
+            f"{lib}: the README example hides a line from rustdoc ({hidden[0]!r}); "
+            "write it out, crates.io shows every line"
+        )
+    return ["## Example", "", fences[rest[opens[0]]], *code, "```", ""]
+
+
 def crate_readme(pkg: dict) -> str:
     """The README `cargo publish` uploads: crates.io renders it, so every link is absolute."""
     name = pkg["name"]
@@ -189,6 +225,7 @@ def crate_readme(pkg: dict) -> str:
             f"- API documentation: <https://docs.rs/{name}>",
             f"- Homepage: <{pkg['homepage']}>",
             "",
+            *example(pkg),
             "## Licence",
             "",
             f"Licensed under either of [Apache-2.0]({repo}/blob/main/LICENSE-APACHE) or",

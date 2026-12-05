@@ -36,6 +36,23 @@ const MEAN_DEG: [f64; 4] = [0.0, 270.0, 180.0, 90.0];
 /// A Draim four-satellite continuous global coverage constellation. All four share `(a, e, i)`; the
 /// per-satellite `(ω, Ω, M)` are the fixed Draim pattern, rigidly offset in right ascension by
 /// `raan0`.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_constellation::DraimTetrahedral;
+///
+/// let mut sats = Vec::new();
+/// DraimTetrahedral::nominal(3.986e14).generate(|e| sats.push(e));
+/// assert_eq!(sats.len(), 4);
+/// // Draim's patent, Table I: one 48 h period, nodes 90° apart, perigees alternately south
+/// // (ω = 270°) and north (ω = 90°).
+/// for (k, e) in sats.iter().enumerate() {
+///     assert!((e.period() - 48.0 * 3600.0).abs() < 1e-6);
+///     assert!((e.raan.degrees() - 90.0 * k as f64).abs() < 1e-12);
+///     assert!((e.arg_periapsis.degrees() - [270.0, 90.0][k % 2]).abs() < 1e-12);
+/// }
+/// ```
 #[derive(Clone, Copy, Debug)]
 pub struct DraimTetrahedral {
     /// Common semi-major axis, metres.

@@ -170,6 +170,26 @@ impl AlphaEnclosure {
 /// `sites` are directions (any non-zero length); the answer is the smallest angular radius at which
 /// caps about the sites cover every point of the sphere at least `fold` times.
 ///
+/// # Example
+///
+/// ```
+/// use core::f64::consts::FRAC_PI_2;
+/// use spacelab_constellation::covering_radius;
+/// use spacelab_core::Vec3;
+///
+/// // The six vertices of an octahedron, ±x̂, ±ŷ, ±ẑ.
+/// let axes = [Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 0.0, 1.0)];
+/// let sites: Vec<Vec3> = axes.iter().flat_map(|&v| [v, -v]).collect();
+/// // The point farthest from every vertex is a face centre, (1, 1, 1)/√3: acos(1/√3) from three.
+/// let one = covering_radius(&sites, 1)?;
+/// let alpha = (1.0 / 3f64.sqrt()).acos();
+/// assert!(one.lower <= alpha && alpha <= one.upper && one.upper - one.lower < 1e-12);
+/// // A point's second-nearest vertex is never past 90°; at a vertex it is exactly 90° away.
+/// let two = covering_radius(&sites, 2)?;
+/// assert!(two.lower <= FRAC_PI_2 && FRAC_PI_2 <= two.upper && two.upper - two.lower < 1e-12);
+/// # Ok::<(), spacelab_constellation::AlphaError>(())
+/// ```
+///
 /// # Errors
 /// [`AlphaError::ZeroFold`], [`AlphaError::FoldAboveSites`] (an empty set included), and
 /// [`AlphaError::BadSite`] for a site that is not finite or is zero.

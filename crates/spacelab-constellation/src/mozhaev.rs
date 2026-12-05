@@ -61,6 +61,28 @@ impl PointGroup {
     /// Emit the group's proper rotation matrices. `Cₙ`, `Dₙ`, `T` and `O` are enumerated in closed
     /// form; `Y`'s 60 are obtained by closing its golden-ratio generators, so they arrive in
     /// breadth-first order rather than a canonical one. The contract is the set, not the order.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use spacelab_constellation::PointGroup;
+    /// use spacelab_core::Vec3;
+    ///
+    /// use PointGroup::{Dihedral, Icosahedral, Octahedral, Tetrahedral};
+    /// let (ex, ey, ez) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+    /// for group in [Dihedral(4), Tetrahedral, Octahedral, Icosahedral] {
+    ///     let mut count = 0;
+    ///     group.rotations(|r| {
+    ///         // A proper rotation maps x̂, ŷ to orthonormal vectors and x̂ × ŷ to its image of ẑ.
+    ///         let (x, y, z) = (r * ex, r * ey, r * ez);
+    ///         assert!((x.norm() - 1.0).abs() < 1e-12 && (y.norm() - 1.0).abs() < 1e-12);
+    ///         assert!(x.dot(y).abs() < 1e-12 && (x.cross(y) - z).norm() < 1e-12);
+    ///         count += 1;
+    ///     });
+    ///     // |D₄| = 8, |T| = 12, |O| = 24, |Y| = 60.
+    ///     assert_eq!(count, group.order());
+    /// }
+    /// ```
     pub fn rotations<F: FnMut(Mat3)>(&self, mut emit: F) {
         match self {
             Self::Cyclic(n) => {

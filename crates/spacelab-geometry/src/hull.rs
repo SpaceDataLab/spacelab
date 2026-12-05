@@ -107,6 +107,30 @@ impl ConvexHull {
     ///
     /// [`GeometryError::NonFiniteCoordinate`], [`GeometryError::TooFewPoints`] for fewer than four
     /// distinct points, or [`GeometryError::Degenerate`] when every point lies in one plane.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use spacelab_geometry::ConvexHull;
+    /// use spacelab_geometry::predicates::orient3d;
+    ///
+    /// // The eight corners of a unit cube, and its centre as point 8.
+    /// let mut points: Vec<[f64; 3]> = (0..8)
+    ///     .map(|k| [f64::from(k & 1), f64::from((k >> 1) & 1), f64::from((k >> 2) & 1)])
+    ///     .collect();
+    /// points.push([0.5, 0.5, 0.5]);
+    /// let hull = ConvexHull::new(&points)?;
+    /// // The vertices are the extreme input points: the corners, not the centre.
+    /// assert_eq!(hull.vertices(), &[0, 1, 2, 3, 4, 5, 6, 7]);
+    /// // A closed triangulated surface has F = 2V − 4 faces (Euler: V − E + F = 2, 2E = 3F).
+    /// assert_eq!(hull.faces().len(), 2 * 8 - 4);
+    /// // Every face supports the set: no point lies in front of it.
+    /// for f in hull.faces() {
+    ///     let (a, b, c) = (&points[f[0]], &points[f[1]], &points[f[2]]);
+    ///     assert!(points.iter().all(|p| orient3d(a, b, c, p) >= 0));
+    /// }
+    /// # Ok::<(), spacelab_geometry::GeometryError>(())
+    /// ```
     pub fn new(points: &[[f64; 3]]) -> Result<Self, GeometryError> {
         for (index, p) in points.iter().enumerate() {
             if !p[0].is_finite() || !p[1].is_finite() || !p[2].is_finite() {

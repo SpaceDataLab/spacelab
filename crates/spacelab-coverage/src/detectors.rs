@@ -58,6 +58,28 @@ pub enum EclipseKind {
 /// With `to_sun` the satellite→Sun vector and `to_body` the satellite→origin vector, `sep` their
 /// apparent angular separation, and `α_occulted`, `α_occulting` the apparent angular radii, the
 /// boundary is `g = sep − (α_occulting ∓ α_occulted)` (minus for the umbra, plus for the penumbra).
+///
+/// # Example
+///
+/// ```
+/// use core::f64::consts::PI;
+/// use spacelab_core::Vec3;
+/// use spacelab_coverage::{EARTH_EQUATORIAL_RADIUS, EclipseDetector, SUN_RADIUS};
+///
+/// let au = 1.495_978_707e11; // m, IAU 2012 Resolution B2
+/// let sun = Vec3::new(au, 0.0, 0.0);
+/// let umbra = EclipseDetector::umbra(EARTH_EQUATORIAL_RADIUS, SUN_RADIUS);
+/// let r = 7.0e6;
+/// // Earth's and the Sun's apparent radii from behind the Earth, on the Sun line.
+/// let earth = (EARTH_EQUATORIAL_RADIUS / r).asin();
+/// let sun_disk = (SUN_RADIUS / (au + r)).asin();
+/// // There the two disks are concentric (sep = 0): g = −(α_Earth − α_Sun), deep in the umbra.
+/// let behind = umbra.g(Vec3::new(-r, 0.0, 0.0), sun);
+/// assert!((behind + (earth - sun_disk)).abs() < 1e-12 && behind < 0.0);
+/// // On the sunward side they are opposite (sep = π): sunlit.
+/// let sunward = umbra.g(Vec3::new(r, 0.0, 0.0), sun);
+/// assert!((sunward - (PI - (earth - (SUN_RADIUS / (au - r)).asin()))).abs() < 1e-12);
+/// ```
 #[derive(Debug, Clone, Copy)]
 pub struct EclipseDetector {
     /// Radius of the occulting body (Earth), metres.

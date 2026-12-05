@@ -39,6 +39,22 @@ pub struct ConstellationFom {
 /// Aggregate per-point `points` into a [`ConstellationFom`]. `weights` (e.g. `cos(latitude)`) area-
 /// weight the means; if `None` — or the wrong length, or non-positive in total — points are weighted
 /// equally. Worst-case and counts are weight-independent.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_coverage::{Window, constellation_fom, metrics};
+///
+/// // Two grid points over a 600 s span: one always seen, one never.
+/// let seen = metrics(&[Window { rise: 0.0, set: 600.0 }], 0.0, 600.0);
+/// let unseen = metrics(&[], 0.0, 600.0);
+/// let fom = constellation_fom(&[seen, unseen], None);
+/// assert_eq!((fom.mean_coverage, fom.min_coverage, fom.worst_max_gap), (0.5, 0.0, 600.0));
+/// assert_eq!(fom.fully_covered_points, 1);
+/// // Weighting the first point 3:1 moves the mean, not the worst case.
+/// let weighted = constellation_fom(&[seen, unseen], Some(&[3.0, 1.0][..]));
+/// assert_eq!((weighted.mean_coverage, weighted.worst_max_gap), (0.75, 600.0));
+/// ```
 #[must_use]
 pub fn constellation_fom(points: &[CoverageMetrics], weights: Option<&[f64]>) -> ConstellationFom {
     if points.is_empty() {

@@ -79,6 +79,28 @@ pub enum Boresight {
 /// has its roots on the boundary of the intersection. `derivations/footprint.mac` shows that
 /// `SaVi`'s branch condition is exactly the vanishing of the discriminant of the cone root, i.e.
 /// the disappearance of a real intersection — not a separate geometry.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_core::Vec3;
+/// use spacelab_sensors::{AccessGeometry, Cone, Constraint};
+///
+/// let (r_earth, h, alpha) = (6.378e6, 7.0e5, 30f64.to_radians());
+/// // The cone's footprint edge on a sphere, SaVi's closed form: the Earth-central angle
+/// // λ = asin(L sin α) − α with L = (R + h)/R.
+/// let lambda = ((r_earth + h) / r_earth * alpha.sin()).asin() - alpha;
+/// let zenith = Vec3::new(lambda.cos(), lambda.sin(), 0.0);
+/// let edge = AccessGeometry {
+///     satellite: Vec3::new(r_earth + h, 0.0, 0.0),
+///     cell: zenith.scale(r_earth),
+///     zenith,
+/// };
+/// let cone = Cone::new(alpha)?;
+/// // The cell on the edge is seen exactly α off nadir: g crosses zero there.
+/// assert!(cone.g(&edge).abs() < 1e-6); // metres, of a ~800 km range
+/// # Ok::<(), spacelab_sensors::SensorError>(())
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Cone {
     cos_half: f64,

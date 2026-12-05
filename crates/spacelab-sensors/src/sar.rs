@@ -30,6 +30,30 @@ use crate::{AccessGeometry, Constraint, OrbitBound, SensorError};
 /// Left or right of the ground track is a per-pass choice that depends on the satellite
 /// *velocity*, which a [`Constraint`] (position only) does not see. Filter with [`look_side`]
 /// before or after; the incidence band this models is shared by both sides.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_core::Vec3;
+/// use spacelab_sensors::{AccessGeometry, Constraint, SideLookingSAR};
+///
+/// let (near, far) = (20f64.to_radians(), 46f64.to_radians());
+/// let sar = SideLookingSAR::new(near, far)?;
+/// // A cell under a satellite at slant range d, seen at incidence θ from its zenith.
+/// let d = 9.0e5;
+/// let seen_at = |theta: f64| AccessGeometry {
+///     satellite: Vec3::new(d * theta.sin(), 0.0, 6.378e6 + d * theta.cos()),
+///     cell: Vec3::new(0.0, 0.0, 6.378e6),
+///     zenith: Vec3::new(0.0, 0.0, 1.0),
+/// };
+/// // Inside the band g = d·min(cos θ − cos θ_far, cos θ_near − cos θ), the margin to the nearer edge.
+/// let theta = 33f64.to_radians();
+/// let want = d * (theta.cos() - far.cos()).min(near.cos() - theta.cos());
+/// assert!((sar.g(&seen_at(theta)) - want).abs() < 1e-6);
+/// // Straight down (θ = 0) is inside the near-range edge: not imaged.
+/// assert!(!sar.covered(&seen_at(0.0)));
+/// # Ok::<(), spacelab_sensors::SensorError>(())
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SideLookingSAR {
     /// `cos(θ_near)` — the larger cosine, since `θ_near < θ_far`.

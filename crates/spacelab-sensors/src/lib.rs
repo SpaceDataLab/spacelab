@@ -23,6 +23,32 @@
 //! `(satellite, time, candidate cell)`; `g` runs a few dozen times per event. `Orekit` states the
 //! underlying licence explicitly: `g` need only be continuous, correctly signed everywhere, and
 //! *accurate near its roots*.
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_core::Vec3;
+//! use spacelab_sensors::{AccessGeometry, And, Cone, Constraint, ElevationMask};
+//!
+//! // A cell on a sphere of radius 6378 km, the satellite 700 km straight above it.
+//! let geom = AccessGeometry {
+//!     satellite: Vec3::new(7.078e6, 0.0, 0.0),
+//!     cell: Vec3::new(6.378e6, 0.0, 0.0),
+//!     zenith: Vec3::new(1.0, 0.0, 0.0),
+//! };
+//! let (eps, alpha, range) = (10f64.to_radians(), 30f64.to_radians(), 7.0e5);
+//! let mask = ElevationMask::new(eps)?;
+//! let cone = Cone::new(alpha)?;
+//! // Overhead the elevation is 90°, so g = |d|·(1 − sin ε); the cell is on the cone's axis, so
+//! // g = |d|·(1 − cos α).
+//! assert!((mask.g(&geom) - range * (1.0 - eps.sin())).abs() < 1e-6);
+//! assert!((cone.g(&geom) - range * (1.0 - alpha.cos())).abs() < 1e-6);
+//! // `And` is the minimum of the two, and the cell is covered.
+//! let both = And(mask, cone);
+//! assert_eq!(both.g(&geom), mask.g(&geom).min(cone.g(&geom)));
+//! assert!(both.covered(&geom));
+//! Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 
 #![cfg_attr(not(test), no_std)]
 
@@ -313,3 +339,8 @@ impl<A: Constraint> Constraint for Not<A> {
         self.0.max_rate(orbit, frame_rate)
     }
 }
+
+// The README's example, run by `cargo test --doc` as crates.io shows it (tools/gen-readme.py).
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

@@ -192,6 +192,24 @@ impl Instrument {
     ///
     /// `scan` is unbounded: a scan index is just an elapsed-time multiplier, and how many scans a
     /// pass contains is the caller's business.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use spacelab_sensors::Instrument;
+    ///
+    /// // AVHRR/3: 2048 pixels across ±55.37°, 6 scans a second (NOAA KLM User's Guide, App. J).
+    /// let edge = 55.37f64.to_radians();
+    /// let first = Instrument::Avhrr.sample(0, 0, 0).expect("pixel 0 is on the detector");
+    /// let last = Instrument::Avhrr.sample(0, 0, 2047).expect("pixel 2047 is on the detector");
+    /// // The scan is symmetric: sample 0 looks to +55.37° of roll, the last to −55.37°.
+    /// assert!((first.roll - edge).abs() < 1e-15 && (last.roll + edge).abs() < 1e-15);
+    /// // Six scans later the same pixel is one second on.
+    /// let later = Instrument::Avhrr.sample(6, 0, 0).expect("pixel 0 is on the detector");
+    /// assert!((later.time_offset - first.time_offset - 1.0).abs() < 1e-15);
+    /// // There is no pixel 2048.
+    /// assert!(Instrument::Avhrr.sample(0, 0, 2048).is_none());
+    /// ```
     #[must_use]
     pub fn sample(self, scan: u32, line: u32, pixel: u32) -> Option<ScanSample> {
         if line >= self.detector_lines() || pixel >= self.pixels_per_line() {

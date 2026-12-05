@@ -45,6 +45,25 @@ const GHOST: usize = usize::MAX;
 /// Indices in [`triangles`](Self::triangles) refer to the caller's original slice. Every distinct input
 /// point is a vertex, including points that lie on the convex-hull boundary; exact duplicates are
 /// represented by their first occurrence.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_geometry::Triangulation;
+/// use spacelab_geometry::predicates::in_circle;
+///
+/// // Four hull points and two interior ones.
+/// let points = [[0.0, 0.0], [4.0, 0.0], [5.0, 3.0], [1.0, 4.0], [2.0, 1.5], [3.0, 2.0]];
+/// let mesh = Triangulation::new(&points)?;
+/// // The defining property: no point lies strictly inside any triangle's circumcircle.
+/// for t in mesh.triangles() {
+///     let (a, b, c) = (&points[t[0]], &points[t[1]], &points[t[2]]);
+///     assert!(points.iter().all(|p| in_circle(a, b, c, p) <= 0));
+/// }
+/// // Euler's formula: n = 6 points with h = 4 on the hull give 2n − 2 − h = 6 triangles.
+/// assert_eq!(mesh.triangles().len(), 6);
+/// # Ok::<(), spacelab_geometry::GeometryError>(())
+/// ```
 #[derive(Debug, Clone, PartialEq)]
 pub struct Triangulation {
     points: Vec<[f64; 2]>,

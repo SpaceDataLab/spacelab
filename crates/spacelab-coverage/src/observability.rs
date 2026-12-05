@@ -429,6 +429,25 @@ impl DiurnalArc {
 /// quotient is `0/0`: the altitude is then `δ` (or `φ`) for every hour angle, constant, so the body
 /// is above or below the threshold for all of them and never crosses. That is a degeneracy of the
 /// geometry, not of the formula, and it is answered directly rather than divided into.
+///
+/// # Example
+///
+/// ```
+/// use core::f64::consts::FRAC_PI_2;
+/// use spacelab_coverage::observability::SOLAR_ROTATION_RATE;
+/// use spacelab_coverage::{DiurnalArc, diurnal_arc};
+///
+/// let latitude = 52f64.to_radians();
+/// // A body on the celestial equator (δ = 0) is above the geometric horizon for half a turn,
+/// // from any latitude: cos H = 0, H = π/2.
+/// let arc = diurnal_arc(latitude, 0.0, 0.0);
+/// let DiurnalArc::Rises { hour_angle } = arc else { unreachable!("it rises") };
+/// assert!((hour_angle - FRAC_PI_2).abs() < 1e-15);
+/// // So the equinox Sun is up 12 hours at the solar rate.
+/// assert!((arc.duration(SOLAR_ROTATION_RATE) - 43_200.0).abs() < 1e-9);
+/// // A body with δ > 90° − φ is circumpolar there.
+/// assert_eq!(diurnal_arc(latitude, 40f64.to_radians(), 0.0), DiurnalArc::AlwaysAbove);
+/// ```
 #[must_use]
 pub fn diurnal_arc(latitude: f64, declination: f64, altitude: f64) -> DiurnalArc {
     let (sin_phi, cos_phi) = (libm::sin(latitude), libm::cos(latitude));

@@ -39,6 +39,29 @@ fn check_len(cells: &CellGrid<'_>, buffer: usize) -> Result<usize, SensorError> 
 /// # Errors
 ///
 /// [`SensorError::OutputLengthMismatch`] if `out` is not exactly one byte per cell.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_core::Vec3;
+/// use spacelab_sensors::kernel::elevation_covered_into;
+/// use spacelab_sensors::{CellGrid, ElevationMask};
+///
+/// let (r_earth, h, eps) = (6.378e6, 7.0e5, 10f64.to_radians());
+/// // Cells along the equator at Earth-central angles 0°, 10°, …, 40° from the sub-satellite point.
+/// let angles = [0.0, 10.0, 20.0, 30.0, 40.0].map(f64::to_radians);
+/// let (zx, zy) = (angles.map(f64::cos), angles.map(f64::sin));
+/// let (px, py, zero) = (zx.map(|z| z * r_earth), zy.map(|z| z * r_earth), [0.0; 5]);
+/// let grid = CellGrid::new(&px, &py, &zero, &zx, &zy, &zero)?;
+/// let mut out = [0u8; 5];
+/// elevation_covered_into(ElevationMask::new(eps)?, Vec3::new(r_earth + h, 0.0, 0.0), &grid, &mut out)?;
+/// // Covered exactly inside SMAD's footprint edge λ = acos(R cos ε / (R + h)) − ε.
+/// let lambda = (r_earth * eps.cos() / (r_earth + h)).acos() - eps;
+/// for (cell, angle) in out.iter().zip(&angles) {
+///     assert_eq!(*cell, u8::from(*angle <= lambda));
+/// }
+/// # Ok::<(), spacelab_sensors::SensorError>(())
+/// ```
 #[allow(clippy::needless_range_loop)]
 pub fn elevation_covered_into(
     mask: ElevationMask,

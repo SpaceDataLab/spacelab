@@ -13,6 +13,9 @@ keywords = ["delaunay", "convex-hull", "voronoi", "predicates", "geometry"]
 categories = ["mathematics", "algorithms"]
 exclude.workspace = true
 
+[package.metadata.docs.rs]
+all-features = true
+
 [dependencies]
 libm = "0.2"
 

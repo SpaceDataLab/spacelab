@@ -430,6 +430,32 @@ impl KeplerianElements {
     ///
     /// This is the analytic Kepler flow; it agrees with numerically integrating the two-body ODE to
     /// the integrator's tolerance, which is how the two are cross-checked.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use core::f64::consts::PI;
+    /// use spacelab_core::Angle;
+    /// use spacelab_elements::KeplerianElements;
+    ///
+    /// // An eccentric orbit, at periapsis (ν = 0).
+    /// let orbit = KeplerianElements {
+    ///     semi_major_axis: 2.0e7,
+    ///     eccentricity: 0.6,
+    ///     inclination: Angle::from_degrees(63.4),
+    ///     raan: Angle::from_degrees(0.0),
+    ///     arg_periapsis: Angle::from_degrees(270.0),
+    ///     true_anomaly: Angle::from_degrees(0.0),
+    ///     mu: 3.986e14,
+    /// };
+    /// // Half a period later it is at apoapsis: ν = π and r = a(1 + e).
+    /// let half = orbit.propagate(orbit.period() / 2.0);
+    /// assert!((half.true_anomaly.radians() - PI).abs() < 1e-9);
+    /// assert!((half.to_state().0.norm() - orbit.apoapsis_radius()).abs() < 1e-6);
+    /// // A whole period later it is back where it started.
+    /// let full = orbit.propagate(orbit.period());
+    /// assert!((full.to_state().0 - orbit.to_state().0).norm() < 1e-5);
+    /// ```
     #[must_use]
     pub fn propagate(&self, dt: f64) -> Self {
         let m = self.mean_anomaly().radians() + self.mean_motion() * dt;

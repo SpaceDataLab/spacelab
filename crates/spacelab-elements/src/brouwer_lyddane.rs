@@ -640,6 +640,32 @@ impl core::error::Error for BrouwerLyddaneError {}
 
 /// A Brouwer–Lyddane analytical propagator, built from an osculating state under the zonal field
 /// J2–J5. Cheap to evaluate at any epoch — a mean-element drift plus closed-form periodic terms.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_core::Angle;
+/// use spacelab_elements::{BrouwerLyddane, KeplerianElements};
+///
+/// let osculating = KeplerianElements {
+///     semi_major_axis: 7.2e6,
+///     eccentricity: 1e-3,
+///     inclination: Angle::from_degrees(98.0),
+///     raan: Angle::from_degrees(30.0),
+///     arg_periapsis: Angle::from_degrees(40.0),
+///     true_anomaly: Angle::from_degrees(50.0),
+///     mu: 3.986e14,
+/// };
+/// // Earth's Rₑ and C₂₀…C₅₀ = −J₂…−J₅, rounded.
+/// let bl = BrouwerLyddane::from_osculating(&osculating, 6.378e6, -1.0826e-3, 2.53e-6, 1.62e-6, 2.28e-7)?;
+/// // The mean elements are the fixed point of the mean-to-osculating map, iterated to 1e-13: at the
+/// // epoch their osculating image is the state they were built from.
+/// let (r, v) = bl.propagate(0.0);
+/// let (r0, v0) = osculating.to_state();
+/// assert!((r - r0).norm() < 1e-6); // metres, of 7200 km
+/// assert!((v - v0).norm() < 1e-8); // m/s
+/// # Ok::<(), spacelab_elements::BrouwerLyddaneError>(())
+/// ```
 pub struct BrouwerLyddane {
     model: BlModel,
     re: f64,

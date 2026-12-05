@@ -115,6 +115,24 @@ impl<'a> EllipsoidGrid<'a> {
     /// # Panics
     ///
     /// If `i` is out of bounds.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use spacelab_sensors::{EllipsoidGrid, WGS84_GAMMA};
+    ///
+    /// // A point at geodetic latitude φ on the ellipsoid a²/b² = γ: with e² = 1 − 1/γ and
+    /// // N = a/√(1 − e² sin²φ) it is (N cos φ, 0, N (1 − e²) sin φ).
+    /// let (a, phi) = (6.378137e6, 45f64.to_radians()); // WGS-84 equatorial radius
+    /// let e2 = 1.0 - 1.0 / WGS84_GAMMA;
+    /// let n = a / (1.0 - e2 * phi.sin().powi(2)).sqrt();
+    /// let (x, y, z) = ([n * phi.cos()], [0.0], [n * (1.0 - e2) * phi.sin()]);
+    /// let grid = EllipsoidGrid::new(&x, &y, &z, WGS84_GAMMA)?;
+    /// // The derived zenith is the geodetic vertical (cos φ, 0, sin φ), not the radial direction.
+    /// let up = grid.zenith(0);
+    /// assert!((up.x - phi.cos()).abs() < 1e-14 && up.y == 0.0 && (up.z - phi.sin()).abs() < 1e-14);
+    /// # Ok::<(), spacelab_sensors::SensorError>(())
+    /// ```
     #[must_use]
     pub fn zenith(&self, i: usize) -> Vec3 {
         let n = Vec3::new(self.px[i], self.py[i], self.gamma * self.pz[i]);

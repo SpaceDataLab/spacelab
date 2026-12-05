@@ -12,6 +12,34 @@ another code's output is a comparison, never the proof. This crate is verified i
 - API documentation: <https://docs.rs/spacelab-constellation>
 - Homepage: <https://spacedatalab.org>
 
+## Example
+
+```rust
+use spacelab_constellation::{Walker, WalkerPattern};
+use spacelab_core::Angle;
+
+// An Iridium-like 66/6/2 Walker Star at 780 km.
+let (a, mu) = (6.378e6 + 7.8e5, 3.986e14);
+let walker = Walker {
+    pattern: WalkerPattern::Star,
+    inclination: Angle::from_degrees(86.4),
+    planes: 6,
+    per_plane: 11,
+    phasing: 2,
+    semi_major_axis: a,
+    mu,
+};
+let mut count = 0;
+walker.generate(|elements| {
+    // Every satellite flies a circular orbit: |r| = a and, by vis-viva, |v| = √(μ/a).
+    let (r, v) = elements.to_state();
+    assert!((r.norm() - a).abs() < 1e-6);
+    assert!((v.norm() - (mu / a).sqrt()).abs() < 1e-9);
+    count += 1;
+});
+assert_eq!(count, walker.total());
+```
+
 ## Licence
 
 Licensed under either of [Apache-2.0](https://github.com/SpaceDataLab/spacelab/blob/main/LICENSE-APACHE) or

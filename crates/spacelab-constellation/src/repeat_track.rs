@@ -67,6 +67,30 @@ const PI: f64 = core::f64::consts::PI;
 const U: f64 = f64::EPSILON / 2.0;
 
 /// A repeat ground track of `Np` nodal revolutions in `Nd` nodal days, `gcd(Np, Nd) = 1`.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_constellation::{Nodes, RepeatTrack, SubCycle};
+///
+/// let track = RepeatTrack::new(233, 16)?; // Landsat: 233 revolutions in 16 days
+/// // After the whole cycle every slot holds one node: 233 gaps of one slot (two half-slots).
+/// let cycle = track.gaps(233, Nodes::Ascending)?;
+/// assert_eq!((cycle.largest(), cycle.crossings()), (2, 233));
+/// // Three-gap theorem: at most three lengths, the largest the sum of the other two, and the gaps
+/// // fill the equator, 2·Np half-slots.
+/// for n in 1..233 {
+///     let set = track.gaps(n, Nodes::Ascending)?;
+///     let g = set.gaps();
+///     assert!(g.len() <= 3 && (g.len() < 3 || g[2].length == g[0].length + g[1].length));
+///     assert_eq!(g.iter().map(|x| x.length * x.count).sum::<u64>(), 2 * 233);
+/// }
+/// // 102·16 = 7·233 + 1: revolution 102 ends one slot west of the first node.
+/// let subs: Vec<SubCycle> = track.sub_cycles().collect();
+/// assert!(subs.contains(&SubCycle { revolutions: 102, offset: -1 }));
+/// assert_eq!(subs.last(), Some(&SubCycle { revolutions: 233, offset: 0 }));
+/// # Ok::<(), spacelab_constellation::RepeatTrackError>(())
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RepeatTrack {
     revolutions: u32,

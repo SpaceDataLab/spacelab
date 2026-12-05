@@ -271,6 +271,25 @@ pub fn intersect_ellipsoid(origin: Vec3, direction: Vec3, ellipsoid: Ellipsoid) 
 /// whole point of [`ScanSample::time_offset`], and evaluating the orbit once per scan line instead
 /// of once per pixel displaces the swath edge by the several kilometres the platform travels during
 /// a sweep. Returns `None` when the line of sight misses the ellipsoid.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_core::Vec3;
+/// use spacelab_sensors::{Attitude, ScanSample, WGS84, geolocate};
+///
+/// // 800 km above the equator, moving north; kilometres, as the module works in.
+/// let a = WGS84.equatorial_radius;
+/// let (position, velocity) = (Vec3::new(a + 800.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 7.5));
+/// let look = |roll: f64| ScanSample { roll, pitch: 0.0, time_offset: 0.0 };
+/// let hit = |roll| geolocate(position, velocity, look(roll), Attitude::default(), WGS84);
+/// // The nadir pixel lands on the sub-satellite point (a, 0, 0).
+/// let nadir = hit(0.0).expect("nadir hits the ellipsoid");
+/// assert!((nadir - Vec3::new(a, 0.0, 0.0)).norm() < 1e-9); // 1 µm
+/// // Rolling ±20° lands mirror-symmetric about the orbit plane y = 0.
+/// let (left, right) = (hit(20f64.to_radians()).unwrap(), hit(-20f64.to_radians()).unwrap());
+/// assert!((left.y + right.y).abs() < 1e-9 && (left.x - right.x).abs() < 1e-9);
+/// ```
 #[must_use]
 pub fn geolocate(
     position: Vec3,

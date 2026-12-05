@@ -12,6 +12,39 @@ another code's output is a comparison, never the proof. This crate is verified i
 - API documentation: <https://docs.rs/spacelab-elements>
 - Homepage: <https://spacedatalab.org>
 
+## Example
+
+```rust
+use spacelab_core::Angle;
+use spacelab_elements::KeplerianElements;
+
+let elements = KeplerianElements {
+    semi_major_axis: 7.0e6,
+    eccentricity: 0.1,
+    inclination: Angle::from_degrees(51.6),
+    raan: Angle::from_degrees(30.0),
+    arg_periapsis: Angle::from_degrees(40.0),
+    true_anomaly: Angle::from_degrees(60.0),
+    mu: 3.986e14,
+};
+// Elements to a state vector and back is the identity.
+let (r, v) = elements.to_state();
+let back = KeplerianElements::from_state(r, v, elements.mu);
+assert!((back.semi_major_axis / elements.semi_major_axis - 1.0).abs() < 1e-12);
+assert!((back.eccentricity - elements.eccentricity).abs() < 1e-12);
+for (got, want) in [
+    (back.inclination, elements.inclination),
+    (back.raan, elements.raan),
+    (back.arg_periapsis, elements.arg_periapsis),
+    (back.true_anomaly, elements.true_anomaly),
+] {
+    assert!((got.radians() - want.radians()).abs() < 1e-12);
+}
+// Kepler's third law: T = 2π √(a³/μ).
+let period = core::f64::consts::TAU * (7.0e6_f64.powi(3) / 3.986e14).sqrt();
+assert!((elements.period() / period - 1.0).abs() < 1e-12);
+```
+
 ## Licence
 
 Licensed under either of [Apache-2.0](https://github.com/SpaceDataLab/spacelab/blob/main/LICENSE-APACHE) or

@@ -9,6 +9,37 @@
 //! The coarse step is the guarantee against missing a short pass: if it is smaller than the
 //! shortest possible access, no sign change can hide between samples. That bound comes from
 //! `spacelab_sensors::Constraint::max_rate`, which is derived and falsification-tested, not fitted.
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_core::Vec3;
+//! use spacelab_coverage::access_windows;
+//! use spacelab_sensors::{ElevationMask, OrbitBound};
+//!
+//! // A circular equatorial orbit of radius r passes straight over a cell on the equator at
+//! // t_c = 3000 s; inertial frame, spherical Earth.
+//! let (mu, re, r, t_c): (f64, f64, f64, f64) = (3.986e14, 6.378e6, 7.0e6, 3000.0);
+//! let omega = (mu / (r * r * r)).sqrt();
+//! let satellite_at = |t: f64| {
+//!     let theta = omega * (t - t_c);
+//!     Vec3::new(r * theta.cos(), r * theta.sin(), 0.0)
+//! };
+//! let eps = 10f64.to_radians();
+//! let mask = ElevationMask::new(eps)?;
+//! let orbit = OrbitBound { semi_major_axis: r, eccentricity: 0.0, mu };
+//! let (cell, zenith) = (Vec3::new(re, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0));
+//! let mut windows = Vec::new();
+//! access_windows(&mask, &orbit, 0.0, cell, zenith, satellite_at, 0.0, 6000.0, 1e-9, |w| {
+//!     windows.push(w)
+//! });
+//! // The pass is the arc within SMAD's footprint edge λ = acos(R cos ε / r) − ε of the cell.
+//! let lambda = (re * eps.cos() / r).acos() - eps;
+//! assert_eq!(windows.len(), 1);
+//! assert!((windows[0].rise - (t_c - lambda / omega)).abs() < 1e-6);
+//! assert!((windows[0].set - (t_c + lambda / omega)).abs() < 1e-6);
+//! Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 
 #![cfg_attr(not(any(test, feature = "std")), no_std)]
 #![allow(clippy::doc_markdown)] // program names and math notation, not identifiers
@@ -47,3 +78,8 @@ pub use photometry::{
     StandardMagnitude,
 };
 pub use root::{Bracket, RootError, brent};
+
+// The README's example, run by `cargo test --doc` as crates.io shows it (tools/gen-readme.py).
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

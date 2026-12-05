@@ -27,6 +27,23 @@ pub type Columns<'a> = (
 ///
 /// All six slices have the same length. That is checked once, in [`CellGrid::new`], and cannot be
 /// violated afterwards: the fields are private and there is no other constructor.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_sensors::{CellGrid, SensorError};
+///
+/// // Two cells on the equator of a sphere, at 0° and 90° east, with their radial zeniths.
+/// let (px, py, pz) = ([6.378e6, 0.0], [0.0, 6.378e6], [0.0, 0.0]);
+/// let (zx, zy, zz) = ([1.0, 0.0], [0.0, 1.0], [0.0, 0.0]);
+/// let grid = CellGrid::new(&px, &py, &pz, &zx, &zy, &zz)?;
+/// assert_eq!((grid.len(), grid.columns().1), (2, &py[..]));
+/// // A stream of another length is refused, naming both lengths.
+/// let short = [0.0];
+/// let ragged = CellGrid::new(&px, &py, &pz, &zx, &zy, &short).unwrap_err();
+/// assert_eq!(ragged, SensorError::RaggedGrid { shortest: 1, longest: 2 });
+/// # Ok::<(), SensorError>(())
+/// ```
 #[derive(Debug, Clone, Copy)]
 pub struct CellGrid<'a> {
     px: &'a [f64],

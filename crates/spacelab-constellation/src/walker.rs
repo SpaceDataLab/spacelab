@@ -26,6 +26,35 @@ pub enum WalkerPattern {
 /// satellites sit in `planes` equally-spaced planes of `per_plane` each; adjacent planes are phased by
 /// `phasing · 2π/T` in argument of latitude. Taking `planes` and `per_plane` (rather than the total
 /// `T`) makes `T` divisible by `P` by construction — an illegal Walker cannot be expressed.
+///
+/// # Example
+///
+/// ```
+/// use core::f64::consts::TAU;
+/// use spacelab_constellation::{Walker, WalkerPattern};
+/// use spacelab_core::Angle;
+///
+/// // Galileo's 56°: 24/3/1 Walker Delta.
+/// let walker = Walker {
+///     pattern: WalkerPattern::Delta,
+///     inclination: Angle::from_degrees(56.0),
+///     planes: 3,
+///     per_plane: 8,
+///     phasing: 1,
+///     semi_major_axis: 2.96e7,
+///     mu: 3.986e14,
+/// };
+/// let mut sats = Vec::new();
+/// walker.generate(|e| sats.push((e.raan.radians(), e.true_anomaly.radians())));
+/// assert_eq!(sats.len(), 24);
+/// // Walker's symmetry: turning every node by 2π/P and every phase by 2πF/T maps the pattern
+/// // onto itself.
+/// let same = |a: f64, b: f64| (a - b).rem_euclid(TAU).min((b - a).rem_euclid(TAU)) < 1e-12;
+/// for &(raan, u) in &sats {
+///     let (raan2, u2) = (raan + TAU / 3.0, u + TAU / 24.0);
+///     assert!(sats.iter().any(|&(r, v)| same(r, raan2) && same(v, u2)));
+/// }
+/// ```
 #[derive(Clone, Copy, Debug)]
 pub struct Walker {
     /// Node spread of the planes.

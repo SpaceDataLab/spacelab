@@ -25,6 +25,26 @@ use crate::metrics::{CoverageMetrics, metrics};
 /// gives the satellite position in that frame over time (both `Sync`, shared across threads).
 /// Returns one [`CoverageMetrics`] per cell, in the input order — identical to running each cell
 /// serially.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_core::Vec3;
+/// use spacelab_coverage::revisit_map;
+/// use spacelab_sensors::{ElevationMask, OrbitBound};
+///
+/// // A satellite held over (1, 0, 0) in the body frame, and two cells: under it and opposite.
+/// let (re, r) = (6.378e6, 4.2164e7);
+/// let x = Vec3::new(1.0, 0.0, 0.0);
+/// let cells = [(x.scale(re), x), (x.scale(-re), x.scale(-1.0))];
+/// let orbit = OrbitBound { semi_major_axis: r, eccentricity: 0.0, mu: 3.986e14 };
+/// let span = 86_400.0;
+/// let sat_at = |_t: f64| x.scale(r);
+/// let map = revisit_map(&cells, &ElevationMask::HORIZON, &orbit, 0.0, sat_at, 0.0, span, 1e-3, 2);
+/// // Always overhead: full coverage and no revisit gap. Never in view: one gap, the whole span.
+/// assert_eq!((map[0].coverage_fraction, map[0].max_gap), (1.0, 0.0));
+/// assert_eq!((map[1].coverage_fraction, map[1].max_gap), (0.0, span));
+/// ```
 #[must_use]
 pub fn revisit_map<C, P>(
     cells: &[(Vec3, Vec3)],

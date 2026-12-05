@@ -64,6 +64,27 @@ pub fn spherical_delaunay(directions: &[[f64; 3]]) -> Result<Vec<[usize; 3]>, Ge
 /// # Errors
 ///
 /// As [`spherical_delaunay`].
+///
+/// # Example
+///
+/// ```
+/// use core::f64::consts::PI;
+/// use spacelab_geometry::spherical_voronoi;
+///
+/// // The six vertices of an octahedron: their cells are the faces of the dual cube.
+/// let directions = [
+///     [1.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 1.0, 0.0],
+///     [0.0, -1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, -1.0],
+/// ];
+/// let cells = spherical_voronoi(&directions)?;
+/// assert_eq!(cells.len(), 6);
+/// for cell in &cells {
+///     // Four corners each, and by symmetry one sixth of the sphere's 4π steradians.
+///     assert_eq!(cell.vertices.len(), 4);
+///     assert!((cell.area - 4.0 * PI / 6.0).abs() < 1e-12);
+/// }
+/// # Ok::<(), spacelab_geometry::GeometryError>(())
+/// ```
 pub fn spherical_voronoi(directions: &[[f64; 3]]) -> Result<Vec<VoronoiCell>, GeometryError> {
     let unit = normalize_all(directions)?;
     let hull = ConvexHull::new(&unit)?;

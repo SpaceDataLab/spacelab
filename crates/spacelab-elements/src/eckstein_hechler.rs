@@ -740,6 +740,32 @@ fn circular_to_keplerian(c: Circular, mu: f64) -> KeplerianElements {
 /// An Eckstein–Hechler analytical propagator, built from an osculating state under the zonal field
 /// J2–J6. Cheap to evaluate at any epoch — a mean-element secular drift plus closed-form periodic
 /// terms in the latitude argument.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_core::Angle;
+/// use spacelab_elements::{EcksteinHechler, KeplerianElements};
+///
+/// let osculating = KeplerianElements {
+///     semi_major_axis: 7.2e6,
+///     eccentricity: 1e-3,
+///     inclination: Angle::from_degrees(98.0),
+///     raan: Angle::from_degrees(30.0),
+///     arg_periapsis: Angle::from_degrees(40.0),
+///     true_anomaly: Angle::from_degrees(50.0),
+///     mu: 3.986e14,
+/// };
+/// // Earth's Rₑ and C₂₀…C₆₀ = −J₂…−J₆, rounded.
+/// let (re, c) = (6.378e6, [-1.0826e-3, 2.53e-6, 1.62e-6, 2.28e-7, -5.41e-7]);
+/// let eh = EcksteinHechler::from_osculating(&osculating, re, c[0], c[1], c[2], c[3], c[4])?;
+/// // The mean elements are the fixed point of the mean-to-osculating map, iterated to 1e-13: at the
+/// // epoch their osculating image is the input.
+/// let back = eh.osculating_at(0.0);
+/// assert!((back.semi_major_axis / osculating.semi_major_axis - 1.0).abs() < 1e-13);
+/// assert!((back.to_state().0 - osculating.to_state().0).norm() < 1e-5); // metres
+/// # Ok::<(), spacelab_elements::EcksteinHechlerError>(())
+/// ```
 pub struct EcksteinHechler {
     model: EhModel,
     re: f64,

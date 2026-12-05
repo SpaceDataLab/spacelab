@@ -48,6 +48,28 @@ pub fn critical_inclination() -> Angle {
 /// `None` when the required `cos i` exceeds unity in magnitude: the orbit is then too high — its mean
 /// motion too slow — for `J₂` to precess the node fast enough, and no inclination is Sun-synchronous.
 /// For the eastward solar rate the solution is retrograde, `i > 90°` (≈ 98° in low orbit).
+///
+/// # Example
+///
+/// ```
+/// use spacelab_core::Angle;
+/// use spacelab_elements::{KeplerianElements, SUN_SYNCHRONOUS_NODE_RATE, sun_synchronous_inclination};
+///
+/// // Earth's μ, Rₑ and J₂, rounded: the defining condition below holds for any of them.
+/// let (mu, re, j2) = (3.986e14, 6.378e6, 1.0826e-3);
+/// let a = re + 7.0e5;
+/// let i = sun_synchronous_inclination(a, 0.0, mu, re, j2, SUN_SYNCHRONOUS_NODE_RATE)
+///     .expect("a low orbit has a Sun-synchronous inclination");
+/// assert!(i.degrees() > 90.0); // retrograde
+/// // The defining condition: J₂ turns the node once per tropical year.
+/// let zero = Angle::from_radians(0.0);
+/// let orbit = KeplerianElements {
+///     semi_major_axis: a, eccentricity: 0.0, inclination: i,
+///     raan: zero, arg_periapsis: zero, true_anomaly: zero, mu,
+/// };
+/// let rate = orbit.nodal_regression_rate(re, j2);
+/// assert!((rate / SUN_SYNCHRONOUS_NODE_RATE - 1.0).abs() < 1e-12);
+/// ```
 #[must_use]
 pub fn sun_synchronous_inclination(
     semi_major_axis: f64,

@@ -12,6 +12,37 @@ another code's output is a comparison, never the proof. This crate is verified i
 - API documentation: <https://docs.rs/spacelab-coverage>
 - Homepage: <https://spacedatalab.org>
 
+## Example
+
+```rust
+use spacelab_core::Vec3;
+use spacelab_coverage::access_windows;
+use spacelab_sensors::{ElevationMask, OrbitBound};
+
+// A circular equatorial orbit of radius r passes straight over a cell on the equator at
+// t_c = 3000 s; inertial frame, spherical Earth.
+let (mu, re, r, t_c): (f64, f64, f64, f64) = (3.986e14, 6.378e6, 7.0e6, 3000.0);
+let omega = (mu / (r * r * r)).sqrt();
+let satellite_at = |t: f64| {
+    let theta = omega * (t - t_c);
+    Vec3::new(r * theta.cos(), r * theta.sin(), 0.0)
+};
+let eps = 10f64.to_radians();
+let mask = ElevationMask::new(eps)?;
+let orbit = OrbitBound { semi_major_axis: r, eccentricity: 0.0, mu };
+let (cell, zenith) = (Vec3::new(re, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0));
+let mut windows = Vec::new();
+access_windows(&mask, &orbit, 0.0, cell, zenith, satellite_at, 0.0, 6000.0, 1e-9, |w| {
+    windows.push(w)
+});
+// The pass is the arc within SMAD's footprint edge λ = acos(R cos ε / r) − ε of the cell.
+let lambda = (re * eps.cos() / r).acos() - eps;
+assert_eq!(windows.len(), 1);
+assert!((windows[0].rise - (t_c - lambda / omega)).abs() < 1e-6);
+assert!((windows[0].set - (t_c + lambda / omega)).abs() < 1e-6);
+Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 ## Licence
 
 Licensed under either of [Apache-2.0](https://github.com/SpaceDataLab/spacelab/blob/main/LICENSE-APACHE) or

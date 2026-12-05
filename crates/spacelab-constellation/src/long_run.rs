@@ -195,6 +195,30 @@ impl core::error::Error for LongRunError {}
 
 /// The long-run coverage statistics of a ground point (module docs).
 ///
+/// # Example
+///
+/// ```
+/// use core::f64::consts::FRAC_PI_2;
+/// use spacelab_constellation::{LongRunGeometry, Rates, RepeatTrack, long_run_coverage};
+///
+/// // A hemisphere footprint. At any sub-satellite latitude φ_s the covered longitude arcs of φ_s
+/// // and −φ_s are complementary, Δ(φ_s) + Δ(−φ_s) = π, and φ_s(u + π) = −φ_s(u): half the time.
+/// let geometry = LongRunGeometry {
+///     inclination: 51.6f64.to_radians(),
+///     latitude: 30f64.to_radians(),
+///     footprint: FRAC_PI_2,
+/// };
+/// for kappa in [0.0647, 0.3] {
+///     let run = long_run_coverage(&geometry, Rates::Incommensurate { kappa })?;
+///     assert!((run.stats().coverage - 0.5).abs() < 1e-12);
+/// }
+/// // One cycle of a repeat track at one longitude is within 1/Np of the space average.
+/// let track = RepeatTrack::new(233, 16)?;
+/// let run = long_run_coverage(&geometry, Rates::Commensurate { track, ground_offset: 0.1 })?;
+/// assert!((run.stats().coverage - 0.5).abs() <= 1.0 / 233.0);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+///
 /// # Errors
 /// [`LongRunError`] for an input outside its domain.
 pub fn long_run_coverage(

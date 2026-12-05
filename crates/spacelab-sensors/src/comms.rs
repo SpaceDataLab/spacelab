@@ -103,6 +103,31 @@ impl CommsBudget {
 }
 
 /// A communications-antenna access constraint: the elevation mask the [`CommsBudget`] implies.
+///
+/// # Example
+///
+/// ```
+/// use core::f64::consts::FRAC_PI_2;
+/// use spacelab_sensors::{CommsAntenna, CommsBudget};
+///
+/// // An X-band LEO downlink (the module tests' budget).
+/// let budget = CommsBudget {
+///     eirp_dbw: 18.0,
+///     g_over_t_db: 30.0,
+///     frequency_hz: 8.2e9,
+///     required_cn0_dbhz: 95.0,
+///     zenith_atmo_db: 0.5,
+///     reference_altitude_m: 7.0e5,
+///     floor_elevation_rad: 5f64.to_radians(),
+/// };
+/// // Straight overhead the slant range is the altitude.
+/// assert!((budget.slant_range(FRAC_PI_2) - 7.0e5).abs() < 1e-6);
+/// // The antenna masks at the elevation where the margin crosses zero, its defining equation.
+/// let eps = CommsAntenna::from_budget(&budget)?.break_even_elevation();
+/// assert!((0.0..1e-9).contains(&budget.margin_db(eps)));
+/// assert!(budget.margin_db(eps - 1e-6) < 0.0);
+/// # Ok::<(), spacelab_sensors::SensorError>(())
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CommsAntenna {
     mask: ElevationMask,

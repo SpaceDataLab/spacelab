@@ -153,6 +153,31 @@ impl ShellSeparation {
 
 /// The minimum distance between two satellites of the Walker `w` over all time (module docs).
 ///
+/// # Example
+///
+/// ```
+/// use spacelab_constellation::{SeparationVerdict, Walker, WalkerPattern, walker_min_separation};
+/// use spacelab_core::Angle;
+///
+/// let r = 7.0e6;
+/// let ring = Walker {
+///     pattern: WalkerPattern::Delta,
+///     inclination: Angle::from_degrees(53.0),
+///     planes: 1,
+///     per_plane: 6,
+///     phasing: 0,
+///     semi_major_axis: r,
+///     mu: 3.986e14,
+/// };
+/// // One plane of S satellites keeps its spacing: the chord 2r·sin(π/S), which is r for S = 6.
+/// let sep = walker_min_separation(&ring)?;
+/// assert!(sep.chord_lower <= r && r <= sep.chord_upper && sep.chord_upper - sep.chord_lower < 1e-6);
+/// // Polar planes with nodes 180° apart are one plane flown both ways: ρ = 0, the satellites meet.
+/// let polar = Walker { inclination: Angle::from_degrees(90.0), planes: 2, per_plane: 2, ..ring };
+/// assert_eq!(walker_min_separation(&polar)?.verdict(1.0)?, SeparationVerdict::Unsafe);
+/// # Ok::<(), spacelab_constellation::SeparationError>(())
+/// ```
+///
 /// # Errors
 /// [`SeparationError::NoPair`] for fewer than two satellites, and [`SeparationError::BadOrbit`]
 /// for a semi-major axis or `mu` that is not finite and positive, or an inclination that is not

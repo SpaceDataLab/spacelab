@@ -36,6 +36,34 @@
 //! and for one circular orbit over a ground point ([`long_run_coverage`], `no_std`): the fraction of
 //! time covered, the passes per revolution, the mean pass and the mean gap, as integrals when the
 //! rates are declared incommensurate and as finite sums over a repeat cycle when they are not.
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_constellation::{Walker, WalkerPattern};
+//! use spacelab_core::Angle;
+//!
+//! // An Iridium-like 66/6/2 Walker Star at 780 km.
+//! let (a, mu) = (6.378e6 + 7.8e5, 3.986e14);
+//! let walker = Walker {
+//!     pattern: WalkerPattern::Star,
+//!     inclination: Angle::from_degrees(86.4),
+//!     planes: 6,
+//!     per_plane: 11,
+//!     phasing: 2,
+//!     semi_major_axis: a,
+//!     mu,
+//! };
+//! let mut count = 0;
+//! walker.generate(|elements| {
+//!     // Every satellite flies a circular orbit: |r| = a and, by vis-viva, |v| = √(μ/a).
+//!     let (r, v) = elements.to_state();
+//!     assert!((r.norm() - a).abs() < 1e-6);
+//!     assert!((v.norm() - (mu / a).sqrt()).abs() < 1e-9);
+//!     count += 1;
+//! });
+//! assert_eq!(count, walker.total());
+//! ```
 
 #![cfg_attr(not(any(test, feature = "std")), no_std)]
 
@@ -81,3 +109,8 @@ pub use shell::{ShellTier, TwoTierShell, characteristic_velocity, observes};
 pub use soc::{SocGeometry, StreetOfCoverage};
 pub use symmetric::{KinematicallyRegular, Symmetry};
 pub use walker::{Walker, WalkerPattern};
+
+// The README's example, run by `cargo test --doc` as crates.io shows it (tools/gen-readme.py).
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

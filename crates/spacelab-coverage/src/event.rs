@@ -86,6 +86,23 @@ pub enum ScanError {
 /// zero sample is not itself an event — a continuous `g` that touches zero without crossing (a
 /// tangency, `g = g' = 0`) is not an access boundary, and treating a touch as a crossing would
 /// invent an event. Only a genuine sign change between the bracket ends is refined.
+///
+/// # Example
+///
+/// ```
+/// use core::f64::consts::PI;
+/// use spacelab_coverage::{EventKind, find_events};
+///
+/// // sin t on [1, 10] crosses zero at π (falling), 2π (rising) and 3π (falling).
+/// let mut events = Vec::new();
+/// let count = find_events(f64::sin, 1.0, 10.0, 0.5, 1e-12, |e| events.push(e));
+/// assert_eq!(count, 3);
+/// let kinds = [EventKind::Falling, EventKind::Rising, EventKind::Falling];
+/// for (k, (event, kind)) in events.iter().zip(kinds).enumerate() {
+///     assert_eq!(event.kind, kind);
+///     assert!((event.at.estimate() - (k + 1) as f64 * PI).abs() < 1e-11);
+/// }
+/// ```
 pub fn find_events<F, E>(g: F, t0: f64, t1: f64, step: f64, tol: f64, emit: E) -> u32
 where
     F: FnMut(f64) -> f64,

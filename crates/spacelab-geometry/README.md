@@ -12,6 +12,22 @@ another code's output is a comparison, never the proof. This crate is verified i
 - API documentation: <https://docs.rs/spacelab-geometry>
 - Homepage: <https://spacedatalab.org>
 
+## Example
+
+```rust
+use spacelab_geometry::{Triangulation, convex_hull_2d};
+
+// A unit square and its centre.
+let points = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0], [0.5, 0.5]];
+// The centre is interior, so the hull is the four corners, counter-clockwise.
+let hull = convex_hull_2d(&points)?;
+assert_eq!(hull, vec![0, 1, 2, 3]);
+// Euler's formula: n points with h on the hull triangulate into 2n − 2 − h triangles.
+let mesh = Triangulation::new(&points)?;
+assert_eq!(mesh.triangles().len(), 2 * points.len() - 2 - hull.len());
+Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 ## Licence
 
 Licensed under either of [Apache-2.0](https://github.com/SpaceDataLab/spacelab/blob/main/LICENSE-APACHE) or

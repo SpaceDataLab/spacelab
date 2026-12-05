@@ -59,6 +59,23 @@ pub fn observes(
 /// The launch characteristic velocity (СХС) of a one-tier delta-system of `n` satellites at circular
 /// height `height` (m) and inclination — Nguyen's formula (10). `re` is the Earth radius, `earth_rate`
 /// its spin rate (rad/s).
+///
+/// # Example
+///
+/// ```
+/// use core::f64::consts::FRAC_PI_2;
+/// use spacelab_constellation::characteristic_velocity;
+/// use spacelab_core::Angle;
+///
+/// let (mu, re, spin, h) = (3.986e14, 6.371e6, 7.292e-5, 5.0e5);
+/// // A polar launch gets no help from the spin (cos 90° = 0 to rounding). Its speed at the surface
+/// // carries the circular orbit's energy: v²/2 − μ/Rₑ = −μ/(2(Rₑ + H)).
+/// let v = characteristic_velocity(1, h, Angle::from_radians(FRAC_PI_2), mu, re, spin);
+/// assert!(((v * v / 2.0 - mu / re) / (mu / (2.0 * (re + h))) + 1.0).abs() < 1e-12);
+/// // An equatorial launch saves the surface speed ωRₑ, and N satellites cost N times one.
+/// let v0 = characteristic_velocity(24, h, Angle::from_radians(0.0), mu, re, spin);
+/// assert!((v0 / 24.0 - (v - spin * re)).abs() < 1e-9);
+/// ```
 #[must_use]
 pub fn characteristic_velocity(
     n: u32,

@@ -27,6 +27,25 @@
 //!   the worst covered cell sits 0.107° beyond the spherical λ_max — inside the 0.19° margin.
 //!
 //! So the cap half-angle is `λ_cap = λ_max(r_s / R_polar, sensor) + δ_max`.
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_sensors::{CullBody, ElevationMask, Reach};
+//!
+//! let body = CullBody::WGS84;
+//! let (r_sat, eps) = (7.0e6, 10f64.to_radians());
+//! let reach = ElevationMask::new(eps)?.reach(r_sat, body);
+//! // The cap is SMAD's footprint edge λ = acos(R cos ε / r) − ε on the polar-radius sphere, plus
+//! // the deflection margin.
+//! let r = body.min_radius_m;
+//! let lambda = (r * eps.cos() / r_sat).acos() - eps;
+//! assert!((reach - (lambda + body.deflection_margin_rad)).abs() < 1e-12);
+//! // At the horizon (ε = 0) the edge is the tangent point, cos λ = R/r.
+//! let horizon = ElevationMask::HORIZON.reach(r_sat, body);
+//! assert!((horizon - ((r / r_sat).acos() + body.deflection_margin_rad)).abs() < 1e-12);
+//! # Ok::<(), spacelab_sensors::SensorError>(())
+//! ```
 
 #![allow(clippy::doc_markdown)] // λ_max, δ_max etc. are mathematics, not identifiers
 

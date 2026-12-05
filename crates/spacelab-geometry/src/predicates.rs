@@ -24,6 +24,21 @@
 //! `derivations/exact_predicates.gp`. The module tests
 //! `the_signs_on_adversarial_inputs_are_the_exact_rational_signs` (G1) and
 //! `the_filter_is_the_power_of_two_the_bound_was_proved_for` (G3) tie the code to both.
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_geometry::predicates::{in_circle, orient2d};
+//!
+//! let (a, b, c) = ([0.0, 0.0], [1.0, 0.0], [0.0, 1.0]);
+//! // Swapping two points reverses the turn: the sign is antisymmetric.
+//! assert_eq!((orient2d(&a, &b, &c), orient2d(&b, &a, &c)), (1, -1));
+//! // Three points on one line are exactly collinear.
+//! assert_eq!(orient2d(&[1e15, 1e15], &[1e15 + 2.0, 1e15 + 2.0], &[1e15 + 6.0, 1e15 + 6.0]), 0);
+//! // The four corners of a square lie on one circle, and its centre lies inside that circle.
+//! assert_eq!(in_circle(&a, &b, &[1.0, 1.0], &c), 0);
+//! assert_eq!(in_circle(&a, &b, &[1.0, 1.0], &[0.5, 0.5]), 1);
+//! ```
 
 use alloc::vec::Vec;
 

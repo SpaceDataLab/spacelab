@@ -268,12 +268,12 @@ exclude_re = [
     # residual difference is the sign of the zero — `t1 = −0.0, t0 = 0.0` gives `span = −0.0`, where
     # `>=` returns `−0.0` and `>` returns `+0.0` — and no float comparison in the crate, `PartialEq`
     # included, tells those apart. The `>` form is kept because it is the one that reads as a guard.
-    "metrics\\.rs:56:41: replace > with >= in metrics",
+    "metrics\\.rs:73:41: replace > with >= in metrics",
 
     # `let kind = if sign_next > 0 { Rising } else { Falling }`, reached only inside
     # `sign_prev != 0 && sign_next != 0 && sign_prev != sign_next`. `sign_of` returns `-1`, `0` or
     # `+1`, so `sign_next ∈ {−1, +1}` here and `> 0` and `>= 0` agree on both.
-    "event\\.rs:187:41: replace > with >= in scan",
+    "event\\.rs:204:41: replace > with >= in scan",
 
     # --- `brent`'s acceptance rule. Proved unreachable or provably indistinguishable. ---
 
@@ -284,26 +284,26 @@ exclude_re = [
     # Acceptance requires `2p < 3·xm·q − |tol1·q|` with `p = |p| ≥ 0`, which forces `xm·q > 0`; so
     # `q` carries the sign of `xm` and `d = p/q` does too. At `|d| == tol1` that makes `d` exactly
     # the `sign(xm)·tol1` the else branch adds.
-    "root\\.rs:204:20: replace > with >= in brent",
+    "root\\.rs:220:20: replace > with >= in brent",
 
     # `b += if xm > 0.0 { tol1 } else { -tol1 }`. `xm == 0.0` is unreachable: `xm` is not reassigned
     # after `let xm = 0.5 * (c - b)`, the convergence test returns when `xm.abs() <= tol1`, and
     # `tol1 = 2ε|b| + tol/2 > 0` because `tol > 0` is checked on entry. So `|xm| > tol1 > 0`
     # wherever this is evaluated.
-    "root\\.rs:207:24: replace > with >= in brent",
+    "root\\.rs:223:24: replace > with >= in brent",
 
     # `if (fb > 0.0) == (fc > 0.0)`, left operand. `fb == ±0` does reach here, but the block it
     # guards writes only `c`, `fc`, `d` and `e`. The next iteration cannot swap (`|fc| < |fb| = 0`
     # is false) and returns at `if fb == 0.0` with a bracket built from `b` and `evals` alone —
     # neither of which the block touches. The difference is real and unobservable.
-    "root\\.rs:218:16: replace > with >= in brent",
+    "root\\.rs:234:16: replace > with >= in brent",
 
     # Same test, right operand. `fc` is never ±0 here: it is written in exactly three places, and
     # each writes a value already known to be nonzero — before the loop (the endpoint check returned
     # if `fa == 0`); inside the swap, whose guard `fc.abs() < fb.abs()` forces `fb != 0` and whose
     # body sets `fc` to that `fb`; and in this block's `fc = fa`, where `fa` is the `fb` that passed
     # the loop's `if fb == 0.0` return.
-    "root\\.rs:218:30: replace > with >= in brent",
+    "root\\.rs:234:30: replace > with >= in brent",
 
     # --- The two below are NOT proofs. Each is a measure-zero tie whose reachable instances were
     # --- shown to produce the identical step, plus a bounded search that found no counterexample:
@@ -319,7 +319,7 @@ exclude_re = [
     # `p = −2·xm` and `q = 2`, and `p/q` comes out as exactly `xm` — with the sign flip for negative
     # `xm` and without it for positive — so an accepted step is the bisection step itself. Only
     # opposite signs in the inverse-quadratic branch are unproved.
-    "root\\.rs:167:40: replace > with >= in brent",
+    "root\\.rs:183:40: replace > with >= in brent",
 
     # NOT a proof. `if libm::fabs(dx) < 1e-14` in `Cr3bp::collinear_points`, the Newton break, tied
     # to `<=`. The two differ only when the correction is exactly `1e-14`, and `dx` is the quotient
@@ -536,7 +536,7 @@ exclude_re = [
     # which on the step where `e` is the current bracket width is exactly `xm` — again the bisection
     # step, so only `e` differs. When `min1` binds, the tie is an exact float coincidence between a
     # quotient and `3·xm·q − |tol1·q|`.
-    "root\\.rs:189:24: replace < with <= in brent",
+    "root\\.rs:205:24: replace < with <= in brent",
 
     # --- `optimal.rs`. Two provable no-ops, four tolerance ties, and a Newton that is
     # --- self-correcting in the same sense as `lambert`'s. Every measurement below is the worst
@@ -867,14 +867,14 @@ exclude_re = [
     # the guess is forgotten within the first few and cannot reach the answer. Measured over a
     # 60-case grid (five resonances × three eccentricities × four inclinations, including guesses
     # driven four orders off): every returned semi-major axis identical to the last digit.
-    "design\\.rs:100:31: replace / with % in repeat_ground_track_sma",
-    "design\\.rs:100:31: replace / with \\* in repeat_ground_track_sma",
-    "design\\.rs:100:36: replace \\* with \\+ in repeat_ground_track_sma",
-    "design\\.rs:100:36: replace \\* with / in repeat_ground_track_sma",
-    "design\\.rs:100:58: replace \\* with \\+ in repeat_ground_track_sma",
-    "design\\.rs:100:58: replace \\* with / in repeat_ground_track_sma",
-    "design\\.rs:100:62: replace \\* with \\+ in repeat_ground_track_sma",
-    "design\\.rs:100:62: replace \\* with / in repeat_ground_track_sma",
+    "design\\.rs:122:31: replace / with % in repeat_ground_track_sma",
+    "design\\.rs:122:31: replace / with \\* in repeat_ground_track_sma",
+    "design\\.rs:122:36: replace \\* with \\+ in repeat_ground_track_sma",
+    "design\\.rs:122:36: replace \\* with / in repeat_ground_track_sma",
+    "design\\.rs:122:58: replace \\* with \\+ in repeat_ground_track_sma",
+    "design\\.rs:122:58: replace \\* with / in repeat_ground_track_sma",
+    "design\\.rs:122:62: replace \\* with \\+ in repeat_ground_track_sma",
+    "design\\.rs:122:62: replace \\* with / in repeat_ground_track_sma",
 
     # --- crates/spacelab-propagation/src/solid_tide.rs ---
 
@@ -3600,11 +3600,11 @@ exclude_re = [
     # The other direction of that comparison is *not* equivalent and is caught:
     # `every_solved_quantity_matches_the_street_of_coverage_relations` solves a case with `S` above
     # the floor, which `s > s_min` would reject.
-    "soc\\.rs:104:14: replace < with <= in StreetOfCoverage::geometry",
-    "soc\\.rs:104:14: replace < with == in StreetOfCoverage::geometry",
-    "soc\\.rs:104:20: replace \\|\\| with && in StreetOfCoverage::geometry",
-    "soc\\.rs:110:23: replace > with == in StreetOfCoverage::geometry",
-    "soc\\.rs:110:23: replace > with >= in StreetOfCoverage::geometry",
+    "soc\\.rs:132:14: replace < with <= in StreetOfCoverage::geometry",
+    "soc\\.rs:132:14: replace < with == in StreetOfCoverage::geometry",
+    "soc\\.rs:132:20: replace \\|\\| with && in StreetOfCoverage::geometry",
+    "soc\\.rs:138:23: replace > with == in StreetOfCoverage::geometry",
+    "soc\\.rs:138:23: replace > with >= in StreetOfCoverage::geometry",
 
     # A sign product of three values drawn from {+1, −1} is never zero.
     #
@@ -3617,9 +3617,9 @@ exclude_re = [
     # The other rewrites of the same comparison are *not* equivalent and are caught: `>`→`<` and
     # `>`→`==` both invert the parity filter, and `rotations_have_the_right_count_and_are_proper`
     # then sees improper matrices.
-    "mozhaev\\.rs:166:48: replace > with >= in signed_permutations",
-    "mozhaev\\.rs:166:34: replace \\* with / in signed_permutations",
-    "mozhaev\\.rs:166:41: replace \\* with / in signed_permutations",
+    "mozhaev\\.rs:188:48: replace > with >= in signed_permutations",
+    "mozhaev\\.rs:188:34: replace \\* with / in signed_permutations",
+    "mozhaev\\.rs:188:41: replace \\* with / in signed_permutations",
 
     # Negating a bit test permutes the enumeration without changing the set enumerated.
     #
@@ -3630,9 +3630,9 @@ exclude_re = [
     #
     # The parity filter one line below (`162:26`) *is* caught, so the parity logic itself is covered;
     # what is unobservable here is only which representative of the pair arrives first.
-    "mozhaev\\.rs:162:29: replace == with != in signed_permutations",
-    "mozhaev\\.rs:163:29: replace == with != in signed_permutations",
-    "mozhaev\\.rs:164:29: replace == with != in signed_permutations",
+    "mozhaev\\.rs:184:29: replace == with != in signed_permutations",
+    "mozhaev\\.rs:185:29: replace == with != in signed_permutations",
+    "mozhaev\\.rs:186:29: replace == with != in signed_permutations",
 
     # A capacity bound that the closure reaches only when it is already closed.
     #
@@ -3645,7 +3645,7 @@ exclude_re = [
     #
     # The other rewrites are caught: `<`→`==` admits elements only at `count == 60`, and `<`→`>`
     # admits none, both leaving the emitted count short of 60.
-    "mozhaev\\.rs:128:72: replace < with <= in icosahedral",
+    "mozhaev\\.rs:150:72: replace < with <= in icosahedral",
 
     # A conjunct whose partner is already infinite at the boundary.
     #
@@ -3653,7 +3653,7 @@ exclude_re = [
     # lies in `[0, 1]`. The only way to reach the boundary is `sa == 0.0`, and there `1.0 / sa` is
     # `+inf`, so `l >= 1.0 / sa` is false for every finite `l` and both `>` and `>=` take the same
     # branch. For `sa > 0` the two agree trivially.
-    "cull\\.rs:112:25: replace > with >= in <impl Reach for Cone>::reach",
+    "cull\\.rs:131:25: replace > with >= in <impl Reach for Cone>::reach",
 
     # A sign test whose two branches coincide at the value that distinguishes it.
     #
@@ -3665,8 +3665,8 @@ exclude_re = [
     #
     # The other rewrite of the same comparison, `<`→`==`, is *not* equivalent and is caught: it makes
     # the below-horizon branch fire only at exactly zero.
-    "kernel\\.rs:104:19: replace < with <= in elevation_accumulate_into",
-    "ellipsoid_grid\\.rs:205:19: replace < with <= in elevation_accumulate_into",
+    "kernel\\.rs:127:19: replace < with <= in elevation_accumulate_into",
+    "ellipsoid_grid\\.rs:223:19: replace < with <= in elevation_accumulate_into",
 
     # --- `earthvision/geometry.rs`. Shifting the wrap by a whole turn before the modulus.
     #
@@ -4678,34 +4678,34 @@ exclude_re = [
     # and the two predicates agree everywhere `seed` is reachable. `initial_tetrahedron` is the same
     # argument one dimension up: `d` is chosen by `orient3d(a, b, c, d) != 0` and the line below
     # re-evaluates that very call.
-    "delaunay\\.rs:113:73: replace > with >= in Mesh<'a>::seed",
-    "hull\\.rs:192:81: replace > with >= in initial_tetrahedron",
+    "delaunay\\.rs:132:73: replace > with >= in Mesh<'a>::seed",
+    "hull\\.rs:216:81: replace > with >= in initial_tetrahedron",
 
     # `(axis + 1) % 3` -> `axis % 3` in `collinear`'s projection pair. The three pairs become
     # {(0,2), (1,0), (2,1)} where they were {(1,2), (2,0), (0,1)} — the same three coordinate planes
     # with their two columns swapped. A column swap negates a 2×2 determinant and the test applied to it
     # is `== 0`, so all three comparisons are unchanged. The other two mutants on this pair of lines do
     # drop a plane, and `collinearity_in_one_projection_is_not_collinearity_in_space` catches them.
-    "hull\\.rs:205:38: replace \\+ with \\* in collinear",
+    "hull\\.rs:229:38: replace \\+ with \\* in collinear",
 
     # `component > 0.0` -> `>= 0.0` and `component < 0.0` -> `<= 0.0` in `sign_of`. No expansion ever
     # holds a zero component: `grow` and `scale` push a component only under a `!= 0.0` test, so an
     # expansion whose value is exactly zero is the *empty* one and the loop falls through to `0` without
     # evaluating either comparison. On a non-empty expansion the leading component is nonzero by the
     # same argument, so the strict and non-strict forms decide identically.
-    "predicates\\.rs:131:22: replace > with >= in sign_of",
-    "predicates\\.rs:134:22: replace < with <= in sign_of",
+    "predicates\\.rs:146:22: replace > with >= in sign_of",
+    "predicates\\.rs:149:22: replace < with <= in sign_of",
 
     # `total += excess` -> `-=` in `cell_area`, which returns `|total|`. Round-to-nearest is symmetric
     # under negation, so accumulating `−excess` produces the exact negation of every intermediate and
     # `fabs` erases the difference — bit for bit, not to a tolerance.
-    "sphere\\.rs:122:15: replace \\+= with -= in cell_area",
+    "sphere\\.rs:143:15: replace \\+= with -= in cell_area",
 
     # `orient3d(ring[0], ring[1], ring[2], witness) < 0` -> `<= 0`, deciding whether the fan is reversed.
     # The witness is a point with `orient3d(a, b, c, witness) > 0`, so it is strictly off the facet's
     # plane, and `ring[0..3]` are three consecutive vertices of a 2-D convex hull, hence not collinear
     # and spanning that same plane. The determinant is therefore never zero and the two forms agree.
-    "hull\\.rs:335:11: replace < with <= in fan_over_facet",
+    "hull\\.rs:359:11: replace < with <= in fan_over_facet",
 
     # `orient3d(face, p) < 0` -> `<= 0`, which makes a face *coplanar* with the new point count as
     # visible. The faces it then deletes are exactly one flat facet, and coning them to a point in their
@@ -4715,7 +4715,7 @@ exclude_re = [
     # vertex set and the set of faces are identical under both forms; only the order in which faces are
     # emitted differs. The strictness stays because it is what keeps a zero-area face from ever being
     # constructed in the first place, which no output can show.
-    "hull\\.rs:350:78: replace < with <= in insert",
+    "hull\\.rs:374:78: replace < with <= in insert",
 
     # --- `reseal4-predicates`: filter mutants that can only send work to the exact path (#296) -----
     #
@@ -4723,24 +4723,24 @@ exclude_re = [
     # becomes `64/ε ≈ 2.9e17`; either way it is at least 64, so `FILTER * permanent` exceeds the
     # permanent, which is already an upper bound on `|determinant|`. The comparison is then never true
     # and every input takes the exact path — slower, and identical in every answer.
-    "predicates\\.rs:165:26: replace \\* with \\+",
-    "predicates\\.rs:165:26: replace \\* with /",
+    "predicates\\.rs:180:26: replace \\* with \\+",
+    "predicates\\.rs:180:26: replace \\* with /",
 
     # `FILTER * bound` -> `FILTER + bound`, in each of the three predicates. The second operand is the
     # permanent — the determinant's own expression with every subtraction turned into an addition and
     # every factor into its absolute value — so `|determinant| <= permanent` holds term by term, and
     # rounding to nearest is monotone, so it survives every intermediate. Adding `FILTER` to it can only
     # make it larger, so the strict comparison is never true and the exact path always runs.
-    "predicates\\.rs:174:24: replace \\* with \\+ in orient2d",
-    "predicates\\.rs:217:41: replace \\* with \\+ in in_circle",
-    "predicates\\.rs:264:41: replace \\* with \\+ in orient3d",
+    "predicates\\.rs:189:24: replace \\* with \\+ in orient2d",
+    "predicates\\.rs:232:41: replace \\* with \\+ in in_circle",
+    "predicates\\.rs:279:41: replace \\* with \\+ in orient3d",
 
     # `determinant > 0.0` -> `>= 0.0` in the certified branch of each predicate. That line is reached
     # only when `|determinant| > FILTER * permanent >= 0`, so the determinant is not zero there and the
     # two forms decide identically. The zero case has already left through the exact path.
-    "predicates\\.rs:176:31: replace > with >= in orient2d",
-    "predicates\\.rs:218:31: replace > with >= in in_circle",
-    "predicates\\.rs:265:31: replace > with >= in orient3d",
+    "predicates\\.rs:191:31: replace > with >= in orient2d",
+    "predicates\\.rs:233:31: replace > with >= in in_circle",
+    "predicates\\.rs:280:31: replace > with >= in orient3d",
 
     # --- `reseal-torque`: the first of Sylvester's three minors (#268) ----------------------------
     #

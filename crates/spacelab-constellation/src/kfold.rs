@@ -146,6 +146,25 @@ impl KfoldAreas {
 /// The area of the sphere covered at least `k` times by `caps`, for every `k` from 1 to the number of
 /// caps (module docs): the value rounded to nearest, and its enclosure.
 ///
+/// # Example
+///
+/// ```
+/// use spacelab_constellation::{SphericalCap, kfold_areas};
+/// use spacelab_core::Vec3;
+///
+/// let cap = |x, y, z| SphericalCap { centre: Vec3::new(x, y, z), half_angle: 1.0 };
+/// let one_cap = 2.0 * core::f64::consts::PI * (1.0 - 1.0f64.cos()); // 2π(1 − cos θ)
+/// assert!((kfold_areas(&[cap(0.0, 0.0, 1.0)])?.at_least[0] - one_cap).abs() < 1e-12);
+/// // Three overlapping caps: each point covered m times counts once in A_1, …, A_m, so the
+/// // areas add up to the caps' own areas (layer cake).
+/// let areas = kfold_areas(&[cap(1.0, 0.0, 0.0), cap(0.0, 1.0, 0.0), cap(0.0, 0.0, 1.0)])?;
+/// assert!((areas.at_least.iter().sum::<f64>() - 3.0 * one_cap).abs() < 1e-12);
+/// for k in 0..3 {
+///     assert!(areas.lower[k] <= areas.at_least[k] && areas.at_least[k] <= areas.upper[k]);
+/// }
+/// # Ok::<(), spacelab_constellation::CapError>(())
+/// ```
+///
 /// # Errors
 /// [`CapError::BadCentre`] for a centre that is not finite or is zero, and
 /// [`CapError::BadHalfAngle`] for a half-angle outside `(0, π)`.

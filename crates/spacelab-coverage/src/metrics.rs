@@ -43,6 +43,23 @@ pub struct CoverageMetrics {
 ///
 /// The gaps counted are the leading interval `[t0, first.rise]`, each between-pass interval, and the
 /// trailing interval `[last.set, t1]`; with no passes the whole span is one gap.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_coverage::{Window, metrics};
+///
+/// // A satellite always in view: full coverage, no gap, no wait.
+/// let always = metrics(&[Window { rise: 0.0, set: 600.0 }], 0.0, 600.0);
+/// assert_eq!((always.coverage_fraction, always.max_gap, always.mean_response_time), (1.0, 0.0, 0.0));
+/// // Never in view: the whole span is one gap, and the mean wait is half of it.
+/// let never = metrics(&[], 0.0, 600.0);
+/// assert_eq!((never.max_gap, never.mean_response_time), (600.0, 300.0));
+/// // 10 s passes every 100 s: gaps of 0, 90, 90 and 90 s, and Σ gap²/(2·span) = 40.5 s.
+/// let w = |t: f64| Window { rise: t, set: t + 10.0 };
+/// let periodic = metrics(&[w(0.0), w(100.0), w(200.0)], 0.0, 300.0);
+/// assert_eq!((periodic.max_gap, periodic.mean_gap, periodic.mean_response_time), (90.0, 67.5, 40.5));
+/// ```
 #[must_use]
 pub fn metrics(windows: &[Window], t0: f64, t1: f64) -> CoverageMetrics {
     let span = t1 - t0;

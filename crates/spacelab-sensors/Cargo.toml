@@ -13,6 +13,9 @@ keywords = ["sensor", "coverage", "satellite", "field-of-view", "constraints"]
 categories = ["aerospace", "science"]
 exclude.workspace = true
 
+[package.metadata.docs.rs]
+all-features = true
+
 [dependencies]
 spacelab-core = { path = "../spacelab-core", version = "0.3.0" }
 libm = "0.2"

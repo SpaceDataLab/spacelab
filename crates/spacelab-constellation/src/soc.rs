@@ -35,6 +35,34 @@ const PI: f64 = core::f64::consts::PI;
 
 /// Design inputs for a near-polar Street-of-Coverage constellation of circular orbits, sized for
 /// continuous single-fold coverage above a minimum elevation.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_constellation::StreetOfCoverage;
+/// use spacelab_core::{Angle, Vec3};
+///
+/// // An Iridium-like design: 780 km, 86.4°, 8.2° minimum elevation.
+/// let (re, h, eps, i) = (6.378e6, 7.8e5, 8.2f64.to_radians(), 86.4f64.to_radians());
+/// let soc = StreetOfCoverage {
+///     inclination: Angle::from_radians(i),
+///     altitude: h,
+///     min_elevation: Angle::from_radians(eps),
+///     earth_radius: re,
+///     mu: 3.986e14,
+///     per_plane: None,
+/// };
+/// let g = soc.geometry().expect("a near-polar street closes");
+/// let (theta, lambda) = (g.footprint_half_angle, g.street_half_width);
+/// // At the footprint edge θ the satellite stands at the minimum elevation:
+/// // tan ε = (cos θ − R/(R + h)) / sin θ.
+/// assert!(((theta.cos() - re / (re + h)).atan2(theta.sin()) - eps).abs() < 1e-12);
+/// // Co-rotating neighbours ΔΩ_co apart: the angle between their orbit normals, the widest gap
+/// // between their tracks, is the touch distance θ + λ.
+/// let normal = |raan: f64| Vec3::new(i.sin() * raan.sin(), -i.sin() * raan.cos(), i.cos());
+/// let dihedral = normal(0.0).dot(normal(g.raan_step_co)).acos();
+/// assert!((dihedral - (theta + lambda)).abs() < 1e-12);
+/// ```
 #[derive(Clone, Copy, Debug)]
 pub struct StreetOfCoverage {
     /// Common inclination `i` (near-polar; below `π/2 − λ_street` the seam cannot close, and

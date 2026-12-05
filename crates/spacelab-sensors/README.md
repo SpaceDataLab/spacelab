@@ -12,6 +12,32 @@ another code's output is a comparison, never the proof. This crate is verified i
 - API documentation: <https://docs.rs/spacelab-sensors>
 - Homepage: <https://spacedatalab.org>
 
+## Example
+
+```rust
+use spacelab_core::Vec3;
+use spacelab_sensors::{AccessGeometry, And, Cone, Constraint, ElevationMask};
+
+// A cell on a sphere of radius 6378 km, the satellite 700 km straight above it.
+let geom = AccessGeometry {
+    satellite: Vec3::new(7.078e6, 0.0, 0.0),
+    cell: Vec3::new(6.378e6, 0.0, 0.0),
+    zenith: Vec3::new(1.0, 0.0, 0.0),
+};
+let (eps, alpha, range) = (10f64.to_radians(), 30f64.to_radians(), 7.0e5);
+let mask = ElevationMask::new(eps)?;
+let cone = Cone::new(alpha)?;
+// Overhead the elevation is 90°, so g = |d|·(1 − sin ε); the cell is on the cone's axis, so
+// g = |d|·(1 − cos α).
+assert!((mask.g(&geom) - range * (1.0 - eps.sin())).abs() < 1e-6);
+assert!((cone.g(&geom) - range * (1.0 - alpha.cos())).abs() < 1e-6);
+// `And` is the minimum of the two, and the cell is covered.
+let both = And(mask, cone);
+assert_eq!(both.g(&geom), mask.g(&geom).min(cone.g(&geom)));
+assert!(both.covered(&geom));
+Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 ## Licence
 
 Licensed under either of [Apache-2.0](https://github.com/SpaceDataLab/spacelab/blob/main/LICENSE-APACHE) or

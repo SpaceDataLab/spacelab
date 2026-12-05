@@ -26,6 +26,28 @@ use crate::{
 /// anyway: this crate could not express a commanded pointing at all before, so "slewable" was a name
 /// rather than a capability. Use `spacelab_earth::geodetic_nadir` for the geodetic axis, or the
 /// commanded boresight for a real slew.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_core::Vec3;
+/// use spacelab_sensors::{AccessGeometry, AgileOptical, Cone, Constraint};
+///
+/// let satellite = Vec3::new(7.078e6, 0.0, 0.0);
+/// let at = |x: f64| AccessGeometry {
+///     satellite,
+///     cell: Vec3::new(x, 0.0, 0.0),
+///     zenith: Vec3::new(x.signum(), 0.0, 0.0),
+/// };
+/// let (nadir, antipode) = (at(6.378e6), at(-6.378e6));
+/// let slew = 45f64.to_radians();
+/// // The antipode is exactly on the nadir axis, so a bare cone "sees" it through the Earth ...
+/// assert!(Cone::new(slew)?.covered(&antipode));
+/// // ... and the instrument does not: the antipode is below its own horizon.
+/// let agile = AgileOptical::new(slew)?;
+/// assert!(agile.covered(&nadir) && !agile.covered(&antipode));
+/// # Ok::<(), spacelab_sensors::SensorError>(())
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AgileOptical {
     cone: Cone,

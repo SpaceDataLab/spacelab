@@ -35,6 +35,38 @@ const TAU: f64 = core::f64::consts::TAU;
 
 /// A single-track Flower Constellation: `satellites` spacecraft sharing one `(Np, Nd)` repeating
 /// orbit of shape `(e, i, ω)`, uniformly time-phased along the common ground track.
+///
+/// # Example
+///
+/// ```
+/// use core::f64::consts::TAU;
+/// use spacelab_constellation::FlowerConstellation;
+/// use spacelab_core::Angle;
+///
+/// let zero = Angle::from_radians(0.0);
+/// let day = 86_164.0; // a sidereal day, s, rounded
+/// let flower = FlowerConstellation {
+///     petals: 15,
+///     days: 1,
+///     satellites: 5,
+///     eccentricity: 0.05,
+///     inclination: Angle::from_degrees(50.0),
+///     arg_periapsis: Angle::from_degrees(270.0),
+///     raan: zero,
+///     mean_anomaly: zero,
+///     frame_rate: TAU / day,
+///     mu: 3.986e14,
+/// };
+/// let mut sats = Vec::new();
+/// flower.generate(|e| sats.push(e));
+/// // The track repeats: Np = 15 periods last Nd = 1 turn of the frame.
+/// assert!((15.0 * sats[0].period() / day - 1.0).abs() < 1e-12);
+/// // Every satellite is the reference time-shifted along the track: Np·ΔΩ + Nd·ΔM ≡ 0 (mod 2π).
+/// for e in &sats {
+///     let off = (15.0 * e.raan.radians() + e.mean_anomaly().radians()).rem_euclid(TAU);
+///     assert!(off.min(TAU - off) < 1e-12);
+/// }
+/// ```
 #[derive(Clone, Copy, Debug)]
 pub struct FlowerConstellation {
     /// `Np` — satellite revolutions per repetition (petals, before reduction by `gcd(Np, Nd)`).

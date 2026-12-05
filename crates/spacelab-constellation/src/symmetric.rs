@@ -81,6 +81,33 @@ pub enum Symmetry {
 }
 
 /// A kinematically-regular constellation: the orbit of `seed` under `symmetry`.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_constellation::{KinematicallyRegular, PointGroup, Symmetry};
+/// use spacelab_core::Angle;
+/// use spacelab_elements::KeplerianElements;
+///
+/// let seed = KeplerianElements {
+///     semi_major_axis: 1.8e7,
+///     eccentricity: 0.1,
+///     inclination: Angle::from_degrees(50.0),
+///     raan: Angle::from_degrees(0.0),
+///     arg_periapsis: Angle::from_degrees(30.0),
+///     true_anomaly: Angle::from_degrees(0.0),
+///     mu: 3.986e14,
+/// };
+/// let octahedral = KinematicallyRegular { seed, symmetry: Symmetry::Group(PointGroup::Octahedral) };
+/// let mut sats = Vec::new();
+/// octahedral.generate(|e| sats.push(e));
+/// assert_eq!(sats.len(), 24);
+/// // A rotation keeps the energy and |h| of the two-body orbit, so every image has the seed's a and e.
+/// for e in &sats {
+///     assert!((e.semi_major_axis / seed.semi_major_axis - 1.0).abs() < 1e-12);
+///     assert!((e.eccentricity - seed.eccentricity).abs() < 1e-12);
+/// }
+/// ```
 #[derive(Clone, Copy, Debug)]
 pub struct KinematicallyRegular {
     /// The generating satellite `s₀`.

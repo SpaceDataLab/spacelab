@@ -34,6 +34,46 @@ const TAU: f64 = core::f64::consts::TAU;
 
 /// A 2-D Lattice Flower Constellation: `orbits · sats_per_orbit` satellites sharing one orbit shape,
 /// placed on the `(Ω, M)` lattice fixed by the configuration number.
+///
+/// # Example
+///
+/// ```
+/// use core::f64::consts::TAU;
+/// use spacelab_constellation::{LatticeFlower, Walker, WalkerPattern};
+/// use spacelab_core::Angle;
+///
+/// let (a, mu, i, zero) = (2.96e7, 3.986e14, Angle::from_degrees(56.0), Angle::from_radians(0.0));
+/// let lattice = LatticeFlower {
+///     orbits: 3,
+///     sats_per_orbit: 8,
+///     config: 1,
+///     semi_major_axis: a,
+///     eccentricity: 0.0,
+///     inclination: i,
+///     arg_periapsis: zero,
+///     raan0: zero,
+///     mu,
+/// };
+/// let walker = Walker {
+///     pattern: WalkerPattern::Delta,
+///     inclination: i,
+///     planes: 3,
+///     per_plane: 8,
+///     phasing: 1,
+///     semi_major_axis: a,
+///     mu,
+/// };
+/// let (mut from_lattice, mut from_walker) = (Vec::new(), Vec::new());
+/// lattice.generate(|e| from_lattice.push(e));
+/// walker.generate(|e| from_walker.push(e));
+/// // A circular lattice (No, Nso, Nc) = (P, S, F) is the Walker Delta T/P/F, satellite for satellite.
+/// let same = |x: f64, y: f64| (x - y).rem_euclid(TAU).min((y - x).rem_euclid(TAU)) < 1e-12;
+/// assert_eq!((from_lattice.len(), from_walker.len()), (24, 24));
+/// for (l, w) in from_lattice.iter().zip(&from_walker) {
+///     assert!(same(l.raan.radians(), w.raan.radians()));
+///     assert!(same(l.true_anomaly.radians(), w.true_anomaly.radians()));
+/// }
+/// ```
 #[derive(Clone, Copy, Debug)]
 pub struct LatticeFlower {
     /// `No` — number of right-ascension slots (distinct RAAN values).

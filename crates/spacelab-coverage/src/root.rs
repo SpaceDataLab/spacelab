@@ -104,6 +104,22 @@ pub enum RootError {
 /// # Panics
 ///
 /// Does not panic. A non-finite `f` value ends the loop at the current bracket rather than looping.
+///
+/// # Example
+///
+/// ```
+/// use core::f64::consts::FRAC_PI_2;
+/// use spacelab_coverage::brent;
+///
+/// // cos x changes sign once on [0, 2], at π/2.
+/// let tol = 1e-12;
+/// let root = brent(f64::cos, 0.0, 2.0, tol)?;
+/// assert!(root.lo <= FRAC_PI_2 && FRAC_PI_2 <= root.hi);
+/// assert!(root.f_lo > 0.0 && root.f_hi < 0.0);
+/// // The bracket is as narrow as promised: tol plus the floating-point floor 4ε|x|.
+/// assert!(root.width() <= tol + 4.0 * f64::EPSILON * 2.0);
+/// # Ok::<(), spacelab_coverage::RootError>(())
+/// ```
 #[allow(clippy::many_single_char_names)] // a, b, c, d, e, p, q, r, s are the algorithm's own names
 pub fn brent<F: FnMut(f64) -> f64>(
     mut f: F,

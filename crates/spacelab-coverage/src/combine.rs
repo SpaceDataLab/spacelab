@@ -34,6 +34,19 @@ pub fn merge_windows(windows: &mut Vec<Window>) {
 
 /// The coverage metrics of the *union* of `windows` over `[t0, t1]` — the combined schedule of a
 /// constellation. Merges in place, then measures the gaps.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_coverage::{Window, combined_metrics};
+///
+/// // Two satellites whose passes overlap: one covers [0, 60], the other [50, 100].
+/// let mut windows = vec![Window { rise: 50.0, set: 100.0 }, Window { rise: 0.0, set: 60.0 }];
+/// let m = combined_metrics(&mut windows, 0.0, 100.0);
+/// // Their union is the whole span: full coverage and no gap.
+/// assert_eq!(windows, vec![Window { rise: 0.0, set: 100.0 }]);
+/// assert_eq!((m.coverage_fraction, m.max_gap), (1.0, 0.0));
+/// ```
 #[must_use]
 pub fn combined_metrics(windows: &mut Vec<Window>, t0: f64, t1: f64) -> CoverageMetrics {
     merge_windows(windows);

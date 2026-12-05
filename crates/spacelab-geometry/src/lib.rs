@@ -6,6 +6,22 @@
 //! - [`sphere`] — spherical Delaunay and its dual Voronoi diagram, from the 3-D hull of unit vectors.
 //!
 //! `no_std` + `alloc` + `libm`, no external dependencies.
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_geometry::{Triangulation, convex_hull_2d};
+//!
+//! // A unit square and its centre.
+//! let points = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0], [0.5, 0.5]];
+//! // The centre is interior, so the hull is the four corners, counter-clockwise.
+//! let hull = convex_hull_2d(&points)?;
+//! assert_eq!(hull, vec![0, 1, 2, 3]);
+//! // Euler's formula: n points with h on the hull triangulate into 2n − 2 − h triangles.
+//! let mesh = Triangulation::new(&points)?;
+//! assert_eq!(mesh.triangles().len(), 2 * points.len() - 2 - hull.len());
+//! Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 
 #![cfg_attr(not(any(test, feature = "std")), no_std)]
 
@@ -60,3 +76,8 @@ impl core::fmt::Display for GeometryError {
 }
 
 impl core::error::Error for GeometryError {}
+
+// The README's example, run by `cargo test --doc` as crates.io shows it (tools/gen-readme.py).
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

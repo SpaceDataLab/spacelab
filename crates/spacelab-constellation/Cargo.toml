@@ -14,7 +14,7 @@ categories = ["aerospace", "aerospace::simulation", "science"]
 exclude.workspace = true
 
 [package.metadata.docs.rs]
-features = ["std"]
+all-features = true
 
 [features]
 # `std` enables the design-time coverage analysis (the α-characteristic), which allocates; the

@@ -64,6 +64,22 @@ impl Window {
 /// open/close at
 /// Brent-refined crossings; a window already open at `t0` or
 /// still open at `t1` is clamped to the scan bound. `no_std`, no allocation — each window via `emit`.
+///
+/// # Example
+///
+/// ```
+/// use core::f64::consts::{FRAC_PI_2, TAU};
+/// use spacelab_coverage::windows;
+///
+/// // g = cos t, whose rate is bounded by 1, is non-negative on [0, π/2] and [3π/2, 2π].
+/// let mut found = Vec::new();
+/// windows(f64::cos, 1.0, 0.0, TAU, 1e-12, |w| found.push(w));
+/// assert_eq!(found.len(), 2);
+/// // The first is open at the scan start, the last still open at its end; both clamp.
+/// assert_eq!((found[0].rise, found[1].set), (0.0, TAU));
+/// assert!((found[0].set - FRAC_PI_2).abs() < 1e-11);
+/// assert!((found[1].rise - 3.0 * FRAC_PI_2).abs() < 1e-11);
+/// ```
 pub fn windows<G, E>(mut g: G, max_rate: f64, t0: f64, t1: f64, tol: f64, mut emit: E)
 where
     G: FnMut(f64) -> f64,

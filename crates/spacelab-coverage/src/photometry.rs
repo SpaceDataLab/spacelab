@@ -247,6 +247,23 @@ impl PhaseFunction {
 /// The classical form `m = m₀ + 5 log₁₀(r·R) + f(α)` with the reference folded into `m₀`, which for
 /// a resident space object means a magnitude quoted at a stated range — 1000 km is the usual choice
 /// — and a stated phase angle, conventionally 90°.
+///
+/// # Example
+///
+/// ```
+/// use core::f64::consts::{FRAC_PI_2, PI};
+/// use spacelab_coverage::{PhaseFunction, StandardMagnitude};
+///
+/// // The diffuse (Lambert) sphere: Φ(0) = 1 at opposition, Φ(π/2) = 1/π.
+/// let lambert = PhaseFunction::DiffuseSphere;
+/// assert!((lambert.at(0.0) - 1.0).abs() < 1e-15 && (lambert.at(FRAC_PI_2) - 1.0 / PI).abs() < 1e-15);
+/// // Magnitude 5 at 1000 km and 90° phase. Ten times farther is 100 times less flux: 5 magnitudes.
+/// let object = StandardMagnitude::at_1000_km(5.0);
+/// assert!((object.apparent(1.0e6, FRAC_PI_2) - 5.0).abs() < 1e-12);
+/// assert!((object.apparent(1.0e7, FRAC_PI_2) - 10.0).abs() < 1e-12);
+/// // At opposition the lit face is π times brighter than at 90°: 2.5·log₁₀ π magnitudes.
+/// assert!((object.apparent(1.0e6, 0.0) - (5.0 - 2.5 * PI.log10())).abs() < 1e-12);
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct StandardMagnitude {
     /// Apparent V magnitude at `reference_range` and `reference_phase`.

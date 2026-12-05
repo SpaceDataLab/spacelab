@@ -49,6 +49,28 @@ use crate::{AccessGeometry, Constraint, OrbitBound, SensorError};
 /// [`ElevationMask::new`]; the same test pins that route against refracting every sample, and what
 /// separates them is the 3.7" between the Saemundsson and Bennett fits, not an approximation in the
 /// shift.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_core::Vec3;
+/// use spacelab_sensors::elevation::elevation;
+/// use spacelab_sensors::{AccessGeometry, Constraint, ElevationMask};
+///
+/// let (r_earth, h, eps) = (6.378e6, 7.0e5, 10f64.to_radians());
+/// // SMAD's footprint edge: the Earth-central angle λ = acos(R cos ε / (R + h)) − ε.
+/// let lambda = (r_earth * eps.cos() / (r_earth + h)).acos() - eps;
+/// let zenith = Vec3::new(lambda.cos(), lambda.sin(), 0.0);
+/// let geom = AccessGeometry {
+///     satellite: Vec3::new(r_earth + h, 0.0, 0.0),
+///     cell: zenith.scale(r_earth),
+///     zenith,
+/// };
+/// // On the edge the satellite stands exactly ε above the horizon, and g crosses zero.
+/// assert!((elevation(geom.satellite, geom.cell, geom.zenith) - eps).abs() < 1e-12);
+/// assert!(ElevationMask::new(eps)?.g(&geom).abs() < 1e-6); // metres, of a ~2000 km range
+/// # Ok::<(), spacelab_sensors::SensorError>(())
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ElevationMask {
     sin_min: f64,

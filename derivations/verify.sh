@@ -1461,6 +1461,7 @@ if have maxima; then
     mac_zeros gaussian_scores.mac 18 "the normal CRPS's closed form from E|X - y| - E|X - X'|/2, its derivative and its value at 0 against the defining integral, the log score, and the convexity of the continuous sigma's fit"
     mac_zeros central_difference.mac 3 "the nine-node central difference: its weights exact to degree 8, the Lagrange slope at the centre, the first missed term -h^8 f^(9)/630"
     mac_zeros drag_error_growth.mac 6 "a constant along-track force in Clohessy-Wiltshire and in mean elements: the along-track error of a density error eps grows as (3/2) eps a_D t^2"
+    mac_zeros drag_weighted_drift.mac 8 "a density error's along-track drift as one weighted integral: the order swap, Kepler's dn/da, the chain to -(3/2) n int (T - tau) adot0 eps, the constant case, and the first-order ratio 1 + (5/3)(1 + eps/2) u"
     mac_zeros sdtm_ablation.mac 12 "SDTM-1's ablation ladder: each rung is the one above it in a limit; share, kappa -> 0, D, H_s -> inf, the kernel's fast time and the filter's time -> 0, the storm regressors with the state"
     mac_zeros density_calibration_ridge.mac 104 "the ridge calibration fit solves its normal equations exactly"
     mac_zeros wind_model_vsh.mac 222 "the vector spherical harmonic basis by Rodrigues' formula; the ridge stationarity"
@@ -1650,7 +1651,7 @@ if have gp; then
         soc_street_geometry flower_phasing draim_tetrahedral shell_surveillance analysis_alpha_closed_form analysis_alpha_exact kfold_coverage_area walker_min_separation outward_rounding repeat_track_gaps long_run_coverage \
         rk4_order rkn1210_order gauss_jackson8_generating symplectic_composition taylor_jet_recurrences \
         cr3bp cr3bp_variational cw lowthrust optimal_pmp lambert_universal lambert_izzo gpu_porkchop gpu_screen_bound iod_classical patched_conics \
-        targeting_hohmann powered_zem_zev edl_allen_eggers sdtm_uncertainty sdtm_no_cooling sdtm_flux_excess sdtm_storm_gain sdtm_solar_wind sdtm_ablation sdtm_no_step sdtm_column sdtm_composition sdtm_overcooling sdtm_nitric_flux sdtm_flux_memory sdtm_profile_identifiability gaussian_scores drag_error_growth central_difference \
+        targeting_hohmann powered_zem_zev edl_allen_eggers sdtm_uncertainty sdtm_no_cooling sdtm_flux_excess sdtm_storm_gain sdtm_solar_wind sdtm_ablation sdtm_no_step sdtm_column sdtm_composition sdtm_overcooling sdtm_nitric_flux sdtm_flux_memory sdtm_profile_identifiability gaussian_scores drag_error_growth drag_weighted_drift central_difference \
         density_calibration_ridge \
         wind_model_vsh attitude_law_frames analytic_ephemeris eclipse_beta node_local_time launch_injection thermosphere_legendre_terms nrlmsise00_flux_domain \
         chi_square_quantiles robust_weights se3_exponential log1p_expm1_sites particle_resampling sampling_transforms \

@@ -1,0 +1,74 @@
+/* The along-track drift of a density error as one weighted integral: plans/18 Ф23.AH (F81).
+
+   A density error eps(t) = rho_model/rho_measured - 1 on a near-circular orbit of mean motion n changes the
+   decay rate of the semi-major axis from adot0 (under the measured density, negative) to adot0 (1 + eps):
+   drag is linear in the density, so the error in the rate is eps adot0 to first order. The along-track
+   displacement it leaves after a time T is
+
+       delta_s(T) = -(3/2) n int_0^T (T - tau) adot0(tau) eps(tau) dtau,
+
+   a model that is too dense runs ahead. This file shows, each line printing `<name>: 0`:
+     1-3. the order swap: int_0^T int_0^t g dtau dt = int_0^T (T - tau) g dtau for any g, by both sides'
+          value at T = 0 and their derivative in T (Leibniz), and on three closed-form g by integrating both;
+     4.   Kepler's third law: dn/da = -(3/2) n/a, so a drift Delta a(t) moves the along-track position by
+          a int Delta n dt = -(3/2) n int Delta a dt;
+     5.   the chain: Delta a(t) = int_0^t eps adot0 dtau, then 4, then 1, gives delta_s(T) above;
+     6.   with eps and the drag acceleration f_d constant, Gauss's adot0 = 2 f_d/n turns it into §10.56's
+          secular term -(3/2) eps f_d T^2 (derivations/drag_error_growth.mac, item 6);
+     7-8. the first-order claim. With adot0 = -c and eps constant the drift has a closed form; over the
+          integrated decay u = c T/a it is the formula times 1 + (5/3)(1 + eps/2) u + O(u^2), so the formula
+          neglects a relative (5/3)(1 + eps/2) u. At u = 2e-4 to 8e-4, the decay over 1 to 3 days that plan 18's
+          review gives, and eps = 1, that is 5.0e-4 to 2.0e-3.
+   derivations/drag_weighted_drift.gp checks 1-3 by quadrature at 60 digits and 7-8 on the closed form.
+
+   Run: timeout --kill-after=10 300 maxima --very-quiet -Q -b derivations/drag_weighted_drift.mac </dev/null */
+
+ratprint : false$
+display2d : false$
+linel : 200$
+assume(T > 0, t > 0, w > 0, n > 0, a > 0, c > 0, mu > 0)$
+
+/* 1-3. The order swap. */
+lhs : 'integrate('integrate(g(tau), tau, 0, t), t, 0, T)$
+rhs : 'integrate((T - tau)*g(tau), tau, 0, T)$
+print("1 the two sides agree at T = 0 and in their first derivative:",
+      ratsimp(subst(T = 0, lhs) - subst(T = 0, rhs))^2 + ratsimp(diff(lhs, T) - diff(rhs, T))^2)$
+swap(gg) := ratsimp(integrate(integrate(gg, tau, 0, t), t, 0, T) - integrate((T - tau)*gg, tau, 0, T))$
+print("2 on g = exp(k tau) and on g = tau^3 - 2 tau:",
+      ratsimp(swap(exp(k*tau)))^2 + ratsimp(swap(tau^3 - 2*tau))^2)$
+print("3 on g = cos(w tau) (1 + tau):", trigsimp(swap(cos(w*tau)*(1 + tau))))$
+
+/* 4. Kepler's third law. */
+nn(x) := sqrt(mu/x^3)$
+print("4 dn/da = -(3/2) n/a:", ratsimp(diff(nn(x), x) + 3/2*nn(x)/x))$
+
+/* 5. The chain, with Delta a(t) = int_0^t adot0 eps dtau and n held at the reference orbit's. */
+da(t) := 'integrate(ad(tau)*ep(tau), tau, 0, t)$
+chain : a*'integrate(-(3/2)*(n/a)*da(t), t, 0, T)$
+formula : -(3/2)*n*'integrate((T - tau)*ad(tau)*ep(tau), tau, 0, T)$
+print("5 the chain gives delta_s:",
+      ratsimp(subst(T = 0, chain) - subst(T = 0, formula))^2 + ratsimp(diff(chain, T) - diff(formula, T))^2)$
+
+/* 6. §10.56's constant case: adot0 = 2 f_d/n, eps constant. */
+const : -(3/2)*n*integrate((T - tau)*(2*fd/n)*e0, tau, 0, T)$
+print("6 the constant case is -(3/2) eps f_d T^2:", ratsimp(const + 3/2*e0*fd*T^2))$
+
+/* 7-8. The first-order claim. a0(t) = a - c t under the measured density, a1(t) = a - c (1 + e0) t under the
+   model's; the exact along-track drift is a int_0^T (n(a1) - n(a0)) dt, n(x) = sqrt(mu/x^3). */
+prim(k) := 2*sqrt(mu)/k*((a - k*T)^(-1/2) - a^(-1/2))$
+print("7 the closed-form integral of n(a - k t):",
+      ratsimp(radcan(diff(prim(k), T) - nn(a - k*T)))^2 + ratsimp(subst(T = 0, prim(k)))^2)$
+exact : a*(prim(c*(1 + e0)) - prim(c))$
+first : -(3/2)*nn(a)*integrate((T - tau)*(-c)*e0, tau, 0, T)$
+/* Ratio in u = c T/a: c = u a/T. */
+ratio : radcan(subst(c = u*a/T, exact/first))$
+series : taylor(ratio, u, 0, 1)$
+print("8 the ratio is 1 + (5/3)(1 + eps/2) u + O(u^2):",
+      ratsimp(radcan(coeff(series, u, 0) - 1))^2 + ratsimp(radcan(coeff(series, u, 1) - 5/3*(1 + e0/2)))^2)$
+
+/* The size at the decays of 1 to 3 days, with eps = 1. */
+fpprec : 40$
+for uu in [2/10000, 8/10000] do
+  print("u =", float(uu), ": exact/first - 1 at eps = 1:",
+        float(bfloat(subst([u = uu, e0 = 1], ratio) - 1)),
+        "; (5/3)(3/2) u:", float(5/2*uu))$

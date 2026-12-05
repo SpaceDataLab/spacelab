@@ -29,7 +29,7 @@ let itrf = to_itrf.state(s);
 // The rotation keeps |r|, and the ω × r term moves the point at ω|r| over the turning Earth.
 assert!((itrf.position.vector.norm() - 7.0e6).abs() < 1e-8);
 assert!((itrf.velocity.vector.norm() - EARTH_ROTATION_RATE * 7.0e6).abs() < 1e-11);
-// The inverse transform restores the state (derivations/frame_transform.mac).
+// The inverse transform restores the state, position and velocity.
 let back = to_itrf.inverse().state(itrf);
 assert!((back.position.vector - s.position.vector).norm() < 1e-8);
 assert!(back.velocity.vector.norm() < 1e-11);

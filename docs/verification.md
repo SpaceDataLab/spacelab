@@ -890,8 +890,8 @@ reachable, and §10.10 is its verdict, its splits and its envelope.
 | USGS Dst as the storm driver | whether the open `Dst` is what JB2008's 23.7 % is made of — JB2008 is the only `Dst`-driven model (Ф23.B, first step) | `--dst`: the screened hourly Dst4 depression drives the kernel, against the same fit on `ap`, held out by calendar month | **no.** Worse on every aggregate: held-out spread 10.8 → 13.3 %, mean peak error 0.35 → **0.64**, LOSMO 21.9 → 23.4 %; the kernel collapses to 0.02 / 1.02 h because `Dst` already carries the ring current's memory (§10.15) | tools/gen_sdtm_coefficients.py |
 | SDTM-1 on held-out missions | Ф15.E's gate: a model fitted on some missions must transfer to a mission it never saw, and beat NRLMSISE-00 in every bin | the shipped form refitted on the whole TU Delft archive (§10.20), one mission family held out at a time, against NRLMSISE-00 `ap[]` on the same 365 146 rows | pooled **22.9 %** (bar 25.5 %), worst edge 36.5 % (bar 40 %); **fails one bin**: `Ap` ≥ 50, 36.5 % against NRLMSISE-00's 35.4 % (§10.21, rerun with Ф23.AJ's refusal) | tools/fit-sdtm-corpus.py |
 | SDTM-1 storms on held-out missions | Ф15.H: onset ±3 h, recovery ±6 h, peak within ±25 % on storms the model never saw | Bruinsma & Laurens (2024)'s protocol on all 203 covered storms since 2000 (627 comparisons), each satellite from the fold that held its family out, against NRLMSISE-00 `ap[]` on the same rows | **not passed**: 65 / 76 / **44 %** of comparisons (NRLMSISE-00 64 / 78 / 15 %); median peak ratio 0.98, but 0.73 at `ap` ≥ 300 (§10.22, rerun with Ф23.AJ's refusal) | tools/fit-sdtm-corpus.py |
-| SDTM-1 storm regressor on the corpus | whether the storm term's shape, not a missing state equation, caps the storm-day level and the largest peaks | `storm-log1`, `storm-log` (a, a²) and `storm2` (linear + square), same folds, rows and storm protocol | **a trade-off, not a winner**: `storm-log` passes all of Ф15.E (30.6 % vs NRLMSISE-00's 35.4 % at `Ap` ≥ 50) and drops the peak to 27 % within ±25 % (median 0.65); `storm-log1` keeps 43 % and 0.98 (§10.23) | tools/fit-sdtm-corpus.py |
-| SDTM-1 with nitric-oxide cooling | Ф23.B: a heating + NO-cooling state in place of the storm kernel — the step, its fixed points and its error order derived before it is fitted | `derivations/sdtm_no_cooling.mac` (12 identities at 0, local error from `h³`) and `sdtm_no_cooling.gp` (60 digits); the §10.21 folds and §10.22 storms on both thinning phases | **Ф15.E passes all three** (23.1 % pooled; 30.3 % vs NRLMSISE-00's 35.4 % at `Ap` ≥ 50); storms: `ap` ≥ 300 peak 0.97, recovery ±6 h 80 %; peak ±25 % 40 % with the typical storm overshot (1.13) (§10.24) | tools/fit-sdtm-corpus.py, derivations/sdtm_no_cooling.mac |
+| SDTM-1 storm regressor on the corpus | whether the storm term's shape, not a missing state equation, caps the storm-day level and the largest peaks | `storm-log1`, `storm-log` (a, a²) and `storm2` (linear + square), same folds, rows and storm protocol | **a trade-off, not a winner**: `storm-log` passes all of Ф15.E (30.6 % vs NRLMSISE-00's 35.4 % at `Ap` ≥ 50) and drops the peak to 28 % within ±25 % (median 0.65); `storm-log1` keeps 44 % and 0.98 (§10.23) | tools/fit-sdtm-corpus.py |
+| SDTM-1 with nitric-oxide cooling | Ф23.B: a heating + NO-cooling state in place of the storm kernel — the step, its fixed points and its error order derived before it is fitted | `derivations/sdtm_no_cooling.mac` (12 identities at 0, local error from `h³`) and `sdtm_no_cooling.gp` (60 digits); the §10.21 folds and §10.22 storms on both thinning phases | **Ф15.E passes all three** (22.4 % pooled; 30.3 % vs NRLMSISE-00's 35.4 % at `Ap` ≥ 50); storms: `ap` ≥ 300 peak 0.97, recovery ±6 h 80 %; peak ±25 % 40 % with the typical storm overshot (1.13) (§10.24) | tools/fit-sdtm-corpus.py, derivations/sdtm_no_cooling.mac |
 | SDTM-1 on the drag path | a fitted field is not a force model: the `Atmosphere` the STM reads must be the field, and its gradient the field's own | the wrapper against the field at the named point, the dual gradient against the analytic `dρ/dz`, the boundary degeneracy, a 6015-point positivity sweep, and `CalibratedAtmosphere` over it | bit-equal value; gradient < **1e-14** relative; `1/H` finite and positive everywhere, smallest ρ **9.0e-33 kg/m³**; no second model evaluation and no fallback arm, unlike the other three wrappers | src/sdtm/atmosphere.rs |
 | SDTM-1's altitude convention | the conventions of the file a model was fitted to are part of its parameters, and nothing that round-trips a model against itself checks them | the fit's own input column against the docstring: TU Delft column 4 is "Altitude (m), GRS80" | the docstring said a spherical datum; the fit used geodetic height. **21.371 km** apart at the equator, a factor of **1.44** in density at 400 km. Corrected, and `SdtmAtmosphere` removes the choice from the caller | src/sdtm/mod.rs |
 | SDTM-1 in both bridges | #319's defect is a capability that reaches one bridge and not the other | the same four names defined, registered and exercised on both sides, enforced by a test that reads both files | 4 of 4 name-for-name; `just capi` **12/12** across C99–C23 × C++20–C++26 × throw/nothrow × `-fshort-enums`; the kernel's unit gain and the interval's multiplicativity pinned as exact equalities in C, C++ and Python | tests/bridge_parity.rs, tests/c/smoke.c, tests/bindings.py |
@@ -900,32 +900,32 @@ reachable, and §10.10 is its verdict, its splits and its envelope.
 | SDTM-1 operational latency and forecast | a density at the newest epoch one fetched file supports, and a measured baseline past it | the feed's last measured day against the download's own timestamp; persistence and 27-day recurrence scored by lead over 420 origins | **1 day** behind a 2026-09-14 fetch (2 behind a 2026-08-10 one); recurrence overtakes persistence at lead **8** in F10.7 and lead **2** in `Ap`, and the two coincide exactly at lead 27 | tests/operational_path.rs |
 | SDTM-1 fitted field — Rust against the generator | the fit is done in Python and the evaluator in Rust; two implementations of one model | `tools/fit-sdtm-corpus.py`'s own values at 64 of the geometries it fitted on, every field written at round-trip precision | worst `T∞` **1.923e-15**, worst ρ **1.168e-14** relative (tolerances 1e-12 / 1e-11) | tests/sdtm_reference.rs |
 | SDTM-1 shipped corpus field | the §10.24 form, fitted on all eight satellites and shipped; the storm state's Rust step against the CAS; the history it needs measured | `derivations/sdtm_no_cooling.mac`'s 30-digit steps; the fit's own state against a truncated history over every 3-hour interval of the corpus span; the held-out-family residual | step to 1e-13 rel; `HISTORY` 120 intervals (worst 0.0063 `ap` times the largest storm gain, §10.28); 90 % interval covers 87.8–99.6 % of each held-out family and 89.0–90.9 % of each regime; **2024-05-10 36.2 %** (§10.28) | src/sdtm/mod.rs, tools/fit-sdtm-corpus.py |
-| SDTM-1 saturated flux excess | the daily excess `d` entering `T∞` as `D·tanh(d/D)`, `D` fitted in every fold; the form and its rewrite of the flux against the CAS | `derivations/sdtm_flux_excess.mac` (10 identities, 30-digit values) and `.gp` at 60 digits; the held-out-family residual by `d` | values to 1e-15; `D` 0.266–0.270 across folds; held-out MAPE 23.1 → 21.5 %, `d ≥ 0.7` 167 → 25.0 %, `Ap ≥ 50` 30.3 → 28.5 %; campaign 23.2 → 21.9 %; high-flux storm cell still 83.5 % at 90 % (§10.26) | src/sdtm/mod.rs, tools/fit-sdtm-corpus.py |
+| SDTM-1 saturated flux excess | the daily excess `d` entering `T∞` as `D·tanh(d/D)`, `D` fitted in every fold; the form and its rewrite of the flux against the CAS | `derivations/sdtm_flux_excess.mac` (10 identities, 30-digit values) and `.gp` at 60 digits; the held-out-family residual by `d` | values to 1e-15; `D` 0.266–0.270 across folds; held-out MAPE 22.4 → 21.5 %, `d ≥ 0.7` 79 → 24.5 %, `Ap ≥ 50` 30.3 → 28.5 %; campaign 23.2 → 21.9 %; high-flux storm cell still 83.5 % at 90 % (§10.26) | src/sdtm/mod.rs, tools/fit-sdtm-corpus.py |
 | SDTM-1 storm response against the solar flux | Ф23.B: the minor-storm overshoot of §10.24, split by type, epoch and flux before a remedy is chosen | the 630 corpus storm comparisons by F10.7a; sixteen storm terms and fits on the same folds, both thinning phases for the winner | the overshoot is a **flux trend**, median peak 0.71 below F10.7a = 80 to 2.36 above 200; the storm state scaled by `(F10.7a/150)^κ` inside `a`, `κ` −1.26 to −1.32 in every fold, flattens it (1.01 … 1.19): peaks within ±25 % 246 → **357** of 630, median 1.00, the eight storms 37.7 → 26.7 %, pooled 21.5 → 20.8 %; the `ap` ≥ 300 median falls 0.96 → 0.63 (§10.27) | tools/fit-sdtm-corpus.py |
 | SDTM-1 storm flux gain, shipped | Ф23.B step 6: `sdtm::StormGain`, the storm driver times `(F10.7a/150)^κ`, in the evaluator and the refitted field; its algebra against the CAS | `derivations/sdtm_storm_gain.mac` (9 identities, 30-digit values) and `.gp` at 60 digits; the §10.2 campaign; held-out coverage per regime | values to 1e-15; `κ` −1.2993; in sample 20.9 → 20.4 %, held out 21.5 → 20.8 %; campaign 21.9 → 21.5 %, storm time 33.5 → **28.5 %** (JB2008 31.0 %); Ф15.H peak error 39.3 → 26.2 % in sample (JB2008 23.7 %); campaign coverage 89.5 % pooled, high-flux storm cell **80.8 %** (§10.28) | src/sdtm/mod.rs, tools/fit-sdtm-corpus.py |
 | SDTM-1 where it is recommended | Ф23.H: D-5 recommends SDTM-1 inside its fitted envelope, so the envelope is data and the recommendation reachable from both bridges | `sdtm::coefficients::ENVELOPE`, written by `--emit` from the fitted rows; `Envelope::contains` at both closed ends and at NaN; the 64 reference rows inside it; each bridge's SDTM-1 drag constructor against `Drag<SdtmAtmosphere>` built from the crate's types | 224.660–545.488 km, F10.7a 65.8–231.9; the re-emitted field bit-identical; both constructors within 1e-6 m of the crate's system after an hour; `just capi` **12/12** (§10.29) | src/sdtm/mod.rs, tests/sdtm_reference.rs, spacelab-python/src/lib.rs, spacelab-capi/src/lib.rs |
 | SDTM-1 at the largest storms | Ф23.B step 7: the peak deficit at first-day mean `ap` ≥ 120 after §10.28, located before a remedy, then two storm states and an hourly driver held out on the same folds | the 630 comparisons by the storm's first-day mean `ap`, phase and satellite; nitric oxide driven by `mix·H + (1 − mix)·D` and a fast uncooled mode `(1 − w)·D + w·F`, each fitted and fixed, both reducing to the shipped form bit for bit; the cooling state on GFZ's hourly `ap60`; the mixed step against RK4 in Maxima | the deficit is at the **peak**: on time (1.5 h), phase 3 9–10 % under, peak 0.64 at ≥ 180; the satellites of one storm agree, the storms do not (medians 0.365–1.51); `mix` fits to 1.000 and the fast mode to its bound, and fixed neither moves ≥ 180 (0.630–0.642); `ap60` gives 0.71, 449 against 429 peaks within ±3 h, `Ap ≥ 50` 23.9 → 23.4 %, **not shipped** (D-26) (§10.30) | tools/fit-sdtm-corpus.py |
 | SDTM-1 driven by the solar wind | Ф23.B step 8: OMNI's hourly solar wind (CC0, IMF and plasma only) as the storm drive beside `ap60`, held out on §10.30's folds and storms | Newell's coupling mapped onto `ap60`'s distribution, its map checked against a second route on every hour; the drive `(1 − s)·ap60 + s·N` reducing to `--ap60` bit for bit at `s = 0`; `s` fitted and fixed at 1; the fit from two starts, chosen by training cost | `s` 0.478–0.524 in every fold; pooled 20.75 → **20.45 %**, peaks within ±25 % 367 → 375 and ±3 h 449 → 455, ≥ 180 0.71 → **0.94**, mean `|ln M/O|` lower in every bin; the plan's 16 **23.5 %** (JB2008 23.7 %); `Ap ≥ 50` 23.4 → 23.7 %; a second basin at nitric oxide 1 h, 1.2 % higher in cost; an opt-in reconstruction field (D-27, Ф23.I) (§10.31) | tools/fetch-omni.sh, tools/fit-sdtm-corpus.py |
 | SDTM-1 solar-wind field, shipped | Ф23.I (D-27): §10.31's drive as a second, opt-in field for reconstruction and nowcasting; the 3-hourly field stays the default | a 34-knot quantile map a caller can evaluate, refitted on §10.31's folds; Rust against the generator on 64 field rows and 384 synthetic hours (gaps, both ends of the map, due north, a zero field); Newell's coupling against `derivations/sdtm_solar_wind.mac` (8 identities, 30-digit values) and `.gp` at 60 digits; both bridges against the crate's types, the history they quote held to `HISTORY` | pooled **20.45 %** held out, equal to §10.31; peaks within ±3 h 455 → 461; `s` 0.500, `κ` −1.2794, in sample 20.0 %; `HISTORY` 336 hours; σ narrower in every cell, the worst family covering **78.2 %** of the low-flux active cell; `T∞` 2.0e-15, ρ 1.0e-14, the hourly path 7.4e-16, the coupling against the CAS 7.8e-16; `just capi` **12/12**; mutation 61 + 159 + 307 caught, **0** missed after one boundary test (§10.32) | src/sdtm/solar_wind.rs, tests/sdtm_solar_wind_reference.rs, spacelab-python/src/lib.rs, spacelab-capi/src/lib.rs, tools/fit-sdtm-corpus.py |
-| SDTM-1 by storm phase, in Wang et al. (2026)'s form | Ф23.C: §10.14's protocol scored per phase — onset, main and recovery, post-storm — on Wang et al.'s storms and satellites, so the article can set SDTM-1 beside their CCMC assessment | `storm_assessment` per phase against Maxima at 40 digits on a synthetic multiple-peak storm; the scorecard against Maxima on 114 records; both shipped fields' whole-storm counts reproduced | worst **3.8e-16** relative, kept pairs identical; 166 storms, 293 comparisons, held out by family: main and recovery `⟨O/C⟩` **1.022** (solar wind 1.007) against NRLMSISE-00's 1.111, post-storm 1.036 against 0.999; Wang et al.'s MSIS finding (20–30 % and 10 % low) is not reproduced: `⟨O/C⟩` 1.111 and 0.999 (§10.33) | tools/fit-sdtm-corpus.py |
-| SDTM-1 on named storms and post-storm targets | Ф23.D: the storms and the post-storm overcooling the drag literature names (D9-5, D9-7) as rows of the gate, held out by family, beside NRLMSISE-00 at the same samples | `case_change` against Maxima at 40 digits on three satellites' samples; the named storms from §10.33's records, whose four families' tables these runs reproduce byte for byte | worst **1.2e-15**, orbits identical; 12 May 2024 Swarm A, C, B measured −27.4, −25.1, −12.7 % (Ranjan et al. 22, 23, 11.37 %): SDTM-1 −3.6 to −4.1 %, NRLMSISE-00 +13 to +17 %, neither overcools; Halloween 2003 recovery −28 to −33 %: SDTM-1 −3.1 to +0.4 % (its daily excess saturated), NRLMSISE-00 −25 to −26 %; Starlink 2022 (`ap` 56) +99 to +123 %: SDTM-1 +83 to +113 % (84–92 % of it), NRLMSISE-00 +48 to +58 % (about half), the solar-wind field +140 to +188 % (an overshoot); SDTM-1's post-storm `⟨O/C⟩` 1.009–1.083 in every bin of the storm's peak `ap`, so overcooling is an event, not that phase's average (§10.34) | tools/fit-sdtm-corpus.py |
-| SDTM-1 without the time or the storm it saw | Ф30.B, Ф30.C: the frozen form on 38 declared splits, everything fitted rebuilt in each fold, intervals resampling whole days, rotations, years, storms and families, the difference paired | leak tests that fail on a deliberately leaked row, storm or map; the design effect and the cluster bootstrap's variance in Maxima (`derivations/cluster_design_effect.mac`, 13 identities, PARI agrees); a known `ρ` recovered on a synthetic series | reproduces §10.28's 20.8 / 21.0 / 50.1 %; rolling origin 25.8 %, one storm out 23.8 %, joint 21.8 %, against NRLMSISE-00's 52.6, 56.6, 73.4 %; two of eleven storms lost; difference to NRLMSISE-00 on years −29.25 [−42.63, −18.37], a design effect of 40; `ap60` is better than the shipped drive by +0.09 [+0.03, +0.15] (§10.36) | tools/evaluate-sdtm.py, tools/cluster-intervals.py |
+| SDTM-1 by storm phase, in Wang et al. (2026)'s form | Ф23.C: §10.14's protocol scored per phase — onset, main and recovery, post-storm — on Wang et al.'s storms and satellites, so the article can set SDTM-1 beside their CCMC assessment | `storm_assessment` per phase against Maxima at 40 digits on a synthetic multiple-peak storm; the scorecard against Maxima on 114 records; both shipped fields' whole-storm counts reproduced | worst **3.8e-16** relative, kept pairs identical; 165 storms, 291 comparisons, held out by family: main and recovery `⟨O/C⟩` **1.020** (solar wind 1.005) against NRLMSISE-00's 1.111, post-storm 1.035 against 0.999; Wang et al.'s MSIS finding (20–30 % and 10 % low) is not reproduced: `⟨O/C⟩` 1.111 and 0.999 (§10.33) | tools/fit-sdtm-corpus.py |
+| SDTM-1 on named storms and post-storm targets | Ф23.D: the storms and the post-storm overcooling the drag literature names (D9-5, D9-7) as rows of the gate, held out by family, beside NRLMSISE-00 at the same samples | `case_change` against Maxima at 40 digits on three satellites' samples; the named storms from §10.33's records, whose four families' tables these runs reproduce byte for byte | worst **1.2e-15**, orbits identical; 12 May 2024 Swarm A, C, B measured −27.4, −25.1, −12.7 % (Ranjan et al. 22, 23, 11.37 %): SDTM-1 −3.6 to −4.1 %, NRLMSISE-00 +13 to +17 %, neither overcools; Halloween 2003 recovery −28 to −33 %: SDTM-1 −3.1 to +0.4 % (its daily excess saturated), NRLMSISE-00 −25 to −26 %; Starlink 2022 (`ap` 56) +99 to +123 %: SDTM-1 +83 to +113 % (84–92 % of it), NRLMSISE-00 +48 to +58 % (about half), the solar-wind field +140 to +188 % (an overshoot); SDTM-1's post-storm `⟨O/C⟩` 1.004–1.083 in every bin of the storm's peak `ap`, so overcooling is an event, not that phase's average (§10.34) | tools/fit-sdtm-corpus.py |
+| SDTM-1 without the time or the storm it saw | Ф30.B, Ф30.C: the frozen form on 38 declared splits, everything fitted rebuilt in each fold, intervals resampling whole days, rotations, years, storms and families, the difference paired | leak tests that fail on a deliberately leaked row, storm or map; the design effect and the cluster bootstrap's variance in Maxima (`derivations/cluster_design_effect.mac`, 13 identities, PARI agrees); a known `ρ` recovered on a synthetic series | reproduces §10.28's 20.8 / 21.0 %, NRLMSISE-00 45.7 % with its refusal; rolling origin 25.8 %, one storm out 23.8 %, joint 21.8 %, against NRLMSISE-00's 47.6, 56.6, 73.4 %; two of eleven storms lost; difference to NRLMSISE-00 on years −24.84 [−34.60, −16.16], a design effect of 3 600; `ap60` is better than the shipped drive by +0.09 [+0.03, +0.15] (§10.36) | tools/evaluate-sdtm.py, tools/cluster-intervals.py |
 | Lifetime on real re-entries | Ф23.F: a mean-element decay with the ballistic coefficient fitted on the decay seen, under the measured indices, persistence and an analog-cycle ensemble, scored on GCAT re-entries one object a launch, the later 40 % of launches held out and opened once | the split-conformal coverage law in Maxima (`derivations/split_conformal_coverage.mac`, 7 identities, PARI agrees) and its Beta-binomial band; the TLE mean-motion recovery against the relation it inverts (`derivations/tle_kozai_recovery.mac`) | every window covers inside its band at 7–1 095 days for both models; SDTM-1 minus NRLMSISE-00 on 146 held-out objects, mean `|ln T/T_true|` +0.010 [−0.003, +0.023], median +0.025 [+0.004, +0.042]: SDTM-1 is not better here; the join at 225 km was the first deficit's cause (§10.37) | tools/lifetime-campaign.py, src/lifetime_drivers.rs |
 | SDTM-1 frozen at 2020 beside the literature models | Ф30.D: SDTM-1 fitted on the rows before 2020 and scored on 109 221 rows of 2020–2026 that no model was fitted on, each model with its input mode and the licence of its number | the `frozen` split refuses a training row from its cut on (`tools/test_evaluate_sdtm.py`); every model answers every row; the intervals of §10.36 | 21.2 % (20.9 % with the solar wind) against NRLMSISE-00's 44.9 % and the clean-room JB2008's 26.4 %; minus JB2008 on years −5.24 [−10.71, −0.16]; in storm time the lead is not resolved; refitting at 2023 does not help (21.6 %) (§10.38) | tools/evaluate-sdtm.py |
 | The density level seen by spheres | Ф23.T: four spheres of known area-to-mass, no fitted coefficient, the `C_d` each model needs for the true lifetime set beside the physical value of a smooth sphere | Moe & Bowman (2005)'s physical `C_d` of a smooth sphere, 2.18–2.37 at 300–500 km; the lifetime's dependence on `C_d` interpolated between runs | Starshine 3 (2001–2003): SDTM-1 needs 2.16–2.33, inside; NRLMSISE-00 1.91–2.03, too dense. GFZ-1 (1995–1999): SDTM-1 needs 2.84–3.51, too thin; NRLMSISE-00 2.23–2.61. Starshine 1–2 are mirror-covered and decide nothing; a secular change between the fitted eras is a hypothesis (§10.39) | tools/lifetime-campaign.py |
-| Held-out residuals in magnetic coordinates | Ф23.O: the five family folds' held-out residuals by magnetic latitude, magnetic local time and storm phase; the contrast of magnetic latitude above 60° against below 40°, intervals resampling storms | the centred IGRF-14 dipole gated in Maxima; the verdict rule written into the tool before the run | NO-GO for an auroral term: in the main and recovery phase SDTM-1's contrast lies above zero on four families (+5.9 to +13.2), the opposite of missed auroral heating, and is as large before the storm; the storm-time deficit is at low latitude (−8.3 at night); the dayside onset deficit at high latitude (−14.3) is a hypothesis (§10.40) | tools/residual-maps.py |
+| Held-out residuals in magnetic coordinates | Ф23.O: the five family folds' held-out residuals by magnetic latitude, magnetic local time and storm phase; the contrast of magnetic latitude above 60° against below 40°, intervals resampling storms | the centred IGRF-14 dipole gated in Maxima; the verdict rule written into the tool before the run | NO-GO for an auroral term: in the main and recovery phase SDTM-1's contrast lies above zero on four families (+5.9 to +13.2), the opposite of missed auroral heating, and is as large before the storm; the storm-time deficit is at low latitude (−8.3 at night); the dayside onset deficit at high latitude (−14.4) is a hypothesis (§10.40) | tools/residual-maps.py |
 | The nitric-oxide step against its exact solution | Ф23.Q: the shipped frozen-N step, and 2, 4 and 8 sub-steps, against the exact step under a held drive on 216 storms since 2000, beside the spread of the same peak over the five folds' constants | the exact step's integrating factor in Maxima, its integral at 40 digits by Maxima and at 60 by PARI/GP, equal to 1e-36; the tool to 2e-15 | the step reads the peak high by a median of 0.31 % and at most 1.63 %, a median of 0.047 of the fold spread (at most 0.236); two sub-steps take it to 0.40 %, so no refit alone (§10.41) | tools/no-step-accuracy.py |
 | Composition against GOLD and TianMu-1 | Ф23.P: SDTM-1's and NRLMSISE-00's column O/N₂ against 575,761 GOLD L2 pixels in the phases of 52 storms since 2018-10, and their local O/N₂ against TianMu-1's mass spectrometer through 10–12 October 2024 | the column above a height is n T/b for any T in Maxima (12 identities) and PARI/GP at 60 digits; the column ratio at the N₂ depth free of T∞ and σ; the example to 4e-16 | SDTM-1's column ratio is low by 52 % in every phase and does not move in storms (+0.1 % where GOLD falls 4.9 % at 30–60° magnetic latitude); its in-situ storm drop is heating alone, flat in latitude, and recovers too fast: the composition rival of Ф23.J must vary the boundary composition (§10.42) | tools/column-on2.py, tools/tianmu-on2.py |
 | Spheres by era | Ф23.U: ten more smooth spheres of known area-to-mass, six from 1994–1996 (ODERACS) and four from 2007–2010 (ANDE, its states from NRL's laser predictions), the `C_d` each model needs for the true lifetime | the nine-node central difference exact to degree 8 in Maxima and PARI/GP; the CPF chain's `--check` recovers a known mean state to 6 µm in `a` | ODERACS agrees with GFZ-1 (SDTM-1 needs 2.77–3.17 against 2.23–2.37); ANDE, in SDTM-1's own years, needs 2.49–2.96, so SDTM-1 is too thin near solar minimum at 200–350 km in both eras; both models need 11 % less in 2007–2010, the era's share, which a secular term would remove (§10.43) | tools/lifetime-campaign.py, crates/spacelab/examples/cpf_mean_state.rs |
 | The ablation ladder | Ф30.F: nine rungs from the Bates profile on the flux to the solar wind, each the rung above in a limit, fitted and scored on the five family and eleven storm-out folds, with paired intervals on storm windows and 27-day blocks | each removal a limit of the shipped form in Maxima (`derivations/sdtm_ablation.mac`) | geography and season −20.6 points; the index −2.1; heating alone loses 6.6 on the storm folds and cooling wins 14.0 back; the kernel's second constant buys nothing; saturation −1.7, in the pre-storm phase; gain −0.5; the solar wind −0.4, gaining in every column; wall time not measured (§10.44) | tools/ablation-table.py |
-| One level per satellite, or a scale each | Ф30.G: what the shipped per-satellite scales buy held out, the most any scale could buy, and one level for every satellite, on the five family folds | `no_scales` is the shipped field on one level (`tools/test_evaluate_sdtm.py`) | the scales stay: one level costs +0.47 [+0.22, +0.73] points; the best constant per satellite bounds any scale at 0.35 points; the training mean is the wrong level (21.43 %); GOCE's scale runs +4.4 to +19.4 %; GRACE-FO C's v02c sits below its v02 by about −4 × 10⁻¹⁵ kg m⁻³, 4.4 % at the median and 24 % in the lowest density tercile of June 2018 (F72); the other seven satellites miss v02 less (21.9 against 24.2 %), but fitting on v02 costs the other families +0.33 [+0.15, +0.52], a level effect, and raises their level below F10.7a 80 by 2.6–4.4 %, about 4 of the spheres' 7–25 % (§10.45) | tools/satellite-scale.py, tools/density-versions.py, tools/corpus-variant.py, tools/low-flux-level.py |
+| One level per satellite, or a scale each | Ф30.G: what the shipped per-satellite scales buy held out, the most any scale could buy, and one level for every satellite, on the five family folds | `no_scales` is the shipped field on one level (`tools/test_evaluate_sdtm.py`) | the scales stay: one level costs +0.47 [+0.22, +0.73] points; the best constant per satellite bounds any scale at 0.36 points; the training mean is the wrong level (21.42 %); GOCE's scale runs +4.4 to +19.4 %; GRACE-FO C's v02c sits below its v02 by about −4 × 10⁻¹⁵ kg m⁻³, 4.4 % at the median and 24 % in the lowest density tercile of June 2018 (F72); the other seven satellites miss v02 less (21.9 against 24.2 %), but fitting on v02 costs the other families +0.33 [+0.15, +0.52], a level effect, and raises their level below F10.7a 80 by 2.6–4.4 %, about 4 of the spheres' 7–25 % (§10.45) | tools/satellite-scale.py, tools/density-versions.py, tools/corpus-variant.py, tools/low-flux-level.py |
 | The post-storm drop, four rivals | Ф23.J: a boundary-oxygen factor, a quiet offset δ, a linear form and the nitric oxide's time scaled by the flux, each added to the shipped form and fitted on the family and storm-out folds, then on §10.33's storm protocol and §10.34's named cases | each rival's step, fixed points and limits in Maxima and PARI/GP (`sdtm_composition`, `sdtm_overcooling`, `sdtm_nitric_flux`); `kn` held at Wang et al.'s middle to 30 digits in both | no rival reproduces the drop: 12 May 2024 at best −9.4 % against −25 to −27 % measured; δ fits to 0, linear costs +3.07 points in main and recovery, composition is unstable and raises the post-storm `⟨O/C⟩` to 1.126 at `ap` ≥ 300; the fitted `kn` sits at its bound 3 (a ratio of 23, Wang et al. 3–4); held at their 1.1933 with no parameter added it wins every paired measure (−0.06 [−0.09, −0.03] on the families, −0.77 [−0.99, −0.57] in main and recovery, −0.45 [−0.83, −0.05] on the storm folds) but lifts the post-storm `⟨O/C⟩` 0.1–0.9 points; shipping it is D-35 (§10.46) | tools/fit-sdtm-corpus.py, tools/evaluate-sdtm.py, tools/ablation-table.py |
-| Thinning: the fit at 10 min, 30 min and 2 h | Ф30.E: the shipped form refitted on every 5th, 15th and 60th row of the 120 s corpus, one family fold at a time, each scored on the same held-out rows and on §10.33's storm windows at 120 s | the peak memory of every run measured before the grid was chosen: linear in the rows, 11.05–15.17 GB at 10 min, so the 120 s corpus (55–76 GB) does not fit in 38.6 GB | thinning does not move the error: each family's MAPE within 0.03 points across the three steps, the storm onset unchanged, the peak error by 0.002 (better on 280 of 599 storms), the fitted kernel within 0.2 h, 0.2 h, 1 `ap` and 0.006 in `κ`; F62 is answered for the estimates (§10.47) | tools/fit-sdtm-corpus.py, tools/thinning-table.py |
+| Thinning: the fit at 10 min, 30 min and 2 h | Ф30.E: the shipped form refitted on every 5th, 15th and 60th row of the 120 s corpus, one family fold at a time, each scored on the same held-out rows and on §10.33's storm windows at 120 s | the peak memory of every run measured before the grid was chosen: linear in the rows, 11.05–15.17 GB at 10 min, so the 120 s corpus (55–76 GB) does not fit in 38.6 GB | thinning does not move the error: each family's MAPE within 0.03 points across the three steps, the storm onset unchanged, the peak error by 0.002 (better on 280 of 596 storms), the fitted kernel within 0.2 h, 0.2 h, 1 `ap` and 0.006 in `κ`; F62 is answered for the estimates (§10.47) | tools/fit-sdtm-corpus.py, tools/thinning-table.py |
 | The daily flux's memory | Ф23.L: the daily F10.7 through a first-order filter before `T∞`, with the heating time (no parameter) or its own, on the family and storm-out folds; the interval's coverage by regime held out, on the corpus and on §10.2's campaign rows | the filter's daily step, its `τ → 0` limit, `lfilter`'s recursion and a spike's conserved flux in Maxima (9 identities) and PARI/GP; `tools/regime-coverage.py` reproduces §10.28's held-out coverage digit for digit | its own time is 26–35 h; pre-storm MAPE 20.79 → 19.91 %, family −0.07 [−0.13, −0.01] with the heating time, storm folds span 0; regime 5 stays at 84.4 % on the campaign rows against the 88 % target; the model's level before the storm carries most misses, 17 of the 21 too-dense misses in a storm window fall inside once it is removed, and in the storm the model divided by that level is low, not high (§10.48, corrected by Ф23.Z) | tools/fit-sdtm-corpus.py, tools/evaluate-sdtm.py, tools/regime-coverage.py |
 | The quiet latitude structure | Ф23.V: the high-minus-low latitude contrast of the held-out residual on the quiet rows, by season, by height and, read after, by flux; two latitude rows of the form fixed before their folds (`degree3`, `boundary_latitude`) and three read after (`flux_latitude`, `flux_boundary_latitude`, `no_swarm`); the measured density boxcar-smoothed as Swarm's GPS densities are | the rule written into the tool before each run; `smoothing_shift` exact to 1e-13 on a synthetic series with a gap; `no_swarm`'s Swarm fold equals the shipped one to 1e-11 | CHAMP +11.4, GOCE +12.1 in both seasons (winter +17), +7 to +16 at F10.7a ≥ 100 at every height, negative only below 100 sfu above 400 km; no row meets the rule (`degree3` −0.08, `boundary_latitude` −0.03 and GOCE overshot); `flux_boundary_latitude` −0.31 [−0.37, −0.25], after the data → blind months (Ф23.X); Swarm's resolution moves CHAMP/GOCE by 2 points only (Ф23.Y) (§10.49) | tools/latitude-contrast.py, tools/fit-sdtm-corpus.py, tools/evaluate-sdtm.py |
 | Uncertainty beyond six bins | Ф30.I: the shipped six-cell σ against a continuous `ln σ(x)` in the model's inputs and two split-conformal rivals, each built from the other four families' held-out residuals; coverage, half-width, log score and CRPS by cell, family, height, storm phase and the campaign rows; the five fold fits' spread as the parameter part | the normal CRPS from `E|X − y| − E|X − X′|/2` in Maxima (18 identities) and against its defining integral in PARI/GP to 1e-45; Python against PARI to 16 digits; the σ fit recovers a known β; each fold refit reproduces its saved residual to 7e-15 | no method meets the target (the worst family per cell 78–88 %): the limitation stays printed; `continuous` log score −0.019 [−0.027, −0.011], CRPS −0.060 [−0.082, −0.038], GOCE 99.6 → 90.6 %, campaign regime 5 84.4 → 89.4 %; conformal adds nothing (q 1.61–1.63); the parameter part is ≤ 1.5 % of σ² (§10.50) | tools/uncertainty-scores.py, derivations/gaussian_scores.mac |
 | Other benchmarks' cases | Ф25.E: STORM-AI's 4 537 evaluation cases (CC BY 4.0) and AETHER-P3 Nowcast's twelve, as manifests and `windows` folds that keep out every satellite inside any case's span, the benchmarks' held-out satellites and, for AETHER-P3, every row from 2024; SDTM-1 on persistence and on reconstruction against NRLMSISE-00 and the clean-room JB2008 on measured indices | the orbit-mean operator on the measured density against STORM-AI's target (median 0.29 %, 99th percentile 2.3 %); the case count per subset and satellite against the devkit; our NRLMSISE-00 and JB2008 against AETHER-P3's Table 9 (means 0.428 / 0.434 and 0.213 / 0.220); `LeakError` on a padded, held-out or late row | private set: SDTM-1 persistence RMSE 36 % below JB2008; Phase 1.2 52 % above it, the fold having no deep minimum (median ln ratio +0.33 in 2018–2020); AETHER-P3 RE 0.250, between JB2008 0.213 and NRLMSISE-00 0.428, behind HASDM 0.147 and AETHER-P3 0.116 (§10.51) | tools/benchmark-splits.py, tools/evaluate-sdtm.py, tools/test_evaluate_sdtm.py |
-| The hourly Hpo driver beside Zhu et al. | Ф20.F: GFZ Hpo version 3.0 confirmed on the live file; SDTM-1 driven by `ap60` against the 3-hourly `ap` on the same held-out family-fold rows, by the day's `Ap`, beside Zhu et al. (2026) for JB2008 | both fields scored on the same 365 211 rows (checked); a paired interval over storms and 27-day blocks, withheld below ten clusters | `Ap` 15–100: C/O RMSE −1.0 to −1.7 %, MAPE −0.3 to −0.6 points (JB2008 in Zhu et al.: −4 to −11 %); from `Ap` 100 no sign; two storms at ≥ 200 move the wrong way (+8 %); not shipped, D-26 (§10.52) | tools/hpo-driver-table.py |
+| The hourly Hpo driver beside Zhu et al. | Ф20.F: GFZ Hpo version 3.0 confirmed on the live file; SDTM-1 driven by `ap60` against the 3-hourly `ap` on the same held-out family-fold rows, by the day's `Ap`, beside Zhu et al. (2026) for JB2008 | both fields scored on the same 365 146 rows (checked); a paired interval over storms and 27-day blocks, withheld below ten clusters | `Ap` 15–100: C/O RMSE −1.0 to −1.7 %, MAPE −0.3 to −0.6 points (JB2008 in Zhu et al.: −4 to −11 %); from `Ap` 100 no sign; two storms at ≥ 200 move the wrong way (+8 %); not shipped, D-26 (§10.52) | tools/hpo-driver-table.py |
 
 ### Tides
 
@@ -8741,9 +8741,8 @@ corpus, and Ф23.B tests a state equation for the storm response against it.
 pooled (23.6 % before the refusal) and 36.6 % against 35.8 % at `Ap` ≥ 50, so the storm-bin gap is
 0.8–1.1 points and its sign holds. The boundary scale sits on its lower bound (`e^−0.7` = 0.497) in
 every fold. Widened to ±1.4, it moves to 0.25–0.33 and `σ` moves to its own upper bound (0.060 /km):
-the two trade along a ridge, and the pooled MAPE moves 0.1 point (23.4 %), the storm bin 1.4 points
-(35.1 %, still not below 35.4 %). That run is not repeated with the refusal: its pooled number is on
-the first run's rows, and no refused row is in its storm bin. So the bound does not decide the verdict, and the ridge says the lower-thermosphere boundary
+the two trade along a ridge, and the pooled MAPE moves 0.1 point (22.8 %), the storm bin 1.4 points
+(35.1 %, still not below 35.4 %). So the bound does not decide the verdict, and the ridge says the lower-thermosphere boundary
 (fixed 380 K at 120 km) is the part of the form this corpus does not constrain.
 
 **What is not in it.** JB2008-open is not run on these rows: its solar and geomagnetic indices are
@@ -8795,6 +8794,13 @@ The verdict does not change. The pooled bar passes at 22.9 %. No refused row has
 more, so the failing bin is untouched. The margin of the other bins narrows from 9–39 to 6–39 points.
 The sections from §10.23 on, and §10.36's NRLMSISE-00 column, read these rows before the refusal and
 are not rerun here.
+
+*Correction (2026-11-25, Ф23.AJ): the widened bound rerun with the refusal.* The ±1.4 run is rerun the
+same way, before and after `0b84338` on one tree. The run before the refusal reproduces the first run:
+boundary scale 0.25–0.33, `σ` 0.060 /km in every fold, 23.4 % pooled and 35.1 % at `Ap` ≥ 50. With the
+refusal it scores the 365 146 rows above: 22.8 % pooled, still 0.1 point under the 22.9 % of the table,
+and 35.1 % in the storm bin, which loses no row. The reading does not change. §10.23 to §10.36 and
+§10.52 are rerun the same day, each with its own note.
 
 ### 10.22 Every storm the archive covers, on held-out missions (Ф15.H)
 
@@ -8872,11 +8878,11 @@ peak enhancement over the measured one (§10.22):
 
 | caps | storm term | pooled held-out | `Ap` ≥ 50 bin (NRLMSISE-00 35.4 %) | peak within ±25 % | peak ratio, median | at `ap` ≥ 300 | recovery within ±6 h |
 |---|---|---|---|---|---|---|---|
-| `storm-log1` (§10.21) | `a = ln(1 + storm/15)` | 23.5 % | 36.5 % | **43 %** | **0.98** | **0.73** | **76 %** |
-| `storm-log` | `a`, `a²` | **23.3 %** | **30.6 %** | 27 % | 0.65 | 0.28 | 58 % |
-| `storm2` | `storm/100` and its square | 23.9 % | 41.2 % | 38 % | 1.16 | 0.68 | 74 % |
+| `storm-log1` (§10.21) | `a = ln(1 + storm/15)` | 22.9 % | 36.5 % | **44 %** | **0.98** | **0.73** | **76 %** |
+| `storm-log` | `a`, `a²` | **22.6 %** | **30.6 %** | 28 % | 0.65 | 0.28 | 57 % |
+| `storm2` | `storm/100` and its square | 23.3 % | 41.2 % | 38 % | 1.16 | 0.68 | 74 % |
 
-**No set wins both.** `storm-log` passes all three Ф15.E criteria — 23.3 % pooled, below NRLMSISE-00
+**No set wins both.** `storm-log` passes all three Ф15.E criteria — 22.6 % pooled, below NRLMSISE-00
 in every bin (30.6 % against 35.4 % at `Ap` ≥ 50), worst edge 30.6 % — and loses the peak: the
 kernel's onset shortens to 0.02–0.26 h and its recovery stretches to 6.0–7.1 h (5.3–6.0 h under
 `storm-log1`), so the response is broader and its peak lower. That fits the many storm-day rows in the recovery and
@@ -8889,6 +8895,13 @@ slow storm-day level. A response with two time scales — a fast heating term an
 lowers or holds the level afterwards — can have both. That is the structure of the Weimer heating and
 NO-cooling equations, which is Ф23.B's next step. The shipped coefficients stay the pilot's: neither
 set is promoted on this evidence.
+
+*Correction (2026-11-25, Ф23.AJ): rerun with the refusal.* The refusal (§10.21) takes 65 rows, none in the
+`Ap` ≥ 50 bin, and the three comparisons of the 2005-09-11 storm out of both models' scores (§10.22). The fits
+do not move. The first run's values, where they differ: pooled 23.5, 23.3 and 23.9 %; peaks within ±25 %
+43 % for `storm-log1` (273 of 630) and 27 % for `storm-log` (173 of 630, now of 627); recovery within ±6 h
+58 % for `storm-log` (305 of 530, now 302 of 527). No verdict changes: `storm-log` is still the lowest pooled
+and below NRLMSISE-00 in every bin, and still loses the peak.
 
 ### 10.24 Heating with nitric-oxide cooling: the first SDTM-1 that passes Ф15.E (Ф23.B, step 3)
 
@@ -8921,34 +8934,47 @@ over the debiased model:
 
 | | `storm-log1` (§10.21–22) | `storm-log` (§10.23) | **cooling** |
 |---|---|---|---|
-| pooled held-out MAPE | 23.5 % | 23.3 % | **23.1 %** (23.2 %) |
+| pooled held-out MAPE | 22.9 % | 22.6 % | **22.4 %** (22.5 %) |
 | `Ap` ≥ 50 bin, NRLMSISE-00 35.4 % | 36.5 % ✗ | 30.6 % | **30.3 %** (30.6 % vs 35.8 %) |
 | worst regime edge | 36.5 % | 30.6 % | **30.3 %** |
 | onset within ±3 h | 65 % | 61 % | **69 %** (69 %) |
-| recovery within ±6 h | 76 % | 58 % | **80 %** (80 %) |
-| peak within ±25 % | **43 %** | 27 % | 40 % (39.5 %) |
-| peak ratio, median | 0.98 | 0.65 | 1.13 (1.11) |
+| recovery within ±6 h | 76 % | 57 % | **80 %** (80 %) |
+| peak within ±25 % | **44 %** | 28 % | 40 % (39.4 %) |
+| peak ratio, median | 0.98 | 0.65 | 1.13 (1.12) |
 | peak ratio at `ap` ≥ 300 | 0.73 | 0.28 | **0.97** (0.95) |
 | onset within ±3 h, multiple-peak | 52 % | 47 % | **65 %** |
-| phase 3 / 4 `⟨O/C⟩`, `ap` ≥ 150 | 0.89 / 0.92 | 1.00 / 0.90 | **1.01 / 1.03** |
+| phase 3 / 4 `⟨O/C⟩`, `ap` ≥ 150 | 0.89 / 0.91 | 1.00 / 0.89 | **1.00 / 1.02** |
 
 Fitted on every fold: `τ_h` 20.7–25.4 h, `H_s` 11–17 `ap`, `τ_NO` 15.7–31.6 h on four folds and
 80–84 h on the fold that holds Swarm out, so `τ_NO` is the least identified of the three. With
 `H_s` that low the steady response is strongly saturated, and the storm-time decay rate is several
 times `1/τ_h`.
 
-**Verdict.** **Ф15.E passes, all three criteria**, on both thinning phases: 23.1 % pooled against the
+**Verdict.** **Ф15.E passes, all three criteria**, on both thinning phases: 22.4 % pooled against the
 25.5 % bar, below NRLMSISE-00 in every bin (the storm bin by 5 points), worst edge 30.3 %. On storms
 the state fixes what §10.22 left: the largest storms (0.97 against 0.73), multiple-peak timing (65 %
 against 52 %) and the late-phase excess. It **does not** meet the restated Ф15.H target (≥ 43 % within
 ±25 % with the median in 0.9–1.1): the typical single-peak storm is now overshot (median 1.21), and
-the peak count falls three points. So Ф23.B's state equation is confirmed in direction and on every
+the peak count falls from 273 to 252 of 627. So Ф23.B's state equation is confirmed in direction and on every
 level and timing statistic, and the remaining storm work is the peak gain of minor storms.
 
 **Optimism.** Four storm terms have now been compared on the same folds and storms, and this one is
 reported because it is best on most rows; the comparison is a selection, and its Ф15.E pass is
 optimistic by that selection. A fresh confirmation needs data none of the four saw: the 2026 months
 after the archive's end.
+
+*Correction (2026-11-25, Ф23.AJ): rerun with the refusal.* The three runs are rerun on the 365 146
+rows and 627 storm comparisons that NRLMSISE-00 answers (§10.21, §10.22). Each run before the
+refusal reproduces the first run's numbers. The first run's values, where they differ: pooled 23.5,
+23.3 and 23.1 % (23.2 %); `storm-log` recovery 58 % (305 of 530) and peaks 27 % (173 of 630);
+`storm-log1` peaks 43 % (273 of 630); the other phase's median peak ratio 1.11; phase 3 / 4
+`⟨O/C⟩` 0.89 / 0.92, 1.00 / 0.90 and 1.01 / 1.03. Two of those moves are rounding, not the refusal:
+the first run rounded these medians to three decimals and then to two, so 0.9146 and 0.8945 printed
+as 0.92 and 0.90; they are 0.9112 and 0.8941 now. The other phase's peak share is now counted as the
+tool counts, `|peak ratio − 1| < 0.25` at full precision: 247 of 627. The first run printed
+39.5 %, which is 249 of 630 counted as `≤ 0.25` on three-decimal ratios; the tool's count gives 247
+of 630 (39.2 %). The `Ap` bins keep every row. The verdict does not change; the peak count now falls
+four points from `storm-log1`, from 273 to 252 of 627, where the first run read three.
 
 The shipped coefficients and the Rust evaluator were unchanged at this step; §10.25 ships the state.
 
@@ -8981,8 +9007,12 @@ comes first.
 | Bates `σ` | 0.03274 km⁻¹ |
 | boundary scale | 0.4966, on its log bound of −0.7 as in every fold (§10.23) |
 | MAPE in sample | 22.5 % |
-| MAPE held out by mission family | 23.1 % pooled (the §10.24 folds, rerun in the same command) |
+| MAPE held out by mission family | 22.4 % pooled (the §10.24 folds, rerun in the same command) |
 | satellite scale against GRACE-FO C | Swarm A/B/C +0.6 / +1.4 / +0.7 %, GRACE A/B +6.0 / +6.6 %, CHAMP −0.04 %, GOCE +9.5 % |
+
+*Correction (2026-11-25, Ф23.AJ): rerun with the refusal.* The held-out MAPE was 23.1 % on the first run's
+365 211 rows; on the 365 146 rows NRLMSISE-00 answers it is 22.4 % (§10.24). Nothing else in this section
+reads NRLMSISE-00: the fit, the in-sample MAPE, the uncertainty table and its coverage use every row.
 
 **The history it needs.** Nitric oxide remembers a storm for days, so the kernel's 16 intervals are
 not enough. On every 3-hour interval of the corpus span, the generator compares the Rust convention
@@ -9026,8 +9056,8 @@ question (plans/17); the field is shipped with the number stated, not hidden by 
 
 **What was wrong.** `T∞` took the daily excess `d = (F10.7 − F10.7a)/100` linearly, with `F10.7a`
 the trailing 81-day mean. The §10.25 folds, split by `d`, show where that fails. Below `d = 0.7` the
-held-out MAPE is 20–22 % and the model is slightly *under* the measurement. At `d ≥ 0.7`, 2 785
-rows (0.76 %), it is 167 % (NRLMSISE-00: 654 %). In the corpus span 87 days reach `d ≥ 0.7`. 20 of
+held-out MAPE is 20–22 % and the model is slightly *under* the measurement. At `d ≥ 0.7`, 2 720
+rows (0.74 %), it is 79 % (NRLMSISE-00: 76 %). In the corpus span 87 days reach `d ≥ 0.7`. 20 of
 them are flare spikes, more than 30 % above both neighbouring days (938.6 sfu on 2011-03-07,
 `d` = 8.2). The other 67 are sustained high flux, where the trailing mean lags a rising active region:
 2001-03, 2001-09, 2003-10/11, 2014-10, 2023-01, 2024-05, 2024-08, 2025-08. F10.7 is a proxy for the
@@ -9047,15 +9077,15 @@ nonlinear parameters in every fold:
 
 | | linear | `D` = 1.0 | 0.5 | 0.35 | 0.25 | `D` fitted |
 |---|---|---|---|---|---|---|
-| pooled, held out by mission family | 23.1 % | 21.8 % | 21.5 % | 21.5 % | 21.5 % | **21.5 %** |
+| pooled, held out by mission family | 22.4 % | 21.7 % | 21.5 % | 21.5 % | 21.5 % | **21.5 %** |
 | `Ap ≥ 50` (NRLMSISE-00 35.4 %) | 30.3 % | 30.8 % | 29.5 % | 28.9 % | 28.4 % | **28.5 %** |
 | `0.3 ≤ d < 0.7` | 20.4 % | 21.7 % | 21.6 % | 21.1 % | 20.5 % | 20.6 % |
-| `d ≥ 0.7` | 167 % | 50.7 % | 32.7 % | 27.2 % | 24.6 % | **25.0 %** |
+| `d ≥ 0.7` | 78.9 % | 49.6 % | 32.2 % | 26.7 % | 24.1 % | **24.5 %** |
 
 The fitted `D` is 0.266–0.270 in the five folds, about 27 sfu, inside its bounds of 0.02 and 10.
 Every family improves: CHAMP 20.7 → 19.0 %, GOCE 13.5 → 12.6 %, GRACE 25.1 → 21.8 %, GRACE-FO
 25.4 → 24.9 %, Swarm 22.7 → 21.9 %. The median model/measured ratio at `d ≥ 0.7` is 1.03, against
-1.23 linear.
+1.22 linear.
 
 **The shipped field** is refitted on all eight satellites with `D` free: `D` = 0.2672, in-sample MAPE
 20.9 % (22.5 % linear), `τ_h` 22.34 h, `τ_NO` 26.64 h, `H_s` 16.52 `ap`. The storm history it needs
@@ -9067,9 +9097,9 @@ without one family covers that family's rows 87.4–99.6 % at 90 % (CHAMP 92.7, 
 **On the §10.2 campaign** (348 693 rows, in sample): SDTM-1 21.9 % (23.2 % linear), better in every
 bin. The 90 % interval covers 90.2 / 88.6 / 89.2 / 93.5 / 91.3 / **83.5 %** by regime, 90.2 % pooled.
 The Ф15.H storm timing barely moves: peak error 39.3 % (38.0 %), onset 4.7 h (4.5 h). Over
-the 630 corpus storm comparisons of §10.24 (`--storms`), each satellite by the fold that held its
-family out, the onset is within ±3 h on 70.0 % (68.6 %), the recovery within ±6 h on 81.3 %
-(79.6 %), the peak within ±25 % on 39.0 % (40.0 %); the median peak ratio is 1.13 (1.13), 1.21 for
+the 627 corpus storm comparisons of §10.24 (`--storms`), each satellite by the fold that held its
+family out, the onset is within ±3 h on 69.9 % (68.6 %), the recovery within ±6 h on 81.2 %
+(79.6 %), the peak within ±25 % on 39.2 % (40.2 %); the median peak ratio is 1.13 (1.13), 1.21 for
 single-peak storms (1.21), and 0.96 at `ap` ≥ 300 (0.97).
 
 **The vendored days.** 2024-05-10 falls from 55.2 % to 46.3 % (bias 1.546 → 1.455), and its 90 %
@@ -9080,6 +9110,18 @@ median 1.03. The quiet day reads 25.6 % (26.2 %).
 **What it does not fix.** Regime 5, high flux in storm time, moves only from 82.4 to 83.5 %, so the
 flux excess is not what that cell lacks; plans/17 Ф23.G records the target as not met. The
 minor-storm peak overshoot of §10.24 is unchanged, and SDTM-1 is still not the default model.
+
+*Correction (2026-11-25, Ф23.AJ): rerun with the refusal.* The six fits are rerun on the 365 146 rows
+and 627 storm comparisons that NRLMSISE-00 answers (§10.21, §10.24). The fits do not move, and each
+run before the refusal reproduces the first run's numbers. All 65 refused rows lie at `d ≥ 0.7`.
+The first run's values, where they differ: 2 785 rows (0.76 %) at `d ≥ 0.7`; pooled 23.1 and
+21.8 % for the linear form and `D` = 1.0; at `d ≥ 0.7` 167, 50.7, 32.7, 27.2, 24.6 and 25.0 %,
+NRLMSISE-00 654 %; the median ratio there 1.23 for the linear form; on the storms, 630 comparisons,
+onset 70.0 % (68.6 %), recovery 81.3 % (79.6 %), peak 39.0 % (40.0 %). **One reading flips.** At
+`d ≥ 0.7` the linear form was far closer than NRLMSISE-00, 167 against 654 %; it is now behind it,
+79 against 76 %. The saturated form leads there either way, now 24.5 against 76 %. The families
+above are the tool's fold lines, which score every row the fold holds out and read no NRLMSISE-00
+value, so they do not move. The verdict does not change.
 
 ### 10.27 The minor-storm overshoot is a solar-flux dependence (Ф23.B, step 5)
 
@@ -9268,20 +9310,28 @@ held-out folds:
 
 | | SDTM-1 | NRLMSISE-00 |
 |---|---|---|
-| held out by mission family, MAPE raw / debiased | **20.8 / 21.0 %** | 50.1 / 28.4 % |
-| storm peaks within ±25 %, of 630 | **357** | 94 |
+| held out by mission family, MAPE raw / debiased | **20.8 / 21.0 %** | 45.7 / 25.0 % |
+| storm peaks within ±25 %, of 627 | **357** | 93 |
 | median peak ratio (model over measured enhancement), all / `ap ≥ 300` | **1.00 / 0.63** | 0.59 / 0.43 |
-| peak closer to the measurement, all / `ap ≥ 300` | **482 / 29** | 148 / 4 |
+| peak closer to the measurement, all / `ap ≥ 300` | **480 / 29** | 147 / 4 |
 
 SDTM-1 is below NRLMSISE-00 in every flux, storm and family bin raw. Debiased, which is what a
 fitted drag coefficient does, it is below in every bin but one, `0.3 ≤ d < 0.7` (20.1 against
-18.7 %), and within a point at F10.7a ≥ 150 (19.1 against 19.4 %) and `Ap ≥ 50` (24.8 against
-25.4 %). The large-storm under-reach does not argue for NRLMSISE-00: its peak is further from the
+18.7 %), and within a point at 100 ≤ F10.7a < 150 (18.6 against 18.9 %), F10.7a ≥ 150 (19.1 against
+19.4 %), `Ap ≥ 50` (24.8 against 25.4 %) and on GOCE (11.3 against 11.9 %). The large-storm under-reach does not argue for NRLMSISE-00: its peak is further from the
 measurement on 29 of the 33 comparisons. Outside the envelope
 SDTM-1 is an extrapolation no corpus row tests, and its 120 km boundary scale sits on its fit bound,
 so the low profile is set by a bound, not by data. The library's API does not change: it has no
 default atmosphere, and every drag path names its model. The decision is withdrawn if SDTM-1 is not
 below NRLMSISE-00 on months that none of the sixteen storm-term fits of §10.27 saw.
+
+*Correction (2026-11-25, Ф23.AJ): the D-5 table rerun with the refusal.* The refusal (§10.21) takes 65 rows and
+the three comparisons of the 2005-09-11 storm on CHAMP, GRACE-A and GRACE-B out of both models' scores. The fits
+do not move, and SDTM-1's MAPE moves by at most 0.01 point. The first run's values, where they differ:
+NRLMSISE-00 50.1 / 28.4 %; 357 and 94 peaks within ±25 % of 630; closer on 482 / 29 and 148 / 4, counted on the
+ratios at three decimals as the first run did. Debiased, NRLMSISE-00 read 29.6 % at 100 ≤ F10.7a < 150 and
+18.3 % on GOCE, where it now reads 18.9 and 11.9 %: two more bins where SDTM-1 leads by less than a point. It
+still leads in every bin but `0.3 ≤ d < 0.7`, and D-5's reading does not change.
 
 ### 10.29 SDTM-1 where it is recommended (Ф23.H, items 1 and 2)
 
@@ -9534,12 +9584,23 @@ out by mission family:
 | map | pooled | `Ap ≥ 50` | peak ±25 % | peak ±3 h | recovery ±6 h | < 80 | 80–120 | 120–180 | ≥ 180 | phase 3 | the 16 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | ranks over the span (§10.31) | 20.45 % | 23.70 % | 375 | 455 | 476/587 | 1.033 | 1.088 | 0.810 | 0.941 | 1.074 | 23.5 %, 11 within ±25 % |
-| 34 knots, shipped | 20.45 % | 23.61 % | 376 | 461 | 479/587 | 1.031 | 1.091 | 0.813 | 0.928 | 1.074 | 23.4 %, 11 |
+| 34 knots, shipped | 20.45 % | 23.61 % | 373 | 461 | 476/584 | 1.031 | 1.105 | 0.813 | 0.928 | 1.074 | 23.4 %, 11 |
 
 The plan's gate was the pooled error within 0.05 point of §10.31 and each storm count within ±5. The
 pooled error is equal. One count is outside the band, on the side of better: 6 more peaks within
 ±3 h. The share is close to a half in every fold: 0.476 with GRACE held out, 0.497 GRACE-FO, 0.499
 CHAMP, 0.500 GOCE, 0.526 Swarm.
+
+*Correction (2026-11-25, Ф23.AJ): the 34-knot row rerun with the refusal.* The five folds are rerun, one
+process each as before, with the evaluator before and after `0b84338` on one tree; the fits, shares and
+kernels are the first run's. The refusal takes 65 rows and the three comparisons of the 2005-09-11 storm
+(§10.33) out of the scored set. The first run's values, where they differ: 376 peaks within ±25 %, 479/587
+recoveries within ±6 h, 1.091 at a first-day mean `ap` of 80–120. Its 20.45 % pooled was weighted from the
+families' one-decimal values; the rows pooled give 20.46 % before the refusal and 20.45 % after it, and the
+`Ap ≥ 50` bin loses no row. §10.31's rows above were fitted with the rank map that this table replaced, so
+they cannot be rerun here and stand on the first run's 365 211 rows and 630 comparisons. Against them the
+gate reads as before: the pooled error within 0.05 point, and one count outside the band, the 6 more peaks
+within ±3 h.
 
 **The field.** `tools/fit-sdtm-corpus.py --fit-sigma --cooling --ap60 --solar-wind fit
 --excess-saturation fit --storm-gain input-power --caps storm-log1-lin --emit`, on the same 365 214
@@ -9654,48 +9715,48 @@ phase one pair more than a factor of ten off. Maxima recomputed the phase window
 the rejection and Eq. (1) from the dumped series at 40 digits. The kept pairs are the same (539,
 1 528, 359), and the worst relative difference over the nine statistics is **3.8e-16**. The scorecard
 of a smoke run's 114 records, recomputed in Maxima, agrees to the printed digit. The runs reproduce
-the whole-storm counts of both shipped fields: 357, 429 and 477/600 (§10.28), and 376, 461 and
-479/587 (§10.32).
+the whole-storm counts of both shipped fields: 357, 426 and 474/597 (§10.28, §10.30), and 373, 461 and
+476/584 (§10.32).
 
-**By phase, on Wang et al.'s scope**: 168 storms reach `ap` 80 with `t0` in 2001–2023, and **166**
-have all four phases on at least one of the five satellites, **293** comparisons. Every SDTM-1 row is
+**By phase, on Wang et al.'s scope**: 168 storms reach `ap` 80 with `t0` in 2001–2023, and **165**
+have all four phases on at least one of the five satellites, **291** comparisons. Every SDTM-1 row is
 held out by mission family (§10.21). `⟨O/C⟩` is measured over the debiased model:
 
 | phase | model | comparisons | `⟨O/C⟩` | StD `⟨O/C⟩` | mean StD | mean R |
 |---|---|---|---|---|---|---|
-| onset | SDTM-1, 3-hourly `ap` (shipped) | 293 | 1.055 | 8.4 % | 18.2 % | 0.872 |
-| | SDTM-1, solar wind (opt-in) | 293 | **1.031** | **6.9 %** | **17.5 %** | **0.882** |
-| | NRLMSISE-00, `ap[]` | 293 | 1.037 | 11.6 % | 19.4 % | 0.863 |
-| main and recovery | SDTM-1, 3-hourly `ap` | 293 | 1.022 | 14.1 % | 19.0 % | 0.876 |
-| | SDTM-1, solar wind | 293 | **1.007** | **13.5 %** | **18.0 %** | **0.891** |
+| onset | SDTM-1, 3-hourly `ap` (shipped) | 291 | 1.055 | 8.4 % | 18.2 % | 0.873 |
+| | SDTM-1, solar wind (opt-in) | 291 | **1.030** | **7.0 %** | **17.4 %** | **0.883** |
+| | NRLMSISE-00, `ap[]` | 291 | 1.034 | 11.3 % | 18.8 % | 0.869 |
+| main and recovery | SDTM-1, 3-hourly `ap` | 291 | 1.020 | 14.0 % | 19.0 % | 0.876 |
+| | SDTM-1, solar wind | 291 | **1.005** | **13.4 %** | **17.9 %** | **0.891** |
 | | NRLMSISE-00 | 291 | 1.111 | 17.7 % | 20.2 % | 0.863 |
-| post-storm | SDTM-1, 3-hourly `ap` | 293 | 1.036 | 15.8 % | 14.4 % | 0.924 |
-| | SDTM-1, solar wind | 293 | 1.031 | **14.9 %** | **14.2 %** | **0.927** |
+| post-storm | SDTM-1, 3-hourly `ap` | 291 | 1.035 | 15.8 % | 14.4 % | 0.924 |
+| | SDTM-1, solar wind | 291 | 1.031 | **14.9 %** | **14.2 %** | **0.927** |
 | | NRLMSISE-00 | 291 | **0.999** | 18.6 % | **14.2 %** | 0.924 |
 
-Main and recovery, by satellite (`⟨O/C⟩`; NRLMSISE-00's comparisons in brackets where they differ):
+Main and recovery, by satellite (`⟨O/C⟩`):
 
 | satellite | comparisons | SDTM-1, 3-hourly | SDTM-1, solar wind | NRLMSISE-00 |
 |---|---|---|---|---|
-| CHAMP | 86 (85) | 1.015 | 1.001 | 1.066 |
-| GRACE A | 113 (112) | 1.011 | 0.988 | 1.122 |
+| CHAMP | 85 | 1.012 | 0.999 | 1.066 |
+| GRACE A | 112 | 1.008 | 0.986 | 1.122 |
 | GOCE | 19 | 1.029 | 1.020 | 1.089 |
 | GRACE-FO C | 21 | 1.013 | 1.007 | 1.129 |
 | Swarm A | 54 | 1.060 | 1.051 | 1.160 |
 
-Over every comparison — 204 storms and 630 comparisons, with 2024–2026 and GRACE B, Swarm B and C —
+Over every comparison — 203 storms and 627 comparisons, with 2024–2026 and GRACE B, Swarm B and C —
 no `⟨O/C⟩` in the first table moves by more than 0.013.
 
 **In main and recovery SDTM-1 is ahead.** This phase holds most of a storm's extra drag. Both SDTM-1
-fields' `⟨O/C⟩` are within 0.022 of unity, where NRLMSISE-00's is 1.111, and both have the smaller
+fields' `⟨O/C⟩` are within 0.020 of unity, where NRLMSISE-00's is 1.111, and both have the smaller
 spread and scatter and the higher correlation. Every satellite agrees: NRLMSISE-00 reads
-1.066–1.160, the shipped field 1.011–1.060, the solar-wind field 0.988–1.051.
+1.066–1.160, the shipped field 1.008–1.060, the solar-wind field 0.986–1.051.
 
 **In the onset and after the storm, NRLMSISE-00 has the level and SDTM-1 the consistency.**
-NRLMSISE-00's post-storm `⟨O/C⟩` is 0.999; SDTM-1's are 1.036 and 1.031, so after the storm the
+NRLMSISE-00's post-storm `⟨O/C⟩` is 0.999; SDTM-1's are 1.035 and 1.031, so after the storm the
 measured density is 3–4 % above our model, which is Ф23.D's question. In the onset it is 5.5 % above
-the shipped field, 3.7 % above NRLMSISE-00 and 3.1 % above the solar-wind field. In both phases
-SDTM-1's storm-to-storm spread is smaller (8.4 and 6.9 % against 11.6 %; 15.8 and 14.9 % against
+the shipped field, 3.4 % above NRLMSISE-00 and 3.0 % above the solar-wind field. In both phases
+SDTM-1's storm-to-storm spread is smaller (8.4 and 7.0 % against 11.3 %; 15.8 and 14.9 % against
 18.6 %), and its correlation is equal or higher.
 
 **The solar-wind field is better than the shipped field in every phase and on every statistic**,
@@ -9709,17 +9770,32 @@ not say which step differs. Four candidates, none tested here: the driver (we ru
 3-hourly `ap[]` history, §10.2, and the abstract does not name its `ap` input); the epoch (minimum
 `Dst` or peak `ap`); the aggregation (one vote per comparison here); and the models (their "MSIS
 models" are plural, and of the MSIS family this tree runs NRLMSISE-00 only). The storms differ too:
-166 here against their 151, and the abstract does not give their selection. So the NRLMSISE-00 rows
+165 here against their 151, and the abstract does not give their selection. So the NRLMSISE-00 rows
 are a reference in our form, not a reproduction of their MSIS row. Their best model, DTM2020, has no
 row here: its numbers are not in the abstract, and it was fitted on these densities, while every
 SDTM-1 row above is held out.
 
-**The one storm NRLMSISE-00 loses.** On 2005-09-11 the pre-storm phase reads the previous day's
-F10.7, which is the flare-contaminated 707.6 sfu of 2005-09-09 (§10.21). NRLMSISE-00's scale factor
-is set at that flux, so from `t0` on every pair is more than a factor of ten off and is rejected:
-phases 3 and 4 of that storm on CHAMP and GRACE A (and GRACE B) have no NRLMSISE-00 statistic, so
-the tables count 291 there. SDTM-1 keeps them: its daily flux excess saturates at that flux
-(§10.26).
+**The one storm neither model scores.** On 2005-09-11 the pre-storm phase reads the previous day's
+F10.7, which is the flare-contaminated 707.6 sfu of 2005-09-09 (§10.21). At that flux NRLMSISE-00 has
+no temperature profile and refuses the rows (Ф23.AJ), so the pre-storm phase of that storm on CHAMP and
+GRACE A (and GRACE B) is empty, and the storm leaves both models' tables.
+
+*Correction (2026-11-25, Ф23.AJ): rerun with the refusal.* Before the refusal NRLMSISE-00 answered
+those pre-storm rows over a profile with no exosphere. Its scale factor, set there, put every pair from
+`t0` on more than a factor of ten off, so phases 3 and 4 of that storm had no NRLMSISE-00 statistic,
+and SDTM-1 kept the whole storm. The tables above are rerun from the per-phase records of the shipped
+field's run (§10.28) and the solar-wind field's (§10.32), each before and after `0b84338` on one tree.
+The runs before the refusal reproduce every value the first run printed. The refusal removes the three
+comparisons of that storm and changes no other record. The first run's values, where they differ: 166
+storms and 293 comparisons; onset 293 comparisons for all three models, the shipped field's R 0.872,
+the solar-wind field 1.031, 6.9 %, 17.5 % and 0.882, NRLMSISE-00 1.037, 11.6 %, 19.4 % and 0.863; main
+and recovery 293 for SDTM-1, the shipped field 1.022 and 14.1 %, the solar-wind field 1.007, 13.5 % and
+18.0 %; post-storm 293 for SDTM-1, the shipped field 1.036; by satellite, CHAMP 86 (NRLMSISE-00 85) at
+1.015 and 1.001, GRACE A 113 (112) at 1.011 and 0.988; every comparison, 204 storms and 630; the
+whole-storm counts 429 and 477/600, and 376 and 479/587; SDTM-1 within 0.022 of unity in main and
+recovery, the measured onset 3.7 and 3.1 % above NRLMSISE-00 and the solar-wind field. No reading
+changes: SDTM-1 leads in main and recovery on every satellite, and the solar-wind field is better than
+the shipped field in every phase and on every statistic.
 
 ### 10.34 Named storms and post-storm overcooling (Ф23.D)
 
@@ -9843,24 +9919,30 @@ main and recovery and after the storm, NRLMSISE-00 in the onset. The solar-wind 
 of the three in Halloween's main and recovery (0.828–0.908) and in October 2024's post-storm phase
 (0.920–0.965), and the farthest after May 2024 (1.166–1.200).
 
-`⟨O/C⟩` by the storm's peak `ap`, over all 630 comparisons (§10.33's pooled tables):
+`⟨O/C⟩` by the storm's peak `ap`, over all 627 comparisons (§10.33's pooled tables):
 
 | phase | model | 80–100 | 100–150 | 150–200 | 200–300 | ≥ 300 |
 |---|---|---|---|---|---|---|
-| main and recovery | SDTM-1, 3-hourly `ap` | 1.010 | 0.996 | 1.017 | 1.024 | 1.107 |
-| | SDTM-1, solar wind | 1.005 | 0.990 | 0.984 | 1.005 | 1.095 |
+| main and recovery | SDTM-1, 3-hourly `ap` | 1.010 | 0.996 | 1.001 | 1.024 | 1.107 |
+| | SDTM-1, solar wind | 1.005 | 0.990 | 0.976 | 1.005 | 1.095 |
 | | NRLMSISE-00 | 1.100 | 1.113 | 1.086 | 1.072 | 1.073 |
-| post-storm | SDTM-1, 3-hourly `ap` | 1.037 | 1.027 | 1.012 | 1.009 | 1.083 |
-| | SDTM-1, solar wind | 1.033 | 1.020 | 1.010 | 1.031 | 1.124 |
+| post-storm | SDTM-1, 3-hourly `ap` | 1.037 | 1.027 | 1.004 | 1.009 | 1.083 |
+| | SDTM-1, solar wind | 1.033 | 1.020 | 1.007 | 1.031 | 1.124 |
 | | NRLMSISE-00 | 0.998 | 1.002 | 0.953 | 0.949 | 1.028 |
-| comparisons | | 360 | 138 | 63 (NRLMSISE-00 60) | 36 | 33 |
+| comparisons | | 360 | 138 | 60 | 36 | 33 |
 
 **Overcooling is an event, not the rule.** If it were the rule, the post-storm `⟨O/C⟩` would fall
-below 1 as the storms grow. SDTM-1's eases from 1.037 to 1.009 up to `ap` 300, never below 1, and is
+below 1 as the storms grow. SDTM-1's eases from 1.037 to 1.004–1.009 at `ap` 150–300, never below 1, and is
 1.083 above it (solar wind 1.124), where the model is low, not high: the large-storm under-reach of
 §10.30 carried past the main phase. NRLMSISE-00's dips to 0.95 at 150–300 and is 1.028 above. So the
 overcooling of Halloween 2003 and of 12 May 2024 is not the post-storm phase's average, and a term
 that adds it must not cost that average.
+
+*Correction (2026-11-25, Ф23.AJ): rerun with the refusal.* The refusal takes the 2005-09-11 storm, peak `ap`
+150–200, out of both models' records (§10.33); the named storms and the four cases reach no refused day and do
+not move. The first run's values, where they differ: 630 comparisons; at 150–200, 63 for SDTM-1 and
+60 for NRLMSISE-00, main and recovery 1.017 and 0.984, post-storm 1.012 and 1.010; so SDTM-1's post-storm value
+eased monotonically, from 1.037 to 1.009. No reading changes: no bin falls below 1.
 
 **What follows, not done here.** The quiet offset in the cooling, one parameter fitted per fold that
 leaves the shipped form at zero, would let the storm state go below zero. Its gate is the named
@@ -9979,21 +10061,21 @@ deliberate leaks: a future row, a row in both sets, a row of the held-out storm 
 test hour. Every fold reads the measured indices, so this is **reconstruction**, not a forecast.
 
 **The reproduction gate.** With the old penalty, whose scale came from the whole corpus, the family folds
-give 20.8, 21.0 and 50.1 %, §10.28's printed digits. The ridge's scale rebuilt inside each fold gives the
-same digits, so that leak did not move the headline.
+give 20.8, 21.0 and 50.1 %, §10.28's printed digits before NRLMSISE-00's refusal (20.8, 21.0 and 45.7 % with it).
+The ridge's scale rebuilt inside each fold gives the same digits, so that leak did not move the headline.
 
 **The four kinds of split** (`evaluate-sdtm.py summary`), MAPE on the thinned rows:
 
 | split | rows | SDTM-1 | each satellite's mean removed in the fold | NRLMSISE-00 |
 |---|---|---|---|---|
-| one family out | 365 211 | 20.8 % | 21.0 % | 50.1 % |
-| rolling origin | 325 939 | 25.8 % | 21.5 % | 52.6 % |
+| one family out | 365 146 | 20.8 % | 21.0 % | 45.7 % |
+| rolling origin | 325 874 | 25.8 % | 21.5 % | 47.6 % |
 | one storm out, recovery masked | 2 645 | 23.8 % | 18.2 % | 56.6 % |
 | storm and family out together | 898 | 21.8 % | 18.8 % | 73.4 % |
 
 **Out of time, the level drifts and the shape holds.** The rolling origin costs 5.0 points of MAPE, and
 removing each satellite's mean in the fold takes back 4.3 of them. Two folds carry the loss. The cut at 2005
-scores 45.6 % with a median model/measured of 1.349 (23.5 % with the mean removed), and the cut at 2017 scores
+scores 45.5 % with a median model/measured of 1.349 (23.4 % with the mean removed), and the cut at 2017 scores
 32.5 % at 1.167 (23.9 %). The other five are 16.4–27.1 %. So a reader who carries a fitted scale gets about
 21 %. A reader who takes the field as it stands, years past its data, should expect its mean to be off, by up
 to a third in the worst of seven folds. This section does not say why those two folds drift.
@@ -10013,27 +10095,28 @@ window goes to its rotation) and the family, whose 5 clusters it enumerates exac
 
 | rows | SDTM-1 | NRLMSISE-00 | difference, on rows | on years | on storms | on families |
 |---|---|---|---|---|---|---|
-| all, 365 211 | 20.83 [19.32, 22.72] | 50.08 [38.31, 64.71] | −29.25 [−31.31, −27.42] | [−42.63, −18.37] | [−39.50, −22.73] | [−31.48, −25.51] |
-| Ap < 15 | 20.93 [19.14, 23.11] | 53.25 [39.68, 69.44] | −32.31 [−34.82, −30.14] | [−47.04, −19.89] | [−45.03, −24.69] | [−35.58, −27.97] |
-| 15 ≤ Ap < 50 | 20.11 [18.96, 21.27] | 34.90 [30.88, 40.46] | −14.79 [−15.07, −14.52] | [−20.07, −11.02] | [−16.98, −12.61] | [−16.55, −12.47] |
+| all, 365 146 | 20.83 [19.33, 22.69] | 45.67 [35.60, 57.10] | −24.84 [−25.00, −24.69] | [−34.60, −16.16] | [−27.65, −21.98] | [−28.88, −19.09] |
+| Ap < 15 | 20.93 [19.16, 23.07] | 47.92 [36.45, 60.20] | −26.99 [−27.17, −26.82] | [−37.40, −17.20] | [−30.05, −23.98] | [−31.42, −20.55] |
+| 15 ≤ Ap < 50 | 20.08 [18.94, 21.20] | 34.86 [30.81, 40.18] | −14.79 [−15.07, −14.51] | [−19.92, −11.02] | [−16.94, −12.61] | [−16.55, −12.46] |
 | Ap ≥ 50, 4 299 | 23.88 [21.18, 25.86] | 35.43 [28.16, 41.45] | −11.55 [−12.51, −10.67] | [−16.68, −5.64] | [−15.91, −7.28] | [−13.36, −9.85] |
 | Ap ≥ 100, 814 | 23.65 [21.70, 26.01] | 45.33 [32.17, 55.14] | −21.68 [−24.59, −18.90] | [−31.23, −9.34] | [−35.13, −10.99] | [−26.84, −15.17] |
-| inside a storm window, 23 683 | 21.35 [20.07, 22.64] | 35.26 [30.84, 40.04] | −13.91 [−14.34, −13.49] | [−17.93, −10.18] | [−16.69, −11.29] | [−15.27, −12.27] |
+| inside a storm window, 23 653 | 21.28 [20.03, 22.51] | 35.18 [30.68, 39.81] | −13.90 [−14.35, −13.48] | [−17.81, −9.93] | [−16.60, −11.24] | [−15.24, −12.24] |
 
-The two models' columns are on years. Rolling origin, on years: all rows 25.76 against 52.58, a difference of
-−26.82 [−41.39, −15.28]; Ap ≥ 50, 27.21 against 33.87, −6.66 [−12.89, −0.31]; Ap ≥ 100, 26.31 against 38.59,
+The two models' columns are on years. Rolling origin, on years: all rows 25.75 against 47.64, a difference of
+−21.89 [−31.95, −13.34]; Ap ≥ 50, 27.21 against 33.87, −6.66 [−12.89, −0.31]; Ap ≥ 100, 26.31 against 38.59,
 −12.28 [−17.46, −3.63].
 
-**What the clustering changes.** A row-level interval on the difference is about six times too narrow: its
-design effect at the year level is 40, against a `ρ` of only 0.035 for the absolute error inside a 27-day
+**What the clustering changes.** A row-level interval on the difference is about sixty times too narrow: its
+design effect at the year level is 3 600, against a `ρ` of only 0.035 for the absolute error inside a 27-day
 block (0.087 out of time). The small `ρ` hides a large `m`. **What it does not change:** the lead over
 NRLMSISE-00 survives at every level in every row of the table, and out of time too, where Ap ≥ 50 on years is
 the closest call, with its upper end at −0.31.
 
-**NRLMSISE-00's own number is unstable.** 292 % at a flux excess `d ≥ 0.5`, year-level interval
-[50.6, 1 090.9], because a flare-contaminated flux sets its density several times too high on a few days
-(§10.21). Those 6 815 rows are about 5.5 of its 50.1 points, so the fair summary of the lead is the bins above,
-not the one headline.
+**NRLMSISE-00's own number was unstable, and its refusal removes the cause.** At a flux excess `d ≥ 0.5` it
+scores 56.0 %, year-level interval [49.2, 70.8], on 6 750 rows: about 1.0 of its 45.7 points. Before the
+refusal it also scored 65 rows of the flare days of §10.21, where it answered over a profile with no exosphere,
+and read 292 % [50.6, 1 090.9] on 6 815 rows, about 5.5 of its 50.1 points. The headline no longer rests on a
+few days.
 
 **Each mechanism against the same fold rows** (`--field no_gain`, and so on; each field is the shipped form
 with the one thing removed or changed, refitted in each fold). The shipped field's MAPE minus the variant's,
@@ -10067,14 +10150,34 @@ comparison, the interval resampling whole storms; `⟨O/C⟩` is measured over t
 
 | phase | comparisons, storms | SDTM-1 `⟨O/C⟩` | NRLMSISE-00 `⟨O/C⟩` | SDTM-1's `\|ln⟨O/C⟩\|` minus NRLMSISE-00's | spread of `ln`, SDTM-1 minus NRLMSISE-00 |
 |---|---|---|---|---|---|
-| onset | 293, 166 | 1.055 [1.042, 1.069] | 1.037 [1.019, 1.056] | **+0.018 [+0.002, +0.033]** | −0.032 [−0.061, −0.006] |
+| onset | 291, 165 | 1.055 [1.041, 1.068] | 1.034 [1.017, 1.053] | **+0.020 [+0.004, +0.034]** | −0.028 [−0.057, −0.004] |
 | main and recovery | 291, 165 | 1.020 [0.998, 1.043] | 1.111 [1.081, 1.142] | −0.085 [−0.104, −0.066] | −0.037 [−0.067, −0.013] |
 | post-storm | 291, 165 | 1.035 [1.010, 1.060] | 0.999 [0.970, 1.030] | +0.033 [−0.017, +0.045] spans 0 | −0.028 [−0.059, −0.002] |
 
-§10.33 reads 1.022 and 1.036 for SDTM-1 in the last two rows on 293 comparisons, and the two NRLMSISE-00 misses
-are why these are 291. Its main-and-recovery lead survives the clustering, and so does its smaller spread in
-every phase. Over every comparison (204 storms), the post-storm spread's interval, −0.020 [−0.047, +0.001], does
+§10.33 reads the same 291 comparisons in every phase: the refusal takes the 2005-09-11 storm out of both models'
+rows (§10.33). Its main-and-recovery lead survives the clustering, and so does its smaller spread in
+every phase. Over every comparison (203 storms), the post-storm spread's interval, −0.020 [−0.047, +0.001], does
 span zero. **Onset goes the other way:** NRLMSISE-00's mean is significantly nearer to 1.
+
+*Correction (2026-11-25, Ф23.AJ): rerun with the refusal.* The refusal (§10.21) takes 65 rows out of the family
+folds and 65 out of the rolling-origin folds (32 from the cut at 2005, 33 from the cut at 2011); the storm-out and
+joint folds hold none, and the fits do not move. The tool's run before the refusal reproduces the first run's
+points; its intervals differ from the first run's by up to 0.4 through the resampling stream, so the rows that
+lose no row (`Ap ≥ 50`, `Ap ≥ 100`, and those two out of time) keep the first run's. The first run's values, where
+they differ: family 365 211 rows, NRLMSISE-00 50.1 %; rolling origin 325 939 rows, 52.6 %; the cut at 2005 45.6 %
+(23.5 % with the mean removed). In the clustered table: all rows 20.83 [19.32, 22.72], 50.08 [38.31, 64.71],
+−29.25 [−31.31, −27.42], [−42.63, −18.37], [−39.50, −22.73], [−31.48, −25.51]; Ap < 15 20.93 [19.14, 23.11],
+53.25 [39.68, 69.44], −32.31 [−34.82, −30.14], [−47.04, −19.89], [−45.03, −24.69], [−35.58, −27.97];
+15 ≤ Ap < 50 20.11 [18.96, 21.27], 34.90 [30.88, 40.46], −14.79 [−15.07, −14.52], [−20.07, −11.02],
+[−16.98, −12.61], [−16.55, −12.47]; inside a storm window, 23 683 rows, 21.35 [20.07, 22.64],
+35.26 [30.84, 40.04], −13.91 [−14.34, −13.49], [−17.93, −10.18], [−16.69, −11.29], [−15.27, −12.27]. Out of time,
+all rows 25.76 against 52.58, −26.82 [−41.39, −15.28]. The onset phase held 293 comparisons in 166 storms:
+1.055 [1.042, 1.069], 1.037 [1.019, 1.056], +0.018 [+0.002, +0.033], −0.032 [−0.061, −0.006]; every comparison
+held 204 storms. Two readings change. NRLMSISE-00's number is no longer unstable: its 292 % at `d ≥ 0.5` was the
+65 refused rows, and the paragraph above is rewritten. The design effect of the difference at the year level
+goes from 40 to 3 600, so a row-level interval is about sixty times too narrow, not six: the refused rows had
+widened the row-level interval, not the year-level one. The lead survives every level, and the onset reading
+stands.
 
 **What this does not settle.** §10.34's named storms are one storm each, so no interval by storm exists for them,
 and the 28–33 % fall in density after Halloween 2003, which SDTM-1 reads as at most 3 %, stays a case. No rival model has a row yet: JB2008, DTM2020 and a field
@@ -10351,7 +10454,7 @@ term.
 12 h plus the magnetic longitude east of the sub-solar point's, with Cooper's solar declination.
 `tools/test_residual_maps.py` checks the pole and two points at 2025.0 against the gate's 40-digit values to `1e-15`.
 
-**Rows.** The held-out `ln(ρ_model/ρ_measured)` of the five family folds (§10.36): 365 211 rows at 2 h with an
+**Rows.** The held-out `ln(ρ_model/ρ_measured)` of the five family folds (§10.36): 365 146 rows at 2 h with an
 NRLMSISE-00 answer. The protocol of Bruinsma & Laurens (2024) finds 213 storms, with `t0` at the first peak of `ap`.
 The phases: pre-storm from 30 h to 18 h before `t0`, onset the 18 h before `t0`, main and recovery from `t0` to the
 end of phase 3, post-storm the 12 h after that.
@@ -10362,28 +10465,28 @@ recovery phase, SDTM-1's interval lies below zero on at least two families.
 
 | family | rows high / low | SDTM-1, magnetic | SDTM-1, geographic | NRLMSISE-00, magnetic | SDTM-1 before the storm |
 |---|---|---|---|---|---|
-| CHAMP | 710 / 980 | +13.2 [+11.4, +15.0] | +13.5 [+11.7, +15.3] | −0.1 [−2.5, +2.4] | +12.6 [+9.4, +15.7] |
-| GOCE | 123 / 184 | +10.2 [+6.2, +14.8] | +10.2 [+6.7, +13.9] | +0.6 [−3.3, +4.9] | +15.3 [+10.4, +20.5] |
-| GRACE | 1 614 / 2 222 | +6.0 [+4.2, +7.8] | +8.2 [+6.5, +9.9] | +6.2 [+3.5, +8.8] | +4.2 [+1.1, +7.1] |
-| GRACE-FO | 400 / 546 | +5.9 [+3.4, +8.3] | +6.8 [+4.8, +8.9] | −3.5 [−6.6, +0.1] | +2.6 [−2.9, +8.3] |
-| Swarm | 1 818 / 2 510 | +1.3 [−0.2, +2.9] | +1.7 [+0.2, +3.3] | +0.4 [−1.7, +2.7] | −2.7 [−5.7, +0.3] |
+| CHAMP | 710 / 980 | +13.2 [+11.4, +15.0] | +13.5 [+11.6, +15.3] | −0.1 [−2.4, +2.5] | +12.6 [+9.3, +15.8] |
+| GOCE | 123 / 184 | +10.2 [+6.0, +14.7] | +10.2 [+6.6, +14.0] | +0.6 [−3.5, +4.8] | +15.3 [+10.4, +20.5] |
+| GRACE | 1 614 / 2 222 | +6.0 [+4.2, +7.8] | +8.2 [+6.4, +10.0] | +6.2 [+3.6, +8.7] | +3.8 [+0.7, +6.7] |
+| GRACE-FO | 400 / 546 | +5.9 [+3.4, +8.3] | +6.8 [+4.7, +9.0] | −3.5 [−6.5, −0.1] | +2.6 [−2.8, +8.3] |
+| Swarm | 1 818 / 2 510 | +1.3 [−0.2, +2.9] | +1.7 [+0.1, +3.3] | +0.4 [−1.7, +2.7] | −2.7 [−5.8, +0.2] |
 
 **NO-GO, on zero families.** The map below pools the families; each cell holds 180–1 732 rows.
 
 | phase | \|MLat\| | night, 21–3 h | dawn, 3–9 h | day, 9–15 h | dusk, 15–21 h |
 |---|---|---|---|---|---|
-| pre-storm | < 40° | −3.7 [−8.4, +1.3] | −5.1 [−8.6, −1.7] | −0.9 [−5.0, +3.3] | −3.0 [−6.4, +0.5] |
-| | 40–60° | +1.7 [−4.6, +7.9] | +3.1 [−1.7, +7.7] | +0.0 [−4.9, +5.2] | +0.4 [−4.0, +4.8] |
-| | ≥ 60° | +0.1 [−4.7, +4.9] | +3.3 [−0.8, +7.6] | −4.2 [−9.1, +0.4] | −1.5 [−5.3, +2.4] |
-| onset | < 40° | −7.5 [−11.5, −3.2] | −6.8 [−10.2, −3.4] | −4.2 [−7.7, −0.5] | −4.1 [−7.1, −1.2] |
-| | 40–60° | −3.6 [−8.9, +1.9] | −6.2 [−9.9, −2.4] | −7.0 [−11.9, −2.2] | −5.0 [−9.0, −0.9] |
-| | ≥ 60° | −8.1 [−12.4, −3.9] | −6.1 [−9.9, −2.3] | −14.3 [−18.8, −9.9] | −8.7 [−12.3, −5.3] |
-| main and recovery | < 40° | −8.3 [−12.0, −4.7] | −4.9 [−8.6, −1.3] | −3.8 [−7.1, −0.4] | −1.3 [−4.2, +1.7] |
-| | 40–60° | −0.9 [−4.8, +3.0] | +2.1 [−1.6, +5.6] | −0.9 [−5.2, +3.3] | +0.1 [−3.8, +3.8] |
-| | ≥ 60° | +2.0 [−1.5, +5.5] | +4.5 [+1.0, +7.8] | −2.3 [−5.9, +1.3] | −0.5 [−3.7, +2.7] |
-| post-storm | < 40° | −12.0 [−16.3, −7.8] | −6.2 [−9.6, −2.6] | −3.9 [−7.4, −0.2] | −5.0 [−8.0, −2.1] |
-| | 40–60° | −1.3 [−7.1, +3.9] | −1.7 [−5.7, +2.5] | −4.4 [−8.6, +0.0] | −2.3 [−6.6, +2.1] |
-| | ≥ 60° | −1.7 [−6.0, +2.9] | +0.1 [−4.1, +4.1] | −4.0 [−8.6, +0.7] | −1.4 [−4.8, +2.0] |
+| pre-storm | < 40° | −4.1 [−8.7, +0.7] | −5.1 [−8.6, −1.7] | −1.7 [−5.6, +2.3] | −3.0 [−6.3, +0.4] |
+| | 40–60° | +1.0 [−4.9, +6.9] | +3.1 [−1.7, +7.8] | +0.0 [−4.9, +5.3] | +0.4 [−3.9, +4.9] |
+| | ≥ 60° | −0.9 [−5.6, +3.7] | +3.3 [−0.8, +7.6] | −5.0 [−9.7, −0.4] | −1.5 [−5.3, +2.2] |
+| onset | < 40° | −7.5 [−11.5, −3.4] | −6.8 [−10.2, −3.3] | −4.7 [−8.1, −1.1] | −4.1 [−7.1, −1.2] |
+| | 40–60° | −4.1 [−9.3, +1.3] | −6.2 [−10.0, −2.5] | −7.0 [−11.8, −2.2] | −5.0 [−9.1, −0.8] |
+| | ≥ 60° | −8.4 [−12.6, −4.0] | −6.1 [−9.9, −2.1] | −14.4 [−19.0, −9.9] | −8.9 [−12.4, −5.6] |
+| main and recovery | < 40° | −8.3 [−12.0, −4.6] | −4.9 [−8.6, −1.4] | −3.8 [−7.1, −0.4] | −1.3 [−4.4, +1.7] |
+| | 40–60° | −0.9 [−4.8, +3.1] | +2.1 [−1.5, +5.5] | −0.9 [−5.2, +3.3] | +0.1 [−3.8, +3.8] |
+| | ≥ 60° | +2.0 [−1.5, +5.5] | +4.5 [+1.0, +7.8] | −2.3 [−6.0, +1.2] | −0.5 [−3.6, +2.6] |
+| post-storm | < 40° | −12.0 [−16.0, −8.1] | −6.2 [−9.6, −2.7] | −3.9 [−7.5, −0.1] | −5.0 [−7.9, −2.1] |
+| | 40–60° | −1.3 [−7.1, +4.0] | −1.7 [−5.7, +2.4] | −4.4 [−8.6, +0.0] | −2.3 [−6.7, +1.9] |
+| | ≥ 60° | −1.7 [−6.3, +3.0] | +0.1 [−4.2, +4.3] | −4.0 [−8.6, +0.6] | −1.4 [−4.7, +1.9] |
 
 Findings:
 
@@ -10392,17 +10495,32 @@ Findings:
 - **The contrast belongs to the quiet model.** It is as large before the storm on CHAMP and GOCE. Geographic latitude
   gives it to within 2.2 points in the main and recovery phase, so the magnetic field does not organize it. It is
   largest on the two lowest families, GOCE and CHAMP (10–13), smaller on GRACE and GRACE-FO (6), and near zero on
-  Swarm. In the same phase, NRLMSISE-00's contrast spans zero on every family but GRACE.
-- **In a storm, SDTM-1 reads thin at low magnetic latitude.** On the night side the low band goes from −3.7 before the
+  Swarm. In the same phase, NRLMSISE-00's contrast spans zero on CHAMP, GOCE and Swarm, lies above zero on GRACE,
+  and on GRACE-FO ends at −0.1.
+- **In a storm, SDTM-1 reads thin at low magnetic latitude.** On the night side the low band goes from −4.1 before the
   storm to −8.3 in the main and recovery phase and −12.0 after it. The high band stays within about ±5 in the main and
   recovery phase.
 - **A hypothesis, not a result.** At onset SDTM-1 reads thin at every latitude, most at high magnetic latitude on the
-  dayside: −14.3 [−18.8, −9.9]. The onset contrast lies below zero on GRACE (−5.4 [−8.6, −2.2]) and Swarm
-  (−7.9 [−9.9, −5.9]), and above zero on CHAMP and GOCE. Auroral input would show there first, but this was read after
+  dayside: −14.4 [−19.0, −9.9]. The onset contrast lies below zero on GRACE (−5.3 [−8.5, −2.0]) and Swarm
+  (−7.9 [−9.9, −5.8]), and above zero on CHAMP and GOCE. Auroral input would show there first, but this was read after
   the data. Ф23.W tests it with its rule written first, on rows no fit has seen.
 
 **Consequence.** No `Q_auroral` term. The latitude structure of the quiet model on the lower families is a form question (Ф23.V),
 so it waits for Ф30.F's ablation.
+
+*Correction (2026-11-25, Ф23.AJ): rerun with the refusal.* The first run scored 365 211 rows. The refusal (§10.21)
+drops 65 more, all on 2005-09-10 and 2011-03-08, so the pre-storm and onset phases lose 17 and 13 rows and the
+main and recovery and post-storm phases none. The tables above are rerun on the 365 146 rows; the run on the folds
+as installed reproduces the first run's tables. The first run's values, where they differ: in the family table,
+NRLMSISE-00 on GRACE-FO −3.5 [−6.6, +0.1] and SDTM-1 on GRACE before the storm +4.2 [+1.1, +7.1]; in the map,
+pre-storm night below 40° −3.7, pre-storm day at 60° and above −4.2 [−9.1, +0.4], onset day at 60° and above
+−14.3 [−18.8, −9.9]. The onset contrast was −5.4 [−8.6, −2.2] on GRACE and −7.9 [−9.9, −5.9] on Swarm. Any other
+estimate of the tables above moves by at most 1.0, all in the pre-storm and onset rows. In the two later phases no
+estimate moves, and an interval end moves by at most 0.3 from the resampling alone: one random stream serves every
+cell, and an earlier cell with one storm fewer draws fewer numbers. One reading flips, and only by that resampling:
+NRLMSISE-00's interval on GRACE-FO in the main and recovery phase, whose rows do not change, now ends at −0.1, so
+its contrast no longer spans zero. One map cell the findings do not read, pre-storm dayside at 60° and above, now
+lies below zero. The verdict, NO-GO on zero families, does not change.
 
 **What this does not settle.** The centred dipole is not AACGM or quasi-dipole latitude; the two differ most where the
 field is far from a dipole, and the cut at 60° holds the oval only roughly. Rows are 2 h apart, so a storm crosses
@@ -10769,12 +10887,12 @@ MAPE held out, in %:
 
 | family | shipped, as scored | its best constant | training mean level | one level, as scored | its best constant | NRLMSISE-00 | its best constant |
 |---|---|---|---|---|---|---|---|
-| CHAMP | 18.34 | 17.84 | 19.08 | 19.40 | 17.94 | 43.89 | 19.49 |
-| GOCE | 12.44 | 11.24 | 11.65 | 11.64 | 11.25 | 30.40 | 18.24 |
-| GRACE | 21.20 | 21.04 | 21.10 | 20.81 | 20.81 | 53.32 | 32.83 |
+| CHAMP | 18.33 | 17.83 | 19.07 | 19.39 | 17.93 | 43.88 | 19.47 |
+| GOCE | 12.44 | 11.24 | 11.65 | 11.64 | 11.25 | 22.57 | 11.83 |
+| GRACE | 21.19 | 21.03 | 21.09 | 20.80 | 20.80 | 40.32 | 23.60 |
 | GRACE-FO | 24.17 | 22.81 | 25.12 | 24.78 | 22.84 | 56.25 | 27.58 |
 | Swarm | 21.29 | 21.13 | 22.40 | 22.32 | 21.11 | 49.89 | 26.76 |
-| pooled | 20.83 | 20.48 | 21.43 | 21.31 | 20.41 | 50.08 | 27.57 |
+| pooled | 20.83 | 20.47 | 21.42 | 21.30 | 20.41 | 45.67 | 24.41 |
 
 The shipped fit's training scales against the fold's reference, in %:
 
@@ -10793,11 +10911,11 @@ storms, +0.76 [+0.31, +1.20] in the main and recovery phases.
 Findings:
 
 - **The scales stay.** One level costs 0.47 points held out, and the interval excludes zero.
-- **The level is a small part of the error.** The best constant per satellite takes SDTM-1 from 20.83 to 20.48 %, so
-  no choice of scale for a new satellite can buy more than 0.35 points. NRLMSISE-00's error is mostly level: its
-  best constant takes it from 50.08 to 27.57 %.
-- **The training mean is the wrong level for a new satellite.** It scores 21.43 %, worse than the reference's
-  20.83 % and worse than one level for all, 21.31 %. A hierarchical prior on the scales puts a new satellite at
+- **The level is a small part of the error.** The best constant per satellite takes SDTM-1 from 20.83 to 20.47 %, so
+  no choice of scale for a new satellite can buy more than 0.36 points. NRLMSISE-00's error is mostly level: its
+  best constant takes it from 45.67 to 24.41 %.
+- **The training mean is the wrong level for a new satellite.** It scores 21.42 %, worse than the reference's
+  20.83 % and worse than one level for all, 21.30 %. A hierarchical prior on the scales puts a new satellite at
   its population mean. Its two ends are measured here, and neither beats the shipped choice, so it is not fitted.
   That the score is monotone between the two ends is not proved.
 - **GOCE's scale is not stable.** It runs from +4.4 % to +19.4 % across folds. A held-out GOCE scores better on one
@@ -10826,9 +10944,9 @@ shipped form fitted on that corpus. MAPE held out, in %:
 
 | family | shipped | `gc_v02` | shipped, best constant per satellite | `gc_v02`, best constant per satellite |
 |---|---|---|---|---|
-| CHAMP | 18.34 | 19.11 | 17.84 | 17.86 |
-| GOCE | 12.44 | 11.77 | 11.24 | 11.25 |
-| GRACE | 21.20 | 21.10 | 21.04 | 21.10 |
+| CHAMP | 18.33 | 19.10 | 17.83 | 17.85 |
+| GOCE | 12.44 | 11.78 | 11.24 | 11.25 |
+| GRACE | 21.19 | 21.09 | 21.03 | 21.09 |
 | Swarm | 21.29 | 21.91 | 21.13 | 21.24 |
 | GRACE-FO, scored against its own version | 24.17 (v02c) | 21.89 (v02) | 22.81 | 21.28 |
 
@@ -10849,6 +10967,15 @@ shipped form fitted on that corpus. MAPE held out, in %:
   against v02c and 0.977 against v02 (MAPE 31.40 and 25.65). Below F10.7a 70 the shifts are the same, +3.1…+4.4 %.
   §10.43's spheres find SDTM-1 7–25 % thin at 200–350 km near solar minimum; a v02 reference would close about
   4 points of that, and the spheres themselves need the field emitted, a frozen-coefficients change not made.
+
+*Correction (2026-11-25, Ф23.AJ): rerun with the refusal.* The tables score the rows where NRLMSISE-00 answers.
+The refusal (§10.21) takes 65 more of them out, on CHAMP, GOCE and GRACE, and the tables above are rerun without
+them; the folds' fits do not move. The first run's values, where they differ: CHAMP 18.34, 17.84, 19.08, 19.40,
+17.94, 43.89 and 19.49; GOCE's NRLMSISE-00 30.40 and 18.24; GRACE 21.20, 21.04, 21.10, 20.81, 20.81, 53.32 and
+32.83; pooled 20.48, 21.43, 21.31, 50.08 and 27.57. On `gc_v02`: CHAMP 19.11 and 17.86, GOCE 11.77, GRACE 21.10
+and 21.10. So the best constant per satellite buys 0.36 points, not 0.35. NRLMSISE-00's error falls most, because its
+answers on the refused rows were a median 36 times the measured density: GOCE 30.40 → 22.57 %, GRACE
+53.32 → 40.32 %. Its error is still mostly level. The paired intervals read no NRLMSISE-00 row and do not move. No reading changes.
 
 Run (results stay under `data/validation/sdtm-eval/`):
 
@@ -10963,7 +11090,8 @@ rows), 3.81–5.26 GB at 30 min (1 460 844 rows) and 11.05–15.17 GB at 10 min 
 The 120 s corpus, about 21.9 million rows, would need five times the 10 min peak, 55–76 GB, on a machine with
 38.6 GB. So 10 min is the finest grid reported. Wall times are not quoted: the machine was not quiet.
 
-Held-out MAPE on the step-60 rows, in %, SDTM-1 on all of them / at `Ap ≥ 50`, and NRLMSISE-00 on the same rows:
+Held-out MAPE on the first run's step-60 rows, in %, SDTM-1 on all of them / at `Ap ≥ 50`, and NRLMSISE-00 on the
+same rows (the correction below gives the rows without NRLMSISE-00's refused answers):
 
 | family | 10 min | 30 min | 2 h | NRLMSISE-00 |
 |---|---|---|---|---|
@@ -10973,14 +11101,14 @@ Held-out MAPE on the step-60 rows, in %, SDTM-1 on all of them / at `Ap ≥ 50`,
 | GRACE-FO | 24.18 / 26.24 | 24.18 / 26.23 | 24.17 / 26.25 | 56.25 |
 | Swarm | 21.29 / 23.84 | 21.30 / 23.86 | 21.29 / 23.87 | 49.89 |
 
-Storms by first-peak `ap`, 599 comparisons on the five families: mean |onset error| in h / mean |peak
+Storms by first-peak `ap`, 596 comparisons on the five families: mean |onset error| in h / mean |peak
 model/measured − 1| / mean |half-recovery error| in h:
 
 | first-peak `ap` | storms | 10 min | 30 min | 2 h |
 |---|---|---|---|---|
-| ≥ 80 | 599 | 4.48 / 0.340 / 4.59 | 4.48 / 0.340 / 4.63 | 4.48 / 0.342 / 4.63 |
+| ≥ 80 | 596 | 4.49 / 0.340 / 4.59 | 4.49 / 0.340 / 4.63 | 4.49 / 0.342 / 4.63 |
 | 80–150 | 471 | 4.75 / 0.333 / 4.83 | 4.75 / 0.334 / 4.87 | 4.75 / 0.336 / 4.87 |
-| 150–300 | 96 | 3.00 / 0.351 / 3.16 | 3.00 / 0.352 / 3.14 | 3.00 / 0.354 / 3.17 |
+| 150–300 | 93 | 3.05 / 0.352 / 3.11 | 3.05 / 0.353 / 3.10 | 3.05 / 0.356 / 3.13 |
 | ≥ 300 | 32 | 4.88 / 0.401 / 5.30 | 4.88 / 0.399 / 5.48 | 4.88 / 0.395 / 5.48 |
 
 Findings:
@@ -10988,12 +11116,22 @@ Findings:
 - **Thinning does not move the error.** Each family's held-out MAPE agrees within 0.03 points at the three steps,
   and within 0.04 at `Ap ≥ 50`.
 - **Nor the storms.** The onset error is the same at every step. Storm by storm against 2 h, the peak error moves
-  by −0.002 at 10 min, better on 280 of 599 storms: no more than chance. At `ap` ≥ 300 the peak error is 0.006
+  by −0.002 at 10 min, better on 280 of 596 storms: no more than chance. At `ap` ≥ 300 the peak error is 0.006
   worse and the half-recovery 0.18 h better.
 - **Nor the fitted kernel.** Across the steps, in every fold, the heating time stays within 0.2 h, the nitric
   oxide's time within 0.2 h, the saturation within 1 `ap` and `κ` within 0.006.
 - **F62's question is answered for the estimates.** Rows 2 h apart carry what the fit uses. The intervals stay
   those of §10.44, which resample storm windows and 27-day blocks and do not assume independent rows.
+
+*Correction (2026-11-25, Ф23.AJ): rerun with the refusal, in part.* The refusal (§10.21) takes 65 of the step-60
+rows out of the scored set, and the three comparisons of the 2005-09-11 storm on CHAMP, GRACE-A and GRACE-B out of
+the storm table. The storm table above is rerun on every step's own storm records; the first run's values: ≥ 80,
+599 comparisons, onset 4.48 h at every step; 150–300, 96 comparisons, 3.00 / 0.351 / 3.16, 3.00 / 0.352 / 3.14 and
+3.00 / 0.354 / 3.17; better on 280 of 599 storms at 10 min and 283 at 30 min. The MAPE table is not rerun: the
+10 min and 30 min fits take 1–2.5 h and 11–15 GB a fold, and a table that compares the steps must score them on one
+row set. On the 365 146 rows NRLMSISE-00 answers, the 2 h fit scores 18.33 on CHAMP and 21.19 on GRACE, every other
+cell of that column unchanged, and NRLMSISE-00 scores 43.88 on CHAMP, 22.57 on GOCE and 40.32 on GRACE. No reading
+changes.
 
 Run (results stay under `data/validation/sdtm-eval/thinning/`):
 
@@ -11128,7 +11266,7 @@ Run (the harness folds stay under `data/validation/sdtm-eval/`):
 
 §10.40 found SDTM-1's held-out residual higher at high latitude than at low on CHAMP and GOCE, before, during and
 after storms, in geographic as in magnetic latitude. `tools/latitude-contrast.py` reads it on the quiet rows of
-the family folds, daily `Ap` < 15, 302 115 of 365 214 rows. The contrast is `100 ×` the mean `ln(model/measured)`
+the family folds, daily `Ap` < 15, 302 082 of 365 214 rows. The contrast is `100 ×` the mean `ln(model/measured)`
 at `|lat|` ≥ 60° minus that at `|lat|` < 40°, with a 95 % interval resampling 27-day blocks. Two splits and their
 reading were written into the tool before the first run: by season (the high rows of the summer and of the winter
 hemisphere apart) and by height. A contrast of one sign in both seasons belongs to the mean field's latitude
@@ -11139,13 +11277,13 @@ The contrast on the quiet rows, SDTM-1 against NRLMSISE-00 on the same rows:
 | family | summer hemisphere | winter hemisphere | equinox | all |
 |---|---|---|---|---|
 | CHAMP | +4.8 / −3.8 | +17.0 / +1.6 | +12.7 / −1.1 | **+11.4** [+10.6, +12.1] / −1.1 |
-| GOCE | +5.6 / +2.3 | +16.8 / +7.1 | +13.9 / +4.1 | **+12.1** [+11.4, +12.7] / +4.5 |
-| GRACE | −0.4 / −5.3 | +1.5 / −8.5 | +5.6 / −6.5 | +2.2 [+0.4, +3.9] / −6.8 |
+| GOCE | +5.6 / +2.3 | +16.8 / +7.1 | +13.9 / +3.8 | **+12.1** [+11.5, +12.7] / +4.4 |
+| GRACE | −0.4 / −5.3 | +1.5 / −8.5 | +5.6 / −6.4 | +2.2 [+0.4, +3.9] / −6.7 |
 | GRACE-FO | −4.2 / −8.3 | −8.9 / −12.8 | +4.2 / −6.5 | −3.1 [−6.6, +0.4] / −9.3 |
 | Swarm | −10.0 / −11.1 | −6.2 / −13.0 | −6.7 / −14.4 | −7.6 [−9.5, −5.7] / −12.8 |
 
 By height, every family pooled: +11.3 below 300 km, +11.7 at 300–400, −0.9 at 400–475 and −6.8 from 475 km
-(NRLMSISE-00 +3.7, +2.8, −9.4, −12.2). By the rule written first, CHAMP's and GOCE's contrast is the mean field's,
+(NRLMSISE-00 +3.6, +2.8, −9.4, −12.2). By the rule written first, CHAMP's and GOCE's contrast is the mean field's,
 with a winter excess of 11–12 points on top, and it grows as the height falls, so it belongs below `T∞`.
 
 **The height bins mix flux levels.** A split of each family by height and by F10.7a, added after that run had been
@@ -11200,6 +11338,12 @@ Findings:
 - **The winter excess on CHAMP and GOCE is real and unexplained.** The excess is 12.2 and 11.2 points over the summer
   hemisphere, against NRLMSISE-00's 5.4 and 4.8. `boundary_latitude`'s annual `Y10` leaves CHAMP's at 13.0 and
   cuts GOCE's to 6.7.
+
+*Correction (2026-11-25, Ф23.AJ): rerun with the refusal.* The refusal (§10.21) takes 33 quiet rows of GOCE and GRACE
+out of the scored set, so the first run's 302 115 rows are 302 082. SDTM-1's contrasts do not move, nor do the field
+rows, the smoothing shifts or the winter excess. The first run's values, where they differ: NRLMSISE-00 on GOCE
++4.1 (equinox) and +4.5 (all), on GRACE −6.5 and −6.8, and +3.7 below 300 km; GOCE's `all` interval for SDTM-1
+[+11.4, +12.7]. No reading changes.
 
 Run (the harness folds stay under `data/validation/sdtm-eval/`):
 
@@ -11319,7 +11463,7 @@ The target is TU Delft's orbit-mean density at UTC 10-minute ticks for the 72 h 
 ticks, the first 0–599 s after it. The scorer averages each model the same way: over one orbital period, from the
 initial state's semi-major axis, centred on the tick, along the corpus's rows, and not at all where the rows
 cover less than 90 % of the period. On the measured density this operator returns the target: median
-`|ratio − 1|` 0.29 %, 99th percentile 2.3 %, on 1 920 812 ticks. One case, 71687 (GRACE-B, 2006-12-07), has no
+`|ratio − 1|` 0.29 %, 99th percentile 2.3 %, on 1 920 804 ticks. One case, 71687 (GRACE-B, 2006-12-07), has no
 tick that every model answers.
 
 There are two input modes. *Reconstruction* reads the measured indices through the 72 h, as every harness fold
@@ -11339,8 +11483,8 @@ reference, not their NRLMSIS 2.x, which `nrlmsis2` keeps us from running.
 
 | cases | n | ticks | SDTM-1 persistence | SDTM-1 reconstruction | NRLMSISE-00 | JB2008 | 1 − RMSE/JB2008 | skill vs NRLMSISE-00, persistence |
 |---|---|---|---|---|---|---|---|---|
-| all | 4536 | 1 920 812 | 4.267 | 3.307 | 6.327 | 4.554 | +0.063, +0.274 | +0.434 |
-| Phase 1.1 | 2746 | 1 155 798 | 5.256 | 4.099 | 7.829 | 5.313 | +0.011, +0.228 | +0.432 |
+| all | 4536 | 1 920 804 | 4.267 | 3.307 | 6.327 | 4.554 | +0.063, +0.274 | +0.434 |
+| Phase 1.1 | 2746 | 1 155 790 | 5.256 | 4.099 | 7.829 | 5.313 | +0.011, +0.228 | +0.432 |
 | Phase 1.2 | 1327 | 566 236 | 1.181 | 0.862 | 1.128 | 0.778 | −0.518, −0.109 | +0.180 |
 | private | 483 | 207 072 | 3.799 | 2.537 | 6.349 | 5.957 | **+0.362**, +0.574 | +0.522 |
 | private CHAMP | 10 | 4321 | 12.921 | 6.004 | 25.872 | 10.297 | −0.255, +0.417 | +0.569 |
@@ -11357,7 +11501,7 @@ The median of `ln(model/target)` by era shows where the fold has no data:
 | years | ticks | SDTM-1 persistence | SDTM-1 reconstruction | NRLMSISE-00 | JB2008 |
 |---|---|---|---|---|---|
 | 2000–2004 | 331 995 | +0.036 | +0.037 | +0.183 | +0.111 |
-| 2005–2009 | 489 362 | +0.243 | +0.244 | +0.428 | +0.200 |
+| 2005–2009 | 489 354 | +0.243 | +0.244 | +0.428 | +0.200 |
 | 2014–2017 | 410 314 | −0.002 | −0.005 | +0.212 | +0.067 |
 | 2018–2020 | 431 220 | +0.331 | +0.334 | +0.638 | +0.221 |
 | 2021–2024 | 198 778 | −0.053 | −0.054 | +0.223 | −0.077 |
@@ -11377,6 +11521,14 @@ Findings:
 - **A storm is the forecast problem, and persistence does not solve it.** In the May 2024 storm and the Halloween
   2003 storms, persistence has an RMSE 80 % and 40 % above JB2008 on measured indices. The same fit on the
   measured indices is 15 % and 14 % below it. STORM-AI's question is the difference between the two.
+
+*Correction (2026-11-25, Ф23.AJ): rerun with the refusal.* Two Phase 1.1 cases reach 2005-09-10, a refused day
+(§10.21): CHAMP from 2005-09-08 02:40 and GRACE-B from 2005-09-09 02:58. NRLMSISE-00 now has no orbit mean at 4
+of the 432 ticks of each, so 8 ticks leave the set every model answers, and the tables above are recomputed
+without them. The other models' orbit means are reused, since they read no NRLMSISE-00 value. The evaluator
+before the refusal reproduces the cache's NRLMSISE-00 column bit for bit on the eight cases that reach a refused
+day. The first run's tick counts were 1 920 812 (all), 1 155 798 (Phase 1.1) and 489 362 (2005–2009). Every RMSE,
+skill and median is unchanged at the printed digits. AETHER-P3's cases, in 2015 and 2024, reach no refused day.
 
 **AETHER-P3 Nowcast** (Wang & Bai 2026, arXiv:2609.06777, CC BY 4.0). Twelve cases in February 2015 and May
 2024, the paper's Table 7, read as whole UTC days. Its RE is the mean `|ρ̂/ρ − 1|` over a case's points, then
@@ -11439,15 +11591,15 @@ indices instead of Kp and ap over 126 storms. JB2008 gains 3–9 % in the mean c
 its RMSE in moderate and intense storms, and loses in super storms. DTM2020 gains less, NRLMSIS 2.1 less than 1–2 %.
 `tools/hpo-driver-table.py` makes the same comparison for SDTM-1 from the harness's family folds of the `default`
 and `ap60` fields. Every row is held out from the fit that scores it, and both fields are scored on the same
-365 211 rows. Their storm classes are not reproduced here; the day's `Ap` stands in for them. `C/O` is model over
+365 146 rows. Their storm classes are not reproduced here; the day's `Ap` stands in for them. `C/O` is model over
 measured. A change is `ap60` minus the 3-hourly `ap`, with a 95 % interval that resamples storm windows and 27-day
 blocks, given only where there are at least ten of them.
 
 | day's `Ap` | rows | clusters | C/O mean, 3-hourly, `ap60` | C/O RMSE, 3-hourly, `ap60` | RMSE change | MAPE, 3-hourly, `ap60` | MAPE change, points |
 |---|---|---|---|---|---|---|---|
-| 0–15 | 302 115 | 531 | 1.000, 0.996 | 0.440, 0.438 | −0.4 [−0.7, +0.3] % | 20.9, 20.9 | −0.0 [−0.1, +0.0] |
+| 0–15 | 302 082 | 531 | 1.000, 0.996 | 0.440, 0.438 | −0.4 [−0.7, +0.3] % | 20.9, 20.9 | −0.0 [−0.1, +0.0] |
 | 15–30 | 47 849 | 441 | 0.984, 0.986 | 0.271, 0.268 | **−1.1** [−1.7, −0.6] % | 19.9, 19.6 | **−0.3** [−0.4, −0.2] |
-| 30–50 | 10 948 | 227 | 1.008, 1.014 | 0.284, 0.279 | **−1.7** [−3.0, −0.5] % | 21.1, 20.6 | **−0.5** [−0.7, −0.3] |
+| 30–50 | 10 916 | 226 | 1.006, 1.011 | 0.281, 0.276 | **−1.7** [−3.1, −0.5] % | 20.9, 20.4 | **−0.5** [−0.7, −0.3] |
 | 50–100 | 3485 | 79 | 1.037, 1.045 | 0.320, 0.317 | −1.0 [−3.4, +1.7] % | 23.9, 23.4 | **−0.6** [−1.0, −0.1] |
 | 100–200 | 739 | 19 | 1.009, 1.040 | 0.310, 0.316 | +1.8 [−6.3, +8.9] % | 23.5, 23.3 | −0.2 [−1.5, +1.3] |
 | ≥ 200 | 75 | 2 | 1.063, 1.132 | 0.334, 0.361 | +8.2 % | 25.3, 26.7 | +1.5 |
@@ -11464,6 +11616,12 @@ Findings:
   two storms set no interval.
 - On quiet days the change stays inside its interval.
 - §10.30's verdict stands (`plans/17` D-26): the hourly driver is not shipped.
+
+*Correction (2026-11-25, Ф23.AJ): rerun with the refusal.* The table scores the rows where NRLMSISE-00 answers.
+The refusal (§10.21) takes 65 more out: the 32 of 2005-09-10 in the 30–50 bin and the 33 of 2011-03-08 in the
+0–15 bin. The first run's values, where they differ: 365 211 rows; 0–15, 302 115 rows; 30–50, 10 948 rows in 227
+clusters, C/O mean 1.008 and 1.014, RMSE 0.284 and 0.279, its change −1.7 [−3.0, −0.5] %, MAPE 21.1 and 20.6. No
+reading changes.
 
 Run:
 

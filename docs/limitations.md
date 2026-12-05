@@ -221,7 +221,7 @@ scope:
   (`docs/verification.md` §10.25). `sdtm::coefficients` was fitted on 365 214 rows of the TU Delft v02 corpus — CHAMP, GRACE A/B, GOCE,
   GRACE-FO C and Swarm A/B/C, 2000-07 to 2026-04, **225 to 545 km**, F10.7a **65.8 to 231.9**
   (`docs/verification.md` §10.25–§10.28). With each mission family held out it holds **20.8 %** MAPE
-  pooled, against NRLMSISE-00's 50.1 % on the same rows, and is below NRLMSISE-00 in every flux and
+  pooled, against NRLMSISE-00's 45.7 % on the same rows, and is below NRLMSISE-00 in every flux and
   storm bin (§10.28). Outside 225–545 km the profile is an extrapolation of the Bates form. The boundary
   scale sits on its fit bound, as in every fold. The levels of the eight instruments differ by up to
   9.4 % (`SATELLITE_SCALE`); the field is GRACE-FO C's. Those densities are the producer's newest
@@ -232,8 +232,8 @@ scope:
   `sdtm::coefficients::UNCERTAINTY` is the width
   that goes with this — `σ` of `ln(model/measured)` 0.23 to 0.29 by regime, whose 90 % interval covers
   87.8 to 99.6 % of each family held out, and 89.0 to 90.9 % of each regime. The daily flux excess
-  saturates at about 26 sfu (`sdtm::FluxExcess`, §10.26), which took the 0.76 % of rows with an excess
-  of 70 sfu or more from 167 % to 25 % MAPE. **One regime is still known to be poor: high flux in storm
+  saturates at about 26 sfu (`sdtm::FluxExcess`, §10.26), which took the 0.74 % of rows with an excess
+  of 70 sfu or more from 79 % to 25 % MAPE. **One regime is still known to be poor: high flux in storm
   time.** There the 90 % interval covers 80.8 % of the §10.2 campaign, and on 2024-05-10 (233 against
   163 sfu) the model is 1.22–1.41 times too dense before the storm begins and 36.2 % MAPE over the
   day. That level before the storm carries most of the misses, not the storm: held out, 21 of the
@@ -259,11 +259,11 @@ scope:
   nitric-oxide cooling (§10.24), driven by 3-hourly `ap` over fifteen days of history
   (`coefficients::HISTORY`), and scaled by `(F10.7a/150)^κ`, `κ` = −1.30 (`sdtm::StormGain`,
   §10.27–§10.28): a storm counts 2.5 times as much at F10.7a = 75 as at 150. Scored on Bruinsma &
-  Laurens (2024)'s protocol over the 204 storms the corpus covers since 2000, each satellite by the
-  fit that held its family out (630 comparisons), the peak is within ±25 % on 57 %, with median peak
+  Laurens (2024)'s protocol over the 203 storms the corpus covers since 2000, each satellite by the
+  fit that held its family out (627 comparisons), the peak is within ±25 % on 57 %, with median peak
   ratio 1.00 and 1.03 for single-peak storms; the onset is within ±3 h on 68 % and the recovery within
-  ±6 h on 80 %. By phase, in Wang et al. (2026)'s form, the measured density is 5.5 % above the
-  debiased model in the onset, 2.2 % in main and recovery and 3.6 % after the storm (166 storms of
+  ±6 h on 79 %. By phase, in Wang et al. (2026)'s form, the measured density is 5.5 % above the
+  debiased model in the onset, 2.0 % in main and recovery and 3.5 % after the storm (165 storms of
   2001–2023, §10.33). The largest storms (`ap` ≥ 300) reach only 0.63 of the observed peak
   enhancement: 2024-05-10 0.58–0.69. **A drag prediction through a severe storm should be expected
   to run low at the peak by a third.** JB2008, driven by hourly `Dst`, remains the reference on storm peaks in the
@@ -292,9 +292,9 @@ scope:
   can be up to a third below SDTM-1's.** The drop is not in the storm state's dynamics: four rival
   terms held out — a boundary-oxygen factor, a quiet offset, a linear storm state and a flux-scaled
   nitric-oxide time — take 12 May 2024 at best to 9.4 % below the quiet day, against the 25–27 %
-  measured (§10.46). Over the 630 storm comparisons SDTM-1 is not too dense
+  measured (§10.46). Over the 627 storm comparisons SDTM-1 is not too dense
   after a storm on average: its post-storm `⟨O/C⟩`, measured over the model divided by its pre-storm
-  level, is 1.009–1.083 in every bin of the storm's peak `ap`. So these are events, not a bias of the
+  level, is 1.004–1.083 in every bin of the storm's peak `ap`. So these are events, not a bias of the
   post-storm phase.
 - **For a lifetime with a fitted ballistic coefficient, SDTM-1 is not better than NRLMSISE-00.** On 146
   held-out re-entries, one object a launch, SDTM-1's median `|ln T/T_true|` is 0.025 [0.004, 0.042] larger

@@ -12242,6 +12242,100 @@ Run, after `tools/evaluate-sdtm.py run --kind family` (results stay under `data/
     timeout 300 gp -q -f /tmp/season-normal.gp </dev/null
     uv run --project tools --locked python -I tools/test_season_harmonics.py
 
+### 10.60 Can the corpus tell the profile's shape from its temperature? (Ф23.AB, step 1)
+
+F126 traces three weaknesses to one quantity that is not fitted: the profile near and below 300 km. These are
+the thin field near solar minimum, the lifetime gap and the low half of the latitude contrast. Ф23.AB's step 2
+tries three rivals, and one of them is a shape that depends on the flux, `σ = σ₀ (F10.7a/150)^p`. This step
+asks first whether the corpus can identify such a shape. It chooses nothing.
+
+**The mathematics.** `derivations/sdtm_profile_identifiability.mac` has 9 identities, and each reduces to 0.
+A fit reads two columns, `c_σ = ∂ln ρ/∂ln σ` and `c_T = ∂ln ρ/∂ln T∞`. If they were parallel, no set of
+heights could tell a change of `σ` from a change of `T∞`.
+
+1. The closed forms of `∂ln f/∂T∞` (as `gen_sdtm_coefficients.profile` writes it) and of `∂ln f/∂σ` equal
+   `diff()` of one species' `ln f`.
+2. A mixture's log-derivative is the mass-weighted mean of its species' log-derivatives. So the closed forms
+   carry to `ρ`. At 250 km and 1 000 K, the five-species forms equal `diff()` of the shipped `ρ` to 1e-30 in
+   40-digit bfloat.
+3. At the boundary both columns vanish, and `c_σ/c_T → (T∞ − T₀)/T∞` (G3).
+4. Far above the boundary, `c_T` grows as `β x/T∞`, and `c_σ → β ln(T∞/T₀)/(σ T∞)`. So the ratio tends to 0
+   (G3).
+5. The ratio therefore moves from `(T∞ − T₀)/T∞` to 0, so it is not constant, and the columns are not
+   parallel over any span of heights.
+6. The Gram matrix of two unit columns has eigenvalues `1 ± c`, so their condition number is
+   `√((1 + |c|)/(1 − |c|))`.
+
+At the shipped `σ` (3.3414e-5 /m), the table of `plans/18`'s idea I2, now derived and checked:
+
+| T∞ | `c_σ` at 200 / 250 / 300 / 400 / 500 km | `c_T` at the same heights | `c_σ/c_T` |
+|---|---|---|---|
+| 700 K | 0.471 / 0.547 / 0.524 / 0.473 / 0.413 | 1.628 / 2.867 / 3.828 / 5.674 / 6.913 | 0.289 / 0.191 / 0.137 / 0.083 / 0.060 |
+| 1 000 K | 0.554 / 0.676 / 0.661 / 0.579 / 0.532 | 1.218 / 2.276 / 3.093 / 4.366 / 5.594 | 0.455 / 0.297 / 0.214 / 0.133 / 0.095 |
+| 1 200 K | 0.558 / 0.697 / 0.695 / 0.614 / 0.555 | 1.009 / 1.964 / 2.735 / 3.878 / 4.866 | 0.553 / 0.355 / 0.254 / 0.158 / 0.114 |
+
+The ratio falls by a factor of 3 to 5 from 200 to 500 km. Two unit columns at 250 and 480 km (GOCE's and
+GRACE's heights) have a condition number of 3.87, 3.96 and 3.98 at 700, 1 000 and 1 200 K. Two high heights,
+450 and 520 km, give 19.6, 19.3 and 19.5. The second engine, `derivations/sdtm_profile_identifiability.gp`,
+recomputes every number. It takes the columns by central differences in `ln σ` and `ln T∞` at 60 digits, not
+by the closed forms. It takes the condition numbers from the Gram matrix's eigenvalues (`qfjacobi`), not from
+item 6. It takes items 3–4 on one species by differences. All agree with Maxima to 1e-14 (columns), 1e-13
+(condition numbers), and 1e-9 and 1e-20 (limits).
+
+**On the corpus.** `tools/profile-identifiability.py` reads the harness's rows, 365 214 of them, 17 030 below
+300 km. It evaluates the columns where the fit stands: `T∞` of each row under the field the harness fitted on
+every row before 2020 (`frozen-2020`, which holds all of GOCE and CHAMP), at that field's `σ`, 2.9909e-5 /m. A
+**shared day** is a UTC day with a scored row below 300 km and one at or above it, so that both read that day's
+F10.7 and F10.7a.
+
+- **1 180 shared days**, 2009-11-01 to 2013-10-20, all inside GOCE's mission. Below 300 km there are 14 759
+  rows: GOCE 13 009 at a median of 265 km, CHAMP 1 750 at 284 km. Above, there are 28 751: GRACE A and B at
+  465 km, and CHAMP's 1 775 rows at 312 km in its last months.
+- **The shared days span F10.7a 70.5–146.7 sfu.** In §10.59's terciles they fall 220 / 821 / 139. So there
+  is no shared day at F10.7a ≥ 153, where §10.55's lead lives (ledger row R1). There the fit would
+  extrapolate `σ(F)`.
+- **Condition numbers of the unit-scaled columns:**
+
+| columns | rows | condition number |
+|---|---|---|
+| `c_σ`, `c_T`, every row of the shared days | 43 510 | 4.77 |
+| the same, each shared day alone | 1 180 days | median 5.16, 10–90 % 4.78–5.43 |
+| `c_σ`, `c_T`, the same days without the rows below 300 km | 28 751 | 9.28 |
+| with the boundary scale's column of ones | 43 510 | 54.3 |
+| with the boundary scale and GOCE's own scale | 43 510 | 59.4 |
+
+- `c_σ/c_T` has a median of 0.252 (10–90 % 0.186–0.320) on the rows below 300 km, and 0.106 (0.078–0.136)
+  above. The median `T∞` is 883 and 874 K.
+
+**Reading.** The two columns alone are well conditioned on the shared days, and the rows below 300 km halve
+the number (9.3 → 4.8). So `σ` and `T∞` can be told apart where GOCE and GRACE fly on the same day. The fit
+also carries the boundary scale, though, and `c_σ` is nearly flat in height (0.47–0.70), so it lies close to
+the boundary scale's constant column. That is F126's "the boundary scale sits on its bound": with that column
+the number rises to 54, and to 59 with GOCE's scale. Step 2's rival that holds GOCE's scale at zero and lifts
+the boundary scale's bound acts on exactly this near-collinearity. `σ(F)` is identified over 70–147 sfu
+only.
+
+**Checks.** `tools/test_profile_identifiability.py` (in `just harness`) holds the tool's columns to the
+table above to 1e-12, and its condition number at 250 and 480 km to 1e-10. Its planted defect, the columns at
+the frozen field's `σ`, fails that test. `--pari FILE` writes each pooled Gram matrix as the doubles summed it.
+PARI takes the condition number from exact eigenvalues, and all four agree to 1e-9. A value moved by 1e-6
+prints `FAIL`.
+
+**The planted defects (rule 16)**, each run through `verify.sh`'s own helpers:
+
+| defect | row | result |
+|---|---|---|
+| `∂I₁/∂σ` with `+I₁/σ` for `−I₁/σ` | `mac_zeros sdtm_profile_identifiability.mac 9` | FAIL, 6 identities at 0 |
+| the five-species `c_σ` without its `−I₁/σ` term | the same | FAIL, 8 (item 9 catches it) |
+| the `.gp` file at the frozen field's `σ` | `second_engine sdtm_profile_identifiability.gp` | FAIL, two checks print `FAIL` |
+
+Run (the harness's saved folds stay under `data/`, never committed):
+
+    timeout --kill-after=10 300 maxima --very-quiet -Q -b derivations/sdtm_profile_identifiability.mac </dev/null
+    timeout 300 gp -q -f derivations/sdtm_profile_identifiability.gp </dev/null
+    uv run --project tools --locked python -I tools/profile-identifiability.py --pari /tmp/profile-gram.gp
+    timeout 120 gp -q -f /tmp/profile-gram.gp </dev/null
+
 ---
 
 ## 11 · Published errata as a second opinion

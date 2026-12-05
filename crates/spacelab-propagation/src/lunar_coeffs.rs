@@ -7,7 +7,7 @@
 //! JPL DE430 — not to the mean-Earth/mean-rotation frame lunar cartography uses. The
 //! two differ by a fixed rotation of about 0.03 degrees, which is 900 m on the surface; evaluating
 //! this field at a mean-Earth position is a silent kilometre-scale error, not a rounding one.
-//! See `crate::lunar::PA_TO_ME`.
+//! See [`crate::lunar::pa_to_me`].
 //!
 //! `MODEL_GM` and `MODEL_RE` are the model's own defining constants, read from the product's
 //! header record rather than from its PDS label — the label's prose quotes a different GM

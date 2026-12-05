@@ -336,10 +336,10 @@ fn every_frame_rotation_is_a_proper_rotation_over_a_century_and_all_polar_motion
                 );
                 let m = t.rotation.matrix();
                 let gram = m * m.transpose();
-                for i in 0..3 {
-                    for j in 0..3 {
+                for (i, row) in gram.rows.iter().enumerate() {
+                    for (j, &g) in row.iter().enumerate() {
                         let want = f64::from(u8::from(i == j));
-                        worst_orth = nan_max(worst_orth, (gram.rows[i][j] - want).abs());
+                        worst_orth = nan_max(worst_orth, (g - want).abs());
                     }
                 }
                 worst_det = nan_max(worst_det, (m.determinant() - 1.0).abs());

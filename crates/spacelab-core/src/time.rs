@@ -63,23 +63,27 @@ macro_rules! time_scale {
 
 time_scale!(
     /// International Atomic Time.
-    Tai, "TAI"
+    Tai,
+    "TAI"
 );
 time_scale!(
     /// Terrestrial Time. `TT = TAI + 32.184 s`, exactly.
-    Tt, "TT"
+    Tt,
+    "TT"
 );
 time_scale!(
     /// Universal Time, tied to the rotation of the Earth. Obtaining it requires
     /// Earth-orientation data; it is not a function of any other scale alone.
-    Ut1, "UT1"
+    Ut1,
+    "UT1"
 );
 time_scale!(
     /// Barycentric Dynamical Time, the argument of a solar-system ephemeris.
     ///
     /// Differs from TT by a relativistic periodic term reaching ±1.7 ms, so the
     /// conversion is a fitted series rather than an offset: `spacelab_fa::tt_to_tdb`.
-    Tdb, "TDB"
+    Tdb,
+    "TDB"
 );
 
 /// An instant, on a known time scale.

@@ -19,7 +19,7 @@ workspace = true
 spacelab-astro = { path = "../spacelab-astro", version = "0.3.0" }
 spacelab-core = { path = "../spacelab-core", version = "0.3.0" }
 sgp4 = "2.4"
-wgpu = "30"
+wgpu = "31"
 pollster = "1.0"
 bytemuck = { version = "1", features = ["derive"] }
 

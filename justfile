@@ -786,7 +786,8 @@ wait-clean:
 #
 # So the test is ancestry, not the immediate parent: `systemd-run --scope` sits between cargo and
 # the binary in the `mutants` recipes above, and a killed cargo leaves that scope process orphaned
-# too. A binary under /deps/ with no cargo anywhere above it is running for nobody.
+# too. A test binary with no cargo anywhere above it is running for nobody. Cargo 1.100 moved them
+# from `target/<profile>/deps/` to `target/<profile>/build/<package>/<hash>/out/`; both are matched.
 #
 # One false positive is possible by design: a test binary you started by hand from a shell, to pass
 # it `--nocapture` or a filter. That is why the default only lists.
@@ -796,13 +797,13 @@ reap ACTION="list":
     #!/usr/bin/env bash
     set -uo pipefail
     # Matching on /proc/<pid>/exe rather than on the command line keeps this recipe from finding
-    # itself: its own processes are bash and awk, whose exe paths hold no /deps/. `pgrep -f` does
+    # itself: its own processes are bash and awk, whose exe paths are neither. `pgrep -f` does
     # not have that property and has twice matched its own invocation here.
     orphans=()
     for entry in /proc/[0-9]*; do
         pid=${entry#/proc/}
         exe=$(readlink "$entry/exe" 2>/dev/null) || continue
-        case "$exe" in */deps/*) ;; *) continue ;; esac
+        case "$exe" in */deps/*|*/build/*/out/*) ;; *) continue ;; esac
         # Walk to pid 1 looking for a live supervisor.
         supervised=0 ancestor=$pid
         while [ "$ancestor" -gt 1 ] 2>/dev/null; do

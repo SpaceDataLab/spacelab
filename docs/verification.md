@@ -5411,7 +5411,7 @@ The tree-wide count moved 1 037 exclusions / 1 024 claimed to **1 033 / 1 033, 0
 this commit touches is now behind its seal, which `just mutants-staleness` reports and the full
 gate re-measures.
 
-**The pinning decision, and what it costs.** `rust-toolchain.toml` names `1.99.1` and the `check` job
+**The pinning decision, and what it costs.** `rust-toolchain.toml` names `1.100.1` and the `check` job
 passes the same version to the toolchain action — two places on purpose, because rustup's precedence
 between an installed default and the file is not something a CI file should have to be right about,
 and either winning now gives the same compiler. A bump becomes a deliberate commit that carries
@@ -5425,7 +5425,9 @@ nothing else. `assert_is_empty` fired on 51 test assertions. Where the element t
 `Debug + PartialEq`, 27 took clippy's own rewrite — `assert_eq!(x, [] as [T; 0])`, or
 `assert_ne!(s, "")` for a string — which prints the value on failure; the other 24 became
 `assert_eq!(x.len(), 0)`. `chunks_exact_to_as_chunks` fired three times, all fixed-width byte
-decoding, now `as_chunks::<4>()`.
+decoding, now `as_chunks::<4>()`. The second, 1.99.1 → 1.100.1 on 2026-12-05, cost one clippy range-loop finding in
+a test, rustfmt's new layout of the `time_scale!` calls, two mutation anchors that wgpu 31 moved, and
+`just reap`'s path: Cargo 1.100 builds test binaries under `build/<package>/<hash>/out/`.
 
 ### The equivalence ledger
 
@@ -12911,7 +12913,7 @@ the numbers they produced are the ones the rows above claim:
 | `wind` | `measured_wind`, both ignored tests, release, with `gfortran` and the fetched HWM14 | 2 passed in 315 s; held-out RMS 53.2 m/s equatorial rising to 147.3 m/s poleward of 65° |
 | `long-integrations` | `neptune_sentinel1b` and `neptune_lro`, release | Sentinel-1B vs NEPTUNE over 24 h: worst **0.47 m**. LRO vs NEPTUNE over 7 days: worst **739.9 m**, final 736.9 m |
 
-`RUSTFLAGS: -D warnings` and the toolchain pin (`1.99.1`) are the same as `ci.yml`'s, for the reason
+`RUSTFLAGS: -D warnings` and the toolchain pin (`1.100.1`) are the same as `ci.yml`'s, for the reason
 `rust-toolchain.toml` gives: a gate whose verdict depends on the date is not a gate.
 
 ### The release gate

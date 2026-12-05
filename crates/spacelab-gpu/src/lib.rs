@@ -718,6 +718,9 @@ impl Gpu {
             label: Some("spacelab-gpu"),
             required_features: wgpu::Features::empty(),
             required_limits: wgpu::Limits::downlevel_defaults(),
+            default_queue: wgpu::QueueDescriptor {
+                label: Some("spacelab-gpu"),
+            },
             memory_hints: wgpu::MemoryHints::Performance,
             experimental_features: wgpu::ExperimentalFeatures::default(),
             trace: wgpu::Trace::Off,

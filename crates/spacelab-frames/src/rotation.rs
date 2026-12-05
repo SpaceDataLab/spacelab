@@ -47,23 +47,27 @@ frame!(
     /// model plus the observed celestial-pole offsets `dX, dY` — nothing here fixes
     /// a radio-source position, so the catalogue realization arrives with the EOP
     /// series, as it does for [`Itrf`].
-    Gcrf, "GCRF"
+    Gcrf,
+    "GCRF"
 );
 frame!(
     /// Celestial Intermediate Reference System. GCRF, with precession and nutation
     /// applied.
-    Cirs, "CIRS"
+    Cirs,
+    "CIRS"
 );
 frame!(
     /// Terrestrial Intermediate Reference System. CIRS, spun by the Earth Rotation
     /// Angle. Differs from [`Pef`] only by the TIO locator, some tens of
     /// microarcseconds.
-    Tirs, "TIRS"
+    Tirs,
+    "TIRS"
 );
 frame!(
     /// Pseudo-Earth-Fixed. The classical equinox-based counterpart of [`Tirs`]:
     /// what you get after rotating by sidereal time, before polar motion.
-    Pef, "PEF"
+    Pef,
+    "PEF"
 );
 frame!(
     /// International Terrestrial Reference Frame. Bolted to the crust.
@@ -87,12 +91,14 @@ frame!(
     /// now reads it — see `spacelab_gnss::ReferenceFrame` for SP3, not linked
     /// because that crate is not a dependency here — and the agreement is checked
     /// where two products' coordinates are differenced.
-    Itrf, "ITRF"
+    Itrf,
+    "ITRF"
 );
 frame!(
     /// True Equator, Mean Equinox. What SGP4 emits, and what no standard defines
     /// precisely. Neither SOFA nor ERFA offers it.
-    Teme, "TEME"
+    Teme,
+    "TEME"
 );
 
 /// A rotation from one frame to another.

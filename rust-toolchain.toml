@@ -11,5 +11,5 @@
 # `rust-version` in Cargo.toml is the MSRV and is a separate promise; this is only what CI and the
 # developer shell build with. Keep this version and the `check` job's `toolchain:` input in step.
 [toolchain]
-channel = "1.99.1"
+channel = "1.100.1"
 components = ["rustfmt", "clippy"]

@@ -1632,6 +1632,7 @@ if have maxima; then
     fi
     mac_zeros jacchia_bowman_hermite.mac 4 "the 1000-1500 km density factor meets its four end conditions"
     mac_zeros jacchia_bowman_diurnal.mac 6 "eq. (17) in one bracket, the diurnal extremes, Boole's weights"
+    mac_zeros epoch_range.mac 12 "the range an Epoch holds: the calendar's i32 years at both ends, TAI 32.184 s below TT, inside i128, i64 and 2^53 days (D-57)"
     for f in jacchia_bowman_static_reference jacchia_bowman_full_model_terms; do
         out=$(timeout 600 maxima --very-quiet --suppress-input-echo -Q -b "$f.mac" </dev/null 2>&1)
         if [ $? -eq 0 ] && ! printf '%s' "$out" | grep -qE 'Lisp error|incorrect syntax'; then
@@ -1672,6 +1673,7 @@ if have gp; then
     second_engine access_hermite_speed.gp "the Hermite interpolant's identities at 60 digits on 200 intervals, and its sampled speed under the hull bound"
     second_engine access_zone_elevation.gp "the zone elevation at 60 digits: its gradient by differences, two normals through 400 points by Sturm, Case B empty, the far foot in the code's bracket, |f''| on 300 geodesics under its bound"
     second_engine orbit_design_eh.gp "the Sun-synchronous, repeat and frozen conditions solved on the Eckstein-Hechler rates by bracketing at 50 digits, the six design rows in design.rs verbatim"
+    second_engine epoch_range.gp "the Epoch range by counting 400-year cycles and years; a calendar without the 400-year rule and an unshifted TAI range are caught"
 else
     skip "Ф17.B PARI gates" gp
 fi

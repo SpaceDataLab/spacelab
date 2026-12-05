@@ -1,0 +1,79 @@
+/* The range an Epoch holds (plans/18 D-57, Ф32.O), crates/spacelab-core/src/time.rs.
+
+   The range comes from two bounds. The calendar's: crates/spacelab-core/src/calendar.rs labels
+   the years of an i32, so the last day it names is 31 December of 2^31 - 1 and the first is
+   1 January of -2^31. And i128's: tai_to_tt adds 32.184 s, so an epoch must sit at least that far
+   inside the ends of i128. The first bound is the binding one, by a factor of 2.5e12.
+
+   TT, TDB and UT1 hold the instants from 00:00 of the first day to the last nanosecond of the last
+   day, on their own scale, so each has a calendar label. TAI holds the same instants as TT, 32.184 s
+   lower, so that tai_to_tt and tt_to_tai map one range onto the other.
+
+   (1)-(2) days_from_civil (Hinnant's algorithm, Rust's truncating `/`) at both ends equals an
+   independent count: 365 days a year plus the leap days of the Gregorian rule.
+   (3)-(6) the four ends in nanoseconds since J2000 (12:00 of 2000-01-01, day 10957 after
+   1970-01-01), as time.rs states them.
+   (7) both ranges lie at least 32.184 s inside i128: tai_to_tt and tt_to_tai cannot overflow.
+   (8) every day number of the range is below 2^40: Epoch::from_days_since_j2000 refuses |days| >=
+   2^40 before it scales, and 2^40 days of nanoseconds fit an i128.
+   (9) every day number is below 2^53, so it converts to f64 exactly (julian_centuries, the series).
+   (10) every i64 count of nanoseconds lies inside both ranges: Epoch::from_ns_since_j2000_i64 is total.
+   (11) tai_to_utc labels TAI - Delta AT with Delta AT >= 10 s, or one second less inside a leap
+   second; from the top of the TAI range that is still inside the calendar.
+   (12) utc_to_tai of the last label the calendar admits, 23:59:60.999999999 on its last day, plus
+   the largest Delta AT, 37 s, lands above the TAI range: the refusal at the top is reachable.
+
+   Every check prints as `<name>: 0`, 12 of them. Second engine: epoch_range.gp.
+
+   timeout --kill-after=10 300 maxima --very-quiet -Q -b epoch_range.mac </dev/null               */
+
+display2d : false$
+
+tdiv(a, b) := truncate(a/b)$
+days_from_civil(y, m, d) := block([y2, era, yoe, doy, doe],
+  y2 : y - (if m <= 2 then 1 else 0),
+  era : tdiv(if y2 >= 0 then y2 else y2 - 399, 400),
+  yoe : y2 - era*400,
+  doy : tdiv(153*(if m > 2 then m - 3 else m + 9) + 2, 5) + d - 1,
+  doe : yoe*365 + tdiv(yoe, 4) - tdiv(yoe, 100) + doy,
+  era*146097 + doe - 719468)$
+
+/* Leap years in (0, n] for n > 0, minus those in (n, 0] for n < 0: year 0 is one. */
+leaps(n) := floor(n/4) - floor(n/100) + floor(n/400)$
+/* Days from 1970-01-01 to 1 January of year y, counted. */
+count_jan1(y) := 365*(y - 1970) + leaps(y - 1) - leaps(1969)$
+
+ymin : -2^31$
+ymax : 2^31 - 1$
+first_day : days_from_civil(ymin, 1, 1)$
+last_day : days_from_civil(ymax, 12, 31)$
+print("first_day_is_counted:", first_day - count_jan1(ymin))$
+print("last_day_is_counted:", last_day - (count_jan1(ymax + 1) - 1))$
+
+ns_per_day : 86400*10^9$
+noon : 12*3600*10^9$
+unix_to_j2000 : 10957$
+c : 32184*10^6$
+tt_lo : (first_day - unix_to_j2000)*ns_per_day - noon$
+tt_hi : (last_day + 1 - unix_to_j2000)*ns_per_day - noon - 1$
+tai_lo : tt_lo - c$
+tai_hi : tt_hi - c$
+/* As crates/spacelab-core/src/time.rs's test `the_range_is_the_derived_one` holds them. */
+print("tt_lo:", tt_lo - (-67768101514699200000000000))$
+print("tt_hi:", tt_hi - 67767975286804799999999999)$
+print("tai_lo:", tai_lo - (-67768101514699232184000000))$
+print("tai_hi:", tai_hi - 67767975286804767815999999)$
+
+flag(p) := if p then 0 else 1$
+print("i128_headroom:", flag(tai_lo - c >= -2^127 and tt_hi + c <= 2^127 - 1))$
+/* Day numbers since J2000 at both ends of both ranges, floored as day_and_fraction floors them. */
+day_ends : map(lambda([ns], floor(ns/ns_per_day)), [tt_lo, tt_hi, tai_lo, tai_hi])$
+print("days_below_2_40:", flag(every(lambda([k], abs(k) < 2^40), day_ends)
+                              and 2^40*ns_per_day < 2^127))$
+print("days_exact_in_f64:", flag(every(lambda([k], abs(k) < 2^53), day_ends)))$
+print("i64_inside:", flag(tai_lo <= -2^63 and 2^63 - 1 <= tai_hi
+                          and tt_lo <= -2^63 and 2^63 - 1 <= tt_hi))$
+/* The last naive instant the calendar labels is tt_hi (naive and TT share the J2000 origin). */
+print("tai_to_utc_stays_labelled:", flag(tai_hi - 10*10^9 <= tt_hi))$
+last_label : (last_day - unix_to_j2000)*ns_per_day + (23*3600 + 59*60 + 61)*10^9 - 1 - noon$
+print("utc_to_tai_refuses_at_the_top:", flag(last_label + 37*10^9 > tai_hi))$

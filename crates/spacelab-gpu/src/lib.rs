@@ -59,7 +59,24 @@ pub const GPU_MIN_OBJECTS: usize = 4096;
 ///
 /// Runs on the GPU for large catalogues (`len ≥ GPU_MIN_OBJECTS` and a device is available), else on the
 /// CPU. Both paths compute the same closed-form closest approach `min_t |Δr₀ + Δv₀·t|`; the GPU does it
-/// in `f32` (screening precision, ~metre), the CPU in `f64`.
+/// in `f32`, the CPU in `f64`.
+///
+/// # The GPU path's error at `window_s = 0`
+///
+/// WGSL rounds `+ − *` to either neighbour and takes `sqrt` as `1 / inverseSqrt`, within 2 and 2.5
+/// ULP (W3C WGSL §15.7.4). Under that, `derivations/gpu_screen_bound.mac` and `.gp` bound each
+/// output against the exact least separation `D`:
+///
+/// * of the `f32` states passed in: within `C·D`, `C = 7·2⁻²³·(1 + 2⁻¹⁶) < 8.35e-7`;
+/// * of `f64` states a caller rounded to `f32` (`as f32`, every coordinate within `L`): within
+///   `√3·(1 + C)·ulp32(L) + C·D`, `ulp32(L)` the `f32` spacing at `L`. At `D = 10 km` that is 0.875 m
+///   for `|x| < 2²³ m` (LEO, ulp 0.5 m), 6.94 m for `|x| < 2²⁶ m` (out to GEO, ulp 4 m) and 21.9 mm for
+///   `|x| < 2¹⁷ m` (a cell-relative frame, ulp 2⁻⁷ m).
+///
+/// It holds while every pair's `f32` positions are at least `2⁻²⁰ m` apart and its relative velocity
+/// is 0 or at least `2⁻⁶² m/s`. A window is outside it: `Δv·t` rounds (`ulp32(v)·window_s`), and
+/// `Δr + Δv·t` rounds at the size of its terms, not of `D`. No threshold is widened here: a caller
+/// comparing the outputs with a threshold must add the margin to it.
 #[must_use]
 pub fn pairwise_min_approach(states: &[ScreenState], window_s: f32) -> Vec<f32> {
     if states.len() >= GPU_MIN_OBJECTS
@@ -681,14 +698,7 @@ impl Gpu {
     /// Acquire a GPU and compile the kernels, or `None` if none is available.
     #[must_use]
     pub fn new() -> Option<Self> {
-        let instance = wgpu::Instance::default();
-        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::HighPerformance,
-            force_fallback_adapter: false,
-            compatible_surface: None,
-            apply_limit_buckets: false,
-        }))
-        .ok()?;
+        let adapter = high_performance_adapter()?;
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("spacelab-gpu"),
             required_features: wgpu::Features::empty(),
@@ -952,6 +962,18 @@ impl Gpu {
         staging.unmap();
         out_vec
     }
+}
+
+/// The adapter [`Gpu::new`] runs on: the high-performance one, if `wgpu` reaches any.
+fn high_performance_adapter() -> Option<wgpu::Adapter> {
+    let instance = wgpu::Instance::default();
+    pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+        power_preference: wgpu::PowerPreference::HighPerformance,
+        force_fallback_adapter: false,
+        compatible_surface: None,
+        apply_limit_buckets: false,
+    }))
+    .ok()
 }
 
 fn build_pipeline(device: &wgpu::Device, shader: &str, label: &str) -> wgpu::ComputePipeline {
@@ -1251,6 +1273,195 @@ mod tests {
             worst_rel < 1e-3,
             "GPU screen worst relative error {worst_rel:.2e} exceeds 1e-3 vs the f64 CPU oracle"
         );
+    }
+
+    // The constants of `derivations/gpu_screen_bound.mac`, re-checked by `gpu_screen_bound.gp`. Each
+    // holds with a factor 1 − 2⁻⁵⁰ to spare, which covers its evaluation in binary64 below.
+    /// `C`: on its `f32` inputs the kernel at window 0 is within `C·D` of their exact separation.
+    const SCREEN_C: f64 = 7.0 * (1.0 + 1.0 / 65_536.0) / (1_u64 << 23) as f64;
+    /// `K`: within `K·c` of `c`, the `f64` reference `pairwise_min_approach_cpu` rounded to `f32`.
+    const SCREEN_K: f64 = 15.0 * (1.0 + 1.0 / 65_536.0) / (1_u64 << 24) as f64;
+    /// `S3`, above `√3·(1 + C)`: binary32 input rounding moves a separation by `√3·ulp32(L)`.
+    const SCREEN_S3: f64 = 1.732_06;
+
+    /// The worst `|got − want| / bound(want)` over one screen, or the index of the first output past
+    /// its bound; a NaN is past it.
+    fn worst_against(got: &[f32], want: &[f64], bound: impl Fn(f64) -> f64) -> Result<f64, usize> {
+        assert_eq!(got.len(), want.len());
+        let mut worst = 0.0_f64;
+        for (k, (&g, &w)) in got.iter().zip(want).enumerate() {
+            let (err, b) = ((f64::from(g) - w).abs(), bound(w));
+            if err.is_nan() || err > b {
+                return Err(k);
+            }
+            worst = worst.max(err / b);
+        }
+        Ok(worst)
+    }
+
+    /// The `f32` spacing in the binade of `x > 0`: `2^(e − 23)` for `2^e ≤ x < 2^(e + 1)`.
+    fn ulp32_binade(x: f64) -> f64 {
+        let e = i32::try_from((x.to_bits() >> 52) & 0x7ff).unwrap() - 1023;
+        2.0_f64.powi(e - 23)
+    }
+
+    /// Each object's least `f64` distance to any other.
+    fn min_separations(r: &[[f64; 3]]) -> Vec<f64> {
+        (0..r.len())
+            .map(|i| {
+                (0..r.len())
+                    .filter(|&j| j != i)
+                    .map(|j| {
+                        let d = sub(r[i], r[j]);
+                        dot(d, d).sqrt()
+                    })
+                    .fold(f64::INFINITY, f64::min)
+            })
+            .collect()
+    }
+
+    /// The Ф21.O set's `f64` states at `t`, positions times `scale`.
+    fn screening_states(
+        set: &spacelab_testkit::screening_set::ScreeningSet,
+        t: f64,
+        scale: f64,
+    ) -> Vec<([f64; 3], [f64; 3])> {
+        set.objects
+            .iter()
+            .map(|o| {
+                let (r, v) = o.orbit(set.mu).state(t);
+                (r.map(|c| c * scale), v)
+            })
+            .collect()
+    }
+
+    fn to_f32(x: &[([f64; 3], [f64; 3])]) -> Vec<ScreenState> {
+        x.iter()
+            .map(|(r, v)| ScreenState::new(r.map(|c| c as f32), v.map(|c| c as f32)))
+            .collect()
+    }
+
+    /// The `f32` screen at window 0 within its derived bound on the Ф21.O set (G3; Ф34.D-1).
+    ///
+    /// `derivations/gpu_screen_bound.mac` bounds the kernel under the accuracy WGSL guarantees
+    /// (§15.7.4: `+ − *` rounded to either neighbour, `sqrt` inherited from `1 / inverseSqrt` within
+    /// 2 and 2.5 ULP). Two comparisons, kept apart:
+    ///
+    /// * the kernel's own arithmetic, on the `f32` states it is given, against
+    ///   `pairwise_min_approach_cpu` on the same states: `|g − c| ≤ K·c`;
+    /// * a caller's, who rounds `f64` states to `f32`, against `e`, the `f64` least separation of the
+    ///   `f64` states: `|g − e| ≤ S3·ulp32(L) + C·e`, `L` the largest coordinate.
+    ///
+    /// The set's 100 circular orbits at both ends of its window and at each of its 179 keyed minima,
+    /// where planted pairs are 10 m to 10 km apart: positions as they are (radii 6 650 to 8 225 km,
+    /// `|x| < 2²³ m`), times 6 (`|x| < 2²⁶ m`, out to GEO) and divided by 70 (`|x| < 2¹⁷ m`, a
+    /// cell-relative frame; not a power of two, which would only repeat the first rounding for
+    /// rounding). Every output of every screen is checked: 3 × 181 × 100.
+    #[test]
+    fn gpu_screen_stays_within_its_binary32_bound_on_the_screening_set() {
+        let Some(gpu) = Gpu::new() else {
+            eprintln!("no GPU available, skipping");
+            return;
+        };
+        if let Some(info) = high_performance_adapter().map(|a| a.get_info()) {
+            eprintln!(
+                "adapter: {} ({:?}, {:?}, driver {} {})",
+                info.name, info.device_type, info.backend, info.driver, info.driver_info
+            );
+        }
+        let set = spacelab_testkit::screening_set::screening_set().unwrap();
+        let mut epochs = vec![set.start, set.end];
+        epochs.extend(set.events.iter().map(|e| e.tca));
+        assert_eq!(epochs.len(), 181);
+        let mut checked = 0_usize;
+        for (regime, scale) in [
+            ("|x| < 2^23 m", 1.0),
+            ("|x| < 2^26 m", 6.0),
+            ("|x| < 2^17 m", 1.0 / 70.0),
+        ] {
+            let (mut worst_kernel, mut worst_caller) = (0.0_f64, 0.0_f64);
+            for &t in &epochs {
+                let x = screening_states(&set, t, scale);
+                let states = to_f32(&x);
+                let g = gpu.pairwise_min_approach(&states, 0.0);
+                let c: Vec<f64> = pairwise_min_approach_cpu(&states, 0.0)
+                    .into_iter()
+                    .map(f64::from)
+                    .collect();
+                // The derivation's domain: f32 points 2^-20 m apart, relative speeds 0 or ≥ 2^-62 m/s.
+                assert!(c.iter().all(|&ci| ci >= 2.0_f64.powi(-20)));
+                for (i, si) in states.iter().enumerate() {
+                    for sj in &states[i + 1..] {
+                        let dv = sub(f64x3(si.v), f64x3(sj.v));
+                        let speed = dot(dv, dv).sqrt();
+                        assert!(speed == 0.0 || speed >= 2.0_f64.powi(-62));
+                    }
+                }
+                let kernel = worst_against(&g, &c, |c| SCREEN_K * c).unwrap_or_else(|k| {
+                    panic!(
+                        "{regime}, t = {t} s, object {k}: GPU {} m against the f64 reference {} m, \
+                         past K·c = {} m",
+                        g[k],
+                        c[k],
+                        SCREEN_K * c[k]
+                    )
+                });
+                let r: Vec<[f64; 3]> = x.iter().map(|s| s.0).collect();
+                let e = min_separations(&r);
+                let a0 =
+                    SCREEN_S3 * ulp32_binade(r.iter().flatten().fold(0.0, |m, c| c.abs().max(m)));
+                let caller = worst_against(&g, &e, |e| a0 + SCREEN_C * e).unwrap_or_else(|k| {
+                    panic!(
+                        "{regime}, t = {t} s, object {k}: GPU {} m against the f64 states' {} m, \
+                         past {} m",
+                        g[k],
+                        e[k],
+                        a0 + SCREEN_C * e[k]
+                    )
+                });
+                worst_kernel = worst_kernel.max(kernel);
+                worst_caller = worst_caller.max(caller);
+                checked += g.len();
+            }
+            eprintln!(
+                "{regime}: worst {worst_kernel:.3} of K·c (kernel), {worst_caller:.3} of \
+                 S3·ulp32(L) + C·e (caller)"
+            );
+        }
+        assert_eq!(checked, 3 * 181 * set.objects.len());
+    }
+
+    /// Rule 16: the check above rejects an output moved just past its bound, on either side, for
+    /// every object of the set, and accepts it one `f32` step inside.
+    #[test]
+    fn the_screen_bound_check_catches_an_output_just_past_the_bound() {
+        let set = spacelab_testkit::screening_set::screening_set().unwrap();
+        let states = to_f32(&screening_states(&set, set.start, 1.0));
+        let exact = pairwise_min_approach_cpu(&states, 0.0);
+        let c: Vec<f64> = exact.iter().copied().map(f64::from).collect();
+        let bound = |c: f64| SCREEN_K * c;
+        assert_eq!(worst_against(&exact, &c, bound), Ok(0.0));
+        for k in 0..c.len() {
+            for up in [true, false] {
+                let step = |x: f32| if up { x.next_up() } else { x.next_down() };
+                let mut past = exact[k];
+                while (f64::from(past) - c[k]).abs() <= bound(c[k]) {
+                    past = step(past);
+                }
+                let mut moved = exact.clone();
+                moved[k] = past;
+                assert_eq!(
+                    worst_against(&moved, &c, bound),
+                    Err(k),
+                    "object {k}, up {up}"
+                );
+                moved[k] = if up { past.next_down() } else { past.next_up() };
+                assert!(
+                    worst_against(&moved, &c, bound).is_ok(),
+                    "object {k}, up {up}"
+                );
+            }
+        }
     }
 
     const MU_SUN: f64 = 1.327_124_400_18e20;

@@ -147,6 +147,23 @@ and to the lifetime are first order: the lifetime's second-order term is `δa/(2
 the eccentricity enters only at second order, as `2e²Ω̇` in the node rate and as a faster decay
 that the lifetime map, a circular decay through a static atmosphere, does not carry.
 
+**The GPU conjunction screen works in binary32 and widens no threshold.** From 4 096 objects
+`pairwise_min_approach` (`spacelab-gpu`) runs its all-pairs screen in WGSL `f32`. WGSL rounds
+`+ − *` to either neighbour, not to nearest, and computes `sqrt` as `1 / inverseSqrt`, within 2 and
+2.5 ULP (W3C WGSL, Candidate Recommendation Draft of 28 November 2026, §15.7.4). Under those rules,
+at window 0, each output is within `C·D`, `C = 7·2⁻²³(1 + 2⁻¹⁶) < 8.35e-7`, of the exact least
+separation `D` of the `f32` states it is given (`derivations/gpu_screen_bound.mac` and `.gp`). A
+caller who rounds `f64` states to `f32` adds the input rounding, `√3·ulp32(L)` for coordinates within
+`L`. At `D = 10 km` the output is then within 0.875 m for `|x| < 2²³ m` (LEO), 6.94 m for
+`|x| < 2²⁶ m` (out to GEO) and 21.9 mm for `|x| < 2¹⁷ m` (a cell-relative frame). The bound needs
+every pair's `f32` points at least `2⁻²⁰ m` apart; at GEO, two objects within 4 m of each other can
+round to one `f32` point, and that pair is outside the bound. Two parts are missing (Ф34.D-2).
+With a window the bound does not hold: the rounding of `Δv` times `t`, a velocity term
+`ulp32(v)·window`, and of the sum `Δr + Δv·t`, which rounds at the size of its terms and not of the
+result, are not derived yet. And the kernel does not widen the threshold: a caller who compares its
+outputs with a threshold must add the margin to the threshold, or the screen can drop a pair the
+`f64` path keeps.
+
 ## What an event scan can miss
 
 `spacelab_coverage::find_events` samples `g(t)` at a fixed step and refines each sign change between

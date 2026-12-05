@@ -1436,6 +1436,7 @@ if have maxima; then
     mac_zeros lambert_universal.mac 38 "Lambert in universal variables: y(z), dF/dz, Kepler's equation, the Wronskian; the chord parameter without cancellation at a half turn and y in its difference form on short arcs"
     mac_zeros lambert_izzo.mac 18 "Lambert in Izzo's variable: lambda without 1 - c/s, the time of flight in Stumpff form with its parabolic limit 2/3 (1 - lambda^3), two exact parabolas, dT/dx and the minimum time of an N-revolution family"
     mac_zeros gpu_porkchop.mac 18 "the f32 Lambert kernel: C in half-angle form, the degree-4 Stumpff series, y without Curtis's quotient, the short way's bracket from the y = 0 edge where y rises with z, A from the unit vectors"
+    mac_zeros gpu_screen_bound.mac 31 "the f32 conjunction screen at window 0 under WGSL's accuracy: g within 7u (1 + 2^-16) D of the binary32 inputs' separation, the minimum keeps a per-pair bound, sqrt(3) ulp32(L) for a caller's rounding, the bound by regime; three planted defects caught"
     mac_zeros iod_classical.mac 33 "Gibbs, Herrick-Gibbs, Gauss and Laplace on their own models; Gibbs in its chords"
     mac_zeros transfer_excess_speed.mac 10 "hyperbolic excess speed and C3 on exact conics"
     mac_zeros patched_conics.mac 14 "sphere of influence, flyby hyperbola and the B-plane; the turn angle from e - 1"
@@ -1646,7 +1647,7 @@ if have gp; then
         wgs84_geodesy keplerian_elements design_orbit kepler_universal lifetime_exponential_decay split_conformal_coverage cluster_design_effect group_sequential_obf group_sequential_skew tle_kozai_recovery harris_priester_law \
         soc_street_geometry flower_phasing draim_tetrahedral shell_surveillance analysis_alpha_closed_form analysis_alpha_exact kfold_coverage_area walker_min_separation outward_rounding repeat_track_gaps long_run_coverage \
         rk4_order rkn1210_order gauss_jackson8_generating symplectic_composition taylor_jet_recurrences \
-        cr3bp cr3bp_variational cw lowthrust optimal_pmp lambert_universal lambert_izzo gpu_porkchop iod_classical patched_conics \
+        cr3bp cr3bp_variational cw lowthrust optimal_pmp lambert_universal lambert_izzo gpu_porkchop gpu_screen_bound iod_classical patched_conics \
         targeting_hohmann powered_zem_zev edl_allen_eggers sdtm_uncertainty sdtm_no_cooling sdtm_flux_excess sdtm_storm_gain sdtm_solar_wind sdtm_ablation sdtm_no_step sdtm_column sdtm_composition sdtm_overcooling sdtm_nitric_flux sdtm_flux_memory gaussian_scores drag_error_growth central_difference \
         density_calibration_ridge \
         wind_model_vsh attitude_law_frames analytic_ephemeris eclipse_beta node_local_time launch_injection thermosphere_legendre_terms nrlmsise00_flux_domain \

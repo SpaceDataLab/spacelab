@@ -39,12 +39,9 @@
 //! the format uses blanks for spares and for values the satellite did not transmit. A field that is
 //! not a number refuses its record.
 
-// Fixed-column RINEX fields are cast between float and small integer types; the doc allow is for
-// spec proper nouns (RINEX, BeiDou, GLONASS, NavIC, Klobuchar, NeQuick).
+// Small integer fields are widened to `f64`; the doc allow is for spec proper nouns (RINEX, BeiDou,
+// GLONASS, NavIC, Klobuchar, NeQuick).
 #![allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_possible_wrap,
-    clippy::cast_sign_loss,
     clippy::cast_precision_loss,
     clippy::doc_markdown,
     clippy::module_name_repetitions
@@ -52,7 +49,7 @@
 
 use crate::glonass::GlonassEphemeris;
 use crate::gps::{BroadcastEphemeris, GnssSystem};
-use crate::rinex::{orbit_fields, parse_field, parse_glonass_record, parse_record};
+use crate::rinex::{health, orbit_fields, parse_field, parse_glonass_record, parse_record, whole};
 
 /// Kilometres → metres, for the GLONASS and SBAS records' km / km·s⁻¹ / km·s⁻² fields.
 const KM_TO_M: f64 = 1000.0;
@@ -301,7 +298,12 @@ pub struct Epoch {
 fn parse_epoch(line: &str) -> Option<Epoch> {
     Some(Epoch {
         year: line.get(4..8)?.trim().parse().ok()?,
-        month: line.get(9..11)?.trim().parse().ok()?,
+        month: line
+            .get(9..11)?
+            .trim()
+            .parse()
+            .ok()
+            .filter(|month| (1..=12).contains(month))?,
         day: line.get(12..14)?.trim().parse().ok()?,
         hour: line.get(15..17)?.trim().parse().unwrap_or(0),
         minute: line.get(18..20)?.trim().parse().unwrap_or(0),
@@ -865,6 +867,12 @@ pub fn parse(text: &str) -> Result<Rinex4Nav, Rinex4Error> {
         .get(0..9)
         .and_then(|s| s.trim().parse().ok())
         .ok_or(Rinex4Error::NotNavigationData)?;
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "the saturating, truncating cast is the major number: every version outside [4, 5) \
+                  is refused just below, and the error only labels it"
+    )]
     let major = version as u8;
     if major != 4 {
         return Err(Rinex4Error::UnsupportedVersion { major });
@@ -1019,10 +1027,12 @@ fn decode_cnav(header: &Header, body: &[&str]) -> Option<CnavEphemeris> {
     };
     // `wn_op` sits on the last line of CNAV and CNAV-2; CNAV-3 and L1NV do not carry it.
     let week = match header.message {
-        NavMessage::Cnav | NavMessage::Cnv2 => orbit_fields(body[body.len() - 1])
-            .map(|last| last[1])
-            .filter(|w| *w > 0.0)
-            .map(|w| w as u16),
+        NavMessage::Cnav | NavMessage::Cnv2 => {
+            match orbit_fields(body[body.len() - 1]).map(|last| last[1]) {
+                Some(w) if w > 0.0 => Some(whole(w)?),
+                _ => None,
+            }
+        }
         _ => None,
     };
 
@@ -1052,7 +1062,7 @@ fn decode_cnav(header: &Header, body: &[&str]) -> Option<CnavEphemeris> {
         af0,
         af1,
         af2,
-        health: health_word as u8,
+        health: health(health_word)?,
         tgd: o6[2],
         week,
     })
@@ -1083,8 +1093,8 @@ fn decode_glonass_cdma(header: &Header, body: &[&str]) -> Option<GlonassCdmaEphe
         tau,
         gamma,
         beta,
-        health: l1[3] as u8,
-        data_invalid: l2[3] as u8,
+        health: health(l1[3])?,
+        data_invalid: whole(l2[3])?,
         tgd_l2ocp: l3[3],
         age_of_ephemeris: l4[2],
         age_of_clock: l4[3],
@@ -1114,9 +1124,9 @@ fn decode_sbas(body: &[&str]) -> Option<SbasEphemeris> {
         position: [l1[0] * KM_TO_M, l2[0] * KM_TO_M, l3[0] * KM_TO_M],
         velocity: [l1[1] * KM_TO_M, l2[1] * KM_TO_M, l3[1] * KM_TO_M],
         acceleration: [l1[2] * KM_TO_M, l2[2] * KM_TO_M, l3[2] * KM_TO_M],
-        health: l1[3] as u8,
-        accuracy_code: l2[3] as u16,
-        iodn: l3[3] as u16,
+        health: health(l1[3])?,
+        accuracy_code: whole(l2[3])?,
+        iodn: whole(l3[3])?,
     })
 }
 
@@ -1197,12 +1207,12 @@ fn decode_ion(header: &Header, body: &[&str], out: &mut Rinex4Nav) -> bool {
     let model = match (header.message, header.subtype) {
         // Galileo's NeQuick-G: three `ai` on the epoch line, the disturbance flags on the next.
         (NavMessage::Ifnv, _) => {
-            let Some(flags) = parse_field(body[1], 4, 19) else {
+            let Some(disturbance_flags) = parse_field(body[1], 4, 19).and_then(whole) else {
                 return false;
             };
             IonosphereModel::NequickG {
                 ai: first,
-                disturbance_flags: flags as u8,
+                disturbance_flags,
             }
         }
         // BeiDou's BDGIM, nine coefficients over three lines.
@@ -1256,8 +1266,11 @@ fn decode_ion(header: &Header, body: &[&str], out: &mut Rinex4Nav) -> bool {
                 let (Some(a), Some(box_)) = (orbit_fields(lines[0]), orbit_fields(lines[1])) else {
                     return false;
                 };
+                let Some(flag) = whole(a[3]) else {
+                    return false;
+                };
                 r.ai = [a[0], a[1], a[2]];
-                r.disturbance_flag = a[3] as u8;
+                r.disturbance_flag = flag;
                 r.bounds = Region {
                     longitude: [box_[0], box_[1]],
                     latitude: [box_[2], box_[3]],
@@ -1572,6 +1585,64 @@ mod tests {
         assert_eq!(nav.keplerian.len(), 1);
         assert_eq!(nav.keplerian[0].ephemeris.system, GnssSystem::Navic);
         assert_eq!(nav.cnav.len(), 3);
+    }
+
+    /// A record whose integer fields are not integers is refused, not cast.
+    ///
+    /// Health words, weeks, flags and codes are written as reals. A cast truncates a fraction,
+    /// saturates an overflow, and reads NaN or a negative health word as `0`, "healthy". A month
+    /// outside 1 to 12 indexed the day-of-week table out of bounds.
+    #[test]
+    fn a_record_with_a_non_integer_integer_field_is_refused() {
+        let line_of = |text: &str, header: &str| {
+            text.lines()
+                .position(|l| l == header)
+                .expect("the record header")
+                + 1
+        };
+        for (header, from, to) in [
+            (
+                "> EPH G04 LNAV",
+                "     4.000000000000e+00 6.300000000000e+01",
+                "     4.000000000000e+00-6.300000000000e+01",
+            ),
+            (
+                "> EPH G04 LNAV",
+                "     4.000000000000e+00 6.300000000000e+01",
+                "     4.000000000000e+00 6.350000000000e+01",
+            ),
+            (
+                "> EPH G04 CNAV",
+                "     3.558540000000e+05 2.044000000000e+03",
+                "     3.558540000000e+05 2.044500000000e+03",
+            ),
+            (
+                "> EPH G04 CNAV",
+                "G04 2019 03 14 03 30 00",
+                "G04 2019 13 14 03 30 00",
+            ),
+            (
+                "> EPH R26 L1OC",
+                "    -2.325615360260e+03 1.285475494340e+00-1.047737896442e-09 1.000000000000e+00",
+                "    -2.325615360260e+03 1.285475494340e+00-1.047737896442e-09 1.500000000000e+00",
+            ),
+            (
+                "> ION I10 L1NV NEQN",
+                "     1.982500000000e+02 0.000000000000e+00 0.000000000000e+00 1.000000000000e+00",
+                "     1.982500000000e+02 0.000000000000e+00 0.000000000000e+00 1.500000000000e+00",
+            ),
+        ] {
+            let at = SPEC_EXAMPLES.find(header).expect("the record header");
+            let (head, tail) = SPEC_EXAMPLES.split_at(at);
+            let broken = format!("{head}{}", tail.replacen(from, to, 1));
+            assert_ne!(broken, SPEC_EXAMPLES, "{to}");
+            let nav = parse(&broken).expect("the file still parses as a file");
+            assert!(
+                nav.rejected.contains(&line_of(&broken, header)),
+                "{to}: rejected {:?}",
+                nav.rejected
+            );
+        }
     }
 
     /// GLONASS's CDMA messages carry a PZ-90 state, and the reader has to put it in metres.

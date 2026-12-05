@@ -97,11 +97,7 @@ pub fn to_geojson(records: &[CellCoverage]) -> String {
 /// projection of its longitude/latitude and coloured by revisit — green where the worst-case gap is
 /// short, red where it is long. Vector, so it opens in any browser; no image-encoding dependency.
 #[must_use]
-#[allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_precision_loss,
-    clippy::cast_sign_loss
-)]
+#[allow(clippy::cast_precision_loss)]
 pub fn to_svg(records: &[CellCoverage]) -> String {
     const W: f64 = 800.0;
     const H: f64 = 400.0;
@@ -134,6 +130,11 @@ pub fn to_svg(records: &[CellCoverage]) -> String {
         let x = M + (r.longitude_deg - min_lon) / span_lon * (W - 2.0 * M);
         let y = M + (max_lat - r.latitude_deg) / span_lat * (H - 2.0 * M); // north up
         let t = ((r.max_gap_seconds - min_gap) / span_gap).clamp(0.0, 1.0); // 0 best (green) → 1 worst (red)
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "t is in [0, 1] by the clamp, and NaN casts to 0, so each channel is in [0, 255]"
+        )]
         let (red, green) = ((255.0 * t) as u8, (255.0 * (1.0 - t)) as u8);
         let _ = write!(
             svg,

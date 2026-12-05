@@ -259,9 +259,22 @@ pub fn yoshida8_scalar<const D: usize, S: Scalar, F: Fn(&[S; D]) -> [S; D]>(
 /// long call is not carried here — adequate for a bounded event-detection span, not for a
 /// million-orbit energy study (use [`leapfrog`] directly for that).
 ///
+/// `N2` is checked against `2·D` when the function is instantiated: a call that names another `N2`
+/// does not build.
+///
+/// ```
+/// use spacelab_propagation::symplectic::leapfrog_dense;
+/// let _ = leapfrog_dense::<1, 2, _>(&|x: &[f64; 1]| [-x[0]], &[1.0], &[0.0], 0.0, 0.1, 1);
+/// ```
+///
+/// ```compile_fail
+/// use spacelab_propagation::symplectic::leapfrog_dense;
+/// let _ = leapfrog_dense::<1, 3, _>(&|x: &[f64; 1]| [-x[0]], &[1.0], &[0.0], 0.0, 0.1, 1);
+/// ```
+///
 /// # Panics
 ///
-/// If `N2 != 2·D` or `steps == 0`.
+/// If `steps == 0`.
 #[cfg(feature = "std")]
 pub fn leapfrog_dense<const D: usize, const N2: usize, F: Fn(&[f64; D]) -> [f64; D]>(
     accel: &F,
@@ -271,10 +284,8 @@ pub fn leapfrog_dense<const D: usize, const N2: usize, F: Fn(&[f64; D]) -> [f64;
     dt: f64,
     steps: usize,
 ) -> Trajectory<N2, HermiteDense<N2>> {
-    assert!(
-        N2 == 2 * D && steps >= 1,
-        "leapfrog_dense needs N2 = 2D and steps >= 1"
-    );
+    const { assert!(N2 == 2 * D, "leapfrog_dense needs N2 = 2D") };
+    assert!(steps >= 1, "leapfrog_dense needs steps >= 1");
     let combine = |x: &[f64; D], v: &[f64; D]| {
         let mut y = [0.0; N2];
         y[..D].copy_from_slice(x);

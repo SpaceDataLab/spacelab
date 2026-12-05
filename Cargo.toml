@@ -27,7 +27,12 @@ exclude = ["tests/", "benches/"]
 authors = ["SpaceDataLab"]
 
 [workspace.lints.rust]
-unsafe_code = "forbid"
+# `deny` and not `forbid`: `spacelab-capi`, the C ABI, is raw pointers by construction and opts out
+# at its crate root with an `expect` that says why. `forbid` cannot be lifted in source, and a crate
+# that inherits this table cannot override one entry of it, so under `forbid` the C ABI would have to
+# leave the whole table. No other crate holds `unsafe`; one that wanted it would have to write the
+# same reasoned `expect` where review sees it.
+unsafe_code = "deny"
 missing_docs = "warn"
 # `just kani` compiles the bounded proofs under `cfg(kani)`.
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
@@ -37,6 +42,9 @@ all = { level = "warn", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
 unwrap_used = "warn"
 expect_used = "warn"
+# Every `unsafe` block says, in a `// SAFETY:` comment, which invariant makes it sound. Only the C ABI
+# has any.
+undocumented_unsafe_blocks = "warn"
 # `0.5 * (a + b)` is two different things in this workspace and the lint cannot tell them apart.
 #
 # Where it is a midpoint -- a bisection bracket, a symmetrised matrix element, the mean of two

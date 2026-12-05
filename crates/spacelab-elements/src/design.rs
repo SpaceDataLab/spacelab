@@ -20,6 +20,9 @@
 
 use spacelab_core::Angle;
 
+use crate::EcksteinHechlerError;
+use crate::eckstein_hechler::{SecularRates, secular_rates};
+
 /// The nodal precession rate that holds an orbit plane fixed relative to the mean Sun: one turn per
 /// tropical year, `2π / (365.2422 · 86400 s)`. An orbit whose node regresses at exactly this rate
 /// keeps a constant mean local solar time at the ascending node — the defining property of a
@@ -126,6 +129,376 @@ pub fn frozen_eccentricity(
     j3: f64,
 ) -> f64 {
     -(j3 / (2.0 * j2)) * (re / semi_major_axis) * libm::sin(inclination.radians())
+}
+
+/// A mission's conditions on the size and plane of a near-circular orbit, for
+/// [`design_mean_orbit`]. Sun-synchronous and repeating together fix `a` and `i`; either alone
+/// fixes one of them given the other.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PlaneAndSize {
+    /// Sun-synchronous, and the ground track repeats after `revolutions` nodal periods in `days`
+    /// nodal days, two coprime integers.
+    SunSynchronousRepeat {
+        /// Nodal periods in the cycle.
+        revolutions: u32,
+        /// Nodal days in the cycle.
+        days: u32,
+    },
+    /// Sun-synchronous at the given mean semi-major axis, m.
+    SunSynchronous {
+        /// Mean semi-major axis, m.
+        semi_major_axis: f64,
+    },
+    /// The ground track repeats, `revolutions` in `days` (coprime), at the given mean inclination.
+    Repeat {
+        /// Nodal periods in the cycle.
+        revolutions: u32,
+        /// Nodal days in the cycle.
+        days: u32,
+        /// Mean inclination, in `(0, π)`.
+        inclination: Angle,
+    },
+    /// Neither: the mean semi-major axis and inclination as given.
+    Given {
+        /// Mean semi-major axis, m.
+        semi_major_axis: f64,
+        /// Mean inclination, in `(0, π)`.
+        inclination: Angle,
+    },
+}
+
+/// The mean eccentricity vector [`design_mean_orbit`] sets.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum EccentricityVector {
+    /// Frozen: the theory's mean eccentricity vector does not turn, `ė = 0`, at
+    /// `(eₓ, e_y) = (0, eps2/(1 − eps1))` — `ω = 90°`, or `270°` where `eps2 < 0`. The theory's
+    /// closed form then holds `eₓ = 0` and moves `e_y` by `eps1·eps2`, `−1.6·10⁻⁸` at 700 km.
+    Frozen,
+    /// As given.
+    Given {
+        /// Mean eccentricity, in `[0, 0.1]`.
+        eccentricity: f64,
+        /// Mean argument of perigee.
+        arg_perigee: Angle,
+    },
+}
+
+/// The Earth [`design_mean_orbit`] designs in.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ZonalEarth {
+    /// Gravitational parameter `μ`, m³/s².
+    pub mu: f64,
+    /// Reference radius `Rₑ` of the zonal field, m.
+    pub re: f64,
+    /// `J₂ … J₆`, un-normalised (`Jₙ = −Cₙ₀`); `J₂ > 0`.
+    pub j: [f64; 5],
+    /// Sidereal rotation rate `ω⊕`, rad/s.
+    pub rotation_rate: f64,
+}
+
+/// An orbit [`design_mean_orbit`] found: **mean** elements on the Eckstein–Hechler theory
+/// ([`crate::EcksteinHechler`]), and the secular rates they have there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MeanOrbitDesign {
+    /// Mean semi-major axis, m.
+    pub semi_major_axis: f64,
+    /// Mean eccentricity.
+    pub eccentricity: f64,
+    /// Mean inclination.
+    pub inclination: Angle,
+    /// Mean argument of perigee.
+    pub arg_perigee: Angle,
+    /// `Ω̇`, rad/s.
+    pub node_rate: f64,
+    /// `α̇`, the mean argument of latitude's rate (the draconitic mean motion), rad/s.
+    pub latitude_rate: f64,
+}
+
+/// Why [`design_mean_orbit`] found no orbit.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum DesignError {
+    /// A number is not finite, `μ`, `Rₑ`, `ω⊕`, `J₂` or a semi-major axis is not positive, an
+    /// inclination is outside `(0, π)`, or an eccentricity is negative.
+    BadInput,
+    /// A repeat cycle has a zero, or its two counts share a factor: `(revolutions, days)` and
+    /// `(k·revolutions, k·days)` are the same track, which the caller names by its coprime pair.
+    BadRepeat {
+        /// The revolutions given.
+        revolutions: u32,
+        /// The days given.
+        days: u32,
+    },
+    /// The orbit is too high — its node too slow — for any inclination to turn the node with the
+    /// mean Sun.
+    NoSunSynchronousInclination {
+        /// The mean semi-major axis it was asked at, or reached, m.
+        semi_major_axis: f64,
+    },
+    /// The perigee radius `a(1 − e)` is not above `Rₑ`.
+    BelowSurface {
+        /// The perigee radius, m.
+        perigee_radius: f64,
+    },
+    /// The orbit is where the Eckstein–Hechler theory does not hold: equatorial, critically
+    /// inclined, or `e > 0.1`.
+    OutsideTheory(EcksteinHechlerError),
+    /// The fixed point did not settle in [`DESIGN_STEPS`] steps.
+    NoConvergence,
+}
+
+impl core::fmt::Display for DesignError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::BadInput => f.write_str("a design input is not finite or outside its domain"),
+            Self::BadRepeat { revolutions, days } => {
+                write!(
+                    f,
+                    "a repeat of {revolutions} revolutions in {days} days is not a coprime pair of positive counts"
+                )
+            }
+            Self::NoSunSynchronousInclination { semi_major_axis } => {
+                write!(
+                    f,
+                    "no inclination is Sun-synchronous at a = {semi_major_axis} m"
+                )
+            }
+            Self::BelowSurface { perigee_radius } => {
+                write!(
+                    f,
+                    "the perigee radius {perigee_radius} m is not above the reference radius"
+                )
+            }
+            Self::OutsideTheory(e) => write!(f, "outside the Eckstein-Hechler theory: {e}"),
+            Self::NoConvergence => f.write_str("the design fixed point did not settle"),
+        }
+    }
+}
+
+impl core::error::Error for DesignError {}
+
+/// Steps [`design_mean_orbit`]'s fixed point may take; it contracts by `O(J₂)` a step and settles
+/// in under ten.
+pub const DESIGN_STEPS: usize = 64;
+
+/// The mean elements `(a, e, i, ω)` of a near-circular orbit that meets the mission's conditions,
+/// on the **Eckstein–Hechler** mean theory: its secular rates of the node `Ω̇`, the latitude
+/// argument `α̇` and the eccentricity vector, under `J₂…J₆` with the `J₂²` terms.
+///
+/// Sun-synchronous is `Ω̇ = n☉` ([`SUN_SYNCHRONOUS_NODE_RATE`]); a repeat of `N_p` revolutions in
+/// `N_d` days is `α̇ = (N_p/N_d)·(ω⊕ − Ω̇)`; frozen is `ė = 0`. The rates do not depend on `e`, so
+/// `(a, i)` is solved first, by the fixed points `cos i ← n☉·cos i/Ω̇(a, i)` and
+/// `n₀ ← n₀·target/rate`, then `e` at `(a, i)`.
+///
+/// Why this theory: it is the one the tree verifies to second order in the rates a design reads.
+/// `derivations/eckstein_hechler.mac` holds its node, latitude-argument and eccentricity-vector
+/// rates against the second-order mean zonal Hamiltonian at `e = 0`, and its frozen point
+/// `eps1`, `eps2` against the averaged first-order dynamics; it works in circular elements, which
+/// a frozen `e ≈ 10⁻³` needs. Brouwer–Lyddane's long-period terms carry `1/e`; the DSST's zonal
+/// mean rates are first order in each `Jₙ` and miss the `J₂²` node rate, 0.0066° of
+/// Sun-synchronous inclination at 700 km (`derivations/orbit_design_eh.gp`).
+///
+/// # Errors
+/// [`DesignError`]: every condition that has no orbit is refused by name, never answered.
+pub fn design_mean_orbit(
+    plane: PlaneAndSize,
+    eccentricity: EccentricityVector,
+    earth: &ZonalEarth,
+) -> Result<MeanOrbitDesign, DesignError> {
+    let field = Field::new(earth)?;
+    let (a, i) = field.plane(plane)?;
+    let r = field.rates(a, i)?;
+    let (e, w) = match eccentricity {
+        EccentricityVector::Frozen => {
+            let ey = r.eps2 / (1.0 - r.eps1);
+            let w = if ey < 0.0 { 1.5 } else { 0.5 } * core::f64::consts::PI;
+            (ey.abs(), w)
+        }
+        EccentricityVector::Given {
+            eccentricity,
+            arg_perigee,
+        } => {
+            if !(eccentricity.is_finite()
+                && eccentricity >= 0.0
+                && arg_perigee.radians().is_finite())
+            {
+                return Err(DesignError::BadInput);
+            }
+            (eccentricity, arg_perigee.radians())
+        }
+    };
+    // the theory's domain at the eccentricity the orbit now has
+    secular_rates(a, e, i, field.mu, field.re, field.ck0).map_err(DesignError::OutsideTheory)?;
+    let perigee_radius = a * (1.0 - e);
+    if perigee_radius <= field.re {
+        return Err(DesignError::BelowSurface { perigee_radius });
+    }
+    Ok(MeanOrbitDesign {
+        semi_major_axis: a,
+        eccentricity: e,
+        inclination: Angle::from_radians(i),
+        arg_perigee: Angle::from_radians(w),
+        node_rate: r.node,
+        latitude_rate: r.latitude,
+    })
+}
+
+/// The checked [`ZonalEarth`] and the steps of [`design_mean_orbit`]'s fixed points.
+struct Field {
+    mu: f64,
+    re: f64,
+    j2: f64,
+    ck0: [f64; 7],
+    rotation_rate: f64,
+}
+
+fn positive(x: f64) -> bool {
+    x.is_finite() && x > 0.0
+}
+
+impl Field {
+    fn new(earth: &ZonalEarth) -> Result<Self, DesignError> {
+        let ZonalEarth {
+            mu,
+            re,
+            j,
+            rotation_rate,
+        } = *earth;
+        if !(positive(mu)
+            && positive(re)
+            && positive(rotation_rate)
+            && positive(j[0])
+            && j.iter().all(|x| x.is_finite()))
+        {
+            return Err(DesignError::BadInput);
+        }
+        Ok(Self {
+            mu,
+            re,
+            j2: j[0],
+            ck0: [0.0, 0.0, -j[0], -j[1], -j[2], -j[3], -j[4]],
+            rotation_rate,
+        })
+    }
+
+    fn rates(&self, a: f64, i: f64) -> Result<SecularRates, DesignError> {
+        secular_rates(a, 0.0, i, self.mu, self.re, self.ck0).map_err(DesignError::OutsideTheory)
+    }
+
+    fn mean_motion(&self, a: f64) -> f64 {
+        libm::sqrt(self.mu / (a * a * a))
+    }
+
+    fn axis(&self, n: f64) -> f64 {
+        libm::cbrt(self.mu / (n * n))
+    }
+
+    /// The first-order Sun-synchronous inclination, where the steps start.
+    fn sso_start(&self, a: f64) -> Result<f64, DesignError> {
+        let c = -SUN_SYNCHRONOUS_NODE_RATE
+            / (1.5 * self.mean_motion(a) * self.j2 * (self.re / a) * (self.re / a));
+        if c.abs() <= 1.0 {
+            Ok(libm::acos(c))
+        } else {
+            Err(DesignError::NoSunSynchronousInclination { semi_major_axis: a })
+        }
+    }
+
+    /// `Ω̇ = n☉` solved for `cos i` with the rest of `Ω̇/cos i` held.
+    fn sso_step(&self, a: f64, i: f64) -> Result<f64, DesignError> {
+        let c = SUN_SYNCHRONOUS_NODE_RATE * libm::cos(i) / self.rates(a, i)?.node;
+        if c.is_finite() && c.abs() <= 1.0 {
+            Ok(libm::acos(c))
+        } else {
+            Err(DesignError::NoSunSynchronousInclination { semi_major_axis: a })
+        }
+    }
+
+    /// `α̇ = q·(ω⊕ − Ω̇)` solved for `n₀` with the rest of the rates over `n₀` held; `Ω̇` held at
+    /// `node` where the orbit is Sun-synchronous.
+    fn repeat_step(&self, a: f64, i: f64, q: f64, node: Option<f64>) -> Result<f64, DesignError> {
+        let r = self.rates(a, i)?;
+        let n = self.mean_motion(a);
+        let next = match node {
+            Some(node) => q * (self.rotation_rate - node) * n / r.latitude,
+            None => q * self.rotation_rate * n / (r.latitude + q * r.node),
+        };
+        if positive(next) {
+            Ok(self.axis(next))
+        } else {
+            Err(DesignError::NoConvergence)
+        }
+    }
+
+    /// The mean `(a, i)` the plane-and-size condition fixes.
+    fn plane(&self, plane: PlaneAndSize) -> Result<(f64, f64), DesignError> {
+        let inclination_ok = |i: Angle| i.radians() > 0.0 && i.radians() < core::f64::consts::PI;
+        // (a, i) → the next (a, i); the fixed point is settled when a step moves neither by more
+        // than a few ulps
+        let settle =
+            |mut a: f64, mut i: f64, step: &dyn Fn(f64, f64) -> Result<(f64, f64), DesignError>| {
+                for _ in 0..DESIGN_STEPS {
+                    let (a1, i1) = step(a, i)?;
+                    let still = (a1 - a).abs() <= 4.0 * f64::EPSILON * a1
+                        && (i1 - i).abs() <= 4.0 * f64::EPSILON;
+                    (a, i) = (a1, i1);
+                    if still {
+                        return Ok((a, i));
+                    }
+                }
+                Err(DesignError::NoConvergence)
+            };
+        match plane {
+            PlaneAndSize::SunSynchronousRepeat { revolutions, days } => {
+                let q = repeat_ratio(revolutions, days)?;
+                let a = self.axis(q * (self.rotation_rate - SUN_SYNCHRONOUS_NODE_RATE));
+                settle(a, self.sso_start(a)?, &|a, i| {
+                    let a1 = self.repeat_step(a, i, q, Some(SUN_SYNCHRONOUS_NODE_RATE))?;
+                    Ok((a1, self.sso_step(a1, i)?))
+                })
+            }
+            PlaneAndSize::SunSynchronous { semi_major_axis: a } => {
+                if !positive(a) {
+                    return Err(DesignError::BadInput);
+                }
+                settle(a, self.sso_start(a)?, &|a, i| Ok((a, self.sso_step(a, i)?)))
+            }
+            PlaneAndSize::Repeat {
+                revolutions,
+                days,
+                inclination,
+            } => {
+                let q = repeat_ratio(revolutions, days)?;
+                if !inclination_ok(inclination) {
+                    return Err(DesignError::BadInput);
+                }
+                let a = self.axis(q * self.rotation_rate);
+                settle(a, inclination.radians(), &|a, i| {
+                    Ok((self.repeat_step(a, i, q, None)?, i))
+                })
+            }
+            PlaneAndSize::Given {
+                semi_major_axis,
+                inclination,
+            } => {
+                if !(positive(semi_major_axis) && inclination_ok(inclination)) {
+                    return Err(DesignError::BadInput);
+                }
+                Ok((semi_major_axis, inclination.radians()))
+            }
+        }
+    }
+}
+
+/// `revolutions/days` for a coprime pair of positive counts.
+fn repeat_ratio(revolutions: u32, days: u32) -> Result<f64, DesignError> {
+    let (mut x, mut y) = (revolutions, days);
+    while y != 0 {
+        (x, y) = (y, x % y);
+    }
+    if revolutions == 0 || days == 0 || x != 1 {
+        return Err(DesignError::BadRepeat { revolutions, days });
+    }
+    Ok(f64::from(revolutions) / f64::from(days))
 }
 
 #[cfg(test)]
@@ -469,5 +842,385 @@ mod tests {
             ulps <= 1.0,
             "critical inclination {got} is {ulps:.2} ulp from {want}"
         );
+    }
+
+    // ---- design_mean_orbit (plan 18 Ф31.H) ----
+
+    /// EGM96's `J₄`, `J₅` (the bindings' defaults) and `J₆ = −√13·C̄₆₀`, `C̄₆₀ = −0.149957994714e-6`.
+    const J4: f64 = -1.619_621_59e-6;
+    const J5: f64 = -2.272_960_83e-7;
+    const J6: f64 = 5.406_812_391_07e-7;
+
+    fn earth() -> ZonalEarth {
+        ZonalEarth {
+            mu: MU,
+            re: RE,
+            j: [J2, J3, J4, J5, J6],
+            rotation_rate: EARTH_RATE,
+        }
+    }
+
+    /// `(a, e, i, ω)` of [`eh_cases`], by `derivations/orbit_design_eh.gp`: the conditions solved
+    /// on the theory's rates by PARI's bracketing root finder at 50 digits, nearest doubles. Where
+    /// `i` or `ω` is an input the row carries it, and the case reads it from there.
+    #[expect(
+        clippy::unreadable_literal,
+        clippy::approx_constant,
+        reason = "the second engine's rows verbatim, which the .gp finds by text; ω = π/2 is its \
+                  frozen argument printed as a double"
+    )]
+    #[rustfmt::skip]
+    const EH_ROWS: [(f64, f64, f64, f64); 6] = [
+        (7.07773830590781e6, 1.1198316628135967e-3, 1.7139881762668108e0, 1.5707963267948966e0),
+        (7.164273876253454e6, 1.1018016548796955e-3, 1.7202494411390115e0, 1.5707963267948966e0),
+        (7.078137e6, 1.1197477305987717e-3, 1.7140165767693725e0, 1.5707963267948966e0),
+        (6.7222907618263e6, 5e-4, 9.005898940290741e-1, 5.235987755982988e-1),
+        (7.178137e6, 9.043316886267716e-4, 1.2217304763960306e0, 1.5707963267948966e0),
+        (7.085054463546739e6, 6.765695322338665e-4, 6.981317007977318e-1, 1.5707963267948966e0),
+    ];
+
+    fn eh_cases() -> [(PlaneAndSize, EccentricityVector); 6] {
+        let angle = Angle::from_radians;
+        [
+            (
+                PlaneAndSize::SunSynchronousRepeat {
+                    revolutions: 233,
+                    days: 16,
+                },
+                EccentricityVector::Frozen,
+            ),
+            (
+                PlaneAndSize::SunSynchronousRepeat {
+                    revolutions: 143,
+                    days: 10,
+                },
+                EccentricityVector::Frozen,
+            ),
+            (
+                PlaneAndSize::SunSynchronous {
+                    semi_major_axis: RE + 700e3,
+                },
+                EccentricityVector::Frozen,
+            ),
+            (
+                PlaneAndSize::Repeat {
+                    revolutions: 31,
+                    days: 2,
+                    inclination: angle(EH_ROWS[3].2),
+                },
+                EccentricityVector::Given {
+                    eccentricity: 5e-4,
+                    arg_perigee: angle(EH_ROWS[3].3),
+                },
+            ),
+            (
+                PlaneAndSize::Given {
+                    semi_major_axis: RE + 800e3,
+                    inclination: angle(EH_ROWS[4].2),
+                },
+                EccentricityVector::Frozen,
+            ),
+            (
+                PlaneAndSize::Repeat {
+                    revolutions: 43,
+                    days: 3,
+                    inclination: angle(EH_ROWS[5].2),
+                },
+                EccentricityVector::Frozen,
+            ),
+        ]
+    }
+
+    /// (G2) Each design is the second engine's root: Landsat 8's 233/16 and Sentinel-2's 143/10
+    /// Sun-synchronous repeats, Sun-synchronous at 700 km, two repeats off it, and a given plane,
+    /// frozen but for one.
+    #[test]
+    fn the_designs_are_the_second_engines_roots() {
+        let (mut worst_a, mut worst_e, mut worst_i) = (0.0_f64, 0.0_f64, 0.0_f64);
+        for ((plane, ecc), (a, e, i, w)) in eh_cases().into_iter().zip(EH_ROWS) {
+            let d = design_mean_orbit(plane, ecc, &earth()).expect("each case has an orbit");
+            worst_a = worst_a.max((d.semi_major_axis - a).abs() / a);
+            worst_e = worst_e.max((d.eccentricity - e).abs() / e);
+            worst_i = worst_i.max((d.inclination.radians() - i).abs());
+            assert_eq!(d.arg_perigee.radians(), w, "{plane:?}");
+        }
+        // measured: a 1 ulp, i 1 ulp, e 5 ulp (eps2/(1 − eps1) after the rates' own rounding)
+        assert!(
+            worst_a <= 4.0 * f64::EPSILON
+                && worst_e <= 16.0 * f64::EPSILON
+                && worst_i <= 4.0 * f64::EPSILON,
+            "a {worst_a:e}, e {worst_e:e}, i {worst_i:e}"
+        );
+    }
+
+    /// (G2) The conditions hold on the theory's own rates at the answer: `Ω̇ = n☉`,
+    /// `α̇ = (N_p/N_d)(ω⊕ − Ω̇)`, and the frozen eccentricity vector does not turn, where the
+    /// theory's centre `(0, eps2)` would, by `eps1·eps2` (`−1.6·10⁻⁸` at 700 km).
+    #[test]
+    fn the_conditions_hold_on_the_theorys_rates() {
+        let ck0 = [0.0, 0.0, -J2, -J3, -J4, -J5, -J6];
+        for (plane, ecc) in eh_cases() {
+            let d = design_mean_orbit(plane, ecc, &earth()).expect("each case has an orbit");
+            let (a, i) = (d.semi_major_axis, d.inclination.radians());
+            let r = crate::eckstein_hechler::secular_rates(a, d.eccentricity, i, MU, RE, ck0)
+                .expect("inside the theory");
+            assert_eq!((r.node, r.latitude), (d.node_rate, d.latitude_rate));
+            let repeat = match plane {
+                PlaneAndSize::SunSynchronousRepeat { revolutions, days }
+                | PlaneAndSize::Repeat {
+                    revolutions, days, ..
+                } => Some(f64::from(revolutions) / f64::from(days)),
+                _ => None,
+            };
+            if matches!(
+                plane,
+                PlaneAndSize::SunSynchronousRepeat { .. } | PlaneAndSize::SunSynchronous { .. }
+            ) {
+                assert!(
+                    (r.node / SUN_SYNCHRONOUS_NODE_RATE - 1.0).abs() <= 4.0 * f64::EPSILON,
+                    "{plane:?}"
+                );
+            }
+            if let Some(q) = repeat {
+                let closure = r.latitude / (q * (EARTH_RATE - r.node)) - 1.0;
+                assert!(
+                    closure.abs() <= 4.0 * f64::EPSILON,
+                    "{plane:?}: {closure:e}"
+                );
+            }
+            if ecc == EccentricityVector::Frozen {
+                let ey = d.eccentricity * libm::sin(d.arg_perigee.radians());
+                let (dx, dy) = r.eccentricity_rate(0.0, ey);
+                let scale = (r.apsis * d.eccentricity).abs();
+                assert!(
+                    dx.abs() <= 4.0 * f64::EPSILON * scale && dy == 0.0,
+                    "{plane:?}: {dx:e}"
+                );
+                let (cx, _) = r.eccentricity_rate(0.0, r.eps2);
+                assert!(
+                    cx.abs() >= 0.5 * (r.apsis * r.eps1 * r.eps2).abs(),
+                    "{plane:?}: {cx:e}"
+                );
+            }
+        }
+    }
+
+    /// The first-order helpers are the theory's leading terms: at 700 km `J₂²`, `J₄` and `J₆` move
+    /// the Sun-synchronous inclination 0.018° (0.0066° of it `J₂²`, `orbit_design_eh.gp`), `J₅`
+    /// moves the frozen eccentricity 7.3 % off `−(J₃/2J₂)(Rₑ/a) sin i` (the `J₂` ellipse `eps1`,
+    /// `−1.4·10⁻⁵`, hardly at all), and Landsat 8's 233/16 axis is 17 m under the first-order one.
+    #[test]
+    fn the_first_order_helpers_are_the_theorys_leading_terms() {
+        let a = RE + 700e3;
+        let d = design_mean_orbit(
+            PlaneAndSize::SunSynchronous { semi_major_axis: a },
+            EccentricityVector::Frozen,
+            &earth(),
+        )
+        .expect("700 km is Sun-synchronous");
+        let first = sun_synchronous_inclination(a, 0.0, MU, RE, J2, SUN_SYNCHRONOUS_NODE_RATE)
+            .expect("exists");
+        let di = (d.inclination.radians() - first.radians()).to_degrees();
+        assert!((0.017..0.019).contains(&di), "{di}°");
+        let e1 = frozen_eccentricity(a, d.inclination, RE, J2, J3);
+        let rel = d.eccentricity / e1 - 1.0;
+        assert!((0.072..0.074).contains(&rel), "{rel}");
+        let rgt = repeat_ground_track_sma(233, 16, 0.0, d.inclination, MU, RE, J2, EARTH_RATE);
+        let landsat = design_mean_orbit(
+            PlaneAndSize::SunSynchronousRepeat {
+                revolutions: 233,
+                days: 16,
+            },
+            EccentricityVector::Frozen,
+            &earth(),
+        )
+        .expect("Landsat 8 has an orbit");
+        let da = landsat.semi_major_axis - rgt;
+        assert!((-18.0..-16.0).contains(&da), "{da} m");
+    }
+
+    #[test]
+    fn malformed_conditions_are_refused_by_name() {
+        let angle = Angle::from_radians;
+        let frozen = EccentricityVector::Frozen;
+        let run = |plane, ecc| design_mean_orbit(plane, ecc, &earth());
+        let bad = DesignError::BadInput;
+        for e in [
+            ZonalEarth {
+                mu: f64::NAN,
+                ..earth()
+            },
+            ZonalEarth { re: 0.0, ..earth() },
+            ZonalEarth {
+                rotation_rate: -1.0,
+                ..earth()
+            },
+            ZonalEarth {
+                j: [0.0, J3, J4, J5, J6],
+                ..earth()
+            },
+            ZonalEarth {
+                j: [J2, f64::INFINITY, J4, J5, J6],
+                ..earth()
+            },
+        ] {
+            let plane = PlaneAndSize::SunSynchronous {
+                semi_major_axis: RE + 700e3,
+            };
+            assert_eq!(design_mean_orbit(plane, frozen, &e), Err(bad));
+        }
+        assert_eq!(
+            run(
+                PlaneAndSize::SunSynchronous {
+                    semi_major_axis: f64::NAN
+                },
+                frozen
+            ),
+            Err(bad)
+        );
+        assert_eq!(
+            run(
+                PlaneAndSize::Given {
+                    semi_major_axis: -7e6,
+                    inclination: angle(1.0)
+                },
+                frozen
+            ),
+            Err(bad)
+        );
+        for i in [0.0, core::f64::consts::PI, f64::NAN] {
+            let plane = PlaneAndSize::Repeat {
+                revolutions: 15,
+                days: 1,
+                inclination: angle(i),
+            };
+            assert_eq!(run(plane, frozen), Err(bad), "{i}");
+        }
+        let given = PlaneAndSize::Given {
+            semi_major_axis: RE + 700e3,
+            inclination: angle(1.7),
+        };
+        for (e, w) in [(-1e-3, 0.0), (f64::NAN, 0.0), (1e-3, f64::INFINITY)] {
+            let ecc = EccentricityVector::Given {
+                eccentricity: e,
+                arg_perigee: angle(w),
+            };
+            assert_eq!(run(given, ecc), Err(bad), "{e}, {w}");
+        }
+        for (revolutions, days) in [(0, 1), (14, 0), (466, 32)] {
+            assert_eq!(
+                run(
+                    PlaneAndSize::SunSynchronousRepeat { revolutions, days },
+                    frozen
+                ),
+                Err(DesignError::BadRepeat { revolutions, days })
+            );
+        }
+    }
+
+    #[test]
+    fn orbits_outside_the_physics_or_the_theory_are_refused_by_name() {
+        let angle = Angle::from_radians;
+        let frozen = EccentricityVector::Frozen;
+        let run = |plane, ecc| design_mean_orbit(plane, ecc, &earth());
+        // too high for J₂ to turn the node once a year: geosynchronous, and a one-a-day repeat
+        assert_eq!(
+            run(
+                PlaneAndSize::SunSynchronous {
+                    semi_major_axis: 42_164e3
+                },
+                frozen
+            ),
+            Err(DesignError::NoSunSynchronousInclination {
+                semi_major_axis: 42_164e3
+            })
+        );
+        assert!(matches!(
+            run(
+                PlaneAndSize::SunSynchronousRepeat {
+                    revolutions: 1,
+                    days: 1
+                },
+                frozen
+            ),
+            Err(DesignError::NoSunSynchronousInclination { .. })
+        ));
+        // where the theory does not hold: the Sun-synchronous axis whose inclination is critical
+        // (9 813 467 m, orbit_design_eh.gp), a critical repeat, an equatorial one, e > 0.1
+        assert!(matches!(
+            run(
+                PlaneAndSize::SunSynchronous {
+                    semi_major_axis: 9_813_467.0
+                },
+                frozen
+            ),
+            Err(DesignError::OutsideTheory(
+                EcksteinHechlerError::AlmostCriticallyInclined { .. }
+            ))
+        ));
+        let critical = PlaneAndSize::Repeat {
+            revolutions: 14,
+            days: 1,
+            inclination: critical_inclination(),
+        };
+        assert!(matches!(
+            run(critical, frozen),
+            Err(DesignError::OutsideTheory(
+                EcksteinHechlerError::AlmostCriticallyInclined { .. }
+            ))
+        ));
+        let equatorial = PlaneAndSize::Repeat {
+            revolutions: 14,
+            days: 1,
+            inclination: angle(1e-6),
+        };
+        assert!(matches!(
+            run(equatorial, frozen),
+            Err(DesignError::OutsideTheory(
+                EcksteinHechlerError::AlmostEquatorial { .. }
+            ))
+        ));
+        let ecc = EccentricityVector::Given {
+            eccentricity: 0.2,
+            arg_perigee: angle(0.0),
+        };
+        assert!(matches!(
+            run(
+                PlaneAndSize::Given {
+                    semi_major_axis: 2.0 * RE,
+                    inclination: angle(1.7)
+                },
+                ecc
+            ),
+            Err(DesignError::OutsideTheory(
+                EcksteinHechlerError::TooLargeEccentricity { .. }
+            ))
+        ));
+        // below the surface: eighteen revolutions a day, and a perigee 300 km under the ground
+        assert!(matches!(
+            run(
+                PlaneAndSize::Repeat {
+                    revolutions: 18,
+                    days: 1,
+                    inclination: angle(1.7)
+                },
+                frozen
+            ),
+            Err(DesignError::BelowSurface { .. })
+        ));
+        let ecc = EccentricityVector::Given {
+            eccentricity: 0.05,
+            arg_perigee: angle(0.0),
+        };
+        assert!(matches!(
+            run(
+                PlaneAndSize::Given {
+                    semi_major_axis: RE + 200e3,
+                    inclination: angle(1.7)
+                },
+                ecc
+            ),
+            Err(DesignError::BelowSurface { .. })
+        ));
     }
 }

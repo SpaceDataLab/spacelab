@@ -63,16 +63,27 @@ impl<const N: usize, const L: usize> SquareRootUnscentedKalman<N, L> {
     /// Seed with an estimate, the square root of its covariance (`P₀ = S₀ S₀ᵀ`, e.g. a Cholesky
     /// factor), and the transform parameters.
     ///
-    /// # Panics
+    /// `L` is the sigma-point count `2N + 1`, checked when the type is instantiated: a pair that
+    /// disagrees does not build.
     ///
-    /// If `L != 2N + 1` — the sigma-point storage would be mis-sized.
+    /// ```
+    /// use spacelab_estimation::{SquareRootUnscentedKalman, UnscentedParams};
+    /// let p = UnscentedParams::new(1e-3, 2.0, 0.0);
+    /// let _ = SquareRootUnscentedKalman::<2, 5>::new([0.0; 2], [[1.0, 0.0], [0.0, 1.0]], p);
+    /// ```
+    ///
+    /// ```compile_fail
+    /// use spacelab_estimation::{SquareRootUnscentedKalman, UnscentedParams};
+    /// let p = UnscentedParams::new(1e-3, 2.0, 0.0);
+    /// let _ = SquareRootUnscentedKalman::<2, 4>::new([0.0; 2], [[1.0, 0.0], [0.0, 1.0]], p);
+    /// ```
     #[must_use]
     pub const fn new(
         x0: [f64; N],
         covariance_sqrt: [[f64; N]; N],
         params: UnscentedParams,
     ) -> Self {
-        assert!(L == 2 * N + 1, "sigma-point count L must equal 2N + 1");
+        const { assert!(L == 2 * N + 1, "sigma-point count L must equal 2N + 1") };
         Self {
             x: x0,
             s: covariance_sqrt,
@@ -86,16 +97,14 @@ impl<const N: usize, const L: usize> SquareRootUnscentedKalman<N, L> {
     /// [`crate::kalman::SquareRootKalman::from_covariance`] does — the filter refuses to start from a
     /// matrix that is not a covariance.
     ///
-    /// # Panics
-    ///
-    /// If `L != 2N + 1`.
+    /// `L` is the sigma-point count `2N + 1`, checked at compile time as in [`Self::new`].
     #[must_use]
     pub fn from_covariance(
         x0: [f64; N],
         p0: &[[f64; N]; N],
         params: UnscentedParams,
     ) -> Option<Self> {
-        assert!(L == 2 * N + 1, "sigma-point count L must equal 2N + 1");
+        const { assert!(L == 2 * N + 1, "sigma-point count L must equal 2N + 1") };
         let s = cholesky::<N>(p0)?;
         Some(Self { x: x0, s, params })
     }

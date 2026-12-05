@@ -10,13 +10,10 @@
 //! normalized to `[0, 2π)`, matching Orekit's `ViennaModelCoefficientsLoader`. The grids themselves
 //! are operational data (refreshed every 6 h) and are a caller input, not embedded here.
 
-// usize <-> f64 grid-index arithmetic (indices are small and exact in f64); the grid-geometry names
+// usize -> f64 grid-index arithmetic (indices are small and exact in f64); the grid-geometry names
 // (dlat/dlon, latmin/lonmin) and math indices (i/j/t/u) are standard; oracle literals stay byte-exact.
 #![allow(
     clippy::cast_precision_loss,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::cast_possible_wrap,
     clippy::many_single_char_names,
     clippy::similar_names,
     clippy::unreadable_literal
@@ -184,8 +181,8 @@ impl VmfGrid {
             return Err(VmfGridError::MalformedHeader);
         }
 
-        let nlat = ((latmax - latmin) / dlat_deg).round() as usize + 1;
-        let mut nlon = ((lonmax - lonmin) / dlon_deg).round() as usize + 1;
+        let nlat = axis_nodes(latmin, latmax, dlat_deg)?;
+        let mut nlon = axis_nodes(lonmin, lonmax, dlon_deg)?;
         if model == VmfModel::Vmf1 {
             // TU Wien VMF1 grids run to 357.5°; a header ending at 360° carries the 0° column twice,
             // so drop that duplicate to keep the axis single-valued (Orekit does the same).
@@ -197,7 +194,9 @@ impl VmfGrid {
         if nlat < 2 || nlon < 2 {
             return Err(VmfGridError::MalformedHeader);
         }
-        let expected = nlat * nlon;
+        let expected = nlat
+            .checked_mul(nlon)
+            .ok_or(VmfGridError::MalformedHeader)?;
         if ah.len() != expected {
             return Err(VmfGridError::RowCountMismatch {
                 expected,
@@ -265,10 +264,43 @@ impl VmfGrid {
     }
 }
 
+/// The node count of one header axis, `round((max - min) / step) + 1`, or a refusal of the header.
+///
+/// The header is file text, so the quotient can be anything an `f64` holds: a positive step of
+/// `1e-300` passes the parser's `<= 0` test and makes it `1e301`, and an infinite bound makes it
+/// infinite. Casting either saturates, and the `+ 1` then overflows. The quotient is therefore
+/// bounded before the cast, by `u32::MAX`: that keeps the count exact in every `usize` of 32 bits or
+/// more, and no grid file holds that many rows on one axis. A count below two is left to the caller,
+/// whose test names the degenerate axis.
+fn axis_nodes(min: f64, max: f64, step: f64) -> Result<usize, VmfGridError> {
+    let intervals = ((max - min) / step).round();
+    // NaN fails the range test, so a NaN bound or step is refused here too.
+    if !(0.0..=f64::from(u32::MAX)).contains(&intervals) {
+        return Err(VmfGridError::MalformedHeader);
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a whole number in [0, u32::MAX] by the test above, exact in a usize of 32 bits or more"
+    )]
+    let intervals = intervals as usize;
+    intervals
+        .checked_add(1)
+        .ok_or(VmfGridError::MalformedHeader)
+}
+
 /// Locate the cell index `i ∈ [0, n-2]` and fractional offset `t ∈ [0, 1]` of `x` on a regular axis
 /// starting at `x0` with step `dx`; clamps outside the axis to the nearest edge cell.
 fn locate(x: f64, x0: f64, dx: f64, n: usize) -> (usize, f64) {
     let f = (x - x0) / dx;
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_sign_loss,
+        reason = "the float cast saturates and the clamp then bounds it; `n` counts the nodes of a \
+                  grid held in a `Vec`, so it is at most `isize::MAX`; the clamped index is in \
+                  [0, n - 2] and non-negative"
+    )]
     let i = (f.floor() as isize).clamp(0, n as isize - 2) as usize;
     let t = (f - i as f64).clamp(0.0, 1.0);
     (i, t)
@@ -466,6 +498,35 @@ mod tests {
             VmfGrid::parse(&with_range("0 10 0 0 10 10")).unwrap_err(),
             VmfGridError::MalformedHeader
         );
+    }
+
+    /// A header whose axis cannot be counted is refused, not cast.
+    ///
+    /// A step that is positive but tiny passes the `<= 0` test, and the quotient span / step is then
+    /// `1e301` or infinite: a saturating cast to `usize` plus one overflows. Two axes that each fit
+    /// can still overflow their product. Each case is a typed refusal of the header.
+    #[test]
+    fn a_header_whose_axes_overflow_a_count_is_refused() {
+        let with_range = |range: &str| {
+            format!(
+                "! Data_types: VMF3\n! Range/resolution: {range}\n\
+                 10 0 0.001 0.0004 2.0 0.1\n 0 0 0.002 0.0004 2.0 0.1\n"
+            )
+        };
+        for range in [
+            "0 10 0 10 1e-300 10",
+            "0 10 0 10 10 1e-300",
+            "0 1e308 0 10 1e-10 10",
+            "0 inf 0 10 10 10",
+            "0 10 0 NaN 10 10",
+            "0 4294967295 0 4294967295 1 1",
+        ] {
+            assert_eq!(
+                VmfGrid::parse(&with_range(range)).unwrap_err(),
+                VmfGridError::MalformedHeader,
+                "{range}"
+            );
+        }
     }
 
     /// A two-row VMF1 grid on a 2.5° longitude axis, spanning `lonmin`…`lonmax`.

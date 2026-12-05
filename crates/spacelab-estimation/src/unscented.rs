@@ -119,17 +119,15 @@ pub(crate) struct Weights {
 /// S)` for each column `k`. `sqrt` is any square root of the covariance (a lower-triangular Cholesky
 /// factor here), so the cloud has exactly the prior covariance for an affine downstream map.
 ///
-/// # Panics
-///
-/// If `L != 2N + 1` — the storage length must match the sigma-point count, checked at runtime because
-/// stable Rust cannot yet size the array by `2N + 1` directly.
+/// `L` must be `2N + 1`. Stable Rust cannot size the array by `2N + 1` directly, so the caller names
+/// `L` and a `const` assertion checks it when the function is instantiated.
 #[must_use]
 pub(crate) fn sigma_points<const N: usize, const L: usize>(
     mean: &[f64; N],
     sqrt: &[[f64; N]; N],
     gamma: f64,
 ) -> [[f64; N]; L] {
-    assert!(L == 2 * N + 1, "sigma-point count L must equal 2N + 1");
+    const { assert!(L == 2 * N + 1, "sigma-point count L must equal 2N + 1") };
     let mut pts = [[0.0; N]; L];
     pts[0] = *mean;
     for k in 0..N {
@@ -206,9 +204,20 @@ pub(crate) fn centered_residuals<const M: usize, const L: usize>(
 /// form `Σ Wᵢᶜ (yᵢ − ŷ)(yᵢ − ŷ)ᵀ`, which never squares the mean and stays well-conditioned when the
 /// spread is small.
 ///
-/// # Panics
+/// `L` is the sigma-point count `2N + 1`, checked when the function is instantiated: a call that
+/// names another `L` does not build.
 ///
-/// If `L != 2N + 1`.
+/// ```
+/// use spacelab_estimation::{UnscentedParams, unscented_transform};
+/// let p = UnscentedParams::new(1e-3, 2.0, 0.0);
+/// let _ = unscented_transform::<2, 1, 5>(&p, &[0.0; 2], &[[1.0, 0.0], [0.0, 1.0]], |x| [x[0]]);
+/// ```
+///
+/// ```compile_fail
+/// use spacelab_estimation::{UnscentedParams, unscented_transform};
+/// let p = UnscentedParams::new(1e-3, 2.0, 0.0);
+/// let _ = unscented_transform::<2, 1, 4>(&p, &[0.0; 2], &[[1.0, 0.0], [0.0, 1.0]], |x| [x[0]]);
+/// ```
 #[must_use]
 pub fn unscented_transform<const N: usize, const D: usize, const L: usize>(
     params: &UnscentedParams,

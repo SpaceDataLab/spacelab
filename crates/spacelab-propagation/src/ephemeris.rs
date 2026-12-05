@@ -162,12 +162,24 @@ pub struct AnalyticSun {
     pub epoch_j2000_seconds: f64,
 }
 
+impl AnalyticSun {
+    /// The Sun's mean longitude `L = 280.460° + 36 000.771° T` at `t` seconds past the epoch,
+    /// radians, not reduced: on the mean equinox **of date**, the series' own frame. It is the right
+    /// ascension of the fictitious mean Sun, which the mean local time of a node is measured from
+    /// ([`crate::node_local_time`]). `derivations/analytic_ephemeris.mac` holds the series it opens.
+    #[must_use]
+    pub fn mean_longitude(&self, t: f64) -> f64 {
+        let tc = (self.epoch_j2000_seconds + t) / SECONDS_PER_JULIAN_CENTURY;
+        (280.460 + 36_000.771 * tc) * DEG
+    }
+}
+
 impl Ephemeris for AnalyticSun {
     fn position(&self, t: f64) -> [f64; 3] {
         // Julian centuries of (TT) time past J2000.
         let tc = (self.epoch_j2000_seconds + t) / SECONDS_PER_JULIAN_CENTURY;
 
-        let mean_longitude = (280.460 + 36_000.771 * tc) * DEG;
+        let mean_longitude = self.mean_longitude(t);
         let mean_anomaly = (357.528 + 35_999.050 * tc) * DEG;
 
         // Earth–Sun distance, AU, from the low-order eccentricity terms. Read before the longitude

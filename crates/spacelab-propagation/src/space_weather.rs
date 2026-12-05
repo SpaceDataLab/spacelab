@@ -15,14 +15,8 @@
 //! the forward tail out to 2041. A caller propagating into next decade is entirely inside forecast
 //! territory, so [`SpaceWeatherDay::quality`] is part of the reading, not metadata about it.
 
-// `d`/`day` and the product/agency names (CelesTrak, NOAA, SWPC, GFZ) are the domain vocabulary; the
-// ordinal/subinterval arithmetic in the ap-array builder casts small non-negative integers.
-#![allow(
-    clippy::similar_names,
-    clippy::doc_markdown,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss
-)]
+// `d`/`day` and the product/agency names (CelesTrak, NOAA, SWPC, GFZ) are the domain vocabulary.
+#![allow(clippy::similar_names, clippy::doc_markdown)]
 
 use alloc::vec::Vec;
 
@@ -220,8 +214,9 @@ pub const THREE_HOURLY_CADENCE: f64 = 10_800.0;
 
 /// The inverse of [`days_from_civil`], Hinnant's `civil_from_days` — the calendar date a synthesised
 /// forecast row has to carry. Exact integer arithmetic in both directions, so the round trip is the
-/// identity and `tests` checks that it is.
-const fn civil_from_days(z: i64) -> (i32, u32, u32) {
+/// identity and `tests` checks that it is. `None` when the year does not fit an `i32`, which a day
+/// number past that of a parsed date can reach.
+const fn civil_from_days(z: i64) -> Option<(i32, u32, u32)> {
     let shifted = z + 719_468;
     let era = (if shifted >= 0 {
         shifted
@@ -235,7 +230,16 @@ const fn civil_from_days(z: i64) -> (i32, u32, u32) {
     let day = doy - (153 * mp + 2) / 5 + 1; // [1, 31]
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = yoe + era * 400 + if month <= 2 { 1 } else { 0 };
-    (year as i32, month as u32, day as u32)
+    if year < i32::MIN as i64 || year > i32::MAX as i64 {
+        return None;
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "the year is within i32 by the test above, the month in [1, 12] and the day in \
+                  [1, 31] by the arithmetic"
+    )]
+    Some((year as i32, month as u32, day as u32))
 }
 
 /// One of a day's eight 3-hourly indices, addressed by a global interval index
@@ -247,6 +251,10 @@ fn three_hourly(
     pick: impl Fn(&SpaceWeatherDay) -> &[f64; 8],
 ) -> Option<f64> {
     let ordinal = global.div_euclid(8);
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a Euclidean remainder modulo 8 is in [0, 7]"
+    )]
     let sub = global.rem_euclid(8) as usize;
     days.binary_search_by(|d| days_from_civil(d.year, d.month, d.day).cmp(&ordinal))
         .ok()
@@ -277,6 +285,10 @@ pub fn nrlmsise_ap_array(
     sec: f64,
 ) -> Option<[f64; 7]> {
     let target = find(days, year, month, day)?;
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a finite value clamped to [0, 7]"
+    )]
     let subinterval = if sec.is_finite() {
         crate::float::floor(sec / 10_800.0).clamp(0.0, 7.0) as i64
     } else {
@@ -325,6 +337,10 @@ pub fn sdtm_ap_history<const N: usize>(
     day: u32,
     sec: f64,
 ) -> Option<[f64; N]> {
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a finite value clamped to [0, 7]"
+    )]
     let subinterval = if sec.is_finite() {
         crate::float::floor(sec / THREE_HOURLY_CADENCE).clamp(0.0, 7.0) as i64
     } else {
@@ -448,27 +464,33 @@ pub fn extend_forecast(
         return None;
     }
 
-    // Synthesised forty days past `through` so that every returned day's centred mean is an average of
-    // eighty-one values rather than of the ones that happen to exist.
+    // The flux runs on forty days past `through` so that every returned day's centred mean is an
+    // average of eighty-one values rather than of the ones that happen to exist. Those forty days are
+    // never returned, so they are a flux and not a dated row: a date past the last one an `i32` year
+    // carries is never needed.
     let horizon = through + FLUX_WINDOW / 2;
+    let rotation = usize::try_from(SOLAR_ROTATION).ok()?;
     let mut out = days[..=last].to_vec();
+    let mut flux: Vec<f64> = out.iter().map(|d| d.f107_observed).collect();
     for ordinal in origin + 1..=horizon {
         let source = match method {
-            ForecastMethod::Persistence => out[last],
-            ForecastMethod::Recurrence => out[out.len() - usize::try_from(SOLAR_ROTATION).ok()?],
+            ForecastMethod::Persistence => last,
+            ForecastMethod::Recurrence => flux.len() - rotation,
         };
-        let (y, m, d) = civil_from_days(ordinal);
-        out.push(SpaceWeatherDay {
-            year: y,
-            month: m,
-            day: d,
-            quality: FluxQuality::Extrapolated,
-            ..source
-        });
+        flux.push(flux[source]);
+        if ordinal <= through {
+            let (year, month, day) = civil_from_days(ordinal)?;
+            out.push(SpaceWeatherDay {
+                year,
+                month,
+                day,
+                quality: FluxQuality::Extrapolated,
+                ..out[source]
+            });
+        }
     }
     // Both means over the extended dailies. Done in one pass after the fact because the centred window
     // of a synthesised day reaches into days that did not exist when it was pushed.
-    let flux: Vec<f64> = out.iter().map(|d| d.f107_observed).collect();
     let half = usize::try_from(FLUX_WINDOW / 2).ok()?;
     let width = usize::try_from(FLUX_WINDOW).ok()?;
     // Counted in `f64` rather than cast from the window length, as `sdtm::DensityUncertainty` does:
@@ -482,15 +504,14 @@ pub fn extend_forecast(
         }
         Some(sum / n)
     };
-    for i in out.len() - usize::try_from(horizon - origin).ok()?..out.len() {
+    for (i, row) in out.iter_mut().enumerate().skip(last + 1) {
         if let Some(trailing) = mean(i) {
-            out[i].f107_last81 = trailing;
+            row.f107_last81 = trailing;
         }
         if let Some(centred) = i.checked_add(half).and_then(mean) {
-            out[i].f107_center81 = centred;
+            row.f107_center81 = centred;
         }
     }
-    out.truncate(out.len() - usize::try_from(horizon - through).ok()?);
     Some(out)
 }
 
@@ -702,6 +723,11 @@ pub fn usgs_dst_at(
     if !sec.is_finite() {
         return None;
     }
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a finite value, by the test above, clamped to [0, 23]"
+    )]
     let hour = (sec / 3600.0).clamp(0.0, 23.0) as u32;
     let key = (year, month, day, hour);
     let i = hours.partition_point(|h| (h.year, h.month, h.day, h.hour) < key);
@@ -1421,7 +1447,7 @@ XXXX 05 10 19.0 19.50 33733.79167 33733.81250  9.000  154 0
         (0..n)
             .map(|k| {
                 let (year, month, day) =
-                    civil_from_days(days_from_civil(2024, 1, 1) + i64::from(k));
+                    civil_from_days(days_from_civil(2024, 1, 1) + i64::from(k)).unwrap();
                 SpaceWeatherDay {
                     year,
                     month,
@@ -1450,13 +1476,56 @@ XXXX 05 10 19.0 19.50 33733.79167 33733.81250  9.000  154 0
         for ordinal in (days_from_civil(1800, 1, 1)..days_from_civil(2200, 1, 1))
             .chain(days_from_civil(-401, 1, 1)..days_from_civil(1, 1, 1))
         {
-            let (y, m, d) = civil_from_days(ordinal);
+            let (y, m, d) = civil_from_days(ordinal).unwrap();
             assert_eq!(days_from_civil(y, m, d), ordinal, "{y}-{m}-{d}");
         }
-        assert_eq!(civil_from_days(0), (1970, 1, 1));
-        assert_eq!(civil_from_days(days_from_civil(2024, 2, 29)), (2024, 2, 29));
-        assert_eq!(civil_from_days(days_from_civil(1900, 3, 1)), (1900, 3, 1));
-        assert_eq!(civil_from_days(days_from_civil(2000, 2, 29)), (2000, 2, 29));
+        assert_eq!(civil_from_days(0), Some((1970, 1, 1)));
+        assert_eq!(
+            civil_from_days(days_from_civil(2024, 2, 29)),
+            Some((2024, 2, 29))
+        );
+        assert_eq!(
+            civil_from_days(days_from_civil(1900, 3, 1)),
+            Some((1900, 3, 1))
+        );
+        assert_eq!(
+            civil_from_days(days_from_civil(2000, 2, 29)),
+            Some((2000, 2, 29))
+        );
+        // The day after the last one an i32 year can carry has no date to return.
+        let last = days_from_civil(i32::MAX, 12, 31);
+        assert_eq!(civil_from_days(last), Some((i32::MAX, 12, 31)));
+        assert_eq!(civil_from_days(last + 1), None);
+    }
+
+    /// The forty days synthesised past `through` only centre the means and are never returned, so a
+    /// forecast through the last date an `i32` year carries needs no date past it.
+    #[test]
+    fn a_forecast_runs_through_the_last_date_an_i32_year_carries() {
+        let end = days_from_civil(i32::MAX, 12, 31);
+        let days: Vec<SpaceWeatherDay> = ramp(100)
+            .into_iter()
+            .zip(end - 200..)
+            .map(|(d, ordinal)| {
+                let (year, month, day) = civil_from_days(ordinal).unwrap();
+                SpaceWeatherDay {
+                    year,
+                    month,
+                    day,
+                    ..d
+                }
+            })
+            .collect();
+        for method in [ForecastMethod::Persistence, ForecastMethod::Recurrence] {
+            let out = extend_forecast(&days, method, i32::MAX, 12, 31).unwrap();
+            assert_eq!(
+                out.len(),
+                201,
+                "through is 101 days past the last measured day"
+            );
+            let last = out[out.len() - 1];
+            assert_eq!((last.year, last.month, last.day), (i32::MAX, 12, 31));
+        }
     }
 
     /// Persistence holds the daily values and *moves* the trailing mean, which is the whole point of
@@ -1535,7 +1604,7 @@ XXXX 05 10 19.0 19.50 33733.79167 33733.81250  9.000  154 0
             .into_iter()
             .zip(start..)
             .map(|(d, ordinal)| {
-                let (year, month, day) = civil_from_days(ordinal);
+                let (year, month, day) = civil_from_days(ordinal).unwrap();
                 SpaceWeatherDay {
                     year,
                     month,

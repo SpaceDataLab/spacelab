@@ -20,12 +20,7 @@
 
 // Grid-cell indexing casts small counts/indices between usize and f64; `n_lat`/`n_lst` are the
 // natural grid-dimension names.
-#![allow(
-    clippy::cast_precision_loss,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::similar_names
-)]
+#![allow(clippy::cast_precision_loss, clippy::similar_names)]
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -209,8 +204,16 @@ pub fn grid_samples(samples: &[DensitySample], n_lat: usize, n_lst: usize) -> Ve
     for s in samples {
         let lat_frac = (s.latitude + core::f64::consts::FRAC_PI_2) / core::f64::consts::PI;
         let lst_frac = s.local_solar_time / 24.0;
-        let li = ((lat_frac * n_lat as f64) as usize).min(n_lat - 1);
-        let lj = ((lst_frac * n_lst as f64) as usize).min(n_lst - 1);
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "the cast saturates (NaN to 0) and `min` bounds the index, so a sample off an \
+                      axis lands in that axis's edge cell"
+        )]
+        let (li, lj) = (
+            ((lat_frac * n_lat as f64) as usize).min(n_lat - 1),
+            ((lst_frac * n_lst as f64) as usize).min(n_lst - 1),
+        );
         let idx = li * n_lst + lj;
         sum[idx] += s.log_ratio;
         count[idx] += 1;

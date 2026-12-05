@@ -56,12 +56,25 @@ pub struct GaussianMixture<const N: usize, const C: usize, const L: usize> {
 impl<const N: usize, const C: usize, const L: usize> GaussianMixture<N, C, L> {
     /// Build a mixture from its components and the transform parameters.
     ///
-    /// # Panics
+    /// `L` is the per-component sigma-point count `2N + 1`, checked when the type is instantiated: a
+    /// triple that disagrees does not build.
     ///
-    /// If `L != 2N + 1` — the per-component sigma storage would be mis-sized.
+    /// ```
+    /// use spacelab_estimation::{GaussianComponent, GaussianMixture, UnscentedParams};
+    /// let p = UnscentedParams::new(1e-3, 2.0, 0.0);
+    /// let c = GaussianComponent { weight: 1.0, mean: [0.0; 2], sqrt_cov: [[1.0, 0.0], [0.0, 1.0]] };
+    /// let _ = GaussianMixture::<2, 1, 5>::new([c], p);
+    /// ```
+    ///
+    /// ```compile_fail
+    /// use spacelab_estimation::{GaussianComponent, GaussianMixture, UnscentedParams};
+    /// let p = UnscentedParams::new(1e-3, 2.0, 0.0);
+    /// let c = GaussianComponent { weight: 1.0, mean: [0.0; 2], sqrt_cov: [[1.0, 0.0], [0.0, 1.0]] };
+    /// let _ = GaussianMixture::<2, 1, 4>::new([c], p);
+    /// ```
     #[must_use]
     pub const fn new(components: [GaussianComponent<N>; C], params: UnscentedParams) -> Self {
-        assert!(L == 2 * N + 1, "sigma-point count L must equal 2N + 1");
+        const { assert!(L == 2 * N + 1, "sigma-point count L must equal 2N + 1") };
         Self { components, params }
     }
 

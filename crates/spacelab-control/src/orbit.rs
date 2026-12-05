@@ -170,17 +170,25 @@ impl<const N: usize, const M: usize> Lqr<N, M> {
 /// which is what an unstabilisable plant looks like from here — no gain exists, and none is
 /// invented.
 ///
-/// # Panics
+/// `N2` must be `2 * N`. That is a relation between two const parameters at the call site, so it is
+/// checked when the function is instantiated and a call that breaks it does not build.
 ///
-/// If `N2 != 2 * N`. That is a mismatch between two const parameters at the call site, so it fails
-/// at once rather than being threaded through the error type.
+/// ```
+/// use spacelab_control::lqr;
+/// let _ = lqr::<1, 1, 2>(&[[0.0]], &[[1.0]], &[[1.0]], &[[1.0]]);
+/// ```
+///
+/// ```compile_fail
+/// use spacelab_control::lqr;
+/// let _ = lqr::<1, 1, 3>(&[[0.0]], &[[1.0]], &[[1.0]], &[[1.0]]);
+/// ```
 pub fn lqr<const N: usize, const M: usize, const N2: usize>(
     a: &[[f64; N]; N],
     b: &[[f64; M]; N],
     q: &[[f64; N]; N],
     r: &[[f64; M]; M],
 ) -> Result<Lqr<N, M>, LqrError> {
-    assert!(N2 == 2 * N, "lqr: N2 must equal 2 * N");
+    const { assert!(N2 == 2 * N, "lqr: N2 must equal 2 * N") };
 
     let finite = |m: &[f64]| m.iter().all(|x| x.is_finite());
     if !(a.iter().all(|row| finite(row))

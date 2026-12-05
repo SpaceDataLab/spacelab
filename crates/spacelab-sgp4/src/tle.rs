@@ -105,10 +105,16 @@ pub fn seed_elements(
     norad_id: NoradId,
     parameters: &[f64; 6],
 ) -> Result<Elements, TleError> {
-    #[allow(clippy::cast_possible_truncation)] // the second of a UTC label is in [0, 61)
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the second of a UTC label is in [0, 61), so the nanosecond count is below 6.1e10"
+    )]
     let total_nanoseconds = (epoch.second() * 1e9).round() as i64;
-    #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
-    // non-negative by the line above
+    #[expect(
+        clippy::cast_sign_loss,
+        clippy::cast_possible_truncation,
+        reason = "the nanosecond count is in [0, 6.1e10) by the line above"
+    )]
     let datetime = NaiveDate::from_ymd_opt(
         epoch.year(),
         u32::from(epoch.month()),
@@ -610,10 +616,7 @@ fn finish(mut line: [u8; TLE_LINE_LENGTH]) -> String {
             _ => 0,
         })
         .sum();
-    #[allow(clippy::cast_possible_truncation)] // sum % 10 is a single digit
-    {
-        line[TLE_LINE_LENGTH - 1] = b'0' + (sum % 10) as u8;
-    }
+    line[TLE_LINE_LENGTH - 1] = b'0' + (sum % 10) as u8;
     // Every byte written is ASCII: `place` refuses anything else and the rest are digits and spaces.
     String::from_utf8_lossy(&line).into_owned()
 }
@@ -658,7 +661,11 @@ fn epoch(elements: &Elements) -> Result<String, TleError> {
     }
     let seconds =
         f64::from(datetime.num_seconds_from_midnight()) + f64::from(datetime.nanosecond()) * 1e-9;
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // bounded to 8 digits below
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a fraction of a day times 1e8, rounded and capped, is in [0, 1e8 - 1]"
+    )]
     let fraction = ((seconds / 86_400.0) * 1e8).round().min(1e8 - 1.0) as u64;
     Ok(format!(
         "{:02}{:03}.{fraction:08}",
@@ -672,7 +679,12 @@ fn leading_decimal(value: f64, field: &'static str) -> Result<String, TleError> 
     if !value.is_finite() {
         return Err(TleError::OutOfRange { field });
     }
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // checked immediately below
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "an absolute value, finite by the test above; the cast saturates and the test \
+                  below refuses anything past eight digits"
+    )]
     let digits = (value.abs() * 1e8).round() as u64;
     if digits > 99_999_999 {
         return Err(TleError::OutOfRange { field });
@@ -694,10 +706,16 @@ fn decimal_point_assumed(value: f64, field: &'static str) -> Result<String, TleE
         return Ok(" 00000-0".to_owned());
     }
     let magnitude = value.abs();
-    #[allow(clippy::cast_possible_truncation)] // log10 of a finite non-zero f64 is within i32
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "log10 of a finite non-zero f64 is in [-324, 309)"
+    )]
     let mut exponent = magnitude.log10().floor() as i32 + 1;
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    // in [1e4, 1e5) by construction
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "the scaled magnitude is in [1e4, 1e5] by construction"
+    )]
     let mut mantissa = (magnitude / 10.0_f64.powi(exponent) * 1e5).round() as u64;
     // Rounding can carry the mantissa past its five columns: 9.999_999e-5 is 0.999_999_9e-4, whose
     // five rounded digits are 100000 rather than 99999.
@@ -731,8 +749,11 @@ fn eccentricity(value: f64) -> Result<String, TleError> {
             field: "eccentricity",
         });
     }
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    // in [0, 1e7] by the check above
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "the eccentricity is in [0, 1) by the test above, so the digits are in [0, 1e7]"
+    )]
     let digits = (value * 1e7).round() as u64;
     if digits > 9_999_999 {
         // Rounding carries out of the field: 0.999_999_95 and above become an eighth digit, which

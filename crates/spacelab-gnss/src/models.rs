@@ -22,8 +22,6 @@
     clippy::many_single_char_names,
     clippy::doc_markdown,
     clippy::unreadable_literal,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
     clippy::cast_precision_loss,
     clippy::similar_names,
     clippy::needless_range_loop
@@ -241,6 +239,11 @@ const NIELL_CW: [f64; 5] = [
 /// clamped to the table range. `lat_deg` is the absolute geodetic latitude in degrees.
 fn niell_interp(table: &[f64; 5], lat_deg: f64) -> f64 {
     let x = lat_deg.clamp(15.0, 75.0);
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "(x - 15) / 15 is in [0, 4] after the clamp, and NaN casts to 0"
+    )]
     let seg = (((x - 15.0) / 15.0) as usize).min(3);
     let x0 = 15.0 + 15.0 * seg as f64;
     let frac = (x - x0) / 15.0;
@@ -415,6 +418,10 @@ fn gmf_legendre(t: f64) -> [[f64; 10]; 10] {
             let mut sum = 0.0;
             for k in 0..=r {
                 let sign = if k & 1 == 0 { 1.0 } else { -1.0 };
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    reason = "n is at most 9 by the loop bounds, so the exponent is at most 9"
+                )]
                 let term = sign * gmf_factorial(2 * n - 2 * k)
                     / (gmf_factorial(k) * gmf_factorial(n - k) * gmf_factorial(n - m - 2 * k))
                     * gmf_ipow(t, (n - m - 2 * k) as u32);
@@ -5372,6 +5379,10 @@ fn vmf3_legendre(t: f64) -> [[f64; 13]; 13] {
             let mut sum = 0.0;
             for k in 0..=r {
                 let sign = if k & 1 == 0 { 1.0 } else { -1.0 };
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    reason = "n is at most 12 by the loop bounds, so the exponent is at most 12"
+                )]
                 let term = sign * gmf_factorial(2 * n - 2 * k)
                     / (gmf_factorial(k) * gmf_factorial(n - k) * gmf_factorial(n - m - 2 * k))
                     * gmf_ipow(t, (n - m - 2 * k) as u32);

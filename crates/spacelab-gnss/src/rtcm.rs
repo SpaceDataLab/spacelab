@@ -65,10 +65,6 @@
 //! polynomial is referenced to the middle of it. Using the epoch itself is wrong by half an
 //! interval, which on the 60 s interval a typical stream uses is a 30 s lever arm on the rate terms.
 
-// Bit-field extraction indexes by one letter and narrows through widths the reader has already
-// bounds-checked, so the conversions below cannot lose information the field carried.
-#![allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-
 use crate::gps::{BroadcastEphemeris, GnssSystem};
 
 /// Semicircles to radians: the broadcast angular quantities are all in half-turns.
@@ -150,12 +146,21 @@ impl<'a> Bits<'a> {
         Some(value)
     }
 
+    // The narrow readers take a width no wider than their type, so the conversion never fails; it
+    // is checked rather than cast so that a wider width is a refusal and not a silent truncation.
     fn u32(&mut self, width: usize) -> Option<u32> {
-        self.u64(width).map(|v| v as u32)
+        debug_assert!(width <= 32, "a u32 field is at most 32 bits wide");
+        self.u64(width).and_then(|v| u32::try_from(v).ok())
+    }
+
+    fn u16(&mut self, width: usize) -> Option<u16> {
+        debug_assert!(width <= 16, "a u16 field is at most 16 bits wide");
+        self.u64(width).and_then(|v| u16::try_from(v).ok())
     }
 
     fn u8(&mut self, width: usize) -> Option<u8> {
-        self.u64(width).map(|v| v as u8)
+        debug_assert!(width <= 8, "a u8 field is at most 8 bits wide");
+        self.u64(width).and_then(|v| u8::try_from(v).ok())
     }
 
     /// `width` bits as a two's-complement signed integer.
@@ -395,10 +400,9 @@ pub enum DecodeError {
 /// [`DecodeError`] when the payload does not match the definition its own message number claims.
 pub fn decode(payload: &[u8]) -> Result<Message, DecodeError> {
     let mut bits = Bits::new(payload);
-    let Some(number) = bits.u32(12) else {
+    let Some(number) = bits.u16(12) else {
         return Err(DecodeError::Truncated { message: 0 });
     };
-    let number = number as u16;
     match number {
         1005 | 1006 => decode_station(&mut bits, number).map(Message::StationReferencePoint),
         1019 => decode_gps_ephemeris(&mut bits).map(Message::GpsEphemeris),
@@ -411,7 +415,7 @@ pub fn decode(payload: &[u8]) -> Result<Message, DecodeError> {
 
 fn decode_station(bits: &mut Bits, number: u16) -> Result<StationReferencePoint, DecodeError> {
     let truncated = || DecodeError::Truncated { message: number };
-    let station_id = bits.u32(12).ok_or_else(truncated)? as u16;
+    let station_id = bits.u16(12).ok_or_else(truncated)?;
     let itrf_year = bits.u8(6).ok_or_else(truncated)?;
     let gps = bits.u8(1).ok_or_else(truncated)? == 1;
     let glonass = bits.u8(1).ok_or_else(truncated)? == 1;
@@ -445,7 +449,7 @@ fn decode_station(bits: &mut Bits, number: u16) -> Result<StationReferencePoint,
 fn decode_gps_ephemeris(bits: &mut Bits) -> Result<BroadcastEphemeris, DecodeError> {
     let truncated = || DecodeError::Truncated { message: 1019 };
     let prn = bits.u8(6).ok_or_else(truncated)?;
-    let week = bits.u32(10).ok_or_else(truncated)? as u16;
+    let week = bits.u16(10).ok_or_else(truncated)?;
     let _accuracy = bits.u8(4).ok_or_else(truncated)?;
     let _code_on_l2 = bits.u8(2).ok_or_else(truncated)?;
     let idot = bits.scaled(14, -43).ok_or_else(truncated)? * SEMICIRCLE;
@@ -819,23 +823,40 @@ mod tests {
             } else {
                 (1 << width) - 1
             };
-            self.put((value as u64) & mask, width);
+            self.put(value.cast_unsigned() & mask, width);
         }
 
         /// Quantise a physical value by a power-of-two scale, as an IS-GPS-200 producer does.
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a test value is a few units of its field's scale, far inside i64"
+        )]
         fn put_scaled(&mut self, value: f64, width: usize, power: i32) {
             self.put_signed(libm::round(libm::ldexp(value, -power)) as i64, width);
         }
 
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a test value is a non-negative few units of its field's scale, inside u64"
+        )]
         fn put_scaled_unsigned(&mut self, value: f64, width: usize, power: i32) {
             self.put(libm::round(libm::ldexp(value, -power)) as u64, width);
         }
 
         /// The SSR fields are scaled by decimal metric steps, not powers of two.
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a test value is a few units of its field's step, far inside i64"
+        )]
         fn put_metric(&mut self, value: f64, width: usize, step: f64) {
             self.put_signed(libm::round(value / step) as i64, width);
         }
 
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "each cast keeps one byte of the length or the CRC, which is what the frame holds"
+        )]
         fn frame(mut self) -> Vec<u8> {
             // Pad to a byte boundary, as a producer must.
             let pad = (8 - self.bits % 8) % 8;

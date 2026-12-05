@@ -96,10 +96,12 @@ impl<const N: usize, const M: usize, F: ScalarSystem<N>> DynamicalSystem<M>
     for VariationalStt<'_, N, F>
 {
     fn derivative(&self, t: f64, y: &[f64; M], dydt: &mut [f64; M]) {
-        assert!(
-            M == augmented_len(N),
-            "augmented dimension M must equal N + N² + N·N(N+1)/2"
-        );
+        const {
+            assert!(
+                M == augmented_len(N),
+                "augmented dimension M must equal N + N² + N·N(N+1)/2"
+            );
+        };
         let tri = triangle_len(N);
         let psi_base = N + N * N;
 
@@ -145,15 +147,26 @@ impl<const N: usize, const M: usize, F: ScalarSystem<N>> DynamicalSystem<M>
 /// Build the augmented initial state `[y0; I; 0]` of length `M = augmented_len(N)`: the state, the
 /// identity STM `Φ(t₀) = I`, and the zero STT `Ψ(t₀) = 0`.
 ///
-/// # Panics
+/// `M` is checked against `augmented_len(N)` when the function is instantiated: a call that names
+/// another `M` does not build.
 ///
-/// If `M != augmented_len(N)`.
+/// ```
+/// use spacelab_propagation::stt::augment_stt;
+/// let _: [f64; 12] = augment_stt::<2, 12>(&[1.0, 2.0]);
+/// ```
+///
+/// ```compile_fail
+/// use spacelab_propagation::stt::augment_stt;
+/// let _: [f64; 11] = augment_stt::<2, 11>(&[1.0, 2.0]);
+/// ```
 #[must_use]
 pub fn augment_stt<const N: usize, const M: usize>(y0: &[f64; N]) -> [f64; M] {
-    assert!(
-        M == augmented_len(N),
-        "augmented dimension M must equal N + N² + N·N(N+1)/2"
-    );
+    const {
+        assert!(
+            M == augmented_len(N),
+            "augmented dimension M must equal N + N² + N·N(N+1)/2"
+        );
+    };
     let mut a = [0.0; M];
     a[..N].copy_from_slice(y0);
     for i in 0..N {
@@ -166,18 +179,18 @@ pub fn augment_stt<const N: usize, const M: usize>(y0: &[f64; N]) -> [f64; M] {
 /// packed triangle expanded to the full tensor, symmetric in the last two indices) from an augmented
 /// vector.
 ///
-/// # Panics
-///
-/// If `M != augmented_len(N)`.
+/// `M` is checked against `augmented_len(N)` at compile time, as in [`augment_stt`].
 #[must_use]
 #[allow(clippy::type_complexity)] // (state, Φ, Ψ) is the natural triple the caller consumes
 pub fn split_stt<const N: usize, const M: usize>(
     aug: &[f64; M],
 ) -> ([f64; N], [[f64; N]; N], [[[f64; N]; N]; N]) {
-    assert!(
-        M == augmented_len(N),
-        "augmented dimension M must equal N + N² + N·N(N+1)/2"
-    );
+    const {
+        assert!(
+            M == augmented_len(N),
+            "augmented dimension M must equal N + N² + N·N(N+1)/2"
+        );
+    };
     let tri = triangle_len(N);
     let psi_base = N + N * N;
 

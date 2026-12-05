@@ -18,7 +18,10 @@ crate-type = ["cdylib"]
 test = false
 doctest = false
 
-# NB: like spacelab-python, does NOT inherit `[workspace.lints]`: the module-init macro needs `unsafe_code`.
+# The workspace lint table, `unsafe_code` included: the module-init macro expands to no `unsafe` of
+# this crate's own.
+[lints]
+workspace = true
 
 [dependencies]
 spacelab-python = { path = "../spacelab-python", version = "0.3.0" }

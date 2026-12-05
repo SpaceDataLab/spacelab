@@ -53,6 +53,7 @@ pub mod geopotential_coeffs;
 pub mod harris_priester;
 #[cfg(feature = "std")]
 pub mod jacchia_bowman;
+pub mod launch;
 #[cfg(feature = "std")]
 pub mod lifetime;
 #[cfg(feature = "std")]
@@ -63,6 +64,7 @@ pub mod lunar;
 pub mod lunar_coeffs;
 pub mod maneuver;
 pub mod netcdf_classic;
+pub mod node_local_time;
 pub mod nrlmsise00;
 pub mod ocean_tide;
 pub mod ocean_tide_admittance;

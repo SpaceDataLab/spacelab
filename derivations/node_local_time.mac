@@ -1,0 +1,256 @@
+/* The local time of the node of a Sun-synchronous circular orbit and its drift under the Sun's
+   tide: `crates/spacelab-propagation/src/node_local_time.rs` (plan 18 Ф31.H).
+
+   The Sun's quadrupole, averaged over the circular orbit and then over the year with the node
+   locked to the mean Sun (psi = Omega - lambda fixed), moves the inclination at
+   di/dt = K sin(2 psi), K = (3 ns^2/(16 n)) sin(i) (1 + cos(eps))^2. The node answers through the
+   J2 rate, psi' = D (i - i0), D = dOmegadot/di, so psi'' = D K sin(2 psi): a pendulum in 2 psi with
+   its stable points at psi = +-pi/2 (06:00, 18:00) and its unstable one at psi = 0 (noon). From
+   rest, chi = psi - psi_s obeys chi = atan2(k cn(u|k^2), k'), u = sqrt(2 D K) t, k = sin(chi0),
+   k' = cos(chi0), and the first years are the parabola psi0 + D K sin(2 psi0) t^2/2.
+
+   The drift is derived here from the averaged third-body potential, not taken from a paper, by two
+   routes; then the Sun's yearly node rate, the Moon's, and the first order of the Sun's
+   eccentricity, which the module's propagation check states as its bound; the pair, its
+   pendulum and its series to t^10. `derivations/node_local_time.gp` computes the numbers at
+   700 km and solves the pendulum by quadrature, a route that shares nothing with the Jacobi
+   functions.
+   Every identity prints `<name>: 0`.
+   Run: timeout 300 maxima --very-quiet -Q -b derivations/node_local_time.mac </dev/null */
+
+display2d: false$
+fpprec: 40$
+chk(name, e) := printf(true, "~a: ~a~%", name, e)$
+simp0(e) := ratsimp(radcan(trigsimp(e)))$
+dot3(a, b) := a[1]*b[1] + a[2]*b[2] + a[3]*b[3]$
+cross3(a, b) := [a[2]*b[3] - a[3]*b[2], a[3]*b[1] - a[1]*b[3], a[1]*b[2] - a[2]*b[1]]$
+holds(b) := if b then 0 else 1$
+mean_over(e, x) := integrate(trigreduce(expand(e)), x, 0, 2*%pi)/(2*%pi)$
+
+/* ---- 1. The Sun's quadrupole averaged over a circular orbit ----
+   N the node, Q 90 degrees on, h = N x Q the normal; the satellite at r(u) = a (cos u N + sin u Q).
+   The tidal term of a body at distance d in the direction s is (mu_b/d^3) a^2 P2(s . r/a). */
+N: [cos(Om), sin(Om), 0]$
+Q: [-cos(i)*sin(Om), cos(i)*cos(Om), sin(i)]$
+h: [sin(i)*sin(Om), -sin(i)*cos(Om), cos(i)]$
+rhat(u) := cos(u)*N + sin(u)*Q$
+chk("h_is_N_cross_Q", simp0(dot3(h - cross3(N, Q), h - cross3(N, Q))))$
+chk("N_Q_h_are_orthonormal",
+    simp0(dot3(N, N) - 1) + simp0(dot3(Q, Q) - 1) + simp0(dot3(h, h) - 1)
+    + simp0(dot3(N, Q)) + simp0(dot3(N, h)) + simp0(dot3(Q, h)))$
+sv: [s1, s2, s3]$
+/* <(s.r)^2>_u = ((s.N)^2 + (s.Q)^2)/2, and (s.N)^2 + (s.Q)^2 + (s.h)^2 = |s|^2 for the triad */
+chk("the_orbit_mean_of_s_dot_r_squared_is_half_the_in_plane_part",
+    trigrat(mean_over(dot3(sv, rhat(u))^2, u) - (dot3(sv, N)^2 + dot3(sv, Q)^2)/2))$
+chk("the_in_plane_part_is_one_minus_s_dot_h_squared",
+    simp0(subst(s3 = sqrt(1 - s1^2 - s2^2),
+                dot3(sv, N)^2 + dot3(sv, Q)^2 - (1 - dot3(sv, h)^2))))$
+/* so <P2> = (1 - 3 (s.h)^2)/4 and Rbar = kb a^2 (1 - 3 (s.h)^2)/4, kb = mu_b/d^3 */
+chk("the_orbit_mean_of_P2_is_one_minus_three_s_dot_h_squared_over_four",
+    trigrat(mean_over((3*dot3(sv, rhat(u))^2 - 1)/2, u) - (3*(dot3(sv, N)^2 + dot3(sv, Q)^2)/2 - 1)/2)
+    + simp0(subst(s3 = sqrt(1 - s1^2 - s2^2),
+                  (3*(dot3(sv, N)^2 + dot3(sv, Q)^2)/2 - 1)/2 - (1 - 3*dot3(sv, h)^2)/4)))$
+
+/* ---- 2. Lagrange's equations on a circle ----
+   di/dt = (cos i dR/dw - dR/dOm)/(n a^2 sqrt(1 - e^2) sin i), dOm/dt = dR/di/(n a^2 sqrt(1 - e^2) sin i).
+   The orbit mean is over u = w + M, so Rbar carries no w and the first term drops. */
+Rbar(sv) := kb*a^2*(1 - 3*dot3(sv, h)^2)/4$
+chk("the_orbit_mean_carries_no_argument_of_perigee", diff(Rbar(sv), w))$
+didt(sv) := -diff(Rbar(sv), Om)/(n*a^2*sin(i))$
+dOmdt(sv) := diff(Rbar(sv), i)/(n*a^2*sin(i))$
+chk("di_dt_is_three_kb_over_two_n_sin_i_times_s_dot_h_times_its_node_derivative",
+    ratsimp(didt(sv) - 3*kb/(2*n*sin(i))*dot3(sv, h)*diff(dot3(sv, h), Om)))$
+chk("dOm_dt_is_minus_three_kb_over_two_n_sin_i_times_s_dot_h_times_its_i_derivative",
+    ratsimp(dOmdt(sv) + 3*kb/(2*n*sin(i))*dot3(sv, h)*diff(dot3(sv, h), i)))$
+
+/* ---- 3. The yearly mean with the node locked to the mean Sun: di/dt = K sin(2 psi) ----
+   The Sun on a circle at ecliptic longitude lam, obliquity ep; Om = lam + psi. */
+sun: [cos(lam), sin(lam)*cos(ep), sin(lam)*sin(ep)]$
+sh: dot3(sun, h)$
+/* route 1: the yearly mean by integration */
+F: sh*diff(sh, Om)$
+meanF: mean_over(subst(Om = lam + psi, F), lam)$
+claim: sin(i)^2*(1 + cos(ep))^2*sin(2*psi)/8$
+chk("route_1_the_yearly_mean_of_s_dot_h_times_its_node_derivative", ratsimp(trigreduce(expand(meanF - claim))))$
+chk("route_1_by_trigrat", trigrat(meanF - claim))$
+/* route 2: s.h = A sin(Om - lam) + B sin(Om + lam) + C sin(lam); with Om = lam + psi the three
+   terms have frequencies 0, 2 and 1 in lam, so only A^2 sin(psi) cos(psi) survives the year */
+A: sin(i)*(1 + cos(ep))/2$  B: sin(i)*(1 - cos(ep))/2$  C: cos(i)*sin(ep)$
+chk("route_2_s_dot_h_in_three_harmonics",
+    trigsimp(trigexpand(sh - (A*sin(Om - lam) + B*sin(Om + lam) + C*sin(lam)))))$
+chk("route_2_its_node_derivative",
+    trigsimp(trigexpand(diff(sh, Om) - (A*cos(Om - lam) + B*cos(Om + lam)))))$
+chk("route_2_harmonics_of_frequency_1_2_3_have_no_mean",
+    mean_over(sin(lam)*cos(2*lam + psi), lam)^2 + mean_over(sin(2*lam + psi)*cos(2*lam + psi), lam)^2
+    + mean_over(sin(psi)*cos(2*lam + psi) + sin(2*lam + psi)*cos(psi), lam)^2
+    + mean_over(sin(lam)*cos(psi), lam)^2)$
+chk("route_2_A_squared_sin_psi_cos_psi_is_the_claim", trigsimp(trigreduce(A^2*sin(psi)*cos(psi) - claim)))$
+/* so di/dt = 3 kb/(2 n sin i) . claim = K sin(2 psi) */
+Kf: 3*kb/(16*n)*sin(i)*(1 + cos(ep))^2$
+chk("the_yearly_mean_di_dt_is_K_sin_2psi", ratsimp(3*kb/(2*n*sin(i))*claim - Kf*sin(2*psi)))$
+chk("no_drift_where_sin_2psi_vanishes",
+    subst(psi = 0, Kf*sin(2*psi)) + subst(psi = %pi/2, Kf*sin(2*psi)) + subst(psi = -%pi/2, Kf*sin(2*psi)))$
+chk("the_largest_drift_is_at_psi_45_degrees", trigsimp(subst(psi = %pi/4, sin(2*psi)) - 1))$
+
+/* ---- 4. The Sun's yearly node rate at fixed psi (part of the propagation check's bound) ---- */
+Gs: sh*diff(sh, i)$
+meanG: mean_over(subst(Om = lam + psi, Gs), lam)$
+claimG: sin(i)*cos(i)*((1 + cos(ep))^2*sin(psi)^2/4 + (1 - cos(ep))^2/8 - sin(ep)^2/2)$
+chk("the_yearly_mean_of_s_dot_h_times_its_i_derivative", trigrat(meanG - claimG))$
+/* so the Sun turns the node at -3 kb/(2 n) cos(i) (...) on top of J2 */
+
+/* ---- 5. The Moon: its month mean and the year's ----
+   The Moon circles in the plane of normal hM; the month mean of (m.h)^2 is (1 - (h.hM)^2)/2 by
+   section 1 with the roles swapped, so the double mean is kM a^2 (3 c^2 - 1)/8, c = h.hM. With
+   hM = (sin iM sin OmM, -sin iM cos OmM, cos iM), c = sin i sin iM cos(D) + cos i cos iM,
+   D = Om - OmM, and D turns once a year as the node follows the Sun. */
+hM: [sin(iM)*sin(OmM), -sin(iM)*cos(OmM), cos(iM)]$
+cc: dot3(h, hM)$
+chk("c_is_the_cosine_of_the_angle_between_the_planes",
+    trigsimp(trigexpand(cc - (sin(i)*sin(iM)*cos(Om - OmM) + cos(i)*cos(iM)))))$
+RM: kM*a^2*(3*cc^2 - 1)/8$
+diM: -diff(RM, Om)/(n*a^2*sin(i))$
+dOmM: diff(RM, i)/(n*a^2*sin(i))$
+chk("the_moon_has_no_yearly_mean_di_dt", trigsimp(mean_over(subst(Om = OmM + D, diM), D)))$
+chk("the_moon_s_yearly_mean_node_rate",
+    trigrat(mean_over(subst(Om = OmM + D, dOmM), D) - 3*kM/(8*n)*cos(i)*(3*sin(iM)^2 - 2)))$
+/* its once- and twice-a-year part of di/dt, for the periodic share of the bound */
+chk("the_moon_s_periodic_di_dt",
+    trigsimp(trigexpand(subst(Om = OmM + D, diM)
+      - 3*kM/(4*n)*sin(iM)*(sin(i)*sin(iM)*sin(2*D)/2 + cos(i)*cos(iM)*sin(D)))))$
+/* and of the node rate */
+chk("the_moon_s_periodic_node_rate",
+    trigsimp(trigexpand(subst(Om = OmM + D, dOmM) - 3*kM/(8*n)*cos(i)*(3*sin(iM)^2 - 2)
+      - 3*kM/(4*n*sin(i))*(sin(i)*cos(i)*sin(iM)^2*cos(2*D)/2 + cos(2*i)*sin(iM)*cos(iM)*cos(D)))))$
+
+/* ---- 6. The Sun's eccentricity to first order ----
+   kb = ns^2 (a_s/d)^3 = ns^2 (1 + 3 e cos M), the true longitude lam = L + 2 e sin M, L = M + wp the
+   mean longitude, wp the perigee's longitude, and the node follows the mean Sun: Om = L + psi.
+   The year mean gains e times a term in (wp, psi); the module's bound takes its size. */
+first_e(X) := block([X0, X1],
+  X0: subst([lam = M + wp, Om = M + wp + psi], X),
+  X1: subst([lam = M + wp, Om = M + wp + psi], diff(X, lam)),
+  3*cos(M)*X0 + 2*sin(M)*X1)$
+eF1: (sin(2*i)/32)*((5*sin(2*ep) - 2*sin(ep))*cos(psi)*sin(wp) + (7*sin(2*ep) + 2*sin(ep))*sin(psi)*cos(wp))$
+eG1: (cos(2*i)/16)*((5*sin(2*ep) - 2*sin(ep))*sin(psi)*sin(wp) - (7*sin(2*ep) + 2*sin(ep))*cos(psi)*cos(wp))$
+chk("the_first_order_in_e_of_the_yearly_mean_di_dt_term", trigrat(mean_over(first_e(F), M) - eF1))$
+chk("the_first_order_in_e_of_the_yearly_mean_node_term", trigrat(mean_over(first_e(Gs), M) - eG1))$
+/* the e = 0 part of the same weighted mean is the circular one */
+chk("the_zeroth_order_is_the_circular_mean",
+    trigrat(mean_over(subst([lam = M + wp, Om = M + wp + psi], F), M) - claim))$
+
+/* ---- 7. The node's answer: the pair and its pendulum ----
+   Omegadot = -3/2 n J2 (R/a)^2 cos(i); D = dOmegadot/di. psi = Om - lam_mean, i0 the
+   Sun-synchronous inclination, di = i - i0: psi' = D di + O(di^2), di' = K sin(2 psi). */
+Odot: -3/2*n*J2*(R/a)^2*cos(i)$
+Dd: diff(Odot, i)$
+chk("D_is_three_halves_n_J2_R2_over_a2_sin_i", ratsimp(Dd - 3/2*n*J2*(R/a)^2*sin(i)))$
+chk("the_neglected_second_order_over_the_first_is_minus_di_cot_i_over_two",
+    trigsimp(diff(Odot, i, 2)/2/Dd - cos(i)/(2*sin(i))))$
+/* psi'' = D K sin(2 psi); the energy psi'^2/2 + (D K/2) cos(2 psi) is a constant along it */
+depends(p, t)$
+E: diff(p, t)^2/2 + DK/2*cos(2*p)$
+chk("the_energy_is_constant_along_psi_second_equal_DK_sin_2psi",
+    ratsimp(subst(diff(p, t, 2) = DK*sin(2*p), diff(E, t))))$
+/* linearised: at psi = 0, psi'' = 2 D K psi (unstable); at psi = pi/2, (psi - pi/2)'' = -2 D K (psi - pi/2) */
+chk("noon_is_unstable_its_linear_coefficient_is_plus_2DK",
+    ratsimp(subst(x = 0, diff(DK*sin(2*x), x)) - 2*DK))$
+chk("six_and_eighteen_are_stable_their_coefficient_is_minus_2DK",
+    ratsimp(subst(x = %pi/2, diff(DK*sin(2*x), x)) + 2*DK)
+    + ratsimp(subst(x = -%pi/2, diff(DK*sin(2*x), x)) + 2*DK))$
+/* the series from rest: psi = psi0 + DK sin(2 psi0) t^2/2 + DK^2 sin(4 psi0) t^4/24
+   + DK^3 (sin(6 psi0) - 2 sin(2 psi0)) t^6/180 + ...: the coefficients by differentiating the
+   equation along the flow */
+d2(x) := DK*sin(2*x)$
+/* d/dt of f(psi) along the flow, with psi' carried as v and v' = d2(psi) */
+Dt(f) := diff(f, x)*v + diff(f, v)*d2(x)$
+c2: d2(x)$  c3: Dt(c2)$  c4: Dt(c3)$  c5: Dt(c4)$  c6: Dt(c5)$
+at_rest(e) := trigsimp(trigreduce(subst(v = 0, e)))$
+chk("the_t2_coefficient_is_DK_sin_2psi0_over_2", at_rest(c2/2 - DK*sin(2*x)/2))$
+chk("the_t3_coefficient_vanishes_from_rest", at_rest(c3))$
+chk("the_t4_coefficient_is_DK2_sin_4psi0_over_24", at_rest(c4/24 - DK^2*sin(4*x)/24))$
+chk("the_t5_coefficient_vanishes_from_rest", at_rest(c5))$
+chk("the_t6_coefficient_is_DK3_times_sin_6psi0_minus_2_sin_2psi0_over_180",
+    at_rest(c6/720 - DK^3*(sin(6*x) - 2*sin(2*x))/180))$
+/* and the two after it, which the tests set the parabola's gap against: at 09:00 the t^8 term
+   vanishes with sin(4 psi0) and sin(8 psi0), so the gap is the t^6 term to within the t^10 term */
+c7: Dt(c6)$  c8: Dt(c7)$  c9: Dt(c8)$  c10: Dt(c9)$
+chk("the_t8_coefficient_is_DK4_times_17_sin_8psi0_minus_32_sin_4psi0_over_20160",
+    at_rest(c8/40320 - DK^4*(17*sin(8*x) - 32*sin(4*x))/20160))$
+chk("the_t10_coefficient_is_DK5_times_31_sin_10psi0_minus_78_sin_6psi0_plus_80_sin_2psi0_over_226800",
+    at_rest(c10/3628800 - DK^5*(31*sin(10*x) - 78*sin(6*x) + 80*sin(2*x))/226800))$
+
+/* ---- 8. The pendulum solution: chi = psi - psi_s, chi'' = -D K sin(2 chi) ----
+   psi_s = pi/2 sign(psi0) for psi0 in (-pi/2, pi/2]: then sin(2 psi_s + 2 chi) = -sin(2 chi).
+   In u = w0 t, w0^2 = 2 D K: chi_uu = -sin(2 chi)/2, so with theta = 2 chi it is the pendulum
+   theta_uu = -sin(theta), whose solution from rest is sin(theta/2) = k cd(u|k^2), k = sin(chi0).
+   As sin(chi) = k cn/dn and cos(chi) = k'/dn, chi = atan2(k cn(u|m), k'), k' = cos(chi0). */
+chk("the_shift_to_the_stable_point_turns_the_sign",
+    trigsimp(trigexpand(sin(2*(%pi/2 + y)) + sin(2*y))) + trigsimp(trigexpand(sin(2*(-%pi/2 + y)) + sin(2*y))))$
+chk("w0_squared_is_2DK_in_u", ratsimp(subst(w0 = sqrt(2*DK), w0^2/2) - DK))$
+assume(k > 0, k < 1, cn > -1, cn < 1)$
+Xc: atan(k*jacobi_cn(u, k^2)/kp)$
+tXc: k*jacobi_cn(u, k^2)/kp$
+red(e) := block([z],
+  z: subst([jacobi_cn(u, k^2) = cn, jacobi_dn(u, k^2) = dn, jacobi_sn(u, k^2) = sn], e),
+  z: subst([dn = sqrt(1 - k^2*(1 - cn^2)), kp = sqrt(1 - k^2)], z),
+  z: ratsimp(z),
+  z: ratsubst(1 - cn^2, sn^2, z),
+  radcan(ratsimp(z)))$
+/* sin(2 chi) = 2 tan(chi)/(1 + tan(chi)^2) */
+chk("atan2_of_k_cn_and_k_prime_solves_chi_uu_plus_sin_2chi_over_2", red(diff(Xc, u, 2) + tXc/(1 + tXc^2)))$
+chk("its_rate_is_minus_k_k_prime_sn_over_dn", red(diff(Xc, u) + k*kp*jacobi_sn(u, k^2)/jacobi_dn(u, k^2)))$
+chk("it_starts_at_chi0", trigsimp(subst(kp = sqrt(1 - k^2), tan(subst(u = 0, Xc))) - k/sqrt(1 - k^2)))$
+chk("it_starts_from_rest", subst(u = 0, jacobi_sn(u, k^2)))$
+/* cos(2 chi) = (1 - tan^2)/(1 + tan^2), cos(2 chi0) = 1 - 2 k^2 */
+chk("its_energy_chi_u2_over_2_minus_cos2chi_over_4_is_constant",
+    red(diff(Xc, u)^2/2 - ((1 - tXc^2)/(1 + tXc^2) - (1 - 2*k^2))/4))$
+chk("sin_chi_is_k_cd", red(tXc^2/(1 + tXc^2) - k^2*jacobi_cn(u, k^2)^2/jacobi_dn(u, k^2)^2))$
+/* the quarter period: cn(K(m)|m) = 0, so chi passes the stable point at u = K(m) */
+chk("the_stable_point_is_reached_at_the_quarter_period",
+    holds(abs(bfloat(jacobi_cn(elliptic_kc(0.36b0), 0.36b0))) < 1b-35))$
+chk("the_series_u2_term_of_the_jacobi_form_is_minus_k_k_prime_over_2",
+    red(coeff(taylor(Xc, u, 0, 2), u, 2) + k*kp/2))$
+
+/* ---- 9. The numbers at 700 km, in Maxima ----
+   The G3 numbers, computed here from the closed forms above at 40 digits and by Maxima's own
+   Jacobi functions, independently of `node_local_time.gp`, which reaches them by quadrature:
+   the inputs are the doubles the tests pass, as exact rationals (EGM2008's J2, WGS 84's mu and Re,
+   the tropical year of SUN_SYNCHRONOUS_NODE_RATE, the IAU 2006 obliquity). */
+MUv: 398600441800000$  REv: 6378137$  J2v: 108262668/10^11$
+yr: 3652422/10000*86400$
+NSv: 2*%pi/yr$
+EPv: 84381406/1000/3600*%pi/180$
+A700: REv + 700000$
+n7: sqrt(MUv/A700^3)$
+i7: bfloat(acos(-NSv/(3/2*n7*J2v*(REv/A700)^2)))$
+K7: bfloat(3*NSv^2/(16*n7)*sin(i7)*(1 + cos(EPv))^2)$
+D7: bfloat(3/2*n7*J2v*(REv/A700)^2*sin(i7))$
+w7: sqrt(2*D7*K7)$
+bpi: bfloat(%pi)$
+/* from rest at psi0 in (-pi/2, 0): psi = -pi/2 + atan(k cn(w t | k^2)/k'), section 8 */
+jac7(psi0, t7) := block([kk: sin(psi0 + bpi/2), kkp: cos(psi0 + bpi/2)],
+  -bpi/2 + atan(kk*jacobi_cn(w7*t7, kk^2)/kkp))$
+mins(x) := bfloat(x*720/%pi)$
+t3: 3*yr$
+p9: mins(jac7(-bpi/4, t3) + bpi/4)$  q9: mins(-D7*K7*t3^2/2)$
+p1030: mins(jac7(-bpi/8, t3) + bpi/8)$  q1030: mins(D7*K7*sin(-bpi/4)*t3^2/2)$
+printf(true, "700 km: i = ~a deg, K = ~a deg per tropical year, 3 years: 09:00 ~a min (parabola ~a), 10:30 ~a (parabola ~a)~%",
+       bfloat(i7*180/%pi), bfloat(K7*yr*180/%pi), p9, q9, p1030, q1030)$
+chk("the_sun_synchronous_inclination_at_700_km_is_98_188_deg", round(i7*180/bpi*1000) - 98188)$
+chk("the_rate_at_700_km_and_psi_45_deg_is_0_046133_deg_per_year", round(K7*yr*180/bpi*10^6) - 46133)$
+chk("three_years_from_09_00_is_36_1405_min_by_the_pendulum_and_36_2609_by_the_parabola",
+    holds(abs(p9 + 36.1405b0) < 5b-5 and abs(q9 + 36.2609b0) < 5b-5))$
+chk("three_years_from_10_30_is_26_5643_min_by_the_pendulum_and_25_6403_by_the_parabola",
+    holds(abs(p1030 + 26.5643b0) < 5b-5 and abs(q1030 + 25.6403b0) < 5b-5))$
+chk("the_small_swing_period_at_700_km_is_23_7_years", round(2*bpi/w7/yr*10) - 237)$
+/* the parabola is the first term of section 7's series in tau = D K t^2; the Jacobi solution
+   closes on the series to tau^5 within a fifth of its tau^5 term over the first three years, from
+   09:00 and from 10:30 (measured: 0.6 % and 17 %) */
+ser7(psi0, tau) := [sin(2*psi0)*tau/2, sin(4*psi0)*tau^2/24, (sin(6*psi0) - 2*sin(2*psi0))*tau^3/180,
+  (17*sin(8*psi0) - 32*sin(4*psi0))*tau^4/20160,
+  (31*sin(10*psi0) - 78*sin(6*psi0) + 80*sin(2*psi0))*tau^5/226800]$
+closes: 0$
+for psi0 in [-bpi/4, -bpi/8] do for y in [1, 3] do block([s: bfloat(ser7(psi0, D7*K7*(y*yr)^2))],
+  if abs(jac7(psi0, y*yr) - psi0 - apply("+", s)) > abs(s[5])/5 then closes: closes + 1)$
+chk("the_jacobi_pendulum_closes_on_the_series_to_t10_in_the_first_three_years", closes)$

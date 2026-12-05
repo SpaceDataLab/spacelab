@@ -223,17 +223,25 @@ pub fn matrix_exp<const N: usize>(a: &[[f64; N]; N]) -> Option<[[f64; N]; N]> {
 /// [`ProcessNoiseError::NegativeStep`] for `dt < 0`, [`ProcessNoiseError::NonFinite`] for a non-finite
 /// entry or step, [`ProcessNoiseError::ExponentialFailed`] if the exponential could not be formed.
 ///
-/// # Panics
+/// `M` must be `2 * N`. That is a relation between two const parameters at the call site, a
+/// programming error rather than bad data, so it is checked when the function is instantiated and a
+/// call that breaks it does not build.
 ///
-/// If `M != 2 * N`. That is a mismatch between two const parameters at the call site, i.e. a
-/// programming error rather than bad data, so it fails loudly at once instead of being threaded
-/// through the error type.
+/// ```
+/// use spacelab_estimation::van_loan;
+/// let _ = van_loan::<1, 2>(&[[0.0]], &[[1.0]], 1.0);
+/// ```
+///
+/// ```compile_fail
+/// use spacelab_estimation::van_loan;
+/// let _ = van_loan::<1, 3>(&[[0.0]], &[[1.0]], 1.0);
+/// ```
 pub fn van_loan<const N: usize, const M: usize>(
     f: &[[f64; N]; N],
     q_continuous: &[[f64; N]; N],
     dt: f64,
 ) -> Result<DiscreteStep<N>, ProcessNoiseError> {
-    assert!(M == 2 * N, "van_loan: M must equal 2 * N");
+    const { assert!(M == 2 * N, "van_loan: M must equal 2 * N") };
     if !dt.is_finite() {
         return Err(ProcessNoiseError::NonFinite);
     }

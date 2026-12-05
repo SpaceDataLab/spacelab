@@ -468,7 +468,11 @@ fn parse_version_record(line: &str) -> Result<(f64, char), RinexObsError> {
     if column(line, 20, 21) != Some("O") {
         return Err(RinexObsError::NotObservationData);
     }
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "truncated and clamped to [0, 255]; NaN casts to 0, which is refused below"
+    )]
     let major = version.trunc().clamp(0.0, 255.0) as u8;
     if major != 3 {
         return Err(RinexObsError::UnsupportedVersion { major });

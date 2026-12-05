@@ -19,8 +19,10 @@ exclude.workspace = true
 [lib]
 name = "spacelab_python"
 
-# NB: intentionally does NOT inherit `[workspace.lints]` — the workspace forbids `unsafe_code`, which
-# PyO3's `#[pyclass]` expansion requires. This crate is the FFI boundary; the pure Rust core stays unsafe-free.
+# The workspace lint table, `unsafe_code` included: PyO3's macros expand to no `unsafe` of this
+# crate's own.
+[lints]
+workspace = true
 
 [dependencies]
 spacelab-core = { path = "../spacelab-core", version = "0.3.0" }

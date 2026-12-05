@@ -134,6 +134,19 @@ to it, 264 s at `β*`, and `conical_eclipse` gives both cones. The seasons rest 
 its mean plane turning about the pole of date at the epoch (which moves `20″` a year), and on
 `AnalyticSun`, which is refused more than a Julian century from J2000.
 
+**Launch geometry is a direct ascent on a sphere, and the dispersion maps are first order.** `launch`
+(Ф31.O) solves the triangle between the site, the node and the pole at the site's **geocentric**
+latitude, with the site standing for the injection point: a dog-leg or a downrange injection is
+another triangle. Passed the geodetic latitude instead (up to `0.19°` larger), the reach narrows,
+which errs on the refusing side, but the azimuth and the node move. The reach verdict refuses the
+1.2e-16 rad band between `PI` and `π` at the retrograde edge, which is reachable. The node is on the
+mean equator and equinox of date from GMST82; nutation (up to 1.1 s of local time), polar motion and
+`ΔT` in the precession angles are left out. The maps from `(δa, δe, δi, δΩ)` to the node's local time
+and to the lifetime are first order: the lifetime's second-order term is `δa/(2H)` of its first
+(4 % for 5 km at `H = 60` km), and the Monte Carlo of `tests/launch.rs` shows its mean. At `e = 0`
+the eccentricity enters only at second order, as `2e²Ω̇` in the node rate and as a faster decay
+that the lifetime map, a circular decay through a static atmosphere, does not carry.
+
 ## What an event scan can miss
 
 `spacelab_coverage::find_events` samples `g(t)` at a fixed step and refines each sign change between
@@ -501,6 +514,23 @@ scope:
   in the north they spread over 2.0 K and 2.5 hPa in January; at Amundsen–Scott's 2 835 m over
   2.5 K and 4.0 hPa in January and 17.2 K and 8.8 hPa in July. `derivations/gpt3_evaluation.mac`
   prints these sizes. A caller at a pole chooses the value by the longitude it passes.
+- **The node's drift is the Sun's yearly mean, and the design is on one mean theory.**
+  `node_local_time` (Ф31.H) moves the local time by the Sun's yearly-mean `di/dt = K·sin 2ψ` and
+  the `J₂` slope `D` of the node rate. It leaves out the Sun's and the Moon's own node rates, their
+  periodic terms, the Sun's eccentricity and `J₂²`; at 700 km over 1110 days the DSST check bounds
+  them at 0.61 to 0.76 min of local time and uses at most 0.43 of that. The drift assumes the orbit
+  is at the Sun-synchronous inclination of the **mean**: one set to it at an instant carries the
+  Sun's and the Moon's periodic terms there, up to `5·10⁻⁵` rad, and drifts linearly by 1.6 min in
+  three years more. `local_time_of_node` measures `ψ` on the equator and equinox of date; the DSST,
+  which turns `J₂` about the J2000 pole, holds its node against the J2000 mean Sun, and the check
+  measures it there. Next to noon the Jacobi functions lose `k/k'`, and the Landen step's
+  `1/(2√k')`: `7·10⁻¹⁴` rad from `ψ₀ = −10⁻³`, `4·10⁻¹⁴` from `10⁻⁹` rad off noon after
+  `√(2DK)·t = 10`. `design_mean_orbit` returns
+  **mean** Eckstein–Hechler elements, neither osculating nor another theory's mean set; it holds
+  only the zonal field, so no drag and no third body; its Sun-synchronous rate is one turn per
+  tropical year about a fixed pole; it does not set the node (`raan_for_local_time` does, in
+  `spacelab-propagation`); and its frozen point leaves the theory's closed form moving `e_y` by
+  `eps1·eps2`, `−1.6·10⁻⁸` at 700 km.
 
 ## What release 0.3.0 still carries
 

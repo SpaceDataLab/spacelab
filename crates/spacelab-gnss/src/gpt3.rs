@@ -38,9 +38,6 @@
 // error channel by design (an empirical blind model must "just work" offline).
 #![allow(
     clippy::cast_precision_loss,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::cast_possible_wrap,
     clippy::many_single_char_names,
     clippy::similar_names,
     clippy::unreadable_literal,
@@ -271,6 +268,10 @@ impl Gpt3Grid {
     /// latitude is snapped to a milli-arcsecond key, then located among the ascending keys and clipped
     /// so the northern neighbour stays in range.
     fn south_index(&self, latitude: f64) -> usize {
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "the cast saturates, and any `i64` key locates a cell: the count is clipped below"
+        )]
         let lat_key = (latitude.to_degrees() * DEG_TO_MAS).round() as i64;
         let count = self.lat_keys.partition_point(|&k| k <= lat_key);
         count.saturating_sub(1).min(self.lat_keys.len() - 2)
@@ -280,6 +281,10 @@ impl Gpt3Grid {
     /// needed against the eastern edge because the grid carries an extra wrap column, but we clamp
     /// defensively so the eastern neighbour index is always valid.
     fn west_index(&self, longitude: f64) -> usize {
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "the cast saturates, and any `i64` key locates a cell: the count is clipped below"
+        )]
         let lon_key = (longitude.to_degrees() * DEG_TO_MAS).round() as i64;
         let count = self.lon_keys.partition_point(|&k| k <= lon_key);
         count.saturating_sub(1).min(self.entries[0].len() - 2)
@@ -289,6 +294,11 @@ impl Gpt3Grid {
     /// `gpt3_5_fast.m`, so a longitude on a cell edge takes the eastern node. The longitude is
     /// snapped to a milli-arcsecond key first, as the cell search snaps it. `norm_lon` lies in
     /// `[lon0, lon0 + 2π]`, so the column is 0 to 72, the wrap column serving the last half cell.
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "`norm_lon` lies in [lon0, lon0 + 2π]: the key fits an `i64` and the column is 0 to 72"
+    )]
     fn nearest_column(&self, norm_lon: f64) -> usize {
         let lon_key = (norm_lon.to_degrees() * DEG_TO_MAS).round() as i64;
         let width = self.lon_keys[1] - self.lon_keys[0];
@@ -486,8 +496,14 @@ fn parse_grid(text: &str) -> Gpt3Grid {
         let f: Vec<&str> = line.split_whitespace().collect();
         let lat_deg = parse_f64(f[cols.lat]);
         let lon_deg = parse_f64(f[cols.lon]);
-        let lat_key = (lat_deg * DEG_TO_MAS).round() as i64;
-        let lon_key = (lon_deg * DEG_TO_MAS).round() as i64;
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "the embedded grid's coordinates are within 360 degrees, so a key is under 1.3e9"
+        )]
+        let (lat_key, lon_key) = (
+            (lat_deg * DEG_TO_MAS).round() as i64,
+            (lon_deg * DEG_TO_MAS).round() as i64,
+        );
         let entry = GridEntry {
             latitude: lat_deg.to_radians(),
             longitude: lon_deg.to_radians(),
@@ -693,6 +709,11 @@ mod tests {
     }
 
     /// The node `gpt3_5_fast.m` reads on an outer row: row 0 or 35, column `(lon + 180°)/5°`.
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "the tests pass longitudes in [-180°, 180°): the column is 0 to 71"
+    )]
     fn node(row: usize, lon_deg: f64, height: f64) -> Gpt3Result {
         let g = grid();
         let column = ((lon_deg + 180.0) / 5.0).floor() as usize;

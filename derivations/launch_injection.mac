@@ -1,0 +1,187 @@
+/* Launch and injection constraints -- spacelab-propagation/src/launch.rs (plan 18 F31.O) -- as
+ * identities of the spherical triangle between the site, the ascending node and the pole, and of
+ * the first-order maps from injection errors to the node's local time and to the lifetime.
+ *
+ * The code computes, for a site at geocentric latitude phi and an orbit of inclination i,
+ *     c   = +-sqrt(sin(i - |phi|) sin(i + |phi|))      (+ northbound, - southbound pass),
+ *     Az  = atan2(cos i, c)                              the inertial launch azimuth,
+ *     dA  = atan2(sin(phi) cos i, c)                     the site's right ascension minus the node's,
+ *     u   = atan2(sin(phi), c)                           the site's argument of latitude,
+ * the ground-relative azimuth atan2(v sin Az - w r cos(phi), v cos Az), the node's local time
+ * 12 h + 24 h fr + (lambda - dA) 12/pi with fr the UT1 day fraction from noon, and the first-order
+ * maps d(LTAN) = (12/pi)(dW + t (Wa da + We de + Wi di)) and dT = da / (rho(a0) B sqrt(mu a0)).
+ *
+ * Shown here, each line printing `<name>: 0`:
+ *   1. c^2 = sin(i - phi) sin(i + phi) = sin^2 i - sin^2 phi = cos^2 phi - cos^2 i, the form that
+ *      does not cancel at the tangency i = |phi| (G1);
+ *   2. with sin u = sin(phi)/sin i, cos u = c/sin i, cos dA = c/(sin i cos phi) and
+ *      sin dA = sin(phi) cos i/(sin i cos phi), the orbit point R3(W) R1(i) (cos u, sin u, 0) is the
+ *      site at right ascension W + dA, its direction of motion is horizontal and of unit length,
+ *      and its east and north components are cos i/cos phi and c/cos phi -- so the azimuth is
+ *      atan2(cos i, c), the offset atan2(sin(phi) cos i, c) and u = atan2(sin phi, c) (G1);
+ *   3. Napier's rules of the right triangle node - foot - site, as a cross-check of 2 (G1);
+ *   4. the ground-relative velocity: w x r is w r cos(phi) east, so the velocity over the ground
+ *      has east and north components v sin Az - w r cos phi and v cos Az, and its speed squared is
+ *      v^2 - 2 v w r cos(phi) sin Az + (w r cos phi)^2 (G1);
+ *   5. the local time: GMST82 is its own mean Sun plus 24 h fr (the code's split), so
+ *      12 h + (W - mean Sun) 12/pi = 12 h + 24 h fr + (lambda - dA) 12/pi; and the tree's analytic
+ *      Sun's mean longitude stays within 0.47 s of time of that mean Sun over +-1 century (G1, G3);
+ *   6. the J2 node rate's partials in a, e and i and the diagonal of its Hessian, and the
+ *      second-order mean the eccentricity vector adds at e = 0 (G1);
+ *   7. the lifetime of a circular decay through a static atmosphere: dT/da0 = 1/(rho(a0) B
+ *      sqrt(mu a0)) for any rho (by the fundamental theorem) and for the exponential from the erfi
+ *      closed form of derivations/lifetime_exponential_decay.mac; its second derivative
+ *      (1/H - 1/(2 a0)) dT/da0; and dT/dB = -T/B (G1).
+ * derivations/launch_injection.gp solves the same triangle by root finding at 60 digits, checks
+ * the partials by numerical differentiation, and writes the rows tests/launch.rs holds the code to.
+ *
+ * Run: timeout 300 maxima --very-quiet -Q -b derivations/launch_injection.mac </dev/null
+ */
+
+zero(name, expr) := block([d : expr],
+  printf(true, "~a: ~a~%", name, d),
+  if d # 0 then error("identity does not reduce to zero:", name))$
+
+/* Reduce a rational expression in sf = sin(phi), cf = cos(phi), si = sin i, ci = cos i, c, and
+   cos(W), sin(W), modulo cf^2 = 1 - sf^2, si^2 = 1 - ci^2, c^2 = si^2 - sf^2, sin^2 W = 1 - cos^2 W. */
+red(e) := block([r : ratsimp(e)],
+  r : ratsubst(si^2 - sf^2, c^2, r),
+  r : ratsubst(1 - sf^2, cf^2, r),
+  r : ratsubst(1 - ci^2, si^2, r),
+  r : ratsubst(1 - cos(W)^2, sin(W)^2, r),
+  ratsimp(r))$
+dot3(p, q) := p[1]*q[1] + p[2]*q[2] + p[3]*q[3]$
+cross3(p, q) := [p[2]*q[3] - p[3]*q[2], p[3]*q[1] - p[1]*q[3], p[1]*q[2] - p[2]*q[1]]$
+
+/* ---- 1. The radicand ---------------------------------------------------------------------- */
+zero("radicand_is_sin_i_minus_phi_times_sin_i_plus_phi",
+  trigsimp(trigexpand(sin(i - f)*sin(i + f)) - (sin(i)^2 - sin(f)^2)))$
+zero("radicand_is_cos2_phi_minus_cos2_i",
+  trigsimp((sin(i)^2 - sin(f)^2) - (cos(f)^2 - cos(i)^2)))$
+/* the radicand is even in phi, so |phi| may stand for phi */
+zero("radicand_is_even_in_phi",
+  trigsimp(trigexpand(sin(i - f)*sin(i + f) - sin(i + f)*sin(i - f))))$
+
+/* ---- 2. The triangle: the site on the orbit, and the direction of motion there --------------- */
+cu : c/si$ su : sf/si$
+cd : c/(si*cf)$ sd : sf*ci/(si*cf)$
+ca : cos(W)*cd - sin(W)*sd$ sa : sin(W)*cd + cos(W)*sd$
+P : [cos(W)*cu - sin(W)*su*ci, sin(W)*cu + cos(W)*su*ci, su*si]$
+Tv : [-cos(W)*su - sin(W)*cu*ci, -sin(W)*su + cos(W)*cu*ci, cu*si]$
+S : [cf*ca, cf*sa, sf]$
+E : [-sa, ca, 0]$
+N : [-sf*ca, -sf*sa, cf]$
+zero("argument_of_latitude_is_on_the_unit_circle", red(cu^2 + su^2 - 1))$
+zero("node_offset_is_on_the_unit_circle", red(cd^2 + sd^2 - 1))$
+zero("orbit_point_is_the_site_x", red(P[1] - S[1]))$
+zero("orbit_point_is_the_site_y", red(P[2] - S[2]))$
+zero("orbit_point_is_the_site_z", red(P[3] - S[3]))$
+zero("direction_of_motion_has_unit_length", red(dot3(Tv, Tv) - 1))$
+zero("direction_of_motion_is_horizontal", red(dot3(Tv, P)))$
+zero("east_component_times_cos_phi_is_cos_i", red(dot3(Tv, E)*cf - ci))$
+zero("north_component_times_cos_phi_is_c", red(dot3(Tv, N)*cf - c))$
+/* the radius of the atan2 pairs: (cos i, c) has length cos phi, (sin phi cos i, c) sin i cos phi,
+   (sin phi, c) sin i -- all positive, so the atan2 of each pair is the angle the pair's cosines
+   and sines define */
+zero("azimuth_pair_has_length_cos_phi", red(ci^2 + c^2 - cf^2))$
+zero("offset_pair_has_length_sin_i_cos_phi", red((sf*ci)^2 + c^2 - (si*cf)^2))$
+zero("latitude_pair_has_length_sin_i", red(sf^2 + c^2 - si^2))$
+/* and Tv is d/du of R3(W) R1(i) (cos u, sin u, 0) */
+Pu : [cos(W)*cos(uu) - sin(W)*sin(uu)*cos(ii), sin(W)*cos(uu) + cos(W)*sin(uu)*cos(ii),
+      sin(uu)*sin(ii)]$
+Tu : [-cos(W)*sin(uu) - sin(W)*cos(uu)*cos(ii), -sin(W)*sin(uu) + cos(W)*cos(uu)*cos(ii),
+      cos(uu)*sin(ii)]$
+zero("velocity_direction_is_the_derivative_x", trigsimp(diff(Pu[1], uu) - Tu[1]))$
+zero("velocity_direction_is_the_derivative_y", trigsimp(diff(Pu[2], uu) - Tu[2]))$
+zero("velocity_direction_is_the_derivative_z", trigsimp(diff(Pu[3], uu) - Tu[3]))$
+
+/* ---- 3. Napier's rules of the right triangle (node, foot of the site, site) ------------------ */
+zero("napier_sin_phi_is_sin_i_sin_u", red(si*su - sf))$
+zero("napier_tan_offset_is_cos_i_tan_u", red(sd*cu - ci*su*cd))$
+zero("napier_cos_u_is_cos_phi_cos_offset", red(cu - cf*cd))$
+zero("napier_sin_offset_is_tan_phi_cot_i", red(sd*cf*si - sf*ci))$
+zero("napier_cos_i_is_cos_phi_sin_azimuth", red(cf*(ci/cf) - ci))$
+zero("napier_cos_azimuth_is_cos_u_sin_i_over_cos_phi", red(c/cf - cu*si/cf))$
+/* the prograde tangency: i = phi gives c = 0, so Az = pi/2 and the site is the orbit's vertex */
+zero("at_the_tangency_the_radicand_vanishes", trigsimp(sin(f - f)*sin(f + f)))$
+/* a polar orbit: cos i = 0, so Az = atan2(0, +-c) is 0 or pi at every latitude */
+zero("polar_orbit_radicand_is_cos2_phi", trigsimp(sin(%pi/2 - f)*sin(%pi/2 + f) - cos(f)^2))$
+
+/* ---- 4. The velocity over the rotating ground ----------------------------------------------- */
+Sa : [cf*cos(al), cf*sin(al), sf]$
+Ea : [-sin(al), cos(al), 0]$
+Na : [-sf*cos(al), -sf*sin(al), cf]$
+vI : v*(sA*Ea + cA*Na)$
+wr : cross3([0, 0, w], r*Sa)$
+vrel : vI - wr$
+redA(e) := ratsimp(ratsubst(1 - cA^2, sA^2, ratsubst(1 - sf^2, cf^2,
+            ratsubst(1 - cos(al)^2, sin(al)^2, ratsimp(e)))))$
+zero("earth_velocity_is_w_r_cos_phi_east_x", redA(wr[1] - w*r*cf*Ea[1]))$
+zero("earth_velocity_is_w_r_cos_phi_east_y", redA(wr[2] - w*r*cf*Ea[2]))$
+zero("earth_velocity_is_w_r_cos_phi_east_z", redA(wr[3] - w*r*cf*Ea[3]))$
+zero("ground_velocity_east", redA(dot3(vrel, Ea) - (v*sA - w*r*cf)))$
+zero("ground_velocity_north", redA(dot3(vrel, Na) - v*cA))$
+zero("ground_velocity_is_horizontal", redA(dot3(vrel, Sa)))$
+zero("ground_speed_squared",
+  redA(dot3(vrel, vrel) - (v^2 - 2*v*w*r*cf*sA + (w*r*cf)^2)))$
+
+/* ---- 5. The local time of the node -------------------------------------------------------- */
+/* gmst82 (spacelab-fa) is C0 + 86400 fr + ((C3 T + C2) T + C1) T seconds of time, fr the UT1
+   fraction of a day from 12 h; Aoki et al. (1982) define it as the right ascension of the mean Sun
+   C0 + C1 T + C2 T^2 + C3 T^3 plus the mean Sun's hour angle at Greenwich, UT1 - 12 h. */
+C0 : 6731054841/100000$ C1 : 8640184812866/1000000$ C2 : 93104/1000000$ C3 : -62/10000000$
+gmst_s : C0 + 86400*fr + ((C3*T + C2)*T + C1)*T$
+sun_s : C0 + C1*T + C2*T^2 + C3*T^3$
+zero("gmst82_is_its_mean_sun_plus_the_ut1_hour_angle", expand(gmst_s - sun_s - 86400*fr))$
+/* W = gmst + lambda - dA (radians, gmst in seconds of time times 2 pi/86400) */
+Wn : gmst_s*2*%pi/86400 + lam - dA$
+ltan : 12 + (Wn - sun_s*2*%pi/86400)*12/%pi$
+zero("local_time_is_ut1_plus_the_offset_in_hours", expand(ltan - (12 + 24*fr + (lam - dA)*12/%pi)))$
+/* The tree's Sun (ephemeris.rs AnalyticSun): mean longitude 280.460 + 36000.771 T degrees. Its
+   difference from the mean Sun above, in seconds of time (240 s per degree), over |T| <= 1. */
+dsun : expand(sun_s - 240*(280460/1000 + 36000771/1000*T))$
+zero("mean_sun_difference_polynomial",
+  expand(dsun - (14841/100000 - 22713400/100000000*T + C2*T^2 + C3*T^3)))$
+/* dsun falls across [-1, 1] and stays positive, so its largest value is at T = -1: its second
+   derivative 2 C2 + 6 C3 T is linear and positive at both ends, so the first derivative rises and
+   is largest at T = 1, where it is negative; and dsun(1) > 0 */
+zero("mean_sun_second_derivative_is_positive_on_the_century",
+  if is(subst(T = -1, diff(dsun, T, 2)) > 0) and is(subst(T = 1, diff(dsun, T, 2)) > 0)
+  then 0 else 1)$
+zero("mean_sun_difference_falls_on_the_century", if is(subst(T = 1, diff(dsun, T)) < 0) then 0 else 1)$
+zero("mean_sun_difference_stays_positive", if is(subst(T = 1, dsun) > 0) then 0 else 1)$
+zero("mean_sun_difference_is_at_most_0p4687_s", if is(subst(T = -1, dsun) < 4687/10000) then 0 else 1)$
+printf(true, "mean Sun difference: ~a s at T = -1, ~a s at T = 1~%",
+  float(subst(T = -1, dsun)), float(subst(T = 1, dsun)))$
+
+/* ---- 6. The J2 node rate and its partials --------------------------------------------------- */
+assume(a > 0, mu > 0, Re > 0, e >= 0, e < 1)$
+Wdot(a, e, i) := -3/2*sqrt(mu/a^3)*J2*(Re/(a*(1 - e^2)))^2*cos(i)$
+W0 : Wdot(a, e, i)$
+n0 : sqrt(mu/a^3)$ k0 : 3/2*n0*J2*(Re/(a*(1 - e^2)))^2$
+zero("node_rate_partial_a_is_minus_seven_halves_rate_over_a", radcan(diff(W0, a) + 7/2*W0/a))$
+zero("node_rate_partial_e_is_four_e_rate_over_one_minus_e2", radcan(diff(W0, e) - 4*e*W0/(1 - e^2)))$
+zero("node_rate_partial_i_is_the_sine_form", radcan(diff(W0, i) - k0*sin(i)))$
+zero("node_rate_partial_i_is_minus_rate_tan_i", trigsimp(diff(W0, i) + W0*tan(i)))$
+zero("node_rate_second_a_is_63_quarters_rate_over_a2", radcan(diff(W0, a, 2) - 63/4*W0/a^2))$
+zero("node_rate_second_e", radcan(diff(W0, e, 2) - 4*(1 + 5*e^2)/(1 - e^2)^2*W0))$
+zero("node_rate_second_i_is_minus_rate", trigsimp(diff(W0, i, 2) + W0))$
+/* at e = 0 the e column of the map is 0, and the eccentricity vector (k, h) enters as k^2 + h^2:
+   the rate's second-order term is 2 (k^2 + h^2) times the rate */
+zero("node_rate_e_column_vanishes_at_circular", radcan(subst(e = 0, diff(W0, e))))$
+W0e0 : Wdot(a, 0, i)$
+zero("node_rate_second_order_in_the_eccentricity_vector",
+  radcan(ratcoeff(expand(taylor(Wdot(a, sqrt(kk^2 + hh^2), i), [kk, hh], 0, 2)), kk^2)
+         - 2*W0e0))$
+
+/* ---- 7. The lifetime of a circular decay ---------------------------------------------------- */
+assume(a0 > 0, H > 0, rho0 > 0, B > 0, are > 0)$
+rate(x) := -rho0*exp(-(x - r0)/H)*B*sqrt(mu*x)$
+life(x) := sqrt(%pi*H)*exp(-r0/H)/(rho0*B*sqrt(mu))*(erfi(sqrt(x/H)) - erfi(sqrt(are/H)))$
+zero("lifetime_derivative_is_one_over_the_initial_decay_rate", radcan(diff(life(a0), a0) + 1/rate(a0)))$
+zero("lifetime_second_derivative",
+  radcan(diff(life(a0), a0, 2) - (1/H - 1/(2*a0))*(-1/rate(a0))))$
+zero("lifetime_scales_as_one_over_b", radcan(diff(life(a0), B) + life(a0)/B))$
+/* any static density: T(a0) is the integral of 1/(rho B sqrt(mu a)) from the re-entry radius */
+zero("lifetime_derivative_for_any_static_density",
+  ratsimp(diff('integrate(1/(rho(x)*B*sqrt(mu*x)), x, are, a0), a0) - 1/(rho(a0)*B*sqrt(mu*a0))))$

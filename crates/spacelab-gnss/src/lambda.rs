@@ -556,7 +556,11 @@ impl Reduction {
 }
 
 /// Nearest integer, ties away from zero. `i64` saturating, which no reduced ambiguity approaches.
-#[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "the bounds are tested against `i64::MAX` and `i64::MIN` as `f64` before the cast"
+)]
 fn round_half_away(x: f64) -> i64 {
     let r = x.round();
     if r >= i64::MAX as f64 {

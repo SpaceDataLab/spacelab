@@ -12,6 +12,18 @@
 //! ```
 //!
 //! Vectors cross the boundary as lists or tuples; an input a kernel rejects raises `ValueError`.
+#![expect(
+    clippy::needless_pass_by_value,
+    reason = "a `#[pyfunction]` receives a Python list as an owned `Vec`; PyO3 cannot lend a slice of one"
+)]
+#![expect(
+    clippy::similar_names,
+    reason = "a binding's parameter is its Python keyword: `dx_rad`/`dy_rad`, `by_nt`/`bz_nt`, `n_lat`/`n_lst`, `s_hh`/`s_hv` are the physics' names, and renaming one breaks a caller"
+)]
+#![expect(
+    clippy::doc_markdown,
+    reason = "model, product and method names (XGM2019e, CelesTrak, DMDc, RossThick, InSAR, TomoSAR, SfM) are names, not identifiers"
+)]
 
 // The shipped artefact must never be built without `extension-module`. Without it PyO3 links
 // libpython directly, which imports fine on the machine that built it and then breaks the
@@ -879,6 +891,10 @@ impl Srif6 {
 
     /// A filter seeded with a prior estimate `x0` and its information square-root `info_sqrt`.
     #[staticmethod]
+    #[expect(
+        clippy::large_types_passed_by_value,
+        reason = "PyO3 extracts the 6×6 matrix out of a Python list by value"
+    )]
     fn with_prior(x0: [f64; 6], info_sqrt: [[f64; 6]; 6]) -> Self {
         Self {
             inner: Srif::with_prior(&x0, &info_sqrt),
@@ -1342,17 +1358,32 @@ fn propagate_j2_itrf_eop_dense(
             "EOP series arrays must have equal length >= 2",
         ));
     }
+    if !tt_minus_utc_s.is_finite()
+        || [&eop_t, &eop_xp, &eop_yp, &eop_dut1, &eop_dx, &eop_dy]
+            .iter()
+            .any(|s| s.iter().any(|v| !v.is_finite()))
+    {
+        return Err(PyValueError::new_err(
+            "tt_minus_utc_s and every EOP value must be finite",
+        ));
+    }
     let rotate = move |t: f64| {
         let xp = lerp_at(&eop_t, &eop_xp, t);
         let yp = lerp_at(&eop_t, &eop_yp, t);
         let dut1 = lerp_at(&eop_t, &eop_dut1, t);
         let dx = lerp_at(&eop_t, &eop_dx, t);
         let dy = lerp_at(&eop_t, &eop_dy, t);
-        let tt = Epoch::<Tt>::from_ns_since_j2000(
-            epoch_utc_ns + ((t + tt_minus_utc_s) * 1e9).round() as i128,
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "`tt_minus_utc_s` and every `eop_dut1` are finite by the check above; \
+                      nanoseconds fill an `i128` only past 1.7e29 s, 5e21 years from the epoch"
+        )]
+        let (tt_ns, ut1_ns) = (
+            ((t + tt_minus_utc_s) * 1e9).round() as i128,
+            ((t + dut1) * 1e9).round() as i128,
         );
-        let ut1 =
-            Epoch::<Ut1>::from_ns_since_j2000(epoch_utc_ns + ((t + dut1) * 1e9).round() as i128);
+        let tt = Epoch::<Tt>::from_ns_since_j2000(epoch_utc_ns + tt_ns);
+        let ut1 = Epoch::<Ut1>::from_ns_since_j2000(epoch_utc_ns + ut1_ns);
         frames_gcrf_to_itrf(
             ut1,
             tt,
@@ -1453,6 +1484,11 @@ fn propagate_geopotential_tide_dense(
         // Full IERS 2010 degree-2 tide each step: frequency-dependent Step 2 (GMST + Delaunay from
         // the TT/UT1 timeline) plus the solid + ocean pole tides (from the epoch polar motion).
         step2: move |t: f64| {
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "`t` is a stage time on the arc; nanoseconds fill an `i128` only past \
+                          1.7e29 s, 5e21 years from the epoch"
+            )]
             let dt_ns = (t * 1e9).round() as i128;
             let tt = Epoch::<Tt>::from_ns_since_j2000(epoch_tt_ns + dt_ns);
             let ut1 = Epoch::<Ut1>::from_ns_since_j2000(epoch_ut1_ns + dt_ns);
@@ -1465,6 +1501,11 @@ fn propagate_geopotential_tide_dense(
                 spacelab_fa::fundamental::fad03(tc),
                 spacelab_fa::fundamental::faom03(tc),
             ];
+            #[expect(
+                clippy::cast_precision_loss,
+                reason = "a double holds nanoseconds since J2000 to under 1 µs for a century \
+                          either side, and the pole tides read their epoch in years"
+            )]
             let t_j2000 = (epoch_tt_ns + dt_ns) as f64 / 1e9; // seconds since J2000 (TT)
             let mut s = spacelab_propagation::step2_corrections(gmst, delaunay);
             let pole = spacelab_propagation::MeanPole::Secular2018;
@@ -6911,6 +6952,10 @@ fn clohessy_wiltshire_plant(mean_motion: f64) -> PyResult<(Vec<f64>, Vec<f64>)> 
 /// only the shapes this binding was monomorphised for: `(N, M)` in `(2,1)`, `(3,1)`, `(4,2)`,
 /// `(6,3)`. The last is the Clohessy–Wiltshire plant and the first the double integrator.
 #[pyfunction]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "`a`, `b`, `q`, `r` are the LQR problem's symbols and the Python keywords; `n`, `m` its sizes"
+)]
 fn lqr(a: Vec<f64>, b: Vec<f64>, q: Vec<f64>, r: Vec<f64>) -> PyResult<(Vec<f64>, Vec<f64>, f64)> {
     let n = a.len().isqrt();
     let m = r.len().isqrt();
@@ -7295,6 +7340,13 @@ fn delay_breakpoints(delays: Vec<f64>, t0: f64, t1: f64, levels: usize) -> PyRes
 }
 
 /// Adds every binding to `m`, the Python module of the cdylib that links this crate.
+///
+/// # Errors
+/// The `PyErr` of the first class or function `m` refuses to take.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one line per binding; splitting the list would only hide one from the others"
+)]
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Sensor>()?;
     m.add_class::<PyDensityRom>()?;
@@ -7583,6 +7635,22 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
 /// `--no-default-features` — a change to how the shipped wheel is configured, not a test.
 #[cfg(test)]
 mod tests {
+    #![expect(
+        clippy::expect_used,
+        clippy::unwrap_used,
+        reason = "a test fails loudly on a case that does not hold"
+    )]
+    #![expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::cast_precision_loss,
+        reason = "the casts here are of pixel coordinates, sample delays, counts and stage times, \
+                  each far inside the type it lands in"
+    )]
+    #![expect(
+        clippy::assert_is_empty,
+        reason = "emptiness is the claim, and the typed empty array `assert_eq!` wants adds nothing"
+    )]
     use super::*;
     use core::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2};
 
@@ -7951,10 +8019,12 @@ mod tests {
             (total + 13.317_832_673_905_718).abs() < 1e-12,
             "the thirty ratios do not sum to the file's: {total}"
         );
-        assert!(
-            weight.iter().all(|w| *w == 1.0),
-            "unweighted by construction"
-        );
+        #[expect(
+            clippy::float_cmp,
+            reason = "a weight of exactly one is what unweighted means"
+        )]
+        let unweighted = weight.iter().all(|w| *w == 1.0);
+        assert!(unweighted, "unweighted by construction");
     }
 
     /// The absolute-amplitude sibling of the sample bridge, and the one whose filter is written
@@ -8522,6 +8592,7 @@ mod tests {
     #[test]
     #[allow(clippy::excessive_precision)]
     fn a_nanoradian_error_angle_and_the_field_on_the_polar_axis_reach_python() {
+        const R: f64 = 6_771_200.0;
         let rotation = [
             1.0,
             -2.857_142_858_979_592_003_872_761e-10,
@@ -8541,7 +8612,6 @@ mod tests {
             "a 1e-9 rad error reported {angle:e} rad"
         );
 
-        const R: f64 = 6_771_200.0;
         for (z, want) in [
             (
                 R,
@@ -8583,6 +8653,10 @@ mod tests {
     /// built a different way, which is what makes the comparison worth making. The elevation is
     /// then sampled directly, and every sample has to agree with the windows the engine reported.
     #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "`a`, `n`, `u` are the orbit's size, rate and argument of latitude, `p`, `q` its plane, `t` the time, `s`, `d` a position and a look, `w` a window"
+    )]
     fn the_access_windows_agree_with_the_elevation_of_an_inclined_orbit() {
         let (a, inc, raan, phase) = (RE_EARTH + 550e3, 0.95, 0.6, 0.4);
         let horizon = 5000.0;
@@ -8893,6 +8967,10 @@ mod tests {
     /// is even about `τ_ref` because the time enters squared. A wrong origin breaks the last two and
     /// a multiplier that is not on the unit circle breaks the first.
     #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "`n` is the sample count, `m` a sample, `r` the reference delay, `a`, `b` a sample's real and imaginary parts, `d` their power or a delay"
+    )]
     fn chirp_scaling_is_a_phase_only_multiply_centred_on_its_reference() {
         let (n, fs) = (64, 1.0e8);
         let (cr, ci) = lfm_chirp(n, 5.0e13, fs);
@@ -8955,6 +9033,10 @@ mod tests {
             mag.iter().filter(|m| **m > 0.5 * peak).count() < 8,
             "the target is smeared"
         );
+        #[expect(
+            clippy::float_cmp,
+            reason = "`peak` is one of `mag`'s own values, found by its max"
+        )]
         let at = mag.iter().position(|m| *m == peak).expect("a finite peak");
         assert_eq!(
             at % nr,
@@ -9501,11 +9583,11 @@ mod tests {
     /// flat-atmosphere `1/sin ε` limit. Measured at 10 deg: 5.5549 against 5.6581 for Niell.
     #[test]
     fn the_tropospheric_mapping_bindings_are_their_crate_functions() {
+        type MappingCase = ((f64, f64), (f64, f64), &'static str);
         let (lat, lon, height, doy) = (core::f64::consts::FRAC_PI_4, 0.2618, 100.0, 90.0);
         let (a_h, a_w) = (1.23e-3, 5.6e-4);
         let el = 0.174_5; // 10 deg -- well off the zenith, where every factor is ~1
 
-        type MappingCase = ((f64, f64), (f64, f64), &'static str);
         let cases: [MappingCase; _] = [
             (
                 niell_mapping(lat, height, doy, el),
@@ -10487,6 +10569,21 @@ trnd   3    1  4.000000000000e-12 -2.000000000000e-12 1.0e-13 1.0e-13
 /// interpreter for the process. See the feature comments in `Cargo.toml`.
 #[cfg(all(test, feature = "test-interpreter"))]
 mod interpreter_tests {
+    #![expect(
+        clippy::expect_used,
+        clippy::unwrap_used,
+        reason = "a test fails loudly on a case that does not hold"
+    )]
+    #![expect(
+        clippy::too_many_lines,
+        reason = "a test walks one binding's whole contract, its refusals included"
+    )]
+    #![expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_precision_loss,
+        reason = "the casts here are of step counts, sample indices, day numbers and stage times, \
+                  each far inside the type it lands in"
+    )]
     use super::*;
 
     /// The NRLMSISE-00 wrapper's job is to fill the model's input record and convert its units, so
@@ -10678,6 +10775,10 @@ mod interpreter_tests {
     /// hours returns the Rust API's windows to the bit, and every refusal of a table, a station, a
     /// mask or a tolerance is a plain `ValueError`.
     #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "`n` is the mean motion, `k` and `t` a sample's index and time, `x`, `y`, `z` its position, `p`, `w` the tables, `v` a vector builder, `e` a refusal"
+    )]
     fn the_tabulated_scan_is_the_rust_api_and_refuses_with_value_error() {
         const MU: f64 = 3.986_004_418e14;
         let radius = 7_078_137.0_f64;
@@ -12247,8 +12348,7 @@ mod interpreter_tests {
             // double-double floor is the f64 the wrapper hands back, not the arithmetic inside it.
             assert!(
                 round_trip[1] * 10.0 < round_trip[0],
-                "the 'dd' arm must be the double-double one: round trip {:?}",
-                round_trip
+                "the 'dd' arm must be the double-double one: round trip {round_trip:?}"
             );
             assert!(
                 propagate_j2_precision(py, r0, v0, MU_EARTH, j2, RE_EARTH, dt, steps, "quad")
@@ -12338,6 +12438,10 @@ def one_row(x):
     /// any slip in the difference -- a dropped sign, a denominator that is not 2h -- changes that
     /// term by orders of magnitude.
     #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "`h` is the stencil's step, `a`, `b`, `c`, `d` its four samples, `t` the time, `r`, `v` the state, `i` an axis"
+    )]
     fn the_relativistic_bridge_matches_an_independent_sun_velocity_stencil() {
         let r0 = [7_000e3, 0.0, 0.0];
         let v0 = [0.0, 6.2e3, 3.1e3];
@@ -13132,6 +13236,42 @@ def one_row(x):
                 assert!(
                     (here[i] - day_later[i]).abs() < 1e-9,
                     "component {i}: {here:?} against the compensated {day_later:?}"
+                );
+            }
+        });
+    }
+
+    /// TT − UTC and the dUT1 column go into the epoch of every stage, where a NaN once rounded to
+    /// zero seconds: an orbit on the wrong time scale instead of a refusal.
+    #[test]
+    fn the_itrf_propagator_refuses_a_time_offset_that_is_not_a_number() {
+        Python::attach(|py| {
+            for (tt_minus_utc, dut1) in [(f64::NAN, 0.3), (f64::INFINITY, 0.3), (69.184, f64::NAN)]
+            {
+                let Err(refused) = propagate_j2_itrf_eop_dense(
+                    py,
+                    [7_000e3, 0.0, 0.0],
+                    [0.0, 7.546e3, 0.0],
+                    600.0,
+                    MU_EARTH,
+                    1.082_626_68e-3,
+                    6_378_136.3,
+                    631_152_069_184_000_000,
+                    tt_minus_utc,
+                    vec![0.0, 600.0],
+                    vec![0.0, 0.0],
+                    vec![0.0, 0.0],
+                    vec![dut1, dut1],
+                    vec![0.0, 0.0],
+                    vec![0.0, 0.0],
+                    1e-9,
+                ) else {
+                    panic!("TT - UTC {tt_minus_utc} s and dUT1 {dut1} s were propagated");
+                };
+                assert!(
+                    refused.is_instance_of::<PyValueError>(py)
+                        && refused.to_string().contains("must be finite"),
+                    "{refused}"
                 );
             }
         });
@@ -13956,11 +14096,11 @@ def one_row(x):
             }
             assert_eq!(axis, 0, "the binding axis is not the smallest moment");
             // A zero rate gain has no margin at all, and that is the answer rather than a refusal.
-            assert!(
+            assert_eq!(
                 delay_margin_of_gains(moment, KP, 0.0)
                     .expect("admissible")
-                    .0
-                    == 0.0
+                    .0,
+                0.0
             );
             assert!(delay_margin_of_gains(-1.0, KP, KD).is_err());
             assert!(worst_principal_axis("quaternion_pd", KP, KD, [4.0, 0.0, 16.0]).is_err());
@@ -14432,10 +14572,10 @@ def one_row(x):
                 element_feedback_acceleration(weights, 1.0, cap, elements, MU, 0.7, [0.0; 6])
                     .expect("admissible");
             assert_eq!(idle, [0.0; 3]);
-            assert!(
+            assert_eq!(
                 element_feedback_decrease_rate(weights, 1.0, cap, elements, MU, 0.7, [0.0; 6])
-                    .expect("admissible")
-                    == 0.0
+                    .expect("admissible"),
+                0.0
             );
             assert!(element_feedback_lyapunov([0.0; 6], 1.0, cap, error).is_err());
             assert!(element_feedback_lyapunov(weights, 1.0, 0.0, error).is_err());

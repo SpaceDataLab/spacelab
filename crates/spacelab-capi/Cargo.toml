@@ -20,9 +20,10 @@ name = "spacelab_capi"
 # boundary. `rlib` is what lets `#[test]` in this crate call the entry points directly.
 crate-type = ["staticlib", "cdylib", "rlib"]
 
-# NB: intentionally does NOT inherit `[workspace.lints]` -- the workspace forbids `unsafe_code`, and a
-# C ABI is raw pointers by definition. This crate and `spacelab-python` are the two FFI boundaries;
-# the pure Rust core stays unsafe-free.
+# The workspace lint table, whose `unsafe_code = "deny"` this crate lifts at its root: a C ABI is raw
+# pointers by definition. It is the only crate that does; the pure Rust core stays unsafe-free.
+[lints]
+workspace = true
 
 [dependencies]
 spacelab = { path = "../spacelab", version = "0.3.0" }

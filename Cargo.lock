@@ -2918,6 +2918,7 @@ dependencies = [
  "spacelab-core",
  "spacelab-coverage",
  "spacelab-elements",
+ "spacelab-fa",
  "spacelab-geomagnetism",
  "spacelab-sensors",
  "spacelab-testkit",

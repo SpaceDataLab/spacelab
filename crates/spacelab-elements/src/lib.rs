@@ -19,8 +19,9 @@ pub mod keplerian;
 
 pub use brouwer_lyddane::{BrouwerLyddane, BrouwerLyddaneError, MAX_CORRECTIONS};
 pub use design::{
-    SUN_SYNCHRONOUS_NODE_RATE, critical_inclination, frozen_eccentricity, repeat_ground_track_sma,
-    sun_synchronous_inclination,
+    DESIGN_STEPS, DesignError, EccentricityVector, MeanOrbitDesign, PlaneAndSize,
+    SUN_SYNCHRONOUS_NODE_RATE, ZonalEarth, critical_inclination, design_mean_orbit,
+    frozen_eccentricity, repeat_ground_track_sma, sun_synchronous_inclination,
 };
 pub use eckstein_hechler::{EcksteinHechler, EcksteinHechlerError};
 pub use keplerian::KeplerianElements;

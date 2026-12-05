@@ -77,6 +77,11 @@ impl ModipGrid {
         if x >= (nb + 1) as f64 {
             return 90.0;
         }
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "x is in [1, nb + 1) by the two tests above, so its floor is a row of the grid"
+        )]
         let i = libm::floor(x) as usize;
         let delta_x = x - i as f64;
 
@@ -104,6 +109,11 @@ impl ModipGrid {
                 y = 1.0;
             }
         }
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "y is in [1, nb + 1) after the wrap above, so its floor is a column of the grid"
+        )]
         let j = libm::floor(y) as usize;
         let delta_y = y - j as f64;
 

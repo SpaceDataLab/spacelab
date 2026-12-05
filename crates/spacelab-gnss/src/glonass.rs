@@ -18,11 +18,7 @@
 
 // The single letters (a, b, c, r, x, y, z) are the ICD A.3.1.2 integration notation; the sub-step
 // count is a small non-negative integer from a bounded interval.
-#![allow(
-    clippy::many_single_char_names,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss
-)]
+#![allow(clippy::many_single_char_names)]
 
 /// PZ-90.11 gravitational parameter `μ`, m³/s² (GLONASS ICD).
 pub const MU: f64 = 3.986_004_418e14;
@@ -124,6 +120,13 @@ fn integrate(
     }
     let n = libm::ceil(libm::fabs(dt) / max_step).max(1.0);
     let h = dt / n;
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "the count is at least 1 and is the sub-step count the caller's `dt` and \
+                  `max_step` ask for; it has no upper bound: an infinite `dt` or a zero step \
+                  saturates it, and refusing that needs a fallible signature"
+    )]
     let steps = n as usize;
     let mut s = s0;
     for _ in 0..steps {

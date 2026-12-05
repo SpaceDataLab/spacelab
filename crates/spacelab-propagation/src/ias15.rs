@@ -477,7 +477,7 @@ pub struct Ias15Dense<const D: usize> {
 
 impl<const D: usize, const N2: usize> DenseOutput<N2> for Ias15Dense<D> {
     fn eval(&self, t: f64, out: &mut [f64; N2]) {
-        assert!(N2 == 2 * D, "IAS15 dense state must be [r; v] with N2 = 2D");
+        const { assert!(N2 == 2 * D, "IAS15 dense state must be [r; v] with N2 = 2D") };
         let s = if self.dt == 0.0 {
             0.0
         } else {

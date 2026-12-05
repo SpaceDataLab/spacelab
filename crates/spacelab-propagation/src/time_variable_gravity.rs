@@ -33,8 +33,6 @@
     clippy::unreadable_literal,
     clippy::doc_markdown,
     clippy::cast_precision_loss,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
     clippy::similar_names
 )]
 
@@ -198,7 +196,14 @@ impl TimeVariableField {
 
 /// `YYYYMMDD[.frac]` → decimal year, `year + (days_elapsed + sub_day)/days_in_year`, using the real
 /// calendar (leap-aware day-of-year and 365/366-day years) so it matches the standard ICGEM epoch
-/// convention. The `.frac` is a fraction of a day (e.g. `19850109.1751`).
+/// convention. The `.frac` is a fraction of a day (e.g. `19850109.1751`). The caller passes a value in
+/// `[1e4, 1e8)`: eight digits before the point and a year of at least 1, so the result is at least 1.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the date is in [1e4, 1e8), so its integer part fits an i64, and the month index is \
+              clamped to [0, 11]"
+)]
 fn decimal_year(yyyymmdd: f64) -> f64 {
     const CUM: [i64; 12] = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
     let whole = yyyymmdd as i64;
@@ -243,7 +248,15 @@ fn coeff_index(field: &mut TimeVariableField, degree: usize, order: usize) -> us
 pub fn parse_icgem_time_variable(text: &str) -> TimeVariableField {
     let mut field = TimeVariableField::default();
     let num = |s: &str| s.replace(['D', 'd'], "E").parse::<f64>().ok();
-    let date = |s: &str| s.parse::<f64>().ok().map(decimal_year);
+    // A token outside [1e4, 1e8) is no `yyyymmdd` date of a year from 1 to 9999, and is read as
+    // absent, as an unparsable one is. The epoch ties in `.cargo/mutants.toml` rely on every decimal
+    // year being at least 1.
+    let date = |s: &str| {
+        s.parse::<f64>()
+            .ok()
+            .filter(|x| (1e4..1e8).contains(x))
+            .map(decimal_year)
+    };
     for line in text.lines() {
         let f: Vec<&str> = line.split_whitespace().collect();
         if f.len() < 5 {
@@ -522,6 +535,21 @@ asin   2    1   5.000000000000e-11   7.000000000000e-11  1.0e-13  1.0e-13  20000
         let (late, _) = field.coefficient(4, 0, 2015.0).unwrap();
         assert!((early - (1.0e-9 + 3.0e-11 * 5.0)).abs() < 1e-21, "{early}");
         assert!((late - (2.0e-9 + 7.0e-11 * 5.0)).abs() < 1e-21, "{late}");
+    }
+
+    #[test]
+    fn an_epoch_token_that_is_no_date_of_a_year_from_1_to_9999_is_read_as_absent() {
+        // Year 0 and a number far past eight digits used to become decimal years 0 and 9.2e14, an
+        // epoch below the 1 the epoch ties rely on and one no calendar carries.
+        let field = parse_icgem_time_variable("gfct 2 0 1.0e-9 0.0 0.0 0.0 00000101.0 1e300\n");
+        let segment = &field.coefficients[0].segments[0];
+        assert_eq!(segment.t0_year, REFERENCE_YEAR);
+        assert_eq!(segment.t1_year, f64::INFINITY);
+        let field =
+            parse_icgem_time_variable("gfct 2 0 1.0e-9 0.0 0.0 0.0 00010101.0 99991231.0\n");
+        let segment = &field.coefficients[0].segments[0];
+        assert_eq!(segment.t0_year, 1.0);
+        assert!(segment.t1_year > 9999.99 && segment.t1_year < 10_000.0);
     }
 
     #[test]

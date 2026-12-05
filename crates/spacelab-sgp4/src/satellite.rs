@@ -342,7 +342,10 @@ impl Satellite {
         let dt = elements.datetime;
         let seconds = f64::from(dt.second()) + f64::from(dt.nanosecond()) * 1e-9;
 
-        #[allow(clippy::cast_possible_truncation)] // chrono bounds every field
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "chrono bounds the month, day, hour and minute below 60"
+        )]
         let epoch = UtcDateTime::new(
             dt.year(),
             dt.month() as u8,
@@ -557,10 +560,7 @@ fn repair_checksum(line: &str) -> String {
             _ => 0,
         })
         .sum();
-    #[allow(clippy::cast_possible_truncation)] // sum % 10 is a single digit
-    {
-        bytes[68] = b'0' + (sum % 10) as u8;
-    }
+    bytes[68] = b'0' + (sum % 10) as u8;
     String::from_utf8(bytes).unwrap_or_else(|_| line.to_owned())
 }
 

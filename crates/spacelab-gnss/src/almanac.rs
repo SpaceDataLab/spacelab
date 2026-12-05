@@ -23,6 +23,7 @@
 #![allow(clippy::doc_markdown, clippy::many_single_char_names)]
 
 use crate::gps::{BroadcastEphemeris, GnssSystem};
+use crate::rinex::whole;
 
 /// Semicircles → radians. SEM stores every angle in semicircles; Yuma stores them in radians.
 const SEMICIRCLE: f64 = core::f64::consts::PI;
@@ -72,7 +73,12 @@ pub fn resolve_week(truncated: u16, hint: u16) -> u16 {
     while week > i32::from(u16::MAX) {
         week -= WEEK_MODULUS;
     }
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "`hint + signed` is at least -511, one cycle lifts it above zero, and the loop above \
+                  brings it to at most `u16::MAX`"
+    )]
     {
         week as u16
     }
@@ -155,11 +161,15 @@ pub fn parse_sem(text: &str, hint: u16) -> Vec<AlmanacEntry> {
     let Some([week, toa]) = lines.get(header_index + 1).and_then(|l| numbers::<2>(l)) else {
         return Vec::new();
     };
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let week = resolve_week(
-        (week as i64).rem_euclid(i64::from(WEEK_MODULUS)) as u16,
-        hint,
-    );
+    // The header's week is a whole number, and its remainder modulo 1024 the truncated week.
+    let Some(week) = whole::<i32>(week) else {
+        return Vec::new();
+    };
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a Euclidean remainder modulo 1024 is in [0, 1023]"
+    )]
+    let week = resolve_week(week.rem_euclid(WEEK_MODULUS) as u16, hint);
 
     // Records are the non-blank runs after the header; taking them that way rather than by a fixed
     // stride means a stray blank line shifts nothing.
@@ -260,12 +270,10 @@ fn yuma_record(block: &[&str], hint: u16) -> Option<AlmanacEntry> {
             .and_then(|l| after_colon(l))
     };
 
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let prn = field("ID")? as u8;
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let health = field("Health")? as u8;
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let week = resolve_week(field("week")? as u16, hint);
+    // Integer fields are read as numbers; one that is not a whole number in range refuses the record.
+    let prn = whole(field("ID")?)?;
+    let health = whole(field("Health")?)?;
+    let week = resolve_week(whole(field("week")?)?, hint);
 
     Some(AlmanacEntry {
         ephemeris: reduced(

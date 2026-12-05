@@ -161,9 +161,22 @@ impl<const N: usize, const M: usize, const L: usize> InteractingMultipleModel<N,
     /// [`ImmError::TransitionRowNotStochastic`], [`ImmError::UnreachableModel`],
     /// [`ImmError::ProbabilitiesNotNormalized`] or [`ImmError::SingularPriorCovariance`].
     ///
-    /// # Panics
+    /// `L` is the sigma-point count `2N + 1` of the underlying filters, checked when the type is
+    /// instantiated: a triple that disagrees does not build.
     ///
-    /// If `L != 2N + 1` — the sigma-point storage of the underlying filters would be mis-sized.
+    /// ```
+    /// use spacelab_estimation::{InteractingMultipleModel, UnscentedParams};
+    /// let p = UnscentedParams::new(1e-3, 2.0, 0.0);
+    /// let (i, t) = ([[1.0, 0.0], [0.0, 1.0]], [[0.9, 0.1], [0.1, 0.9]]);
+    /// let _ = InteractingMultipleModel::<2, 2, 5>::new([0.0; 2], &i, [0.5; 2], t, p);
+    /// ```
+    ///
+    /// ```compile_fail
+    /// use spacelab_estimation::{InteractingMultipleModel, UnscentedParams};
+    /// let p = UnscentedParams::new(1e-3, 2.0, 0.0);
+    /// let (i, t) = ([[1.0, 0.0], [0.0, 1.0]], [[0.9, 0.1], [0.1, 0.9]]);
+    /// let _ = InteractingMultipleModel::<2, 2, 4>::new([0.0; 2], &i, [0.5; 2], t, p);
+    /// ```
     pub fn new(
         estimate: [f64; N],
         covariance: &[[f64; N]; N],
@@ -171,7 +184,7 @@ impl<const N: usize, const M: usize, const L: usize> InteractingMultipleModel<N,
         transition: [[f64; M]; M],
         params: UnscentedParams,
     ) -> Result<Self, ImmError> {
-        assert!(L == 2 * N + 1, "sigma-point count L must equal 2N + 1");
+        const { assert!(L == 2 * N + 1, "sigma-point count L must equal 2N + 1") };
         validate_distribution(&probability).map_err(|()| ImmError::ProbabilitiesNotNormalized)?;
         for i in 0..M {
             validate_distribution(&transition[i])

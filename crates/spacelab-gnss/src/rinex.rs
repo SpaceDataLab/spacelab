@@ -8,12 +8,9 @@
 //! constellations are skipped by their own block length (8 lines for GPS/Galileo/BeiDou/QZSS/NavIC, 4
 //! for GLONASS/SBAS).
 
-// Fixed-column RINEX fields are cast between float and small integer types; the letters match the
-// broadcast-orbit notation; the doc allow is for spec proper nouns (RINEX, BeiDou, GLONASS).
+// Small integer fields are widened to `f64`; the letters match the broadcast-orbit notation; the doc
+// allow is for spec proper nouns (RINEX, BeiDou, GLONASS).
 #![allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_possible_wrap,
-    clippy::cast_sign_loss,
     clippy::cast_precision_loss,
     clippy::doc_markdown,
     clippy::many_single_char_names
@@ -27,6 +24,14 @@ const KM_TO_M: f64 = 1000.0;
 
 /// Day of week (0 = Sunday) for a proleptic-Gregorian date, by Sakamoto's method — used to place the
 /// epoch/clock line's calendar time into GPS seconds of week (`toc`), consistent with `toe`.
+///
+/// `m` is a month, 1 to 12, and `d` a day of the month: the parsers check the month before they call,
+/// and read the day from two columns.
+#[expect(
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    reason = "a two-column day is at most 99, and `(s % 7 + 7) % 7` is in [0, 6]"
+)]
 pub(crate) fn day_of_week(y: i32, m: u32, d: u32) -> u32 {
     const T: [i32; 12] = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
     let y = if m < 3 { y - 1 } else { y };
@@ -49,6 +54,34 @@ pub(crate) fn parse_field(line: &str, start: usize, width: usize) -> Option<f64>
         return Some(0.0);
     }
     raw.replace(['D', 'd'], "E").parse().ok()
+}
+
+/// A field that holds an integer — a week, a health word, a channel, a flag — as that integer.
+///
+/// RINEX writes these as `D19.12` reals, so a file can carry a fraction, a sign, NaN or a magnitude the
+/// field's type cannot hold. A cast truncates, saturates, and reads NaN as `0`; for a health word `0`
+/// means healthy. `None` is the record refused instead, which is how the parsers here refuse any
+/// field they cannot read.
+pub(crate) fn whole<T: TryFrom<i32>>(value: f64) -> Option<T> {
+    // NaN fails the range test; ±∞ is outside it.
+    if value.fract() != 0.0 || !(f64::from(i32::MIN)..=f64::from(i32::MAX)).contains(&value) {
+        return None;
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a whole number within i32's range by the test above, so the cast is exact"
+    )]
+    let integer = value as i32;
+    T::try_from(integer).ok()
+}
+
+/// A health word, which is `0` when healthy and a bit field otherwise.
+///
+/// Galileo's has nine bits, so a healthy-or-not word above 255 is valid and does not fit the `u8` the
+/// ephemeris types hold. It saturates to 255: it stays non-zero, which is what every reader of the
+/// field tests. Anything that is not a non-negative whole number is refused, as [`whole`] refuses it.
+pub(crate) fn health(value: f64) -> Option<u8> {
+    whole::<u16>(value).map(|word| u8::try_from(word).unwrap_or(u8::MAX))
 }
 
 /// The four `E19.12` fields of a broadcast-orbit line: `4X` then 4×19 columns, per Table A9 of the
@@ -91,6 +124,9 @@ pub(crate) fn parse_record(block: &[&str], system: GnssSystem) -> Option<Broadca
 
     let year: i32 = epoch.get(4..8)?.trim().parse().ok()?;
     let month: u32 = epoch.get(9..11)?.trim().parse().ok()?;
+    if !(1..=12).contains(&month) {
+        return None;
+    }
     let day: u32 = epoch.get(12..14)?.trim().parse().ok()?;
     let hour: u32 = epoch.get(15..17)?.trim().parse().unwrap_or(0);
     let minute: u32 = epoch.get(18..20)?.trim().parse().unwrap_or(0);
@@ -111,7 +147,7 @@ pub(crate) fn parse_record(block: &[&str], system: GnssSystem) -> Option<Broadca
     Some(BroadcastEphemeris {
         system,
         prn,
-        week: o5[2] as u16,
+        week: whole(o5[2])?,
         toe: o3[0],
         toc,
         sqrt_a: o2[3],
@@ -133,7 +169,7 @@ pub(crate) fn parse_record(block: &[&str], system: GnssSystem) -> Option<Broadca
         af1,
         af2,
         tgd: o6[2],
-        health: o6[1] as u8,
+        health: health(o6[1])?,
     })
 }
 
@@ -205,8 +241,8 @@ pub(crate) fn parse_glonass_record(block: &[&str]) -> Option<GlonassEphemeris> {
         luni_solar: [l1[2] * KM_TO_M, l2[2] * KM_TO_M, l3[2] * KM_TO_M],
         tau,
         gamma,
-        freq_channel: l2[3] as i8,
-        health: l1[3] as u8,
+        freq_channel: whole(l2[3])?,
+        health: health(l1[3])?,
     })
 }
 
@@ -424,6 +460,52 @@ mod tests {
         let pos = p.position_ecef(0.0);
         let r = (pos[0] * pos[0] + pos[1] * pos[1] + pos[2] * pos[2]).sqrt();
         assert!((26.0e6..27.2e6).contains(&r), "radius {r}");
+    }
+
+    /// A record whose integer fields are not integers is refused, not cast.
+    ///
+    /// The week, the health word and the GLONASS channel are written as `D19.12` reals. A cast
+    /// truncates a fraction, saturates an overflow and reads NaN or a negative health word as `0`,
+    /// which is "healthy". A month outside 1 to 12 indexed Sakamoto's table out of bounds.
+    #[test]
+    fn a_record_with_a_non_integer_integer_field_is_refused() {
+        let kepler = keplerian_record('G');
+        assert_eq!(
+            parse_nav(&with_header(&kepler)).len(),
+            1,
+            "the unchanged record"
+        );
+        let health = orbit_line(0.0, 0.0, -1.0e-8, 40.0);
+        let week = orbit_line(-2.1e-10, 1.0, 2300.0, 0.0);
+        for (from, to) in [
+            (health.clone(), orbit_line(0.0, -1.0, -1.0e-8, 40.0)),
+            (health.clone(), orbit_line(0.0, 0.5, -1.0e-8, 40.0)),
+            (
+                health.clone(),
+                format!("    {}{:>19}{}{}", d19(0.0), "NaN", d19(-1.0e-8), d19(40.0)),
+            ),
+            (week.clone(), orbit_line(-2.1e-10, 1.0, 2300.5, 0.0)),
+            (week.clone(), orbit_line(-2.1e-10, 1.0, 70_000.0, 0.0)),
+            (week, orbit_line(-2.1e-10, 1.0, -1.0, 0.0)),
+            ("2024 03 05".to_owned(), "2024 13 05".to_owned()),
+            ("2024 03 05".to_owned(), "2024 00 05".to_owned()),
+        ] {
+            let bad = kepler.replacen(&from, &to, 1);
+            assert_ne!(bad, kepler, "{to}");
+            assert!(parse_nav(&with_header(&bad)).is_empty(), "{to}");
+        }
+
+        let glonass = glonass_record();
+        assert_eq!(parse_glonass_nav(&with_header(&glonass)).len(), 1);
+        let channel = orbit_line(-1_200.0, 2.9, -2.0e-9, -1.0);
+        for to in [
+            orbit_line(-1_200.0, 2.9, -2.0e-9, 200.0),
+            orbit_line(-1_200.0, 2.9, -2.0e-9, -1.5),
+        ] {
+            let bad = glonass.replacen(&channel, &to, 1);
+            assert_ne!(bad, glonass, "{to}");
+            assert!(parse_glonass_nav(&with_header(&bad)).is_empty(), "{to}");
+        }
     }
 
     /// Sakamoto's method on dates that reach both of its month-dependent pieces.

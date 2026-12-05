@@ -808,6 +808,63 @@ impl EcksteinHechler {
     }
 }
 
+/// The theory's secular motion of a mean circular orbit, which [`crate::design`] solves the
+/// mission conditions on: the node, the latitude argument and the eccentricity vector, rad/s.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct SecularRates {
+    /// `Ω̇ = omm_d·n₀`.
+    pub(crate) node: f64,
+    /// `α̇ = a_md·n₀`, the mean argument of latitude's rate: the draconitic mean motion.
+    pub(crate) latitude: f64,
+    /// `ω_e = (rdpom + rdpomp)·n₀`, the rate the eccentricity vector turns at.
+    #[cfg(test)]
+    pub(crate) apsis: f64,
+    /// The ellipse `eps1` and centre `eps2` of that turning.
+    pub(crate) eps1: f64,
+    pub(crate) eps2: f64,
+}
+
+#[cfg(test)]
+impl SecularRates {
+    /// `d(eₓ, e_y)/dt` at `(ex, ey)`: the derivative at `t = 0` of the closed form
+    /// [`EhModel::propagate_parameters`] turns the mean eccentricity vector by.
+    pub(crate) fn eccentricity_rate(&self, ex: f64, ey: f64) -> (f64, f64) {
+        (
+            self.apsis * (self.eps2 - (1.0 - self.eps1) * ey),
+            self.apsis * (1.0 + self.eps1) * ex,
+        )
+    }
+}
+
+/// The secular rates at mean `(a, i)` under `μ`, `Rₑ` and `c20..c60` (index 2..6 of `ck0`); the
+/// eccentricity `e` is read only by the theory's domain guards, the rates do not depend on it.
+pub(crate) fn secular_rates(
+    a: f64,
+    e: f64,
+    i: f64,
+    mu: f64,
+    re: f64,
+    ck0: [f64; 7],
+) -> Result<SecularRates, EcksteinHechlerError> {
+    let mean = Circular {
+        a,
+        ex: e,
+        ey: 0.0,
+        i,
+        raan: 0.0,
+        alpha_m: 0.0,
+    };
+    let m = EhModel::new(mean, re, mu, ck0)?;
+    Ok(SecularRates {
+        node: m.omm_d * m.xnot_dot,
+        latitude: m.a_md * m.xnot_dot,
+        #[cfg(test)]
+        apsis: (m.rdpom + m.rdpomp) * m.xnot_dot,
+        eps1: m.eps1,
+        eps2: m.eps2,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     // The value slot is asserted with `==`: it is the function itself, exactly, or it is wrong.

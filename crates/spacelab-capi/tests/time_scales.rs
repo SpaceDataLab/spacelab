@@ -8,7 +8,15 @@
 //! no row is skipped, and the one divergence from the Python bridge, an epoch past `int64_t`, is
 //! counted by name.
 
-#![allow(clippy::expect_used, clippy::unwrap_used)]
+#![expect(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    reason = "a test fails loudly on a fixture or a case that does not hold"
+)]
+#![expect(
+    unsafe_code,
+    reason = "these tests call the C ABI, whose entry points are `unsafe extern \"C\"`"
+)]
 
 use core::ffi::c_char;
 use std::collections::BTreeMap;
@@ -341,8 +349,8 @@ fn a_refused_label_leaves_the_whole_batch_unwritten() {
     ] {
         for convert in [sl_utc_to_tai as Convert, sl_utc_to_tt, sl_utc_to_tdb] {
             let mut out = [7_i64; 3];
-            // SAFETY: both buffers are three long.
             assert_eq!(
+                // SAFETY: both buffers are three long.
                 unsafe { convert(labels.as_ptr(), 3, out.as_mut_ptr()) },
                 status
             );
@@ -350,8 +358,8 @@ fn a_refused_label_leaves_the_whole_batch_unwritten() {
         }
     }
     let mut out = [7_i64; 1];
-    // SAFETY: an empty batch reads and writes nothing; the pointers are valid anyway.
     assert_eq!(
+        // SAFETY: an empty batch reads and writes nothing; the pointers are valid anyway.
         unsafe { sl_utc_to_tai(&raw const good, 0, out.as_mut_ptr()) },
         SL_OK
     );
@@ -361,6 +369,10 @@ fn a_refused_label_leaves_the_whole_batch_unwritten() {
 /// Every pointer is checked, a closed `NULL` is a no-op, and text that does not parse is
 /// `SL_ERR_PARSE` while text that is not UTF-8 is `SL_ERR_INVALID_ARGUMENT`.
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one test walks every refusal of the entry points it names"
+)]
 fn the_time_entry_points_refuse_null_pointers_and_bad_text() {
     let l = SlUtcDateTime {
         year: 2017,

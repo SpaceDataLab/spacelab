@@ -18,6 +18,10 @@
     clippy::unwrap_used,
     reason = "a test fails loudly on a fixture or a case that does not hold"
 )]
+#![expect(
+    unsafe_code,
+    reason = "these tests call the C ABI, whose entry points are `unsafe extern \"C\"`"
+)]
 
 use core::ffi::c_char;
 use std::ffi::CString;
@@ -375,11 +379,11 @@ fn call_zones(
     // its length, the samples for their count, and `out` null or writable for `cap` windows.
     unsafe {
         match &scan.sgp4 {
-            Some((_, _, _, start, span)) => sl_access_zone_sgp4(
+            Some((_, _, _, start, span_s)) => sl_access_zone_sgp4(
                 h.sat,
                 h.eop,
                 start,
-                *span,
+                *span_s,
                 vertices.as_ptr(),
                 counts.as_ptr(),
                 counts.len(),

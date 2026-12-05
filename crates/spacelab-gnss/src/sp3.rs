@@ -12,15 +12,16 @@
 //! "no clock".
 
 // The single letters (x, y, z, t, p) are position/time notation; the doc allow is for SP3/IGS names;
-// the calendar fields are parsed as f64 then narrowed to integer date components.
+// the day number is widened to f64.
 #![allow(
     clippy::many_single_char_names,
     clippy::doc_markdown,
-    clippy::cast_possible_truncation,
     clippy::cast_precision_loss
 )]
 
 use std::collections::BTreeMap;
+
+use crate::rinex::whole;
 
 /// The frame line 1 states, columns 47-51 of the SP3-c/d header. The reader used to discard the
 /// field; the eight SP3 fixtures in this workspace carry three distinct labels between them --
@@ -42,6 +43,22 @@ pub(crate) fn jdn(y: i64, m: i64, d: i64) -> i64 {
     let yy = y + 4800 - a;
     let mm = m + 12 * a - 3;
     d + (153 * mm + 2) / 5 + 365 * yy + yy / 4 - yy / 100 + yy / 400 - 32045
+}
+
+/// An epoch line's six numbers — year, month, day, hour, minute, second — as seconds on the day-number
+/// scale. `None` when there are fewer than six or the date is not three whole numbers: a line like
+/// that is not an epoch.
+fn epoch_seconds(f: &[f64]) -> Option<f64> {
+    let [y, m, d, hour, minute, second, ..] = *f else {
+        return None;
+    };
+    let (y, m, d) = (whole::<i32>(y)?, whole::<i32>(m)?, whole::<i32>(d)?);
+    Some(
+        (jdn(i64::from(y), i64::from(m), i64::from(d)) as f64) * 86_400.0
+            + hour * 3600.0
+            + minute * 60.0
+            + second,
+    )
 }
 
 pub(crate) fn parse_sat_id(tok: &str) -> Option<SatId> {
@@ -353,11 +370,9 @@ impl Sp3 {
                     .split_whitespace()
                     .filter_map(|t| t.parse().ok())
                     .collect();
-                if f.len() < 6 {
+                let Some(secs) = epoch_seconds(&f) else {
                     continue;
-                }
-                let (y, m, d) = (f[0] as i64, f[1] as i64, f[2] as i64);
-                let secs = (jdn(y, m, d) as f64) * 86_400.0 + f[3] * 3600.0 + f[4] * 60.0 + f[5];
+                };
                 let t = *t0.get_or_insert(secs);
                 epochs.push(secs - t);
                 // Extend every series by one absent slot (a record below fills it if present).
@@ -993,6 +1008,24 @@ mod tests {
             (clk - 999_998.0e-6).abs() < 1e-15,
             "999998 µs is a bias, not a sentinel: {clk}"
         );
+    }
+
+    /// An epoch line whose date is not three whole numbers is not an epoch.
+    ///
+    /// The date was cast to `i64`: a year of `1e30` saturated, and the day-number arithmetic then
+    /// overflowed. A fractional day was truncated to a different date.
+    #[test]
+    fn an_epoch_whose_date_is_not_whole_numbers_is_skipped() {
+        let text = "\
+            #dP2025  1  1  0  0  0.00000000       2 ORBIT IGS20 HLM  IGS\n\
+            *  2025  1  1  0  0  0.00000000\n\
+            PG01  16000.000000  -5000.000000  20000.000000\n\
+            *  1e30  1  1  0  0  0.00000000\n\
+            *  2025  1  1.5  0  0  0.00000000\n\
+            *  2025  1  1  0 15  0.00000000\n\
+            PG01  16100.000000  -5100.000000  20050.000000\n\
+            EOF\n";
+        assert_eq!(Sp3::parse(text).epochs, vec![0.0, 900.0]);
     }
 
     #[test]

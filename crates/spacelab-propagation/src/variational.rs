@@ -66,7 +66,7 @@ impl<const N: usize, const M: usize, F: ScalarSystem<N>> DynamicalSystem<M>
     for Variational<'_, N, F>
 {
     fn derivative(&self, t: f64, y: &[f64; M], dydt: &mut [f64; M]) {
-        assert!(M == N + N * N, "augmented dimension M must equal N + N²");
+        const { assert!(M == N + N * N, "augmented dimension M must equal N + N²") };
 
         // state, and its Jacobian A in one AD pass — value doubles as f(t, s).
         let mut s = [0.0; N];
@@ -90,12 +90,21 @@ impl<const N: usize, const M: usize, F: ScalarSystem<N>> DynamicalSystem<M>
 
 /// Build the augmented initial state `[y0; I]` of length `M = N + N²`.
 ///
-/// # Panics
+/// `M` is checked against `N + N²` when the function is instantiated: a call that names another `M`
+/// does not build.
 ///
-/// If `M != N + N²`.
+/// ```
+/// use spacelab_propagation::variational::augment;
+/// let _: [f64; 6] = augment::<2, 6>(&[1.0, 2.0]);
+/// ```
+///
+/// ```compile_fail
+/// use spacelab_propagation::variational::augment;
+/// let _: [f64; 5] = augment::<2, 5>(&[1.0, 2.0]);
+/// ```
 #[must_use]
 pub fn augment<const N: usize, const M: usize>(y0: &[f64; N]) -> [f64; M] {
-    assert!(M == N + N * N, "augmented dimension M must equal N + N²");
+    const { assert!(M == N + N * N, "augmented dimension M must equal N + N²") };
     let mut a = [0.0; M];
     a[..N].copy_from_slice(y0);
     for i in 0..N {
@@ -106,12 +115,10 @@ pub fn augment<const N: usize, const M: usize>(y0: &[f64; N]) -> [f64; M] {
 
 /// Extract the state `y` (first `N`) and the STM `Φ` (`N×N`, row-major) from an augmented vector.
 ///
-/// # Panics
-///
-/// If `M != N + N²`.
+/// `M` is checked against `N + N²` at compile time, as in [`augment`].
 #[must_use]
 pub fn split<const N: usize, const M: usize>(aug: &[f64; M]) -> ([f64; N], [[f64; N]; N]) {
-    assert!(M == N + N * N, "augmented dimension M must equal N + N²");
+    const { assert!(M == N + N * N, "augmented dimension M must equal N + N²") };
     let mut y = [0.0; N];
     y.copy_from_slice(&aug[..N]);
     let mut phi = [[0.0; N]; N];

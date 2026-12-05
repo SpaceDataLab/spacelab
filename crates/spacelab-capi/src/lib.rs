@@ -19,10 +19,12 @@
 //! and the whole of it runs inside `guard`, because a panic unwinding across the boundary is
 //! undefined behaviour rather than a crash you can debug.
 
-// The workspace forbids `unsafe_code`; a C ABI is raw pointers by construction, so this crate opts
-// out — see the note in `Cargo.toml`. Everything unsafe is confined to reading a caller's pointer
-// and writing a caller's out-parameter, both immediately after a null check.
-#![allow(unsafe_code)]
+// Everything unsafe is confined to reading a caller's pointer and writing a caller's out-parameter,
+// both immediately after a null check, and each block names the invariant it relies on.
+#![expect(
+    unsafe_code,
+    reason = "a C ABI is raw pointers by construction; this crate is the workspace's one opt-out"
+)]
 
 use core::ffi::{c_char, c_void};
 use std::cell::{Cell, RefCell};
@@ -608,7 +610,7 @@ fn check_count(who: &str, name: &str, n: usize, expected: usize) -> Result<(), i
 /// Generic over the integer because the ABI's counts are `size_t`, `uint32_t` and `uint64_t`
 /// according to what each one counts, and a cast at the call site would be a place to get it wrong.
 /// `Default` is zero for every integer type.
-fn check_nonzero<T: Default + PartialEq>(who: &str, name: &str, n: T) -> Result<(), i32> {
+fn check_nonzero<T: Default + PartialEq + Copy>(who: &str, name: &str, n: T) -> Result<(), i32> {
     if n == T::default() {
         return Err(fail(
             SL_ERR_INVALID_ARGUMENT,
@@ -692,6 +694,10 @@ pub unsafe extern "C" fn sl_teme_to_itrf(
 /// `in` points at one initialised `sl_state`; `out` is writable for one.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)] // a state, an epoch on two scales, and the five EOP quantities
+#[expect(
+    clippy::similar_names,
+    reason = "`dx_rad` and `dy_rad` are the IERS celestial-pole offsets dX and dY"
+)]
 pub unsafe extern "C" fn sl_gcrf_to_itrf(
     r#in: *const SlState,
     ut1_ns: i64,
@@ -1307,8 +1313,9 @@ pub unsafe extern "C" fn sl_sgp4_propagate_batch(
                 "sl_sgp4_propagate_batch: null pointer",
             );
         }
-        // SAFETY: checked non-null; the caller states the handle is live and the slice is `n` long.
+        // SAFETY: checked non-null; the caller states the handle is live.
         let sat = unsafe { &*sat };
+        // SAFETY: checked non-null; the caller states `minutes` is readable for `n` doubles.
         let offsets = unsafe { core::slice::from_raw_parts(minutes, n) };
 
         // Collected before anything is written, so that the documented "nothing was written on
@@ -1819,17 +1826,17 @@ pub unsafe extern "C" fn sl_soc_params_init(p: *mut SlSocParams) {
 }
 
 /// Earth's gravitational parameter, WGS 84's, the default the `_init` functions write. Mirrors
-/// `SL_MU_EARTH`; derivations/binding_defaults.mac reads both back.
+/// `SL_MU_EARTH`; `derivations/binding_defaults.mac` reads both back.
 const MU_EARTH: f64 = 3.986_004_418e14;
 
 /// WGS-84 equatorial radius, the default the `_init` functions write. Mirrors `SL_RE_EARTH`;
-/// derivations/binding_defaults.mac reads both back.
+/// `derivations/binding_defaults.mac` reads both back.
 const RE_EARTH: f64 = 6_378_137.0;
 
-/// Heliocentric gravitational parameter of DE405, m³/s² (derivations/binding_defaults.mac).
+/// Heliocentric gravitational parameter of DE405, m³/s² (`derivations/binding_defaults.mac`).
 const MU_SUN: f64 = 1.327_124_400_18e20;
 
-/// Selenocentric gravitational parameter of DE430, m³/s² (derivations/binding_defaults.mac).
+/// Selenocentric gravitational parameter of DE430, m³/s² (`derivations/binding_defaults.mac`).
 const MU_MOON: f64 = 4.902_800_066e12;
 
 /// The defining astronomical unit, metres (IAU 2012 Resolution B2).
@@ -3105,13 +3112,13 @@ pub unsafe extern "C" fn sl_gauss_newton(
             ]),
             status: Cell::new(SL_OK),
         };
-        let solved = solver.solve(&model, &start);
+        let outcome = solver.solve(&model, &start);
         // The callback's refusal outranks whatever the solver made of the rows it never got.
         if model.status.get() != SL_OK {
             return model.status.get();
         }
-        let (x, cov, report) = match solved {
-            Ok(solved) => solved,
+        let (x, cov, report) = match outcome {
+            Ok(estimate) => estimate,
             Err(e) => return fail(SL_ERR_DOMAIN, format!("{e}")),
         };
         let mut covariance = [0.0_f64; 36];
@@ -3406,7 +3413,7 @@ pub struct SlDraimParams {
 /// The inclination of the Draim patent's worked example, 33°, in radians. Written to full double
 /// precision rather than as `33.0_f64.to_radians()` so that the C and Python defaults are the same
 /// bits: the two would agree to the last place anyway, but "would" is not a test.
-/// derivations/binding_defaults.mac reads both back.
+/// `derivations/binding_defaults.mac` reads both back.
 const DRAIM_INCLINATION_RAD: f64 = 0.575_958_653_158_128_8;
 
 /// Fill `p` with the defaults documented in the header.
@@ -3588,8 +3595,9 @@ pub unsafe extern "C" fn sl_draim(
         if p.is_null() {
             return fail(SL_ERR_INVALID_ARGUMENT, "sl_draim: null params pointer");
         }
-        // SAFETY: checked non-null just above.
         let mut states = Vec::new();
+        // SAFETY: checked non-null just above; the caller states it points at one
+        // `sl_draim_params`.
         draim_of(unsafe { *p }).generate(|e| {
             let (r, v) = e.to_state();
             states.push(from_state(r, v));
@@ -3705,13 +3713,13 @@ pub unsafe extern "C" fn sl_alpha_characteristic(
     out: *mut f64,
 ) -> i32 {
     guard(|| {
+        const WHO: &str = "sl_alpha_characteristic";
         if states.is_null() || out.is_null() {
             return fail(
                 SL_ERR_INVALID_ARGUMENT,
                 "sl_alpha_characteristic: null pointer",
             );
         }
-        const WHO: &str = "sl_alpha_characteristic";
         if let Err(status) = check_alpha_inputs(WHO, n, mu, fold, tolerance_rad) {
             return status;
         }
@@ -4027,6 +4035,7 @@ pub unsafe extern "C" fn sl_sensor_init(s: *mut SlSensor, kind: i32) {
 
 /// Which of the two published fits a conversion is asking for. Named rather than a `bool`, because
 /// `true` at a call site says nothing about which altitude it is asking for.
+#[derive(Clone, Copy)]
 enum RefractionDirection {
     /// Saemundsson (1986), true to apparent.
     ToApparent,
@@ -4098,8 +4107,8 @@ pub unsafe extern "C" fn sl_refraction_apparent(
             temperature_k,
             RefractionDirection::ToApparent,
         ) {
-            // SAFETY: checked non-null; written only now that the answer exists.
             Ok(h) => {
+                // SAFETY: checked non-null; written only now that the answer exists.
                 unsafe { *out_apparent_rad = h };
                 SL_OK
             }
@@ -4133,8 +4142,8 @@ pub unsafe extern "C" fn sl_refraction_geometric(
             temperature_k,
             RefractionDirection::ToTrue,
         ) {
-            // SAFETY: checked non-null; written only now that the answer exists.
             Ok(h) => {
+                // SAFETY: checked non-null; written only now that the answer exists.
                 unsafe { *out_true_rad = h };
                 SL_OK
             }
@@ -4146,6 +4155,7 @@ pub unsafe extern "C" fn sl_refraction_geometric(
 /// Which way a direction is being carried across the aberration map. Named rather than a `bool`, for
 /// the reason `RefractionDirection` is: at the call site `true` says nothing about which direction
 /// the caller holds and which one they want.
+#[derive(Clone, Copy)]
 enum AberrationDirection {
     /// Natural to apparent — predicting what a moving observer will see.
     ToApparent,
@@ -4240,8 +4250,8 @@ pub unsafe extern "C" fn sl_aberration_apply(
         // SAFETY: both checked non-null just above.
         let (v, u) = unsafe { (to_vec3(*velocity_mps), to_vec3(*natural)) };
         match aberrate(WHO, v, u, "natural", AberrationDirection::ToApparent) {
-            // SAFETY: checked non-null; written only now that the answer exists.
             Ok(apparent) => {
+                // SAFETY: checked non-null; written only now that the answer exists.
                 unsafe { *out_apparent = from_vec3(apparent) };
                 SL_OK
             }
@@ -4268,8 +4278,8 @@ pub unsafe extern "C" fn sl_aberration_remove(
         // SAFETY: both checked non-null just above.
         let (v, u) = unsafe { (to_vec3(*velocity_mps), to_vec3(*apparent)) };
         match aberrate(WHO, v, u, "apparent", AberrationDirection::ToNatural) {
-            // SAFETY: checked non-null; written only now that the answer exists.
             Ok(natural) => {
+                // SAFETY: checked non-null; written only now that the answer exists.
                 unsafe { *out_natural = from_vec3(natural) };
                 SL_OK
             }
@@ -4384,10 +4394,10 @@ pub unsafe extern "C" fn sl_grid_cells(
     out_len: *mut usize,
 ) -> i32 {
     guard(|| {
+        const WHO: &str = "sl_grid_cells";
         if lats_rad.is_null() || lons_rad.is_null() {
             return fail(SL_ERR_INVALID_ARGUMENT, "sl_grid_cells: null pointer");
         }
-        const WHO: &str = "sl_grid_cells";
         if let Err(status) = check_nonzero(WHO, "lat_count", lat_count)
             .and_then(|()| check_nonzero(WHO, "lon_count", lon_count))
         {
@@ -4592,10 +4602,10 @@ pub unsafe extern "C" fn sl_figures_of_merit(
     out: *mut SlConstellationFom,
 ) -> i32 {
     guard(|| {
+        const WHO: &str = "sl_figures_of_merit";
         if cells.is_null() || out.is_null() {
             return fail(SL_ERR_INVALID_ARGUMENT, "sl_figures_of_merit: null pointer");
         }
-        const WHO: &str = "sl_figures_of_merit";
         if let Err(status) = check_nonzero(WHO, "n", n) {
             return status;
         }
@@ -5711,12 +5721,12 @@ pub unsafe extern "C" fn sl_igrf_field_ecef(
     out_tesla: *mut SlVec3,
 ) -> i32 {
     guard(|| {
+        const WHO: &str = "sl_igrf_field_ecef";
         if position_m.is_null() || out_tesla.is_null() {
             return fail(SL_ERR_INVALID_ARGUMENT, "sl_igrf_field_ecef: null pointer");
         }
         // SAFETY: checked non-null just above.
         let r = unsafe { *position_m };
-        const WHO: &str = "sl_igrf_field_ecef";
         if let Err(status) = check_all_finite(WHO, "position_m", &[r.x, r.y, r.z])
             .and_then(|()| check_finite(WHO, "year", year))
         {
@@ -5745,6 +5755,10 @@ pub unsafe extern "C" fn sl_igrf_field_ecef(
 ///
 /// # Safety
 /// `alpha` and `beta` are each readable for four `double`; `out_metres` is writable for one.
+#[expect(
+    clippy::doc_markdown,
+    reason = "NavIC is the constellation's name, not an identifier"
+)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sl_klobuchar_iono_delay(
     system: i32,
@@ -6182,6 +6196,10 @@ pub struct SlDensityObservation {
 }
 
 /// `sl_space_weather_day`: one day of a CelesTrak `SW-All.csv`.
+#[expect(
+    clippy::doc_markdown,
+    reason = "CelesTrak is the provider's name, not an identifier"
+)]
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct SlSpaceWeatherDay {
@@ -6521,6 +6539,10 @@ fn sdtm1_storm_response(history: &[f64], cadence_s: f64) -> f64 {
 ///
 /// # Safety
 /// `history` is readable for `n` doubles.
+#[expect(
+    clippy::doc_markdown,
+    reason = "CelesTrak is the provider's name, not an identifier"
+)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sl_sdtm1_storm_response(
     history: *const f64,
@@ -6738,6 +6760,11 @@ fn sdtm1_solar_wind_storm_response(ap60: &[f64], speed: &[f64], by: &[f64], bz: 
 ///
 /// # Safety
 /// `ap60`, `speed_km_s`, `by_nt` and `bz_nt` are each readable for `n` doubles.
+#[expect(
+    clippy::similar_names,
+    clippy::many_single_char_names,
+    reason = "`by_nt` and `bz_nt` are the GSM field components By and Bz; `a`, `v`, `y`, `z` are the four series borrowed for one call"
+)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sl_sdtm1_solar_wind_storm_response(
     ap60: *const f64,
@@ -7104,6 +7131,10 @@ pub unsafe extern "C" fn sl_space_weather_drivers(
 ///
 /// # Safety
 /// `csv_text` is readable for `text_len` bytes and `out` writable for seven doubles.
+#[expect(
+    clippy::doc_markdown,
+    reason = "CelesTrak is the provider's name, not an identifier"
+)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sl_space_weather_ap_array(
     csv_text: *const c_char,
@@ -7148,6 +7179,10 @@ pub unsafe extern "C" fn sl_space_weather_ap_array(
 /// # Safety
 /// `csv_text` is readable for `text_len` bytes; `out` is null or writable for `cap`
 /// `sl_space_weather_day`; `out_len` is writable for one `size_t`.
+#[expect(
+    clippy::doc_markdown,
+    reason = "CelesTrak is the provider's name, not an identifier"
+)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sl_space_weather_days(
     csv_text: *const c_char,
@@ -7345,6 +7380,10 @@ pub unsafe extern "C" fn sl_density_correction_fit(
 /// # Safety
 /// `samples` is readable for `n` `sl_density_sample`; `out` is null or writable for `cap` doubles;
 /// `out_len` is writable for one `size_t`.
+#[expect(
+    clippy::similar_names,
+    reason = "`n_lat` and `n_lst` count the latitude and local-solar-time cells"
+)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sl_density_grid_snapshot(
     samples: *const SlDensitySample,
@@ -7959,6 +7998,11 @@ pub unsafe extern "C" fn sl_ephemeris_drag_sdtm1(
 /// `sl_sdtm1_drag`; `ap60`, `speed_km_s`, `by_nt` and `bz_nt` are each readable for `n` doubles;
 /// `out` is writable for one pointer.
 #[allow(clippy::too_many_arguments)] // the arc, its frame, the record, four series and the handle
+#[expect(
+    clippy::similar_names,
+    clippy::many_single_char_names,
+    reason = "`by_nt` and `bz_nt` are the GSM field components By and Bz; `d` is the drag record and `a`, `v`, `y`, `z` the four series borrowed for one call"
+)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sl_ephemeris_drag_sdtm1_solar_wind(
     r#in: *const SlState,
@@ -8204,6 +8248,11 @@ pub unsafe extern "C" fn sl_ephemeris_geopotential_tide(
             },
             rotate: rotate_tide,
             step2: move |t: f64| {
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    reason = "`t` is a stage time on the arc; nanoseconds fill an `i128` only past \
+                              1.7e29 s, 5e21 years from the epoch"
+                )]
                 let dt_ns = (t * 1e9).round() as i128;
                 let tt = Epoch::<Tt>::from_ns_since_j2000(epoch_tt_ns + dt_ns);
                 let ut1 = Epoch::<Ut1>::from_ns_since_j2000(epoch_ut1_ns + dt_ns);
@@ -8215,6 +8264,11 @@ pub unsafe extern "C" fn sl_ephemeris_geopotential_tide(
                     spacelab_fa::fundamental::fad03(tc),
                     spacelab_fa::fundamental::faom03(tc),
                 ];
+                #[expect(
+                    clippy::cast_precision_loss,
+                    reason = "a double holds nanoseconds since J2000 to under 1 µs for a century \
+                              either side, and the pole tides read their epoch in years"
+                )]
                 let t_j2000 = (epoch_tt_ns + dt_ns) as f64 / 1e9;
                 let mut s = step2_corrections(spacelab_fa::gmst82(ut1).radians(), delaunay);
                 let pole = MeanPole::Secular2018;
@@ -8335,7 +8389,9 @@ pub unsafe extern "C" fn sl_ephemeris_j2_itrf_series(
         if r#in.is_null() || series.is_null() || out.is_null() {
             return fail(SL_ERR_INVALID_ARGUMENT, format!("{WHO}: null pointer"));
         }
-        if let Err(status) = check_arc(WHO, t1_seconds, tolerance) {
+        if let Err(status) = check_arc(WHO, t1_seconds, tolerance)
+            .and_then(|()| check_finite(WHO, "tt_minus_utc_s", tt_minus_utc_s))
+        {
             return status;
         }
         if let Err(status) = check_at_least(WHO, "n", n, 2) {
@@ -8351,12 +8407,17 @@ pub unsafe extern "C" fn sl_ephemeris_j2_itrf_series(
         let epoch_utc_ns = i128::from(epoch_utc_ns);
         let rotate = move |t: f64| {
             let dut1 = lerp_at(&rows, |s| s.dut1_seconds, t);
-            let tt = Epoch::<Tt>::from_ns_since_j2000(
-                epoch_utc_ns + ((t + tt_minus_utc_s) * 1e9).round() as i128,
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "`tt_minus_utc_s` and every `dut1_seconds` are finite by the checks above; \
+                          nanoseconds fill an `i128` only past 1.7e29 s, 5e21 years from the epoch"
+            )]
+            let (tt_ns, ut1_ns) = (
+                ((t + tt_minus_utc_s) * 1e9).round() as i128,
+                ((t + dut1) * 1e9).round() as i128,
             );
-            let ut1 = Epoch::<Ut1>::from_ns_since_j2000(
-                epoch_utc_ns + ((t + dut1) * 1e9).round() as i128,
-            );
+            let tt = Epoch::<Tt>::from_ns_since_j2000(epoch_utc_ns + tt_ns);
+            let ut1 = Epoch::<Ut1>::from_ns_since_j2000(epoch_utc_ns + ut1_ns);
             frames_gcrf_to_itrf(
                 ut1,
                 tt,
@@ -8609,7 +8670,7 @@ pub unsafe extern "C" fn sl_propagate_j2_precision(
                 let mut x = r0.map(DoubleDouble::from_f64);
                 let mut v = v0.map(DoubleDouble::from_f64);
                 yoshida8_scalar(&accel, &mut x, &mut v, dt_seconds, steps);
-                (x.map(|c| c.value()), v.map(|c| c.value()))
+                (x.map(Scalar::value), v.map(Scalar::value))
             }
         };
         // SAFETY: checked non-null; written only now that the answer exists.
@@ -9290,6 +9351,7 @@ pub unsafe extern "C" fn sl_capon_spectrum(
 ) -> i32 {
     guard(|| {
         const WHO: &str = "sl_capon_spectrum";
+        // SAFETY: forwarding the caller's own contract; `borrow_tomo` checks each pointer for null.
         let inputs = match unsafe {
             borrow_tomo(
                 WHO,
@@ -9336,6 +9398,7 @@ pub unsafe extern "C" fn sl_bartlett_spectrum(
 ) -> i32 {
     guard(|| {
         const WHO: &str = "sl_bartlett_spectrum";
+        // SAFETY: forwarding the caller's own contract; `borrow_tomo` checks each pointer for null.
         let inputs = match unsafe {
             borrow_tomo(
                 WHO,
@@ -9446,6 +9509,8 @@ pub unsafe extern "C" fn sl_sl1mmer(
 ) -> i32 {
     guard(|| {
         const WHO: &str = "sl_sl1mmer";
+        // SAFETY: forwarding the caller's own contract; `borrow_sl1mmer` checks each pointer for
+        // null.
         let inputs = match unsafe {
             borrow_sl1mmer(
                 WHO,
@@ -9502,6 +9567,8 @@ pub unsafe extern "C" fn sl_sl1mmer_spectrum(
 ) -> i32 {
     guard(|| {
         const WHO: &str = "sl_sl1mmer_spectrum";
+        // SAFETY: forwarding the caller's own contract; `borrow_sl1mmer` checks each pointer for
+        // null.
         let inputs = match unsafe {
             borrow_sl1mmer(
                 WHO,
@@ -14003,7 +14070,12 @@ pub unsafe extern "C" fn sl_worst_principal_axis(
             return fail(SL_ERR_COMPUTE, format!("{WHO}: the binding axis vanished"));
         };
         let published = to_delay_margin(&worst);
-        if published.seconds != margin.seconds() {
+        #[expect(
+            clippy::float_cmp,
+            reason = "the two are one computation reached two ways; any difference at all is the defect"
+        )]
+        let disagrees = published.seconds != margin.seconds();
+        if disagrees {
             return fail(
                 SL_ERR_COMPUTE,
                 format!("{WHO}: the binding axis disagrees with its own margin"),
@@ -14065,6 +14137,10 @@ unsafe fn write_flat<const COLS: usize, const ROWS: usize>(m: &[[f64; COLS]; ROW
 /// `a` and `q` are readable for `n·n`, `r` for `m·m`, `b` for `n·m`; `out_gain` is null or
 /// writable for `m·n`, `out_riccati` null or writable for `n·n`, `out_residual` null or writable
 /// for one `double`.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "`a`, `b`, `q`, `r`, `n`, `m` are the LQR problem's standard symbols, as the header names them"
+)]
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn sl_lqr(
@@ -14123,6 +14199,10 @@ pub unsafe extern "C" fn sl_lqr(
 }
 
 /// One of the four `(n, m)` shapes this ABI instantiates the const-generic solver for.
+#[expect(
+    clippy::unnested_or_patterns,
+    reason = "one pattern per instantiated shape, in the order the refusal names them"
+)]
 fn check_lqr_shape(who: &str, n: usize, m: usize) -> Result<(), i32> {
     if matches!((n, m), (2, 1) | (3, 1) | (4, 2) | (6, 3)) {
         return Ok(());
@@ -14302,6 +14382,9 @@ pub unsafe extern "C" fn sl_laplacian_spectrum(
 ) -> i32 {
     guard(|| {
         const WHO: &str = "sl_laplacian_spectrum";
+        fn spectrum<const N: usize>(who: &str, a: &[f64]) -> Result<Vec<f64>, i32> {
+            Ok(to_graph::<N>(who, a)?.laplacian_spectrum().to_vec())
+        }
         if out.is_null() {
             return fail(SL_ERR_INVALID_ARGUMENT, format!("{WHO}: null pointer"));
         }
@@ -14310,9 +14393,6 @@ pub unsafe extern "C" fn sl_laplacian_spectrum(
             Ok(a) => a,
             Err(status) => return status,
         };
-        fn spectrum<const N: usize>(who: &str, a: &[f64]) -> Result<Vec<f64>, i32> {
-            Ok(to_graph::<N>(who, a)?.laplacian_spectrum().to_vec())
-        }
         let values = match agents {
             2 => spectrum::<2>(WHO, &a),
             3 => spectrum::<3>(WHO, &a),
@@ -14366,6 +14446,9 @@ pub unsafe extern "C" fn sl_algebraic_connectivity(
 ) -> i32 {
     guard(|| {
         const WHO: &str = "sl_algebraic_connectivity";
+        fn connectivity<const N: usize>(who: &str, a: &[f64]) -> Result<f64, i32> {
+            Ok(to_graph::<N>(who, a)?.algebraic_connectivity())
+        }
         if out.is_null() {
             return fail(SL_ERR_INVALID_ARGUMENT, format!("{WHO}: null pointer"));
         }
@@ -14374,9 +14457,6 @@ pub unsafe extern "C" fn sl_algebraic_connectivity(
             Ok(a) => a,
             Err(status) => return status,
         };
-        fn connectivity<const N: usize>(who: &str, a: &[f64]) -> Result<f64, i32> {
-            Ok(to_graph::<N>(who, a)?.algebraic_connectivity())
-        }
         let value = match agents {
             2 => connectivity::<2>(WHO, &a),
             3 => connectivity::<3>(WHO, &a),
@@ -14413,6 +14493,17 @@ pub unsafe extern "C" fn sl_consensus_delay_bound(
 ) -> i32 {
     guard(|| {
         const WHO: &str = "sl_consensus_delay_bound";
+        fn bound<const N: usize>(who: &str, a: &[f64], protocol: Protocol) -> Result<f64, i32> {
+            let graph = to_graph::<N>(who, a)?;
+            // The bound does not read the delay, so any admissible one produces the same answer.
+            let net = ConsensusNetwork::new(graph, protocol, 1.0).ok_or_else(|| {
+                fail(
+                    SL_ERR_COMPUTE,
+                    format!("{who}: 1 s was refused as a link delay"),
+                )
+            })?;
+            Ok(net.delay_bound().seconds())
+        }
         if out.is_null() {
             return fail(SL_ERR_INVALID_ARGUMENT, format!("{WHO}: null pointer"));
         }
@@ -14425,17 +14516,6 @@ pub unsafe extern "C" fn sl_consensus_delay_bound(
             Ok(a) => a,
             Err(status) => return status,
         };
-        fn bound<const N: usize>(who: &str, a: &[f64], protocol: Protocol) -> Result<f64, i32> {
-            let graph = to_graph::<N>(who, a)?;
-            // The bound does not read the delay, so any admissible one produces the same answer.
-            let net = ConsensusNetwork::new(graph, protocol, 1.0).ok_or_else(|| {
-                fail(
-                    SL_ERR_COMPUTE,
-                    format!("{who}: 1 s was refused as a link delay"),
-                )
-            })?;
-            Ok(net.delay_bound().seconds())
-        }
         let value = match agents {
             2 => bound::<2>(WHO, &a, protocol),
             3 => bound::<3>(WHO, &a, protocol),
@@ -14471,6 +14551,9 @@ pub unsafe extern "C" fn sl_consensus_disagreement(
 ) -> i32 {
     guard(|| {
         const WHO: &str = "sl_consensus_disagreement";
+        fn spread<const N: usize>(x: &[f64]) -> f64 {
+            ConsensusNetwork::<N>::disagreement(&to_rows::<N, 1>(x)[0])
+        }
         if state.is_null() || out.is_null() {
             return fail(SL_ERR_INVALID_ARGUMENT, format!("{WHO}: null pointer"));
         }
@@ -14479,9 +14562,6 @@ pub unsafe extern "C" fn sl_consensus_disagreement(
         }
         // SAFETY: checked non-null; the caller states it is readable for `agents`.
         let x = unsafe { core::slice::from_raw_parts(state, agents) };
-        fn spread<const N: usize>(x: &[f64]) -> Result<f64, i32> {
-            Ok(ConsensusNetwork::<N>::disagreement(&to_rows::<N, 1>(x)[0]))
-        }
         let value = match agents {
             2 => spread::<2>(x),
             3 => spread::<3>(x),
@@ -14494,10 +14574,6 @@ pub unsafe extern "C" fn sl_consensus_disagreement(
             10 => spread::<10>(x),
             11 => spread::<11>(x),
             _ => spread::<12>(x),
-        };
-        let value = match value {
-            Ok(value) => value,
-            Err(status) => return status,
         };
         // SAFETY: checked non-null above.
         unsafe { *out = value };
@@ -14747,15 +14823,15 @@ pub unsafe extern "C" fn sl_laplacian_modes(
 ) -> i32 {
     guard(|| {
         const WHO: &str = "sl_laplacian_modes";
+        fn eigen<const N: usize>(who: &str, a: &[f64]) -> Result<(Vec<f64>, Vec<f64>), i32> {
+            let (values, modes) = to_graph::<N>(who, a)?.laplacian_eigen();
+            Ok((values.to_vec(), modes.concat()))
+        }
         // SAFETY: the caller states `adjacency` is readable for `agents · agents`.
         let a = match unsafe { read_adjacency(WHO, adjacency, agents) } {
             Ok(a) => a,
             Err(status) => return status,
         };
-        fn eigen<const N: usize>(who: &str, a: &[f64]) -> Result<(Vec<f64>, Vec<f64>), i32> {
-            let (values, modes) = to_graph::<N>(who, a)?.laplacian_eigen();
-            Ok((values.to_vec(), modes.concat()))
-        }
         let pair = match agents {
             2 => eigen::<2>(WHO, &a),
             3 => eigen::<3>(WHO, &a),
@@ -14798,14 +14874,6 @@ pub unsafe extern "C" fn sl_graph_is_connected(
 ) -> i32 {
     guard(|| {
         const WHO: &str = "sl_graph_is_connected";
-        if out.is_null() {
-            return fail(SL_ERR_INVALID_ARGUMENT, format!("{WHO}: null pointer"));
-        }
-        // SAFETY: the caller states `adjacency` is readable for `agents · agents`.
-        let a = match unsafe { read_adjacency(WHO, adjacency, agents) } {
-            Ok(a) => a,
-            Err(status) => return status,
-        };
         // `Graph::new` refuses a disconnected graph, and `is_connected` is only reachable
         // through it — so the answer this entry point exists to give arrives as that refusal, and
         // reading it is the whole of the function. Every other `GraphError` stays a refusal: a
@@ -14820,6 +14888,14 @@ pub unsafe extern "C" fn sl_graph_is_connected(
                 )),
             }
         }
+        if out.is_null() {
+            return fail(SL_ERR_INVALID_ARGUMENT, format!("{WHO}: null pointer"));
+        }
+        // SAFETY: the caller states `adjacency` is readable for `agents · agents`.
+        let a = match unsafe { read_adjacency(WHO, adjacency, agents) } {
+            Ok(a) => a,
+            Err(status) => return status,
+        };
         let verdict = match agents {
             2 => connected::<2>(WHO, &a),
             3 => connected::<3>(WHO, &a),
@@ -14855,6 +14931,9 @@ pub unsafe extern "C" fn sl_characteristic_polynomial(
 ) -> i32 {
     guard(|| {
         const WHO: &str = "sl_characteristic_polynomial";
+        fn coefficients<const N: usize>(m: &[f64]) -> Vec<f64> {
+            control_characteristic_polynomial(&to_rows::<N, N>(m)).to_vec()
+        }
         if m.is_null() || out.is_null() {
             return fail(SL_ERR_INVALID_ARGUMENT, format!("{WHO}: null pointer"));
         }
@@ -14865,9 +14944,6 @@ pub unsafe extern "C" fn sl_characteristic_polynomial(
         let entries = unsafe { core::slice::from_raw_parts(m, n * n) };
         if let Err(status) = check_all_finite(WHO, "m", entries) {
             return status;
-        }
-        fn coefficients<const N: usize>(m: &[f64]) -> Vec<f64> {
-            control_characteristic_polynomial(&to_rows::<N, N>(m)).to_vec()
         }
         let c = match n {
             2 => coefficients::<2>(entries),
@@ -14890,6 +14966,26 @@ pub unsafe extern "C" fn sl_characteristic_polynomial(
 
 #[cfg(test)]
 mod tests {
+    #![expect(
+        clippy::expect_used,
+        clippy::unwrap_used,
+        reason = "a test fails loudly on a case that does not hold"
+    )]
+    #![expect(
+        clippy::unreadable_literal,
+        reason = "the reference states are pasted digit for digit from the run that printed them"
+    )]
+    #![expect(
+        clippy::too_many_lines,
+        reason = "a test walks one entry point's whole contract, its refusals included"
+    )]
+    #![expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_precision_loss,
+        reason = "the casts here are of small counts, ASCII bytes and a nanosecond difference under \
+                  2^53, each exact in the type it lands in"
+    )]
     use super::*;
     use spacelab_estimation::SOLAR_RADIUS;
 
@@ -15289,8 +15385,8 @@ mod tests {
         let (xp, yp, dx, dy, lod) = (1.2e-7, -3.4e-7, 5.6e-10, -7.8e-10, 1.5e-3);
 
         let mut teme = state([0.0; 3], [0.0; 3]);
-        // SAFETY: both pointers are to locals of the right type.
         assert_eq!(
+            // SAFETY: both pointers are to locals of the right type.
             unsafe { sl_teme_to_itrf(&raw const s, ut1_ns, tt_ns, xp, yp, lod, &raw mut teme) },
             SL_OK
         );
@@ -15374,8 +15470,8 @@ mod tests {
             y: 0.0,
             z: 0.0,
         };
-        // SAFETY: both pointers are to locals of the right type.
         assert_eq!(
+            // SAFETY: both pointers are to locals of the right type.
             unsafe { sl_geodetic_to_itrf(&raw const g, &raw mut r) },
             SL_OK
         );
@@ -15392,8 +15488,8 @@ mod tests {
             longitude_rad: 0.0,
             height_m: 0.0,
         };
-        // SAFETY: both pointers are to locals of the right type.
         assert_eq!(
+            // SAFETY: both pointers are to locals of the right type.
             unsafe { sl_itrf_to_geodetic(&raw const r, &raw mut back) },
             SL_OK
         );
@@ -15427,8 +15523,8 @@ mod tests {
             y: 0.0,
             z: 0.0,
         };
-        // SAFETY: both pointers are to locals of the right type.
         assert_eq!(
+            // SAFETY: both pointers are to locals of the right type.
             unsafe { sl_itrf_to_geodetic(&raw const inside, &raw mut back) },
             SL_ERR_COMPUTE
         );
@@ -15458,8 +15554,8 @@ mod tests {
 
         let l1 = std::ffi::CString::new(LINE1).expect("no interior NUL");
         let l2 = std::ffi::CString::new(LINE2).expect("no interior NUL");
-        // SAFETY: NUL-terminated strings and a local out pointer.
         assert_eq!(
+            // SAFETY: NUL-terminated strings and a local out pointer.
             unsafe { sl_sgp4_open(l1.as_ptr(), l2.as_ptr(), &raw mut handle) },
             SL_OK
         );
@@ -15471,8 +15567,8 @@ mod tests {
         let mut singles = Vec::new();
         for &m in &offsets {
             let mut got = state([0.0; 3], [0.0; 3]);
-            // SAFETY: a live handle and a local out pointer.
             assert_eq!(
+                // SAFETY: a live handle and a local out pointer.
                 unsafe { sl_sgp4_propagate_at(handle, m, &raw mut got) },
                 SL_OK
             );
@@ -15729,8 +15825,8 @@ mod tests {
         let start = leo();
         let tof = 1_800.0;
         let mut arrival = state([0.0; 3], [0.0; 3]);
-        // SAFETY: both pointers are to locals of the right type.
         assert_eq!(
+            // SAFETY: both pointers are to locals of the right type.
             unsafe { sl_kepler_propagate(&raw const start, MU_EARTH, tof, &raw mut arrival) },
             SL_OK
         );
@@ -16189,8 +16285,8 @@ mod tests {
             raan_span_rad: 0.0,
             inter_plane_phase_rad: 0.0,
         };
-        // SAFETY: both pointers are to locals of the right type.
         assert_eq!(
+            // SAFETY: both pointers are to locals of the right type.
             unsafe { sl_street_of_coverage_geometry(&raw const p, &raw mut g) },
             SL_OK
         );
@@ -16216,8 +16312,8 @@ mod tests {
         // A footprint that reaches nowhere: the minimum elevation is the zenith, so no satellite
         // covers any ground and no number of them tiles a street.
         p.min_elevation_rad = core::f64::consts::FRAC_PI_2;
-        // SAFETY: both pointers are to locals of the right type.
         assert_eq!(
+            // SAFETY: both pointers are to locals of the right type.
             unsafe { sl_street_of_coverage_geometry(&raw const p, &raw mut g) },
             SL_ERR_DOMAIN,
         );
@@ -16516,8 +16612,8 @@ mod tests {
         let start = leo();
         let span = 5_400.0;
         let mut handle: *mut SlEphemeris = core::ptr::null_mut();
-        // SAFETY: a local state and a local out pointer.
         assert_eq!(
+            // SAFETY: a local state and a local out pointer.
             unsafe {
                 sl_ephemeris_j2(
                     &raw const start,
@@ -16533,16 +16629,16 @@ mod tests {
         assert!(!handle.is_null());
 
         let (mut t0, mut t1) = (f64::NAN, f64::NAN);
-        // SAFETY: a live handle and two local out pointers.
         assert_eq!(
+            // SAFETY: a live handle and two local out pointers.
             unsafe { sl_ephemeris_span(handle, &raw mut t0, &raw mut t1) },
             SL_OK
         );
         assert_eq!((t0, t1), (0.0, span));
 
         let (mut accepted, mut rejected) = (0_u32, 0_u32);
-        // SAFETY: a live handle and two local out pointers.
         assert_eq!(
+            // SAFETY: a live handle and two local out pointers.
             unsafe { sl_ephemeris_step_counts(handle, &raw mut accepted, &raw mut rejected) },
             SL_OK
         );
@@ -16577,8 +16673,8 @@ mod tests {
         // The batch is the singles, exactly, and the loop is only there to save the crossings.
         let times = [0.0, 900.0, 2_700.0, span];
         let mut batch = [state([0.0; 3], [0.0; 3]); 4];
-        // SAFETY: a live handle, a local array of four epochs and a local array of four states.
         assert_eq!(
+            // SAFETY: a live handle, a local array of four epochs and a local array of four states.
             unsafe { sl_ephemeris_sample(handle, times.as_ptr(), times.len(), batch.as_mut_ptr()) },
             SL_OK
         );
@@ -16602,8 +16698,8 @@ mod tests {
     fn an_ephemeris_refuses_to_extrapolate() {
         let start = leo();
         let mut handle: *mut SlEphemeris = core::ptr::null_mut();
-        // SAFETY: a local state and a local out pointer.
         assert_eq!(
+            // SAFETY: a local state and a local out pointer.
             unsafe {
                 sl_ephemeris_j2(
                     &raw const start,
@@ -16620,8 +16716,8 @@ mod tests {
         let mut got = state([1.0; 3], [2.0; 3]);
         let sentinel = got;
         for &t in &[-1.0, 600.001, f64::NAN] {
-            // SAFETY: a live handle and a local out pointer.
             assert_eq!(
+                // SAFETY: a live handle and a local out pointer.
                 unsafe { sl_ephemeris_at(handle, t, &raw mut got) },
                 SL_ERR_DOMAIN,
                 "t = {t} is off the span"
@@ -16631,8 +16727,8 @@ mod tests {
 
         let times = [0.0, 300.0, 900.0];
         let mut batch = [sentinel; 3];
-        // SAFETY: a live handle and local arrays of three.
         assert_eq!(
+            // SAFETY: a live handle and local arrays of three.
             unsafe { sl_ephemeris_sample(handle, times.as_ptr(), times.len(), batch.as_mut_ptr()) },
             SL_ERR_DOMAIN,
             "one bad epoch refuses the whole batch"
@@ -16652,8 +16748,8 @@ mod tests {
     fn the_geopotential_ephemeris_is_the_embedded_model() {
         let start = leo();
         let mut handle: *mut SlEphemeris = core::ptr::null_mut();
-        // SAFETY: a local state and a local out pointer.
         assert_eq!(
+            // SAFETY: a local state and a local out pointer.
             unsafe {
                 sl_ephemeris_geopotential(
                     &raw const start,
@@ -16671,8 +16767,8 @@ mod tests {
             "a refused call must not hand back a handle"
         );
 
-        // SAFETY: a local state and a local out pointer.
         assert_eq!(
+            // SAFETY: a local state and a local out pointer.
             unsafe {
                 sl_ephemeris_geopotential(&raw const start, 600.0, 8, 0.3, 1e-9, &raw mut handle)
             },
@@ -16681,8 +16777,8 @@ mod tests {
         assert!(!handle.is_null());
 
         let mut got = state([0.0; 3], [0.0; 3]);
-        // SAFETY: a live handle and a local out pointer.
         assert_eq!(
+            // SAFETY: a live handle and a local out pointer.
             unsafe { sl_ephemeris_at(handle, 600.0, &raw mut got) },
             SL_OK
         );
@@ -16715,8 +16811,8 @@ mod tests {
     fn the_ephemeris_constructors_refuse_an_empty_span() {
         let start = leo();
         let mut handle: *mut SlEphemeris = core::ptr::null_mut();
-        // SAFETY: a local state and a local out pointer.
         assert_eq!(
+            // SAFETY: a local state and a local out pointer.
             unsafe {
                 sl_ephemeris_j2(
                     &raw const start,
@@ -16729,15 +16825,15 @@ mod tests {
             },
             SL_ERR_INVALID_ARGUMENT
         );
-        // SAFETY: a local state and a local out pointer.
         assert_eq!(
+            // SAFETY: a local state and a local out pointer.
             unsafe {
                 sl_ephemeris_geopotential(&raw const start, f64::NAN, 4, 0.0, 1e-9, &raw mut handle)
             },
             SL_ERR_INVALID_ARGUMENT
         );
-        // SAFETY: a local state and a local out pointer.
         assert_eq!(
+            // SAFETY: a local state and a local out pointer.
             unsafe {
                 sl_ephemeris_geopotential(&raw const start, 600.0, 4, 0.0, 0.0, &raw mut handle)
             },
@@ -16760,8 +16856,8 @@ mod tests {
             y: 0.0,
             z: 0.0,
         };
-        // SAFETY: two local values.
         assert_eq!(
+            // SAFETY: two local values.
             unsafe { sl_geopotential_acceleration(12, &raw const r, &raw mut got) },
             SL_OK
         );
@@ -16770,8 +16866,8 @@ mod tests {
             .acceleration(0.0, &to_three(r), &[0.0_f64; 3]);
         assert_eq!([got.x, got.y, got.z], want);
 
-        // SAFETY: two local values.
         assert_eq!(
+            // SAFETY: two local values.
             unsafe {
                 sl_geopotential_acceleration(
                     MODEL_MAX_DEGREE as u32 + 1,
@@ -16806,8 +16902,8 @@ mod tests {
         }
         assert!(got[3].y > 0.0 && got[4].y < 0.0, "L4 leads and L5 trails");
 
-        // SAFETY: a local array of five.
         assert_eq!(
+            // SAFETY: a local array of five.
             unsafe { sl_libration_points(1.5, got.as_mut_ptr()) },
             SL_ERR_DOMAIN,
             "a mass ratio outside (0, 1) is not a system"
@@ -16815,8 +16911,8 @@ mod tests {
         // The interval is open at both ends, and both ends are asked for: at 0 and at 1 one of the
         // primaries has no mass, which is a two-body problem wearing a three-body interface.
         for degenerate in [0.0, 1.0] {
-            // SAFETY: a local array of five.
             assert_eq!(
+                // SAFETY: a local array of five.
                 unsafe { sl_libration_points(degenerate, got.as_mut_ptr()) },
                 SL_ERR_DOMAIN,
                 "a mass ratio of {degenerate} is not a system"
@@ -16829,8 +16925,8 @@ mod tests {
     fn the_richardson_halo_binding_is_its_crate_function() {
         let mu = 0.012_150_584_460_351;
         let mut got = state([0.0; 3], [0.0; 3]);
-        // SAFETY: a local out pointer.
         assert_eq!(
+            // SAFETY: a local out pointer.
             unsafe { sl_richardson_halo(1, 0.002, true, mu, &raw mut got) },
             SL_OK
         );
@@ -16843,8 +16939,8 @@ mod tests {
 
         // L2 is the other one the third-order theory covers; L3 and 0 are not points it can answer
         // for, and each is a domain error rather than an off-by-one into the wrong orbit.
-        // SAFETY: a local out pointer.
         assert_eq!(
+            // SAFETY: a local out pointer.
             unsafe { sl_richardson_halo(2, 0.002, true, mu, &raw mut got) },
             SL_OK
         );
@@ -16853,8 +16949,8 @@ mod tests {
             from_six(richardson_halo_guess(Cr3bp { mu }, 1, 0.002, true).expect("L2 has a guess"))
         );
         for li in [0, 3, 9] {
-            // SAFETY: a local out pointer.
             assert_eq!(
+                // SAFETY: a local out pointer.
                 unsafe { sl_richardson_halo(li, 0.002, true, mu, &raw mut got) },
                 SL_ERR_DOMAIN,
                 "L{li} has no third-order guess"
@@ -17148,8 +17244,8 @@ mod tests {
             Err(SL_ERR_INVALID_ARGUMENT)
         );
 
-        // SAFETY: every pointer but the one under test is valid.
         assert_eq!(
+            // SAFETY: every pointer but the one under test is valid.
             unsafe {
                 sl_dsst_zonal_mean(
                     core::ptr::null(),
@@ -17289,7 +17385,7 @@ mod tests {
                 core::ptr::null(),
                 x0.as_ptr(),
                 Some(diagonal_rows),
-                (model as *const Diagonal).cast::<c_void>().cast_mut(),
+                core::ptr::from_ref(model).cast::<c_void>().cast_mut(),
                 6,
                 &raw mut out,
             )
@@ -17363,8 +17459,8 @@ mod tests {
         // One iteration is not a failure: it is an answer with `converged` false, and the state it
         // reached is still worth looking at.
         o.max_iterations = 1;
-        // SAFETY: as in `solve_diagonal`.
         assert_eq!(
+            // SAFETY: as in `solve_diagonal`.
             unsafe {
                 sl_gauss_newton(
                     &raw const o,
@@ -17381,8 +17477,8 @@ mod tests {
         assert!(!out.converged);
 
         o.max_iterations = 0;
-        // SAFETY: as above.
         assert_eq!(
+            // SAFETY: as above.
             unsafe {
                 sl_gauss_newton(
                     &raw const o,
@@ -17399,8 +17495,8 @@ mod tests {
         // SAFETY: as above.
         unsafe { sl_gauss_newton_options_init(&raw mut o) };
         o.cost_tolerance = -1.0;
-        // SAFETY: as above.
         assert_eq!(
+            // SAFETY: as above.
             unsafe {
                 sl_gauss_newton(
                     &raw const o,
@@ -17502,8 +17598,8 @@ mod tests {
             iterations: 0,
             converged: false,
         };
-        // SAFETY: as above; `row_count` of 1 is what the callback is told and what it fills.
         assert_eq!(
+            // SAFETY: as above; `row_count` of 1 is what the callback is told and what it fills.
             unsafe {
                 sl_gauss_newton(
                     core::ptr::null(),
@@ -17569,8 +17665,8 @@ mod tests {
 
         let mut sum_of_squares = -1.0;
         let mut folded = 0_u32;
-        // SAFETY: `f` is live and both out-parameters are writable.
         assert_eq!(
+            // SAFETY: `f` is live and both out-parameters are writable.
             unsafe { sl_srif_residual_stats(f, &raw mut sum_of_squares, &raw mut folded) },
             SL_OK
         );
@@ -17594,28 +17690,28 @@ mod tests {
         // SAFETY: `f` is live and `x` is six writable doubles.
         assert_eq!(unsafe { sl_srif_solve(f, x.as_mut_ptr()) }, SL_ERR_DOMAIN);
         let mut cov = [0.0_f64; 36];
-        // SAFETY: as above.
         assert_eq!(
+            // SAFETY: as above.
             unsafe { sl_srif_covariance(f, cov.as_mut_ptr()) },
             SL_ERR_DOMAIN
         );
 
         // A non-finite row is refused before it can poison the triangle, so the filter that
         // follows is the one that preceded it.
-        // SAFETY: `f` is live and the row is six doubles.
         assert_eq!(
+            // SAFETY: `f` is live and the row is six doubles.
             unsafe { sl_srif_add_row(f, [f64::NAN; 6].as_ptr(), 1.0, 1.0) },
             SL_ERR_INVALID_ARGUMENT
         );
-        // SAFETY: as above.
         assert_eq!(
+            // SAFETY: as above.
             unsafe { sl_srif_add_row(f, [1.0_f64; 6].as_ptr(), 1.0, -1.0) },
             SL_ERR_INVALID_ARGUMENT
         );
         let mut folded = 0_u32;
         let mut sum_of_squares = 0.0;
-        // SAFETY: as above.
         assert_eq!(
+            // SAFETY: as above.
             unsafe { sl_srif_residual_stats(f, &raw mut sum_of_squares, &raw mut folded) },
             SL_OK
         );
@@ -17633,8 +17729,8 @@ mod tests {
             r0[i * 6 + i] = 2.0;
         }
         let mut f: *mut SlSrif = core::ptr::null_mut();
-        // SAFETY: both halves are the sizes documented, and `f` is one writable pointer.
         assert_eq!(
+            // SAFETY: both halves are the sizes documented, and `f` is one writable pointer.
             unsafe { sl_srif_open(x0.as_ptr(), r0.as_ptr(), &raw mut f) },
             SL_OK
         );
@@ -17651,8 +17747,8 @@ mod tests {
 
         // Half a prior is a mistake rather than a shorthand.
         let mut half: *mut SlSrif = core::ptr::null_mut();
-        // SAFETY: `half` is one writable pointer; the other arguments are as documented.
         assert_eq!(
+            // SAFETY: `half` is one writable pointer; the other arguments are as documented.
             unsafe { sl_srif_open(x0.as_ptr(), core::ptr::null(), &raw mut half) },
             SL_ERR_INVALID_ARGUMENT
         );
@@ -17660,18 +17756,18 @@ mod tests {
             half.is_null(),
             "a refused open leaves the caller's pointer alone"
         );
-        // SAFETY: as above.
         assert_eq!(
+            // SAFETY: as above.
             unsafe { sl_srif_open(core::ptr::null(), r0.as_ptr(), &raw mut half) },
             SL_ERR_INVALID_ARGUMENT
         );
-        // SAFETY: as above, with a non-finite prior.
         assert_eq!(
+            // SAFETY: as above, with a non-finite prior.
             unsafe { sl_srif_open([f64::NAN; 6].as_ptr(), r0.as_ptr(), &raw mut half) },
             SL_ERR_INVALID_ARGUMENT
         );
-        // SAFETY: null is explicitly allowed for the out-pointer check.
         assert_eq!(
+            // SAFETY: null is explicitly allowed for the out-pointer check.
             unsafe { sl_srif_open(core::ptr::null(), core::ptr::null(), core::ptr::null_mut()) },
             SL_ERR_INVALID_ARGUMENT
         );
@@ -17840,8 +17936,8 @@ mod tests {
             perigee_radius_m: 0.0,
             apogee_radius_m: 0.0,
         };
-        // SAFETY: both pointers are to locals of the right type.
         assert_eq!(
+            // SAFETY: both pointers are to locals of the right type.
             unsafe { sl_draim_geometry(&raw const d, &raw mut orbit) },
             SL_OK
         );
@@ -17877,6 +17973,10 @@ mod tests {
     /// footprint that was asked for. 0.5 rad, which a sampled α once granted within 40
     /// satellites, is now refused: no design of at most 60 is proven to reach it.
     #[test]
+    #[expect(
+        clippy::similar_names,
+        reason = "`status` is the design call's status and `states` the constellation it generates"
+    )]
     fn the_minimum_walker_is_a_design_that_covers_what_was_asked_of_it() {
         let (a, inc, footprint) = (RE_EARTH + 1_200e3, 60.0_f64.to_radians(), 0.6);
         let mut design = SlWalkerParams {
@@ -18468,29 +18568,29 @@ mod tests {
         // an answer for it.
         let mut alpha = [0.0; SL_ALPHA_ENCLOSURE];
         let out = alpha.as_mut_ptr();
-        // SAFETY: `cell` is a live local; a count of zero is what is being rejected.
         assert_eq!(
+            // SAFETY: `cell` is a live local; a count of zero is what is being rejected.
             unsafe { sl_alpha_characteristic(&raw const cell, 0, MU_EARTH, 1, 1e-6, out) },
             SL_ERR_INVALID_ARGUMENT
         );
-        // SAFETY: as above, with a mu that cannot be a gravitational parameter.
         assert_eq!(
+            // SAFETY: as above, with a mu that cannot be a gravitational parameter.
             unsafe { sl_alpha_characteristic(&raw const cell, 1, 0.0, 1, 1e-6, out) },
             SL_ERR_INVALID_ARGUMENT
         );
-        // SAFETY: as above, with a fold nobody can cover zero times.
         assert_eq!(
+            // SAFETY: as above, with a fold nobody can cover zero times.
             unsafe { sl_alpha_characteristic(&raw const cell, 1, MU_EARTH, 0, 1e-6, out) },
             SL_ERR_INVALID_ARGUMENT
         );
-        // SAFETY: as above, with a fold above the one satellite given.
         assert_eq!(
+            // SAFETY: as above, with a fold above the one satellite given.
             unsafe { sl_alpha_characteristic(&raw const cell, 1, MU_EARTH, 2, 1e-6, out) },
             SL_ERR_INVALID_ARGUMENT
         );
         assert!(last_error().contains("fold 2 exceeds"), "{}", last_error());
-        // SAFETY: as above, with a tolerance the branch and bound cannot stop at.
         assert_eq!(
+            // SAFETY: as above, with a tolerance the branch and bound cannot stop at.
             unsafe { sl_alpha_characteristic(&raw const cell, 1, MU_EARTH, 1, 0.0, out) },
             SL_ERR_INVALID_ARGUMENT
         );
@@ -18506,8 +18606,9 @@ mod tests {
                 1 => broken.position.y = f64::NAN,
                 _ => broken.position.z = f64::INFINITY,
             }
-            // SAFETY: `broken` is a live local; the non-finite component is what is being rejected.
             assert_eq!(
+                // SAFETY: `broken` is a live local; the non-finite component is what is being
+                // rejected.
                 unsafe { sl_alpha_characteristic(&raw const broken, 1, MU_EARTH, 1, 1e-6, out) },
                 SL_ERR_INVALID_ARGUMENT,
                 "a non-finite component {axis} of the position was accepted"
@@ -19000,6 +19101,7 @@ mod tests {
     /// The delay models, each against the closed form or the documented floor it is defined by.
     #[test]
     fn the_delay_models_are_the_formulas_they_implement() {
+        const C: f64 = 299_792_458.0;
         // First order is a formula, not a model: 40.3e16 * TEC / f^2, exactly.
         let l1 = 1_575.42e6;
         let delay = sl_ionospheric_path_delay(20.0, l1);
@@ -19037,7 +19139,6 @@ mod tests {
         // With every coefficient zero the amplitude term vanishes and only the floor is left: 5 ns
         // of group delay through the obliquity factor `F = 1 + 16*(0.53 - E)^3`, E in semicircles.
         // Asserting the product rather than the floor alone is what pins `F` as well.
-        const C: f64 = 299_792_458.0;
         let obliquity = 16.0_f64.mul_add((0.53 - 0.5_f64).powi(3), 1.0);
         assert!(
             (night - 5e-9 * C * obliquity).abs() < 1e-6,
@@ -19213,6 +19314,10 @@ mod tests {
     /// The two NeQuick variants and the magnetic field they are checked beside: each against what
     /// the physics bounds it to, because a pinned digit here would only restate the port.
     #[test]
+    #[expect(
+        clippy::doc_markdown,
+        reason = "NeQuick is the model's name, not an identifier"
+    )]
     fn the_electron_content_and_the_field_are_within_what_physics_allows() {
         let receiver = SlGeodetic {
             latitude_rad: 0.7,
@@ -19418,6 +19523,10 @@ mod tests {
     /// The CelesTrak space-weather product, as vendored for the propagation crate's own tests. The
     /// C ABI reads the same bytes the Python bridge does, so a divergence between the two is a
     /// difference in the binding rather than in the file.
+    #[expect(
+        clippy::doc_markdown,
+        reason = "CelesTrak is the provider's name, not an identifier"
+    )]
     const SW_CSV: &str =
         include_str!("../../spacelab-propagation/tests/fixtures/celestrak_sw_sample.csv");
 
@@ -19695,11 +19804,14 @@ mod tests {
         // At the C boundary an empty array and a null pointer are different questions: `n = 0` is a
         // history with nothing in it, a null pointer is no history at all.
         assert_eq!(
+            // SAFETY: `flat` is a live local as long as the call reads or writes.
             unsafe { sl_sdtm1_storm_response(flat.as_ptr(), 0, 10_800.0) },
             0.0
         );
+        // SAFETY: each null is the input under test, checked before any read.
         assert!(unsafe { sl_sdtm1_storm_response(core::ptr::null(), 16, 10_800.0) }.is_nan());
         assert_eq!(
+            // SAFETY: `flat` is a live local as long as the call reads or writes.
             unsafe { sl_sdtm1_storm_response(flat.as_ptr(), flat.len(), 10_800.0) },
             sdtm1_storm_response(&flat, 10_800.0)
         );
@@ -19712,6 +19824,7 @@ mod tests {
     fn the_sdtm1_interval_is_log_normal_about_the_density_it_brackets() {
         let density = 4.118e-12;
         let mut out = [f64::MIN; SL_SDTM1_INTERVAL];
+        // SAFETY: `out` is a live local as long as the call reads or writes.
         let status = unsafe {
             sl_sdtm1_density_interval(
                 density,
@@ -19737,6 +19850,7 @@ mod tests {
         // the two ends coincide and so pins the multiplier's place in the exponent.
         let mut collapsed = [f64::MIN; SL_SDTM1_INTERVAL];
         assert_eq!(
+            // SAFETY: `collapsed` is a live local as long as the call reads or writes.
             unsafe {
                 sl_sdtm1_density_interval(density, 150.0, 150.0, 0.0, 0.0, collapsed.as_mut_ptr())
             },
@@ -19748,6 +19862,7 @@ mod tests {
         // edges has to move the width.
         let mut quiet_sun = [f64::MIN; SL_SDTM1_INTERVAL];
         assert_eq!(
+            // SAFETY: `quiet_sun` is a live local as long as the call reads or writes.
             unsafe {
                 sl_sdtm1_density_interval(
                     density,
@@ -19762,15 +19877,14 @@ mod tests {
         );
         assert!(
             quiet_sun[1] / quiet_sun[0] > upper / lower,
-            "{:?} against {:?}",
-            quiet_sun,
-            out
+            "{quiet_sun:?} against {out:?}"
         );
 
         // Moving the storm bin moves the interval too; the measured direction is not asserted, only
         // that the bin is read at all.
         let mut stormy = [f64::MIN; SL_SDTM1_INTERVAL];
         assert_eq!(
+            // SAFETY: `stormy` is a live local as long as the call reads or writes.
             unsafe {
                 sl_sdtm1_density_interval(
                     density,
@@ -19786,6 +19900,7 @@ mod tests {
         assert_ne!(stormy, out);
 
         assert_eq!(
+            // SAFETY: each null is the input under test, checked before any read.
             unsafe {
                 sl_sdtm1_density_interval(density, 150.0, 150.0, 0.0, 1.0, core::ptr::null_mut())
             },
@@ -19819,6 +19934,8 @@ mod tests {
             },
         }; 2];
         assert_eq!(
+            // SAFETY: `p`, `times` and `out` are live locals, each as long as the call reads or
+            // writes.
             unsafe {
                 sl_brouwer_lyddane_propagate(
                     &raw const p,
@@ -19869,12 +19986,15 @@ mod tests {
             },
         }; 1];
         assert_eq!(
+            // SAFETY: `p`, `t` and `out` are live locals, each as long as the call reads or writes.
             unsafe { sl_brouwer_lyddane_propagate(&raw const p, t.as_ptr(), 1, out.as_mut_ptr()) },
             SL_ERR_DOMAIN
         );
         p.mu = MU_EARTH;
         let bad = [f64::INFINITY];
         assert_eq!(
+            // SAFETY: `p`, `bad` and `out` are live locals, each as long as the call reads or
+            // writes.
             unsafe {
                 sl_brouwer_lyddane_propagate(&raw const p, bad.as_ptr(), 1, out.as_mut_ptr())
             },
@@ -19888,10 +20008,12 @@ mod tests {
         let mut a = [0.0_f64; 5];
         let mut b = [0.0_f64; 5];
         assert_eq!(
+            // SAFETY: `delaunay` and `a` are live locals, each as long as the call reads or writes.
             unsafe { sl_solid_tide_step2(0.7, delaunay.as_ptr(), a.as_mut_ptr()) },
             SL_OK
         );
         assert_eq!(
+            // SAFETY: `delaunay` and `b` are live locals, each as long as the call reads or writes.
             unsafe {
                 sl_solid_tide_step2(
                     0.7 + 2.0 * core::f64::consts::PI,
@@ -19908,6 +20030,7 @@ mod tests {
         }
         assert!(a.iter().any(|v| v.abs() > 0.0), "every correction is zero");
         assert_eq!(
+            // SAFETY: `delaunay` and `a` are live locals, each as long as the call reads or writes.
             unsafe { sl_solid_tide_step2(f64::NAN, delaunay.as_ptr(), a.as_mut_ptr()) },
             SL_ERR_INVALID_ARGUMENT
         );
@@ -19918,6 +20041,7 @@ mod tests {
         let t = 20.0 * 365.25 * 86_400.0;
         let at = |xp: f64, tag: i32| {
             let mut out = [0.0_f64; 2];
+            // SAFETY: `out` is a live local as long as the call reads or writes.
             let status = unsafe { sl_solid_pole_tide(xp, 1e-7, t, tag, out.as_mut_ptr()) };
             assert_eq!(status, SL_OK);
             out
@@ -19944,12 +20068,14 @@ mod tests {
         );
         let mut ocean = [0.0_f64; 2];
         assert_eq!(
+            // SAFETY: `ocean` is a live local as long as the call reads or writes.
             unsafe { sl_ocean_pole_tide(1e-7, 1e-7, t, MEAN_POLE_SECULAR2018, ocean.as_mut_ptr()) },
             SL_OK
         );
         // The ocean pole tide is the smaller of the two on the same band, and not zero.
         assert!(ocean[0] != 0.0 && ocean[0].abs() < base[0].abs().max(1e-30) * 10.0);
         assert_eq!(
+            // SAFETY: `ocean` is a live local as long as the call reads or writes.
             unsafe { sl_solid_pole_tide(0.0, 0.0, t, 7, ocean.as_mut_ptr()) },
             SL_ERR_INVALID_ARGUMENT
         );
@@ -19963,6 +20089,7 @@ mod tests {
                 c30: 0.0,
                 c40: 0.0,
             };
+            // SAFETY: `out` is a live local as long as the call reads or writes.
             assert_eq!(unsafe { f(years, &raw mut out) }, SL_OK);
             out
         };
@@ -19986,6 +20113,7 @@ mod tests {
             c40: 0.0,
         };
         assert_eq!(
+            // SAFETY: `out` is a live local as long as the call reads or writes.
             unsafe { sl_conventional_zonal_coefficients(f64::NAN, &raw mut out) },
             SL_ERR_INVALID_ARGUMENT
         );
@@ -20011,6 +20139,7 @@ mod tests {
             lift: 0.0,
         };
         assert_eq!(
+            // SAFETY: `panel` is a live local as long as the call reads or writes.
             unsafe { sl_sentman_drag_coefficients(s, 1.0, 1.0, 300.0, 1000.0, &raw mut panel) },
             SL_OK
         );
@@ -20019,6 +20148,7 @@ mod tests {
         assert!(panel.shear.abs() < 1e-12, "{}", panel.shear);
         assert!((panel.drag - 2.148_22).abs() < 1e-4, "{}", panel.drag);
         assert_eq!(
+            // SAFETY: `panel` is a live local as long as the call reads or writes.
             unsafe { sl_sentman_drag_coefficients(s, 1.0, 1.0, 0.0, 1000.0, &raw mut panel) },
             SL_ERR_DOMAIN
         );
@@ -20042,6 +20172,8 @@ mod tests {
                 }
             })
             .collect();
+        // SAFETY: `samples` is a live local as long as the call reads or writes; `collect` passes
+        // `out` writable for `cap` (null when `cap` is 0) and `len` writable.
         let coefficients = collect(0.0_f64, |out, cap, len| unsafe {
             sl_density_correction_fit(samples.as_ptr(), samples.len(), 1e-12, out, cap, len)
         })
@@ -20050,6 +20182,8 @@ mod tests {
         for s in samples.iter().step_by(7) {
             let mut factor = 0.0;
             assert_eq!(
+                // SAFETY: `factor` and `coefficients` are live locals, each as long as the call
+                // reads or writes.
                 unsafe {
                     sl_density_correction_factor(
                         coefficients.as_ptr(),
@@ -20071,6 +20205,8 @@ mod tests {
         // A coefficient vector of the wrong length is a different model, not a truncated one.
         let mut factor = 0.0;
         assert_eq!(
+            // SAFETY: `factor` and `coefficients` are live locals, each as long as the call reads
+            // or writes.
             unsafe {
                 sl_density_correction_factor(coefficients.as_ptr(), 4, 0.0, 12.0, &raw mut factor)
             },
@@ -20094,6 +20230,8 @@ mod tests {
                 weight: 1.0,
             },
         ];
+        // SAFETY: `samples` is a live local as long as the call reads or writes; `collect` passes
+        // `out` writable for `cap` (null when `cap` is 0) and `len` writable.
         let grid = collect(0.0_f64, |out, cap, len| unsafe {
             sl_density_grid_snapshot(samples.as_ptr(), samples.len(), 2, 2, out, cap, len)
         })
@@ -20106,6 +20244,8 @@ mod tests {
         assert!(grid[1] == 0.0 && grid[2] == 0.0, "{grid:?}");
         let mut len = 0_usize;
         assert_eq!(
+            // SAFETY: `len` and `samples` are live locals, each as long as the call reads or
+            // writes; the null `out` with `cap` 0 is the length query the contract allows.
             unsafe {
                 sl_density_grid_snapshot(
                     samples.as_ptr(),
@@ -20132,6 +20272,8 @@ mod tests {
                 f107_observed: 0.0,
                 f107_center81: 0.0,
             },
+            // SAFETY: `collect` passes `out` writable for `cap` (null when `cap` is 0) and `len`
+            // writable; `SW_CSV` is a static string, read for its length.
             |out, cap, len| unsafe {
                 sl_space_weather_days(SW_CSV.as_ptr().cast(), SW_CSV.len(), out, cap, len)
             },
@@ -20146,6 +20288,8 @@ mod tests {
         // The look-back the array needs runs past the start of a seven-day file, so the last day is
         // the one that can be answered and the first is not.
         let mut ap = [0.0_f64; AP_ARRAY_LEN];
+        // SAFETY: `ap` is a live local as long as the call reads or writes; `SW_CSV` is a static
+        // string, read for its length.
         let status = unsafe {
             sl_space_weather_ap_array(
                 SW_CSV.as_ptr().cast(),
@@ -20160,6 +20304,7 @@ mod tests {
         assert_eq!(status, SL_ERR_DOMAIN);
         let mut drivers = [0.0_f64; DENSITY_DRIVERS];
         assert_eq!(
+            // SAFETY: `drivers` is a live local as long as the call reads or writes.
             unsafe { sl_space_weather_drivers(150.0, 130.0, 9.0, drivers.as_mut_ptr()) },
             SL_OK
         );
@@ -20179,6 +20324,8 @@ mod tests {
                 log_ratio: 0.0,
                 weight: 0.0,
             },
+            // SAFETY: `collect` passes `out` writable for `cap` (null when `cap` is 0) and `len`
+            // writable; `CHAMP` is a static string, read for its length.
             |out, cap, len| unsafe {
                 sl_density_data_samples(CHAMP.as_ptr().cast(), CHAMP.len(), out, cap, len)
             },
@@ -20200,6 +20347,8 @@ mod tests {
                     local_solar_time_h: 0.0,
                     ln_density_ref: 0.0,
                 },
+                // SAFETY: `collect` passes `out` writable for `cap` (null when `cap` is 0) and
+                // `len` writable; `CHAMP` is a static string, read for its length.
                 |out, cap, len| unsafe {
                     sl_density_altitude_normalized(
                         CHAMP.as_ptr().cast(),
@@ -20224,6 +20373,9 @@ mod tests {
         }
         let mut len = 0_usize;
         assert_eq!(
+            // SAFETY: `len` is a live local as long as the call reads or writes; `CHAMP` is a
+            // static string, read for its length; the null `out` with `cap` 0 is the length query
+            // the contract allows.
             unsafe {
                 sl_density_altitude_normalized(
                     CHAMP.as_ptr().cast(),
@@ -20249,6 +20401,7 @@ mod tests {
         };
         let (re, altitude, look) = (RE_EARTH, 700_000.0, 0.35);
         assert_eq!(
+            // SAFETY: `g` is a live local as long as the call reads or writes.
             unsafe { sl_swath_geometry(re, altitude, look, &raw mut g) },
             SL_OK
         );
@@ -20270,10 +20423,12 @@ mod tests {
         );
         // Past the horizon the line of sight misses the Earth, and there is no answer to round.
         assert_eq!(
+            // SAFETY: `g` is a live local as long as the call reads or writes.
             unsafe { sl_swath_geometry(re, altitude, 1.4, &raw mut g) },
             SL_ERR_DOMAIN
         );
         assert_eq!(
+            // SAFETY: `g` is a live local as long as the call reads or writes.
             unsafe { sl_swath_geometry(re, -1.0, look, &raw mut g) },
             SL_ERR_DOMAIN
         );
@@ -20313,7 +20468,9 @@ mod tests {
                 z: 0.0,
             },
         };
+        // SAFETY: `handle` is the live handle `build` just opened; `out` is a live local.
         let status = unsafe { sl_ephemeris_at(handle, t, &raw mut out) };
+        // SAFETY: `handle` is live and closed here once; no read of it follows.
         unsafe { sl_ephemeris_close(handle) };
         if status == SL_OK {
             Ok(out)
@@ -20336,6 +20493,8 @@ mod tests {
         let s0 = circular_state(7_000_000.0, 51.6_f64.to_radians());
         let arc = 600.0;
         let ias15 = sample_ephemeris(
+            // SAFETY: `s0` is a live local as long as the call reads or writes; `sample_ephemeris`
+            // passes `out` writable for one handle.
             |out| unsafe {
                 sl_ephemeris_j2(&raw const s0, arc, MU_EARTH, 1.082_626_68e-3, RE_EARTH, out)
             },
@@ -20343,6 +20502,8 @@ mod tests {
         )
         .expect("IAS15");
         let dop853 = sample_ephemeris(
+            // SAFETY: `s0` is a live local as long as the call reads or writes; `sample_ephemeris`
+            // passes `out` writable for one handle.
             |out| unsafe {
                 sl_ephemeris_j2_dense(
                     &raw const s0,
@@ -20367,6 +20528,8 @@ mod tests {
         let s0 = circular_state(7_000_000.0, 51.6_f64.to_radians());
         let arc = 600.0;
         let bare = sample_ephemeris(
+            // SAFETY: `s0` is a live local as long as the call reads or writes; `sample_ephemeris`
+            // passes `out` writable for one handle.
             |out| unsafe { sl_ephemeris_geopotential(&raw const s0, arc, 4, 0.0, 1e-11, out) },
             arc,
         )
@@ -20379,6 +20542,8 @@ mod tests {
             earth_radius_m: RE_EARTH,
         };
         let with_drag = sample_ephemeris(
+            // SAFETY: `s0` and `vacuum` are live locals, each as long as the call reads or writes;
+            // `sample_ephemeris` passes `out` writable for one handle.
             |out| unsafe {
                 sl_ephemeris_drag(&raw const s0, arc, 4, 0.0, &raw const vacuum, 1e-11, out)
             },
@@ -20394,6 +20559,8 @@ mod tests {
             ..vacuum
         };
         let dragged = sample_ephemeris(
+            // SAFETY: `s0` and `thick` are live locals, each as long as the call reads or writes;
+            // `sample_ephemeris` passes `out` writable for one handle.
             |out| unsafe {
                 sl_ephemeris_drag(&raw const s0, arc, 4, 0.0, &raw const thick, 1e-11, out)
             },
@@ -20407,6 +20574,8 @@ mod tests {
         };
         assert!(matches!(
             sample_ephemeris(
+                // SAFETY: `s0` and `bad` are live locals, each as long as the call reads or writes;
+                // `sample_ephemeris` passes `out` writable for one handle.
                 |out| unsafe {
                     sl_ephemeris_drag(&raw const s0, arc, 4, 0.0, &raw const bad, 1e-11, out)
                 },
@@ -20421,6 +20590,8 @@ mod tests {
         let s0 = circular_state(7_000_000.0, 51.6_f64.to_radians());
         let arc = 600.0;
         let fixed = sample_ephemeris(
+            // SAFETY: `s0` is a live local as long as the call reads or writes; `sample_ephemeris`
+            // passes `out` writable for one handle; `EOP` is a static.
             |out| unsafe {
                 sl_ephemeris_j2_itrf(
                     &raw const s0,
@@ -20449,6 +20620,8 @@ mod tests {
         };
         let series = [row(-arc), row(2.0 * arc)];
         let interpolated = sample_ephemeris(
+            // SAFETY: `s0` and `series` are live locals, each as long as the call reads or writes;
+            // `sample_ephemeris` passes `out` writable for one handle.
             |out| unsafe {
                 sl_ephemeris_j2_itrf_series(
                     &raw const s0,
@@ -20480,6 +20653,8 @@ mod tests {
         ] {
             assert!(matches!(
                 sample_ephemeris(
+                    // SAFETY: `s0` and `bad` are live locals, each as long as the call reads or
+                    // writes; `sample_ephemeris` passes `out` writable for one handle.
                     |out| unsafe {
                         sl_ephemeris_j2_itrf_series(
                             &raw const s0,
@@ -20524,6 +20699,8 @@ mod tests {
             }
             assert!(matches!(
                 sample_ephemeris(
+                    // SAFETY: `s0` and `bad` are live locals, each as long as the call reads or
+                    // writes; `sample_ephemeris` passes `out` writable for one handle.
                     |out| unsafe {
                         sl_ephemeris_j2_itrf_series(
                             &raw const s0,
@@ -20549,6 +20726,34 @@ mod tests {
                 "{message}"
             );
         }
+        // TT − UTC goes into the epoch of every stage, where a NaN once rounded to zero seconds: an
+        // answer on the wrong time scale rather than a refusal.
+        for tt_minus_utc_s in [f64::NAN, f64::INFINITY] {
+            assert!(matches!(
+                sample_ephemeris(
+                    // SAFETY: `s0` and `series` are live locals, each as long as the call reads or
+                    // writes; `sample_ephemeris` passes `out` writable for one handle.
+                    |out| unsafe {
+                        sl_ephemeris_j2_itrf_series(
+                            &raw const s0,
+                            arc,
+                            MU_EARTH,
+                            1.082_626_68e-3,
+                            RE_EARTH,
+                            EOP.epoch_tt_ns,
+                            tt_minus_utc_s,
+                            series.as_ptr(),
+                            series.len(),
+                            1e-11,
+                            out,
+                        )
+                    },
+                    arc,
+                ),
+                Err(SL_ERR_INVALID_ARGUMENT)
+            ));
+            assert!(last_error().contains("tt_minus_utc_s"), "{}", last_error());
+        }
     }
 
     #[test]
@@ -20556,6 +20761,8 @@ mod tests {
         let s0 = circular_state(7_000_000.0, 51.6_f64.to_radians());
         let arc = 600.0;
         let itrf = sample_ephemeris(
+            // SAFETY: `s0` is a live local as long as the call reads or writes; `sample_ephemeris`
+            // passes `out` writable for one handle; `EOP` is a static.
             |out| unsafe {
                 sl_ephemeris_geopotential_itrf(&raw const s0, arc, 4, &raw const EOP, 1e-11, out)
             },
@@ -20563,6 +20770,8 @@ mod tests {
         )
         .expect("ITRF geopotential");
         let tided = sample_ephemeris(
+            // SAFETY: `s0` is a live local as long as the call reads or writes; `sample_ephemeris`
+            // passes `out` writable for one handle; `EOP` is a static.
             |out| unsafe {
                 sl_ephemeris_geopotential_tide(
                     &raw const s0,
@@ -20586,6 +20795,8 @@ mod tests {
         assert!((1e-9..1.0).contains(&tide), "the tide moved it {tide} m");
 
         let two_body = sample_ephemeris(
+            // SAFETY: `s0` is a live local as long as the call reads or writes; `sample_ephemeris`
+            // passes `out` writable for one handle.
             |out| unsafe {
                 sl_ephemeris_j2_dense(&raw const s0, arc, MU_EARTH, 0.0, RE_EARTH, 1e-12, out)
             },
@@ -20593,6 +20804,8 @@ mod tests {
         )
         .expect("two-body");
         let relativistic = sample_ephemeris(
+            // SAFETY: `s0` is a live local as long as the call reads or writes; `sample_ephemeris`
+            // passes `out` writable for one handle.
             |out| unsafe {
                 sl_ephemeris_relativistic(&raw const s0, arc, 0.0, MU_EARTH, MU_SUN, 1e-12, out)
             },
@@ -20607,11 +20820,15 @@ mod tests {
         );
 
         let bare = sample_ephemeris(
+            // SAFETY: `s0` is a live local as long as the call reads or writes; `sample_ephemeris`
+            // passes `out` writable for one handle.
             |out| unsafe { sl_ephemeris_geopotential(&raw const s0, arc, 4, 0.0, 1e-11, out) },
             arc,
         )
         .expect("geopotential");
         let luni_solar = sample_ephemeris(
+            // SAFETY: `s0` is a live local as long as the call reads or writes; `sample_ephemeris`
+            // passes `out` writable for one handle.
             |out| unsafe {
                 sl_ephemeris_luni_solar(&raw const s0, arc, 4, 0.0, 1e-7, 0.0, 1e-11, out)
             },
@@ -20630,6 +20847,8 @@ mod tests {
             mu: MU_EARTH,
         };
         let thermosphere = sample_ephemeris(
+            // SAFETY: `s0` and `drag` are live locals, each as long as the call reads or writes;
+            // `sample_ephemeris` passes `out` writable for one handle; `EOP` is a static.
             |out| unsafe {
                 sl_ephemeris_drag_nrlmsise00(
                     &raw const s0,
@@ -20644,6 +20863,8 @@ mod tests {
         )
         .expect("NRLMSISE-00 drag");
         let kepler = sample_ephemeris(
+            // SAFETY: `s0` is a live local as long as the call reads or writes; `sample_ephemeris`
+            // passes `out` writable for one handle.
             |out| unsafe {
                 sl_ephemeris_j2_dense(&raw const s0, arc, MU_EARTH, 0.0, RE_EARTH, 1e-10, out)
             },
@@ -20690,6 +20911,8 @@ mod tests {
     /// Drag through SDTM-1 over an hour, the history passed at the 3-hourly cadence the fit used.
     fn sdtm1_arc(s0: &SlState, drag: SlSdtm1Drag, history: &[f64]) -> Result<SlState, i32> {
         sample_ephemeris(
+            // SAFETY: `s0` and `history` borrow live values, `history` for its length; `drag` is a
+            // live local, `EOP` a static; `sample_ephemeris` passes `out` writable for one handle.
             |out| unsafe {
                 sl_ephemeris_drag_sdtm1(
                     s0,
@@ -20865,6 +21088,9 @@ mod tests {
 
         let record = SDTM1_DRAG;
         let mut handle: *mut SlEphemeris = core::ptr::null_mut();
+        // SAFETY: every call below passes `drag` at `record` or null, `history` at the 120-long
+        // `history` or null, and `handle` at the local slot; each null is the input under test,
+        // checked before any read. `s0` is a live local and `EOP` a static.
         let call = |drag: *const SlSdtm1Drag,
                     history: *const f64,
                     cadence_s: f64,
@@ -20934,6 +21160,7 @@ mod tests {
     #[test]
     fn the_sdtm1_envelope_is_the_fitted_one_in_kilometres() {
         let mut out = [0.0; SL_SDTM1_ENVELOPE];
+        // SAFETY: `out` is a live local as long as the call reads or writes.
         assert_eq!(unsafe { sl_sdtm1_envelope(out.as_mut_ptr()) }, SL_OK);
         assert_eq!(
             out,
@@ -20949,6 +21176,7 @@ mod tests {
             "{out:?}"
         );
         assert_eq!(
+            // SAFETY: each null is the input under test, checked before any read.
             unsafe { sl_sdtm1_envelope(core::ptr::null_mut()) },
             SL_ERR_INVALID_ARGUMENT
         );
@@ -21039,6 +21267,10 @@ mod tests {
     /// drive run hourly over them, an hour with a NaN in its solar wind drives by its `ap60`, and an
     /// hour that is no hour is refused.
     #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "`n` is the series length, `p` the four pointers, and `a`, `v`, `y`, `z` the four series"
+    )]
     fn the_sdtm1_solar_wind_storm_response_runs_the_drive_over_the_hours() {
         let mut series = solar_wind_storm_hours();
         series[3][120] = f64::NAN;
@@ -21048,6 +21280,8 @@ mod tests {
             SDTM1_SW_FIELD.storm(),
             &solar_wind_hours_by_name(&series, 120),
         );
+        // SAFETY: `ap60`, `speed`, `by` and `bz` are live locals, each as long as the call reads or
+        // writes.
         let got = unsafe {
             sl_sdtm1_solar_wind_storm_response(
                 ap60.as_ptr(),
@@ -21077,6 +21311,7 @@ mod tests {
         // `n = 0` is a history with nothing in it, and a null series is no history at all.
         let pointers = [ap60.as_ptr(), speed.as_ptr(), by.as_ptr(), bz.as_ptr()];
         assert_eq!(
+            // SAFETY: the four pointers are to live series; `n` is 0, so none is read.
             unsafe {
                 sl_sdtm1_solar_wind_storm_response(
                     pointers[0],
@@ -21092,6 +21327,8 @@ mod tests {
             let mut p = pointers;
             p[slot] = core::ptr::null();
             assert!(
+                // SAFETY: three pointers are to live series `n` long; the null one is the input
+                // under test, checked before any read.
                 unsafe { sl_sdtm1_solar_wind_storm_response(p[0], p[1], p[2], p[3], n) }.is_nan(),
                 "a null series {slot} answered a number"
             );
@@ -21129,6 +21366,7 @@ mod tests {
         };
         let mut out = [f64::MIN; SL_SDTM1_INTERVAL];
         assert_eq!(
+            // SAFETY: `out` is a live local as long as the call reads or writes.
             unsafe {
                 sl_sdtm1_solar_wind_density_interval(
                     density,
@@ -21147,6 +21385,7 @@ mod tests {
         let (lower_3h, upper_3h) = SDTM1_UNCERTAINTY.interval(density, &drivers, z);
         assert_ne!(out, [lower_3h, upper_3h], "the 3-hourly table answered");
         assert_eq!(
+            // SAFETY: each null is the input under test, checked before any read.
             unsafe {
                 sl_sdtm1_solar_wind_density_interval(
                     density,
@@ -21162,6 +21401,7 @@ mod tests {
 
         let mut envelope = [0.0; SL_SDTM1_ENVELOPE];
         assert_eq!(
+            // SAFETY: `envelope` is a live local as long as the call reads or writes.
             unsafe { sl_sdtm1_solar_wind_envelope(envelope.as_mut_ptr()) },
             SL_OK
         );
@@ -21175,6 +21415,7 @@ mod tests {
             ]
         );
         assert_eq!(
+            // SAFETY: each null is the input under test, checked before any read.
             unsafe { sl_sdtm1_solar_wind_envelope(core::ptr::null_mut()) },
             SL_ERR_INVALID_ARGUMENT
         );
@@ -21186,7 +21427,16 @@ mod tests {
         drag: SlSdtm1Drag,
         [ap60, speed, by, bz]: [&[f64]; 4],
     ) -> Result<SlState, i32> {
+        assert!(
+            [speed, by, bz]
+                .iter()
+                .all(|series| series.len() == ap60.len()),
+            "the four series are one length"
+        );
         sample_ephemeris(
+            // SAFETY: `s0` borrows a live state and `drag` is a live local, `EOP` a static; the
+            // assert above makes each series `ap60.len()` long; `sample_ephemeris` passes `out`
+            // writable for one handle.
             |out| unsafe {
                 sl_ephemeris_drag_sdtm1_solar_wind(
                     s0,
@@ -21304,6 +21554,9 @@ mod tests {
         for slot in 0..pointers.len() {
             let mut p = pointers;
             p[slot] = core::ptr::null();
+            // SAFETY: `s0`, `record` and `handle` are live locals and `EOP` a static; three of `p`
+            // are live series `ap60.len()` long, and the null one is the input under test, checked
+            // before any read.
             let status = unsafe {
                 sl_ephemeris_drag_sdtm1_solar_wind(
                     &raw const s0,
@@ -21329,6 +21582,8 @@ mod tests {
     fn a_dense_constructor_refuses_an_arc_it_cannot_integrate() {
         let s0 = circular_state(7_000_000.0, 0.0);
         let mut handle: *mut SlEphemeris = core::ptr::null_mut();
+        // SAFETY: every call below passes `handle` at the local slot; `s0` is a live local and
+        // `EOP` a static.
         let at = |t1: f64, tolerance: f64, degree: u32, handle: *mut *mut SlEphemeris| unsafe {
             sl_ephemeris_geopotential_itrf(
                 &raw const s0,
@@ -21352,6 +21607,8 @@ mod tests {
         // A refused constructor writes nothing, so the caller's pointer is still what it was.
         assert!(handle.is_null());
         assert_eq!(
+            // SAFETY: `s0` and `handle` are live locals, each as long as the call reads or writes;
+            // each null is the input under test, checked before any read.
             unsafe {
                 sl_ephemeris_geopotential_itrf(
                     &raw const s0,
@@ -21382,6 +21639,7 @@ mod tests {
                     z: 0.0,
                 },
             };
+            // SAFETY: `s0` and `out` are live locals, each as long as the call reads or writes.
             let status = unsafe {
                 sl_propagate_j2_precision(
                     &raw const s0,
@@ -21416,6 +21674,7 @@ mod tests {
             },
         };
         assert_eq!(
+            // SAFETY: `s0` and `out` are live locals, each as long as the call reads or writes.
             unsafe {
                 sl_propagate_j2_precision(
                     &raw const s0,
@@ -21431,6 +21690,7 @@ mod tests {
             SL_ERR_INVALID_ARGUMENT
         );
         assert_eq!(
+            // SAFETY: `s0` and `out` are live locals, each as long as the call reads or writes.
             unsafe {
                 sl_propagate_j2_precision(
                     &raw const s0,
@@ -21524,6 +21784,8 @@ mod tests {
     #[test]
     fn a_chirp_is_all_phase_and_compresses_against_itself_to_its_own_energy() {
         let n = 64;
+        // SAFETY: `collect` passes `out` writable for `cap` (null when `cap` is 0) and `len`
+        // writable.
         let chirp = collect(SlComplex { re: 0.0, im: 0.0 }, |out, cap, len| unsafe {
             sl_lfm_chirp(n, 5.0e11, 3.0e7, out, cap, len)
         })
@@ -21539,6 +21801,8 @@ mod tests {
 
         // Matched filtering is a correlation, so the peak of a signal against itself is its own
         // energy -- n, for n unit-modulus samples -- and nothing in the output can exceed it.
+        // SAFETY: `chirp` is a live local as long as the call reads or writes; `collect` passes
+        // `out` writable for `cap` (null when `cap` is 0) and `len` writable.
         let compressed = collect(SlComplex { re: 0.0, im: 0.0 }, |out, cap, len| unsafe {
             sl_matched_filter(
                 chirp.as_ptr(),
@@ -21577,6 +21841,8 @@ mod tests {
             })
             .collect();
 
+        // SAFETY: `image` is a live local as long as the call reads or writes; `collect` passes
+        // `out` writable for `cap` (null when `cap` is 0) and `len` writable.
         let interferogram = collect(SlComplex { re: 0.0, im: 0.0 }, |out, cap, len| unsafe {
             sl_interferogram(image.as_ptr(), image.as_ptr(), image.len(), out, cap, len)
         })
@@ -21588,6 +21854,8 @@ mod tests {
             );
         }
 
+        // SAFETY: `image` is a live local as long as the call reads or writes; `collect` passes
+        // `out` writable for `cap` (null when `cap` is 0) and `len` writable.
         let coherence = collect(0.0_f64, |out, cap, len| unsafe {
             sl_coherence(image.as_ptr(), image.as_ptr(), rows, cols, 1, out, cap, len)
         })
@@ -21603,6 +21871,8 @@ mod tests {
 
     #[test]
     fn a_ramp_survives_wrapping_and_the_three_unwrappers_agree_on_it() {
+        type Unwrapper =
+            unsafe extern "C" fn(*const f64, usize, usize, *mut f64, usize, *mut usize) -> i32;
         // A gradient under pi per sample is exactly the case every unwrapper is supposed to get
         // right, and it is the only case where they are required to agree: the raster has no
         // residues, so there is nothing for them to disagree about.
@@ -21618,6 +21888,8 @@ mod tests {
             }
         }
 
+        // SAFETY: `wrapped` is a live local as long as the call reads or writes; `collect` passes
+        // `out` writable for `cap` (null when `cap` is 0) and `len` writable.
         let charges = collect(0_i8, |out, cap, len| unsafe {
             sl_residues(wrapped.as_ptr(), rows, cols, out, cap, len)
         })
@@ -21629,13 +21901,13 @@ mod tests {
             charges.iter().filter(|&&q| q != 0).count()
         );
 
-        type Unwrapper =
-            unsafe extern "C" fn(*const f64, usize, usize, *mut f64, usize, *mut usize) -> i32;
         for (name, unwrap) in [
             ("flood fill", sl_unwrap_phase_2d as Unwrapper),
             ("branch cut", sl_unwrap_phase_2d_branch_cut as Unwrapper),
             ("least squares", sl_unwrap_phase_2d_lstsq as Unwrapper),
         ] {
+            // SAFETY: `wrapped` is a live local as long as the call reads or writes; `collect`
+            // passes `out` writable for `cap` (null when `cap` is 0) and `len` writable.
             let recovered = collect(0.0_f64, |out, cap, len| unsafe {
                 unwrap(wrapped.as_ptr(), rows, cols, out, cap, len)
             })
@@ -21664,6 +21936,8 @@ mod tests {
     fn the_one_dimensional_unwrapper_recovers_the_profile_it_was_given() {
         let truth: Vec<f64> = (0..40).map(|k| f64::from(k) * 0.4).collect();
         let wrapped: Vec<f64> = truth.iter().map(|&p| sl_wrap_phase(p)).collect();
+        // SAFETY: `wrapped` is a live local as long as the call reads or writes; `collect` passes
+        // `out` writable for `cap` (null when `cap` is 0) and `len` writable.
         let recovered = collect(0.0_f64, |out, cap, len| unsafe {
             sl_unwrap_phase_1d(wrapped.as_ptr(), wrapped.len(), out, cap, len)
         })
@@ -21678,6 +21952,17 @@ mod tests {
 
     #[test]
     fn both_elevation_spectra_peak_where_the_scatterer_actually_is() {
+        type Spectrum = unsafe extern "C" fn(
+            *const SlComplex,
+            *const f64,
+            usize,
+            *const f64,
+            usize,
+            *const SlTomoParams,
+            *mut f64,
+            usize,
+            *mut usize,
+        ) -> i32;
         let (baselines, elevations, params) = tomography();
         let truth = 10.0;
         let steer = steering(&baselines, params.wavelength, params.slant_range, truth);
@@ -21693,21 +21978,13 @@ mod tests {
             }
         }
 
-        type Spectrum = unsafe extern "C" fn(
-            *const SlComplex,
-            *const f64,
-            usize,
-            *const f64,
-            usize,
-            *const SlTomoParams,
-            *mut f64,
-            usize,
-            *mut usize,
-        ) -> i32;
         for (name, spectrum) in [
             ("Capon", sl_capon_spectrum as Spectrum),
             ("Bartlett", sl_bartlett_spectrum as Spectrum),
         ] {
+            // SAFETY: `params`, `covariance`, `baselines` and `elevations` are live locals, each as
+            // long as the call reads or writes; `collect` passes `out` writable for `cap` (null
+            // when `cap` is 0) and `len` writable.
             let power = collect(0.0_f64, |out, cap, len| unsafe {
                 spectrum(
                     covariance.as_ptr(),
@@ -21737,6 +22014,9 @@ mod tests {
         let truth = -6.0;
         let y = steering(&baselines, params.wavelength, params.slant_range, truth);
 
+        // SAFETY: `params`, `y`, `baselines` and `elevations` are live locals, each as long as the
+        // call reads or writes; `collect` passes `out` writable for `cap` (null when `cap` is 0)
+        // and `len` writable.
         let spectrum = collect(0.0_f64, |out, cap, len| unsafe {
             sl_sl1mmer_spectrum(
                 y.as_ptr(),
@@ -21762,6 +22042,9 @@ mod tests {
                 elevation_m: 0.0,
                 reflectivity: SlComplex { re: 0.0, im: 0.0 },
             },
+            // SAFETY: `params`, `y`, `baselines` and `elevations` are live locals, each as long as
+            // the call reads or writes; `collect` passes `out` writable for `cap` (null when `cap`
+            // is 0) and `len` writable.
             |out, cap, len| unsafe {
                 sl_sl1mmer(
                     y.as_ptr(),
@@ -21800,6 +22083,9 @@ mod tests {
         // the refusal itself.
         for (baseline_count, elevation_count) in [(0, elevations.len()), (baselines.len(), 0)] {
             assert_eq!(
+                // SAFETY: `params`, `y`, `baselines` and `elevations` are live locals, each as long
+                // as the call reads or writes; `collect` passes `out` writable for `cap` (null when
+                // `cap` is 0) and `len` writable.
                 collect(0.0_f64, |out, cap, len| unsafe {
                     sl_sl1mmer_spectrum(
                         y.as_ptr(),
@@ -21826,6 +22112,8 @@ mod tests {
         // Pixel 0 never moves, pixel 1 swings by 80%: the first is a persistent scatterer and the
         // second is not, at any threshold between them.
         let stack = [10.0, 10.0, 10.0, 2.0, 10.0, 18.0];
+        // SAFETY: `stack` is a live local as long as the call reads or writes; `collect` passes
+        // `out` writable for `cap` (null when `cap` is 0) and `len` writable.
         let dispersion = collect(0.0_f64, |out, cap, len| unsafe {
             sl_amplitude_dispersion(stack.as_ptr(), 3, 2, out, cap, len)
         })
@@ -21844,6 +22132,8 @@ mod tests {
             dispersion[1]
         );
 
+        // SAFETY: `dispersion` is a live local as long as the call reads or writes; `collect`
+        // passes `out` writable for `cap` (null when `cap` is 0) and `len` writable.
         let selected = collect(0_usize, |out, cap, len| unsafe {
             sl_select_persistent_scatterers(
                 dispersion.as_ptr(),
@@ -21876,6 +22166,8 @@ mod tests {
             velocity_ms: 0.0,
             height_m: 0.0,
         };
+        // SAFETY: `out`, `phases`, `temporal` and `perpendicular` are live locals, each as long as
+        // the call reads or writes.
         let status = unsafe {
             sl_sbas_invert(
                 phases.as_ptr(),
@@ -21916,6 +22208,8 @@ mod tests {
             },
         ];
 
+        // SAFETY: `samples` is a live local as long as the call reads or writes; `collect` passes
+        // `out` writable for `cap` (null when `cap` is 0) and `len` writable.
         let t3 = collect(SlComplex { re: 0.0, im: 0.0 }, |out, cap, len| unsafe {
             sl_coherency_matrix(samples.as_ptr(), samples.len(), out, cap, len)
         })
@@ -21941,6 +22235,8 @@ mod tests {
         let mut mean_power = 0.0;
         for sample in &samples {
             let mut powers = [0.0_f64; 3];
+            // SAFETY: `sample` borrows a live element of `samples`; `powers` is a live local, three
+            // long.
             let status = unsafe { sl_pauli_powers(&raw const *sample, powers.as_mut_ptr()) };
             assert_eq!(status, SL_OK);
             mean_power += powers.iter().sum::<f64>() / 2.0;
@@ -21966,6 +22262,7 @@ mod tests {
             anisotropy: 0.0,
             alpha_rad: 0.0,
         };
+        // SAFETY: `out` and `t3` are live locals, each as long as the call reads or writes.
         let status = unsafe { sl_cloude_pottier_decompose(t3.as_ptr(), &raw mut out) };
         assert_eq!(status, SL_OK);
         assert!(
@@ -22001,6 +22298,8 @@ mod tests {
 
         let mut width = 0.0;
         assert_eq!(
+            // SAFETY: `width` and `magnitude` are live locals, each as long as the call reads or
+            // writes.
             unsafe {
                 sl_resolution_3db_samples(magnitude.as_ptr(), magnitude.len(), &raw mut width)
             },
@@ -22014,6 +22313,8 @@ mod tests {
 
         let mut pslr = 0.0;
         assert_eq!(
+            // SAFETY: `pslr` and `magnitude` are live locals, each as long as the call reads or
+            // writes.
             unsafe {
                 sl_peak_sidelobe_ratio_db(magnitude.as_ptr(), magnitude.len(), &raw mut pslr)
             },
@@ -22032,11 +22333,14 @@ mod tests {
         let flat = [1.0_f64; 16];
         let mut width = 0.0;
         assert_eq!(
+            // SAFETY: `width` and `flat` are live locals, each as long as the call reads or writes.
             unsafe { sl_resolution_3db_samples(flat.as_ptr(), flat.len(), &raw mut width) },
             SL_ERR_DOMAIN
         );
         let mut pslr = 0.0;
         assert_eq!(
+            // SAFETY: `pslr` is a live local as long as the call reads or writes; each null is the
+            // input under test, checked before any read.
             unsafe { sl_peak_sidelobe_ratio_db(core::ptr::null(), 0, &raw mut pslr) },
             SL_ERR_INVALID_ARGUMENT
         );
@@ -22051,6 +22355,7 @@ mod tests {
             r0_slant: 850_000.0,
             range_spacing: 4.5,
         };
+        // SAFETY: `geometry` is a live local as long as the call reads or writes.
         let rate = unsafe { sl_azimuth_fm_rate(&raw const geometry) };
         let expected =
             2.0 * geometry.velocity * geometry.velocity / (geometry.wavelength * geometry.r0_slant);
@@ -22061,8 +22366,11 @@ mod tests {
 
         // The migration is quadratic in the azimuth frequency, so doubling the frequency has to
         // quadruple it, and at zero Doppler there is no migration at all.
+        // SAFETY: `geometry` is a live local as long as the call reads or writes.
         assert!(unsafe { sl_range_migration(0.0, &raw const geometry) }.abs() < 1e-15);
+        // SAFETY: `geometry` is a live local as long as the call reads or writes.
         let one = unsafe { sl_range_migration(300.0, &raw const geometry) };
+        // SAFETY: `geometry` is a live local as long as the call reads or writes.
         let two = unsafe { sl_range_migration(600.0, &raw const geometry) };
         assert!(
             (two / one - 4.0).abs() < 1e-9,
@@ -22072,17 +22380,23 @@ mod tests {
 
         // A null geometry is the one case these two total functions cannot answer, and NaN is
         // what a function with no status to return has to say.
+        // SAFETY: each null is the input under test, checked before any read.
         assert!(unsafe { sl_azimuth_fm_rate(core::ptr::null()) }.is_nan());
+        // SAFETY: each null is the input under test, checked before any read.
         assert!(unsafe { sl_range_migration(1.0, core::ptr::null()) }.is_nan());
 
         // Zero Doppler has no secondary range compression rate -- the coupling it corrects is
         // proportional to f_eta^2, so at the band centre there is nothing to correct.
         let mut src = 0.0;
         assert_eq!(
+            // SAFETY: `geometry` and `src` are live locals, each as long as the call reads or
+            // writes.
             unsafe { sl_src_fm_rate(0.0, &raw const geometry, &raw mut src) },
             SL_ERR_DOMAIN
         );
         assert_eq!(
+            // SAFETY: `geometry` and `src` are live locals, each as long as the call reads or
+            // writes.
             unsafe { sl_src_fm_rate(400.0, &raw const geometry, &raw mut src) },
             SL_OK
         );
@@ -22100,6 +22414,8 @@ mod tests {
                 }
             })
             .collect();
+        // SAFETY: `line` is a live local as long as the call reads or writes; `collect` passes
+        // `out` writable for `cap` (null when `cap` is 0) and `len` writable.
         let scaled = collect(SlComplex { re: 0.0, im: 0.0 }, |out, cap, len| unsafe {
             sl_apply_chirp_scaling(
                 line.as_ptr(),
@@ -22144,6 +22460,8 @@ mod tests {
                 }
             })
             .collect();
+        // SAFETY: `params` and `raw` are live locals, each as long as the call reads or writes;
+        // `collect` passes `out` writable for `cap` (null when `cap` is 0) and `len` writable.
         let focused = collect(SlComplex { re: 0.0, im: 0.0 }, |out, cap, len| unsafe {
             sl_chirp_scaling_focus(raw.as_ptr(), na, nr, &raw const params, out, cap, len)
         })
@@ -22154,6 +22472,8 @@ mod tests {
         // of two is not a smaller problem -- it is a different one, and refusing it is the only
         // answer that does not silently truncate the scene.
         assert_eq!(
+            // SAFETY: `params` and `raw` are live locals, each as long as the call reads or writes;
+            // `collect` passes `out` writable for `cap` (null when `cap` is 0) and `len` writable.
             collect(SlComplex { re: 0.0, im: 0.0 }, |out, cap, len| unsafe {
                 sl_chirp_scaling_focus(raw.as_ptr(), 6, nr, &raw const params, out, cap, len)
             })
@@ -22166,6 +22486,7 @@ mod tests {
     fn a_short_buffer_is_refused_with_the_length_it_needed() {
         let mut len = 0_usize;
         let mut too_small = [SlComplex { re: 0.0, im: 0.0 }; 3];
+        // SAFETY: `len` and `too_small` are live locals, each as long as the call reads or writes.
         let status = unsafe {
             sl_lfm_chirp(
                 32,
@@ -22239,6 +22560,9 @@ mod tests {
             p1: 1.0,
             p2: 8.0,
         };
+        // SAFETY: `config`, `left` and `right` are live locals, each as long as the call reads or
+        // writes; `collect` passes `out` writable for `cap` (null when `cap` is 0) and `len`
+        // writable.
         let disparity = collect(0.0_f64, |out, cap, len| unsafe {
             sl_semi_global_match(
                 left.as_ptr(),
@@ -22274,6 +22598,9 @@ mod tests {
             ..config
         };
         assert!(
+            // SAFETY: `widest`, `left` and `right` are live locals, each as long as the call reads
+            // or writes; `collect` passes `out` writable for `cap` (null when `cap` is 0) and `len`
+            // writable.
             collect(0.0_f64, |out, cap, len| unsafe {
                 sl_semi_global_match(
                     left.as_ptr(),
@@ -22297,6 +22624,9 @@ mod tests {
             ..config
         };
         assert_eq!(
+            // SAFETY: `too_wide`, `left` and `right` are live locals, each as long as the call
+            // reads or writes; `collect` passes `out` writable for `cap` (null when `cap` is 0) and
+            // `len` writable.
             collect(0.0_f64, |out, cap, len| unsafe {
                 sl_semi_global_match(
                     left.as_ptr(),
@@ -22352,6 +22682,9 @@ mod tests {
             camera: neighbor_camera,
         }];
         let depths = [7.0, 8.5, 10.0, 11.5, 13.0];
+        // SAFETY: `reference`, `neighbors` and `depths` are live locals, each as long as the call
+        // reads or writes; `collect` passes `out` writable for `cap` (null when `cap` is 0) and
+        // `len` writable.
         let depth_map = collect(0.0_f64, |out, cap, len| unsafe {
             sl_plane_sweep_mvs(
                 &raw const reference,
@@ -22404,6 +22737,8 @@ mod tests {
             z: 0.0,
         };
         assert_eq!(
+            // SAFETY: `point`, `cameras` and `pixels` are live locals, each as long as the call
+            // reads or writes.
             unsafe { sl_triangulate(cameras.as_ptr(), pixels.as_ptr(), 3, &raw mut point) },
             SL_OK
         );
@@ -22418,10 +22753,14 @@ mod tests {
         let twice = [cameras[0], cameras[0]];
         let same = [pixels[0], pixels[1], pixels[0], pixels[1]];
         assert_eq!(
+            // SAFETY: `point`, `twice` and `same` are live locals, each as long as the call reads
+            // or writes.
             unsafe { sl_triangulate(twice.as_ptr(), same.as_ptr(), 2, &raw mut point) },
             SL_ERR_DOMAIN
         );
         assert_eq!(
+            // SAFETY: `point`, `cameras` and `pixels` are live locals, each as long as the call
+            // reads or writes.
             unsafe { sl_triangulate(cameras.as_ptr(), pixels.as_ptr(), 1, &raw mut point) },
             SL_ERR_INVALID_ARGUMENT
         );
@@ -22464,6 +22803,9 @@ mod tests {
                 },
                 resolved: false,
             },
+            // SAFETY: `corners`, `counts`, `matches` and `cameras` are live locals, each as long as
+            // the call reads or writes; `collect` passes `out` writable for `cap` (null when `cap`
+            // is 0) and `len` writable.
             |out, cap, len| unsafe {
                 sl_sfm_triangulate(
                     corners.as_ptr(),
@@ -22502,6 +22844,9 @@ mod tests {
                     },
                     resolved: false,
                 },
+                // SAFETY: `corners`, `counts`, `nowhere` and `cameras` are live locals, each as
+                // long as the call reads or writes; `collect` passes `out` writable for `cap` (null
+                // when `cap` is 0) and `len` writable.
                 |out, cap, len| unsafe {
                     sl_sfm_triangulate(
                         corners.as_ptr(),
@@ -22546,6 +22891,9 @@ mod tests {
                 y: 0.0,
                 response: 0.0,
             },
+            // SAFETY: `config` and `image` are live locals, each as long as the call reads or
+            // writes; `collect` passes `out` writable for `cap` (null when `cap` is 0) and `len`
+            // writable.
             |out, cap, len| unsafe {
                 sl_harris_corners(image.as_ptr(), rows, cols, &raw const config, out, cap, len)
             },
@@ -22576,6 +22924,9 @@ mod tests {
                 y: 0.0,
                 response: 0.0,
             },
+            // SAFETY: `config` and `edge` are live locals, each as long as the call reads or
+            // writes; `collect` passes `out` writable for `cap` (null when `cap` is 0) and `len`
+            // writable.
             |out, cap, len| unsafe {
                 sl_harris_corners(edge.as_ptr(), rows, cols, &raw const config, out, cap, len)
             },
@@ -22604,6 +22955,8 @@ mod tests {
 
         let adjust = |control: &[SlGroundControlPoint], at: (f64, f64, f64), affine: bool| {
             let mut out = SlImagePoint { row: 0.0, col: 0.0 };
+            // SAFETY: `out` and `control` are live locals, each as long as the call reads or
+            // writes; `RPB` is a static string, read for its length.
             let status = unsafe {
                 sl_rpc_block_adjust(
                     RPB.as_ptr().cast(),
@@ -22682,6 +23035,8 @@ mod tests {
 
         let mut out = SlImagePoint { row: 0.0, col: 0.0 };
         assert_eq!(
+            // SAFETY: `out` and `control` are live locals, each as long as the call reads or
+            // writes; the strings are NUL-terminated literals.
             unsafe {
                 sl_rpc_block_adjust(
                     c"not an RPB".as_ptr(),
@@ -22724,14 +23079,18 @@ mod tests {
             spherical_albedo: 0.11,
         };
         for surface in [0.0_f64, 0.05, 0.2, 0.6, 0.95] {
+            // SAFETY: `coupling` is a live local as long as the call reads or writes.
             let toa = unsafe { sl_atmospheric_toa_from_surface(&raw const coupling, surface) };
+            // SAFETY: `coupling` is a live local as long as the call reads or writes.
             let back = unsafe { sl_atmospheric_surface_from_toa(&raw const coupling, toa) };
             assert!(
                 (back - surface).abs() < 1e-12,
                 "the 6S round trip turned {surface} into {back}"
             );
         }
+        // SAFETY: each null is the input under test, checked before any read.
         assert!(unsafe { sl_atmospheric_toa_from_surface(core::ptr::null(), 0.3) }.is_nan());
+        // SAFETY: each null is the input under test, checked before any read.
         assert!(unsafe { sl_atmospheric_surface_from_toa(core::ptr::null(), 0.3) }.is_nan());
     }
 
@@ -22745,6 +23104,8 @@ mod tests {
         ];
         let pan = [0.55, 0.61, 0.48, 0.72, 0.66, 0.39];
 
+        // SAFETY: `bands` and `pan` are live locals, each as long as the call reads or writes;
+        // `collect` passes `out` writable for `cap` (null when `cap` is 0) and `len` writable.
         let brovey = collect(0.0_f64, |out, cap, len| unsafe {
             sl_brovey_pan_sharpen(bands.as_ptr(), 3, pixels, pan.as_ptr(), out, cap, len)
         })
@@ -22761,6 +23122,8 @@ mod tests {
             );
         }
 
+        // SAFETY: `bands` and `pan` are live locals, each as long as the call reads or writes;
+        // `collect` passes `out` writable for `cap` (null when `cap` is 0) and `len` writable.
         let gram_schmidt = collect(0.0_f64, |out, cap, len| unsafe {
             sl_gram_schmidt_pan_sharpen(bands.as_ptr(), 3, pixels, pan.as_ptr(), out, cap, len)
         })
@@ -22797,23 +23160,32 @@ mod tests {
             x2: 12.0,
             y2: 12.0,
         };
+        // SAFETY: `unit` is a live local as long as the call reads or writes.
         assert!((unsafe { sl_box_iou(&raw const unit, &raw const unit) } - 1.0).abs() < 1e-15);
+        // SAFETY: `unit` and `apart` are live locals, each as long as the call reads or writes.
         assert!(unsafe { sl_box_iou(&raw const unit, &raw const apart) }.abs() < 1e-15);
         // Two unit-area-4 squares overlapping in half: intersection 2, union 6.
         assert!(
+            // SAFETY: `unit` and `half` are live locals, each as long as the call reads or writes.
             (unsafe { sl_box_iou(&raw const unit, &raw const half) } - 1.0 / 3.0).abs() < 1e-15
         );
+        // SAFETY: `unit` is a live local as long as the call reads or writes; each null is the
+        // input under test, checked before any read.
         assert!(unsafe { sl_box_iou(core::ptr::null(), &raw const unit) }.is_nan());
 
         // At a threshold below their overlap the weaker of the pair goes; the distant box stays.
         let boxes = [unit, half, apart];
         let scores = [0.9, 0.8, 0.7];
+        // SAFETY: `boxes` and `scores` are live locals, each as long as the call reads or writes;
+        // `collect` passes `out` writable for `cap` (null when `cap` is 0) and `len` writable.
         let kept = collect(0_usize, |out, cap, len| unsafe {
             sl_nms(boxes.as_ptr(), scores.as_ptr(), 3, 0.3, out, cap, len)
         })
         .expect("the boxes are well posed");
         assert_eq!(kept, vec![0, 2]);
         // Above it, nothing is suppressed at all.
+        // SAFETY: `boxes` and `scores` are live locals, each as long as the call reads or writes;
+        // `collect` passes `out` writable for `cap` (null when `cap` is 0) and `len` writable.
         let all = collect(0_usize, |out, cap, len| unsafe {
             sl_nms(boxes.as_ptr(), scores.as_ptr(), 3, 0.9, out, cap, len)
         })
@@ -22832,6 +23204,9 @@ mod tests {
                 x2: 0.0,
                 y2: 0.0,
             },
+            // SAFETY: `scales` and `ratios` are live locals, each as long as the call reads or
+            // writes; `collect` passes `out` writable for `cap` (null when `cap` is 0) and `len`
+            // writable.
             |out, cap, len| unsafe {
                 sl_generate_anchors(
                     3,
@@ -22865,6 +23240,8 @@ mod tests {
             y2: 0.0,
         };
         assert_eq!(
+            // SAFETY: `anchor`, `decoded` and `zero` are live locals, each as long as the call
+            // reads or writes.
             unsafe { sl_decode_box(&raw const anchor, zero.as_ptr(), &raw mut decoded) },
             SL_OK
         );
@@ -22904,6 +23281,7 @@ mod tests {
             gew: 0.0,
         };
         assert_eq!(
+            // SAFETY: `weather` is a live local as long as the call reads or writes.
             unsafe { sl_gpt3(latitude, longitude, 329.0, 180.0, &raw mut weather) },
             SL_OK
         );
@@ -22927,6 +23305,8 @@ mod tests {
             zwd: 0.0,
         };
         assert_eq!(
+            // SAFETY: `grid` is a live local as long as the call reads or writes; `VMF_GRID` is a
+            // static string, read for its length.
             unsafe {
                 sl_vmf_grid_coefficients(
                     VMF_GRID.as_ptr().cast(),
@@ -22953,6 +23333,8 @@ mod tests {
 
         // Text that is not a grid is a parse failure, not an interpolation of nothing.
         assert_eq!(
+            // SAFETY: `grid` is a live local as long as the call reads or writes; the strings are
+            // NUL-terminated literals.
             unsafe {
                 sl_vmf_grid_coefficients(
                     c"not a grid".as_ptr(),
@@ -22965,6 +23347,7 @@ mod tests {
             SL_ERR_PARSE
         );
         assert_eq!(
+            // SAFETY: each null is the input under test, checked before any read.
             unsafe { sl_gpt3(latitude, longitude, 329.0, 180.0, core::ptr::null_mut()) },
             SL_ERR_INVALID_ARGUMENT
         );
@@ -23019,6 +23402,8 @@ mod tests {
         let tile = [0.0_f32; 3];
         let mut handle: *mut SlCloudMasker = core::ptr::null_mut();
         let mut len = 7_usize;
+        // SAFETY: `model`, `tile`, `handle` and `len` are live locals; each null is the input under
+        // test, checked before any read, and closing a null is documented as a no-op.
         unsafe {
             assert_eq!(
                 sl_cloud_masker_open(core::ptr::null(), 4, 0.5, &raw mut handle),
@@ -23057,12 +23442,16 @@ mod tests {
         let mut handle: *mut SlCloudMasker = core::ptr::null_mut();
         let mut len = 0_usize;
         assert_eq!(
+            // SAFETY: `handle` and `model` are live locals, each as long as the call reads or
+            // writes.
             unsafe { sl_cloud_masker_open(model.as_ptr(), model.len(), 0.5, &raw mut handle) },
             SL_ERR_UNSUPPORTED
         );
         assert!(last_error().contains("`onnx`"), "{}", last_error());
         assert!(handle.is_null());
         assert_eq!(
+            // SAFETY: `len`, `model` and `tile` are live locals, each as long as the call reads or
+            // writes; the null `out` with `cap` 0 is the length query the contract allows.
             unsafe {
                 sl_cloud_mask(
                     model.as_ptr(),
@@ -23688,7 +24077,12 @@ mod tests {
             )
             .expect("the ray clears the photosphere")
         );
-        assert!(custom != delay, "the caller's series was ignored");
+        #[expect(
+            clippy::float_cmp,
+            reason = "any difference at all shows the caller's series was read"
+        )]
+        let differs = custom != delay;
+        assert!(differs, "the caller's series was ignored");
 
         // A ray through the photosphere is refused, because there is no honest correction for it.
         let through = SlVec3 {
@@ -24137,8 +24531,8 @@ mod tests {
             wide_lane: 0.0,
             narrow_lane: 0.0,
         };
-        // SAFETY: `lanes` is a live local of exactly this type.
         assert_eq!(
+            // SAFETY: `lanes` is a live local of exactly this type.
             unsafe { sl_lane_wavelengths(f1, f2, &raw mut lanes) },
             SL_OK,
             "{}",
@@ -25256,8 +25650,8 @@ mod tests {
     fn the_flat_matrix_shape_survives_the_round_trip() {
         let n = 1.1e-3_f64;
         let (mut a, mut b) = ([0.0_f64; 36], [0.0_f64; 18]);
-        // SAFETY: both buffers are the sizes the header documents.
         assert_eq!(
+            // SAFETY: both buffers are the sizes the header documents.
             unsafe { sl_clohessy_wiltshire_plant(n, a.as_mut_ptr(), b.as_mut_ptr()) },
             SL_OK
         );
@@ -25379,8 +25773,8 @@ mod tests {
     fn each_attitude_law_reaches_its_own_arm() {
         for (law, share) in [(LAW_QUATERNION_PD, 0.5), (LAW_MRP_LYAPUNOV, 0.25)] {
             let (mut kp, mut kd) = (0.0_f64, 0.0_f64);
-            // SAFETY: both out-parameters are live locals.
             assert_eq!(
+                // SAFETY: both out-parameters are live locals.
                 unsafe { sl_attitude_small_angle_gains(law, KP, KD, &raw mut kp, &raw mut kd) },
                 SL_OK
             );
@@ -25394,8 +25788,8 @@ mod tests {
         // the `Kp' = Kp/2` its sibling reports -- which is what ties the two entry points to one
         // linearisation instead of two that happen to agree.
         let (mut wn, mut zeta) = (0.0_f64, 0.0_f64);
-        // SAFETY: both out-parameters are live locals.
         assert_eq!(
+            // SAFETY: both out-parameters are live locals.
             unsafe { sl_quaternion_pd_response(KP, KD, 4.0, &raw mut wn, &raw mut zeta) },
             SL_OK
         );
@@ -25426,8 +25820,8 @@ mod tests {
             .into_iter()
             .enumerate()
         {
-            // SAFETY: every pointer is to a live local of the documented size.
             assert_eq!(
+                // SAFETY: every pointer is to a live local of the documented size.
                 unsafe {
                     sl_attitude_torque(
                         law,
@@ -25472,6 +25866,10 @@ mod tests {
     /// `K` that does not equal `R^-1 B^T P` is not the gain of the `P` beside it, whatever either
     /// of them is. Neither assertion can be satisfied by a plausible-looking pair.
     #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "`a`, `b`, `q`, `r`, `p` are the Riccati equation's symbols, `i`, `j` its indices, `e` one residual entry"
+    )]
     fn the_lqr_gain_is_the_one_its_own_riccati_solution_implies() {
         // A double integrator: x' = v, v' = u. Two states, one input -- the smallest of the four
         // instantiated shapes, and the only one whose answer is a closed form worth checking.
@@ -25480,8 +25878,9 @@ mod tests {
         let q = [1.0, 0.0, 0.0, 1.0];
         let r = [1.0];
         let (mut gain, mut riccati, mut residual) = ([0.0_f64; 2], [0.0_f64; 4], 0.0_f64);
-        // SAFETY: the buffers are (m*n), (n*n) and one, the sizes the header documents for (2,1).
         assert_eq!(
+            // SAFETY: the buffers are (m*n), (n*n) and one, the sizes the header documents for
+            // (2,1).
             unsafe {
                 sl_lqr(
                     a.as_ptr(),
@@ -25551,8 +25950,8 @@ mod tests {
             let status = unsafe { sl_graph_is_connected(two.as_ptr(), agents, &raw mut connected) };
             assert_eq!(status, want, "{agents} agents");
         }
-        // SAFETY: four `double` is exactly the 2-agent adjacency.
         assert_eq!(
+            // SAFETY: four `double` is exactly the 2-agent adjacency.
             unsafe { sl_graph_is_connected(two.as_ptr(), 2, &raw mut connected) },
             SL_OK
         );
@@ -25562,8 +25961,8 @@ mod tests {
         let companion = [0.0, -2.0, 1.0, -3.0];
         let mut coefficients = [0.0_f64; 2];
         for order in [1_usize, 13] {
-            // SAFETY: as above -- either the buffer is long enough or the call refuses first.
             assert_eq!(
+                // SAFETY: as above -- either the buffer is long enough or the call refuses first.
                 unsafe {
                     sl_characteristic_polynomial(
                         companion.as_ptr(),
@@ -25576,8 +25975,8 @@ mod tests {
             );
         }
         // Cayley-Hamilton on a companion matrix: the polynomial *is* the last column, negated.
-        // SAFETY: both buffers are the order-2 sizes.
         assert_eq!(
+            // SAFETY: both buffers are the order-2 sizes.
             unsafe {
                 sl_characteristic_polynomial(companion.as_ptr(), 2, coefficients.as_mut_ptr())
             },
@@ -25598,8 +25997,8 @@ mod tests {
         // numbers are individually admissible -- which is the whole reason it is its own check.
         let (a, b, q, r) = ([0.0_f64; 4], [0.0_f64; 4], [0.0_f64; 4], [0.0_f64; 4]);
         let (mut gain, mut riccati, mut residual) = ([0.0_f64; 4], [0.0_f64; 4], 0.0_f64);
-        // SAFETY: every buffer is at least the (2,2) size the call is refused for.
         assert_eq!(
+            // SAFETY: every buffer is at least the (2,2) size the call is refused for.
             unsafe {
                 sl_lqr(
                     a.as_ptr(),

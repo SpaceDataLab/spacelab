@@ -14,6 +14,10 @@
     clippy::unwrap_used,
     reason = "a test fails loudly on a fixture or a case that does not hold"
 )]
+#![expect(
+    unsafe_code,
+    reason = "these tests call the C ABI, whose entry points are `unsafe extern \"C\"`"
+)]
 
 use core::ffi::c_char;
 use std::ffi::CString;
@@ -267,6 +271,10 @@ fn the_c_abi_returns_the_access_reference_to_the_bit() {
 /// The protocol's edges: a short buffer reports the length and writes nothing, and a null pointer
 /// or an empty station array is refused before any scan.
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one test walks every refusal of the entry points it names"
+)]
 fn the_access_entry_point_refuses_a_short_buffer_and_null_pointers() {
     let (scans, _) = scans();
     let scan = scans

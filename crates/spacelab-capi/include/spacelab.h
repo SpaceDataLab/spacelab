@@ -728,9 +728,9 @@ typedef struct sl_eop_sample {
 /*
  * The same over a series rather than one fixed set: the rotation is rebuilt from the interpolated
  * EOP at every stage, which is what a multi-day arc needs. The series must be strictly increasing
- * in `t_seconds` and hold at least two rows, and every field of every row must be finite; a query
- * outside it saturates at the nearest end rather than extrapolating a quantity that is measured and
- * not modelled.
+ * in `t_seconds` and hold at least two rows, and every field of every row must be finite, as must
+ * `tt_minus_utc_s`; a query outside it saturates at the nearest end rather than extrapolating a
+ * quantity that is measured and not modelled.
  */
 sl_status sl_ephemeris_j2_itrf_series(const sl_state *in, double t1_seconds, double mu, double j2,
                                       double earth_radius_m, int64_t epoch_utc_ns,

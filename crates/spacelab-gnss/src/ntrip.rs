@@ -31,8 +31,8 @@
 
 use std::fmt;
 use std::io::{Read, Write};
-use std::net::TcpStream;
-use std::time::Duration;
+use std::net::{TcpStream, ToSocketAddrs};
+use std::time::{Duration, Instant};
 
 /// Caster credentials.
 ///
@@ -435,20 +435,41 @@ impl NtripClient {
     /// segment, and a client that discarded the tail of its own first read would drop that frame and
     /// resynchronise a second later — a fault that only shows on a real network.
     ///
+    /// `timeout` bounds the whole exchange, from the first connection attempt to the end of the
+    /// response head, and not each read: a caster that trickles its head a byte at a time inside a
+    /// per-read timeout would otherwise hold the client for as many timeouts as the head has bytes.
+    /// The returned stream keeps `timeout` as its read and write timeout, so a caster that falls
+    /// silent mid-stream surfaces as a timed-out read rather than a hang. Name resolution is the
+    /// system resolver's and is not bounded by `timeout`.
+    ///
     /// # Errors
     ///
-    /// [`ConnectError::Io`] for anything the socket reports, or [`ConnectError::Ntrip`] for a caster
-    /// that refuses. Neither carries a credential.
+    /// [`ConnectError::TimedOut`] when the caster does not accept the connection or finish its
+    /// response head within `timeout` (a zero `timeout` included), [`ConnectError::Io`] for anything
+    /// else the socket reports, or [`ConnectError::Ntrip`] for a caster that refuses. None carries a
+    /// credential.
     pub fn connect(&self, timeout: Duration) -> Result<(TcpStream, Vec<u8>), ConnectError> {
-        let mut stream = TcpStream::connect((self.host.as_str(), self.port))?;
-        stream.set_read_timeout(Some(timeout))?;
-        stream.set_write_timeout(Some(timeout))?;
-        stream.write_all(self.request().as_bytes())?;
+        // `None` when `timeout` reaches past what an `Instant` holds, which is no deadline at all.
+        let deadline = Instant::now().checked_add(timeout);
+        let remaining = || match deadline {
+            None => Ok(timeout),
+            Some(deadline) => deadline
+                .checked_duration_since(Instant::now())
+                .filter(|left| !left.is_zero())
+                .ok_or(ConnectError::TimedOut),
+        };
+
+        let mut stream = self.open(remaining)?;
+        stream.set_write_timeout(Some(remaining()?))?;
+        stream
+            .write_all(self.request().as_bytes())
+            .map_err(socket_error)?;
 
         let mut head = Vec::new();
         let mut buffer = [0_u8; 4096];
         loop {
-            let read = stream.read(&mut buffer)?;
+            stream.set_read_timeout(Some(remaining()?))?;
+            let read = stream.read(&mut buffer).map_err(socket_error)?;
             if read == 0 {
                 return Err(ConnectError::Ntrip(NtripError::MalformedStatus));
             }
@@ -459,10 +480,35 @@ impl NtripClient {
                     // NTRIP 1.0 says the mountpoint does not exist.
                     return Err(ConnectError::Ntrip(NtripError::UnknownMountpoint));
                 }
+                stream.set_read_timeout(Some(timeout))?;
+                stream.set_write_timeout(Some(timeout))?;
                 let leftover = head.split_off(response.body_offset);
                 return Ok((stream, leftover));
             }
         }
+    }
+
+    /// The first of the host's addresses that accepts a connection within the time left.
+    fn open(
+        &self,
+        remaining: impl Fn() -> Result<Duration, ConnectError>,
+    ) -> Result<TcpStream, ConnectError> {
+        let mut last = None;
+        for address in (self.host.as_str(), self.port).to_socket_addrs()? {
+            match TcpStream::connect_timeout(&address, remaining()?) {
+                Ok(stream) => return Ok(stream),
+                Err(error) => last = Some(error),
+            }
+        }
+        Err(last.map_or_else(
+            || {
+                ConnectError::Io(std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "the host resolves to no address",
+                ))
+            },
+            socket_error,
+        ))
     }
 }
 
@@ -473,6 +519,9 @@ pub enum ConnectError {
     Io(std::io::Error),
     /// The caster refused.
     Ntrip(NtripError),
+    /// The caster did not accept the connection, or did not finish its response head, within the
+    /// timeout.
+    TimedOut,
 }
 
 impl fmt::Display for ConnectError {
@@ -480,11 +529,23 @@ impl fmt::Display for ConnectError {
         match self {
             Self::Io(error) => write!(f, "ntrip socket: {error}"),
             Self::Ntrip(error) => write!(f, "ntrip caster: {error}"),
+            Self::TimedOut => f.write_str("ntrip caster: no complete answer within the timeout"),
         }
     }
 }
 
 impl std::error::Error for ConnectError {}
+
+/// A socket error, with the kinds a timeout surfaces as named for what they mean here.
+///
+/// `connect_timeout` reports its timeout as `TimedOut`; a read or a write past its timeout reports
+/// `WouldBlock` on Unix and `TimedOut` on Windows.
+fn socket_error(error: std::io::Error) -> ConnectError {
+    match error.kind() {
+        std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock => ConnectError::TimedOut,
+        _ => ConnectError::Io(error),
+    }
+}
 
 impl From<std::io::Error> for ConnectError {
     fn from(error: std::io::Error) -> Self {
@@ -815,13 +876,17 @@ malformed line without semicolons\r
         ))
         .to_string();
         assert_eq!(io, "ntrip socket: read timed out");
+        assert_eq!(
+            ConnectError::TimedOut.to_string(),
+            "ntrip caster: no complete answer within the timeout"
+        );
     }
 
     #[test]
     fn the_client_keeps_the_body_bytes_that_arrived_with_the_head() {
         // A caster commonly delivers the head and the first RTCM frame in one segment, and a
         // client that discarded the tail of its own first read would drop that frame and
-        // resynchronise a second later. This is the only test that runs `connect` at all.
+        // resynchronise a second later.
         use std::io::{Read as _, Write as _};
 
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a loopback port");
@@ -872,6 +937,70 @@ malformed line without semicolons\r
         assert!(
             matches!(error, ConnectError::Ntrip(NtripError::MalformedStatus)),
             "{error:?}"
+        );
+        server.join().expect("the server thread finishes");
+    }
+
+    #[test]
+    fn a_caster_that_never_answers_is_a_timeout() {
+        // The kernel completes the handshake from the listener's backlog and the caster never
+        // writes. The client used to give up per read and report the socket's `WouldBlock`, which
+        // says what the socket saw and not that the caster was silent.
+        use std::io::Read as _;
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a loopback port");
+        let port = listener.local_addr().expect("a bound address").port();
+        let server = std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().expect("the client connects");
+            let mut sink = [0_u8; 1024];
+            // Take the request and whatever follows until the client hangs up; answer nothing.
+            while socket.read(&mut sink).is_ok_and(|read| read > 0) {}
+        });
+
+        let client = NtripClient::new("127.0.0.1", port, "FRAN0", None).expect("a client");
+        let start = std::time::Instant::now();
+        let error = client
+            .connect(Duration::from_millis(200))
+            .expect_err("silence is not an answer");
+        assert!(matches!(error, ConnectError::TimedOut), "{error:?}");
+        assert!(
+            start.elapsed() < Duration::from_secs(5),
+            "{:?}",
+            start.elapsed()
+        );
+        server.join().expect("the server thread finishes");
+    }
+
+    #[test]
+    fn a_caster_that_trickles_its_head_is_held_to_one_timeout() {
+        // One byte every 50 ms never trips a 300 ms read timeout, so a client that timed each read
+        // alone would wait for the whole head cap, 8 KiB at 20 bytes a second: seven minutes. The
+        // timeout is the exchange's, so it ends at 300 ms.
+        use std::io::{Read as _, Write as _};
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a loopback port");
+        let port = listener.local_addr().expect("a bound address").port();
+        let server = std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().expect("the client connects");
+            let mut request = [0_u8; 1024];
+            let _ = socket.read(&mut request);
+            let _ = socket.write_all(b"HTTP/1.1 200 OK\r\n");
+            // Until the client hangs up, which fails a write.
+            while socket.write_all(b"x").is_ok() {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        });
+
+        let client = NtripClient::new("127.0.0.1", port, "FRAN0", None).expect("a client");
+        let start = std::time::Instant::now();
+        let error = client
+            .connect(Duration::from_millis(300))
+            .expect_err("a head that never ends is not an answer");
+        assert!(matches!(error, ConnectError::TimedOut), "{error:?}");
+        assert!(
+            start.elapsed() < Duration::from_secs(5),
+            "{:?}",
+            start.elapsed()
         );
         server.join().expect("the server thread finishes");
     }

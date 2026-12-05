@@ -118,21 +118,50 @@ def test_a_badge_needs_a_workflow_that_a_push_starts() -> None:
     assert len(found) == 1 and "is not in" in found[0], found
 
 
+def claims_of(found: list[str]) -> list[tuple[str, str]]:
+    return sorted((p.split(":")[0], p.split(":")[1].strip()) for p in found)
+
+
+PUSH_GATE = [("push-gate", tool.CONTRIBUTING), ("push-gate", tool.LEDGER)]
+
+
 def test_a_push_or_a_schedule_trigger_breaks_the_dispatch_claims() -> None:
     on = "\non:\n"
     weekly = raw(tool.WEEKLY)
     assert on in weekly
+    for event in ("push", "schedule"):
+        found = planted(
+            {tool.WEEKLY: weekly.replace(on, f"{on}  {event}:\n", 1)}, same_tree=False
+        )
+        assert claims_of(found) == [("no-push", tool.LEDGER), *PUSH_GATE], found
+        assert all("does not name" in p for p in found if p.startswith("push-gate")), (
+            found
+        )
+
+
+FAST = f"{tool.WORKFLOWS}/fast.yml"
+SCHEDULED = f"{tool.WORKFLOWS}/scheduled.yml"
+
+
+def test_a_job_that_starts_on_its_own_must_name_the_public_repository() -> None:
+    """Rule 16: without the condition, every copy of the tree would run the gate on a push."""
+    fast = raw(FAST)
+    guard = "    if: github.repository == 'SpaceDataLab/spacelab' || github.event_name == 'workflow_dispatch'\n"
+    assert fast.count(guard) == 1
+    for weaker in ("", "    if: github.event_name != 'schedule'\n"):
+        found = planted({FAST: fast.replace(guard, weaker)}, same_tree=False)
+        assert claims_of(found) == PUSH_GATE, found
+        assert all("job `gate`" in p for p in found), found
+
+
+def test_a_second_workflow_on_push_breaks_the_push_gate_claims() -> None:
+    scheduled = raw(SCHEDULED)
     found = planted(
-        {tool.WEEKLY: weekly.replace(on, on + "  push:\n", 1)}, same_tree=False
+        {SCHEDULED: scheduled.replace("\non:\n", "\non:\n  push:\n", 1)},
+        same_tree=False,
     )
-    assert sorted(p.split(":")[1].strip() for p in found) == [
-        tool.CONTRIBUTING,
-        tool.LEDGER,
-    ], found
-    found = planted(
-        {tool.WEEKLY: weekly.replace(on, on + "  schedule:\n", 1)}, same_tree=False
-    )
-    assert len(found) == 1 and found[0].startswith(f"no-push: {tool.LEDGER}:"), found
+    assert claims_of(found) == PUSH_GATE, found
+    assert all("`scheduled.yml`" in p and " states " in p for p in found), found
 
 
 def test_the_tree_moving_under_a_sentence_makes_it_stale() -> None:

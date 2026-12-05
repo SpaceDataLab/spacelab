@@ -5233,15 +5233,26 @@ list: `mutants-pkg gate-face "spacelab spacelab-slr"`.
 
 ### What CI gates, and what it cannot
 
-**Since 2026-10-02 nothing starts on its own.** Every trigger of `ci.yml` and `weekly.yml` is
-`workflow_dispatch` (`gh workflow run ci.yml --ref <branch>`), so what follows is what one run
-gates, not what a push does. The nightly schedule was measured out: run 36845252990 spent 1 702
-runner-minutes — four lanes stopped by their 240-minute bound — of the 2 000 a month the
-organisation's plan includes, the next night's run spent the rest, and with the Actions budget at $0
-and further usage blocked the price was every other job until the cycle reset. A dispatched run
-costs the same, so it is a decision rather than a reflex. What stopped with the schedule: the
-`--in-diff` job below, which only a push or a pull request starts, and the ledger check it carries;
-and an advisories verdict that refreshed without a commit.
+**Since 2026-10-02 nothing in `ci.yml` and `weekly.yml` starts on its own.** Every trigger of
+`ci.yml` and `weekly.yml` is `workflow_dispatch` (`gh workflow run ci.yml --ref <branch>`), so what
+follows is what one run gates, not what a push does. The nightly schedule was measured out: run
+36845252990 spent 1 702 runner-minutes — four lanes stopped by their 240-minute bound — of the 2 000
+a month the organisation's plan includes, the next night's run spent the rest, and with the Actions
+budget at $0 and further usage blocked the price was every other job until the cycle reset. A
+dispatched run costs the same, so it is a decision rather than a reflex. What stopped with the
+schedule: the `--in-diff` job below, which only a push or a pull request starts, and the ledger
+check it carries; and an advisories verdict that refreshed without a commit.
+
+**Two other workflows start on their own, and only in `SpaceDataLab/spacelab`**, where standard
+runners on a public repository cost nothing. There a push or a pull request starts `fast.yml` and
+nothing else. Its one job runs the format check, clippy, the suite under nextest, the doc tests, the
+build of every example, every row of `just gates` but the signature of `HEAD` (a
+runner holds no key to verify it with, and a pull request's `HEAD` is GitHub's merge commit), and
+the mutation ledger against the event's base commit with `--since`. `scheduled.yml` runs `cargo
+deny` and `cargo audit` each Monday, so the advisories verdict refreshes without a commit again.
+Each job's condition names that repository, so in any other copy of the tree the event starts the
+workflow and skips the job before a runner is assigned, and a dispatch runs it anywhere.
+`tools/check-claims.py` fails on a job of a workflow that starts on its own without that condition.
 
 Two jobs, because they fail in opposite directions.
 

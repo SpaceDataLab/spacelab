@@ -10,7 +10,9 @@ states, and reads the same values off the tree. `--check` fails when:
   * a stated value differs from the tree's;
   * a pattern matches nowhere: the sentence was reworded or deleted, and its claim must follow it;
   * a README badge shows a workflow of this repository that no push starts, so the badge reports a
-    run somebody chose to dispatch, not `main`.
+    run somebody chose to dispatch, not `main`;
+  * a job of a workflow that starts on its own -- a push, a pull request, a schedule -- does not name
+    the public repository in its `if:`, so every other copy of the tree would run it too.
 
 Everything is read in the public view: the lines the public cut keeps, and no file under a root that
 `docs/provenance.md`'s release block excludes. So one sentence holds in both trees, and a count only the
@@ -64,7 +66,14 @@ MANIFEST = "Cargo.toml"
 WORKFLOWS = ".github/workflows"
 CI = f"{WORKFLOWS}/ci.yml"
 WEEKLY = f"{WORKFLOWS}/weekly.yml"
-REPOSITORY = "github.com/SpaceDataLab/spacelab/"
+SLUG = "SpaceDataLab/spacelab"
+REPOSITORY = f"github.com/{SLUG}/"
+# The one condition a job that starts on its own may carry: the public repository, or a dispatch.
+GUARD = re.compile(
+    rf"^    if: github\.repository == '{re.escape(SLUG)}'"
+    r"(?: \|\| github\.event_name == 'workflow_dispatch')?[ \t]*$",
+    re.M,
+)
 
 # fmt: off
 WORDS = (
@@ -204,15 +213,33 @@ def started_by(v: View, events: set[str] | None) -> list[str]:
 
 
 def only_dispatch(v: View) -> tuple[()]:
-    if started := started_by(v, None):
+    if started := [rel for rel in started_by(v, None) if rel in (CI, WEEKLY)]:
         raise Stale(f"{', '.join(started)} start(s) on more than a dispatch")
     return ()
 
 
-def nothing_on_push(v: View) -> tuple[()]:
-    if started := started_by(v, {"push", "pull_request", "pull_request_target"}):
-        raise Stale(f"{', '.join(started)} start(s) on a push or a pull request")
-    return ()
+def jobs(text: str, where: str) -> list[str]:
+    """The names of a workflow's jobs."""
+    start = one(r"^jobs:\n", text, where).end()
+    return re.findall(r"^  ([\w-]+):[ \t]*$", text[start:], re.M)
+
+
+def push_gate(v: View) -> tuple[str, ...]:
+    """The workflows a push or a pull request starts.
+
+    Every job of a workflow that starts on anything but a dispatch must name the public repository
+    in its condition, so that in any other copy of the tree it is skipped unless dispatched.
+    """
+    for rel in started_by(v, None):
+        text = v.text(rel)
+        for name in jobs(text, rel):
+            if not GUARD.search(job(text, name, rel)):
+                raise Stale(
+                    f"{rel}: job `{name}` starts on its own in every copy of the tree -- its `if:` "
+                    f"does not name {SLUG}"
+                )
+    started = started_by(v, {"push", "pull_request", "pull_request_target"})
+    return tuple(f"`{pathlib.PurePosixPath(rel).name}`" for rel in started)
 
 
 GEO = "crates/spacelab-propagation/src/geopotential.rs"
@@ -475,10 +502,16 @@ CLAIMS = (
         only_dispatch,
     ),
     Claim(
-        "no-push",
+        "push-gate",
+        LEDGER,
+        r"a push or a pull request starts (`[\w.-]+`) and nothing else",
+        push_gate,
+    ),
+    Claim(
+        "push-gate",
         CONTRIBUTING,
-        r"No CI job runs on a push or a pull request",
-        nothing_on_push,
+        r"a push or a pull request starts (`[\w.-]+`) and nothing else",
+        push_gate,
     ),
     Claim(
         "geopotential-rows",

@@ -1,0 +1,369 @@
+#!/usr/bin/env python3
+"""Rule 16 for `tools/batch-rule.py`: it tells a planted winner from planted losers on printed numbers.
+
+    uv run --project tools --locked python -I tools/test_batch_rule.py
+
+Every input is synthetic and written as it would be printed. The batch holds a winner; a loser whose
+storm-out storm-level cell spans zero; a loser at a printed `-0.00`; a candidate that passes (1) and fails
+(2) on the peak ratio, on the peak ratio past 1 and on a sphere arm's `C_d`; and a nested pair, the larger
+failing (1) against the smaller. Then the same batch with the larger passing it, two entrants that nest
+neither other, a missing cell, and a cluster-intervals printout read back to its cells.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import sys
+from pathlib import Path
+
+import polars as pl
+
+spec = importlib.util.spec_from_file_location(
+    "batch_rule", Path(__file__).with_name("batch-rule.py")
+)
+assert spec is not None and spec.loader is not None
+rule = importlib.util.module_from_spec(spec)
+sys.modules["batch_rule"] = rule
+spec.loader.exec_module(rule)
+
+BASE = "default"
+GOOD = (
+    "-0.30 [-0.45, -0.12]",
+    "-0.30 [-0.60, -0.05]",
+    "-0.40 [-0.90, -0.10]",
+    "-0.40 [-1.10, -0.02]",
+)
+
+
+def cells(candidate: str, against: str, printed=GOOD) -> list[dict[str, str]]:
+    rows = []
+    for (folds, level), text in zip(
+        [(f, lev) for f in rule.FOLDS for lev in rule.LEVELS], printed, strict=True
+    ):
+        match = rule.CELL.fullmatch(text)
+        assert match is not None, text
+        rows.append(
+            {
+                "candidate": candidate,
+                "against": against,
+                "folds": folds,
+                "level": level,
+                "difference": match.group(1),
+                "low": match.group(2),
+                "high": match.group(3),
+            }
+        )
+    return rows
+
+
+def quantities(values: dict[str, tuple[str, str]]) -> pl.DataFrame:
+    """The baseline's intervals, and each candidate's (peak ratio, ODERACS C_d)."""
+    rows = [
+        {
+            "form": BASE,
+            "quantity": rule.PEAK,
+            "target_low": "1",
+            "target_high": "1",
+            "value": "0.73",
+            "low": "0.60",
+            "high": "0.85",
+        },
+        {
+            "form": BASE,
+            "quantity": "cd_oderacs",
+            "target_low": "2.23",
+            "target_high": "2.37",
+            "value": "2.92",
+            "low": "2.77",
+            "high": "3.17",
+        },
+    ]
+    for form, (peak, cd) in values.items():
+        rows.append(
+            {
+                "form": form,
+                "quantity": rule.PEAK,
+                "target_low": "1",
+                "target_high": "1",
+                "value": peak,
+                "low": None,
+                "high": None,
+            }
+        )
+        rows.append(
+            {
+                "form": form,
+                "quantity": "cd_oderacs",
+                "target_low": "2.23",
+                "target_high": "2.37",
+                "value": cd,
+                "low": None,
+                "high": None,
+            }
+        )
+    return pl.DataFrame(rows, schema=list(rule.COLUMNS["quantities"]))
+
+
+def frame(rows: list[dict[str, str]], kind: str) -> pl.DataFrame:
+    return pl.DataFrame(rows, schema=list(rule.COLUMNS[kind]))
+
+
+def batch(larger_beats_smaller: bool):
+    candidates = frame(
+        [
+            {"candidate": "winner", "nests": ""},
+            {"candidate": "loser_spans", "nests": ""},
+            {"candidate": "loser_rounded", "nests": ""},
+            {"candidate": "loser_peak", "nests": ""},
+            {"candidate": "loser_overshoot", "nests": ""},
+            {"candidate": "loser_cd", "nests": ""},
+            {"candidate": "small", "nests": ""},
+            {"candidate": "large", "nests": "small"},
+        ],
+        "candidates",
+    )
+    spans = (*GOOD[:3], "-0.20 [-0.70, +0.03] spans 0")
+    rounded = (*GOOD[:3], "-0.20 [-0.70, -0.00]")
+    differences = (
+        cells("winner", BASE)
+        + cells("loser_spans", BASE, spans)
+        + cells("loser_rounded", BASE, rounded)
+        + cells("loser_peak", BASE)
+        + cells("loser_overshoot", BASE)
+        + cells("loser_cd", BASE)
+        + cells("small", BASE)
+        + cells("large", BASE)
+        + cells("large", "small", GOOD if larger_beats_smaller else spans)
+    )
+    values = {
+        "winner": ("0.80", "2.60"),
+        "loser_spans": ("0.80", "2.60"),
+        "loser_rounded": ("0.80", "2.60"),
+        # Farther from 1 than the baseline's far end, 0.60.
+        "loser_peak": ("0.55", "2.60"),
+        # Past 1, and 0.45 from it against the interval's farthest reach, 0.40.
+        "loser_overshoot": ("1.45", "2.60"),
+        # 0.81 above the band, against the interval's 0.80 at 3.17.
+        "loser_cd": ("0.80", "3.18"),
+        "small": ("0.90", "2.50"),
+        "large": ("0.95", "2.40"),
+    }
+    return candidates, frame(differences, "differences"), quantities(values)
+
+
+def entered(verdict) -> set[str]:
+    return {o.candidate for o in verdict.outcomes if o.enters}
+
+
+def main() -> int:
+    verdict = rule.decide(*batch(larger_beats_smaller=False), BASE)
+    text = "\n".join(rule.report(verdict))
+    print(text)
+    assert verdict.m == 8
+    assert entered(verdict) == {"winner", "small"}, entered(verdict)
+    by_name = {o.candidate: o for o in verdict.outcomes}
+    assert by_name["loser_spans"].failures["(1) against default"]
+    assert not by_name["loser_peak"].failures["(1) against default"]
+    assert by_name["loser_peak"].failures["(2) against default"]
+    assert by_name["loser_overshoot"].failures["(2) against default"]
+    assert by_name["loser_cd"].failures["(2) against default"]
+    assert by_name["large"].failures["(1) against small"]
+    assert not by_name["large"].failures["(1) against default"]
+    # winner and small both enter and neither nests the other: no selection, their union goes on.
+    assert verdict.selected is None and verdict.unresolved == ("small", "winner")
+
+    # The winner among the losers alone: it is selected, with m beside its numbers.
+    candidates, differences, quantities_ = batch(larger_beats_smaller=False)
+    out = ["small", "large"]
+    verdict = rule.decide(
+        candidates.filter(~pl.col("candidate").is_in(out)),
+        differences.filter(~pl.col("candidate").is_in(out)),
+        quantities_.filter(~pl.col("form").is_in(out)),
+        BASE,
+    )
+    assert verdict.selected == "winner" and entered(verdict) == {"winner"}
+    assert "Selected: winner, a selection among m = 6" in "\n".join(
+        rule.report(verdict)
+    )
+
+    # Only the winner and the nested pair, the larger now beating the smaller: the larger is selected.
+    candidates, differences, quantities_ = batch(larger_beats_smaller=True)
+    keep = ["small", "large"]
+    verdict = rule.decide(
+        candidates.filter(pl.col("candidate").is_in(keep)),
+        differences.filter(pl.col("candidate").is_in(keep)),
+        quantities_.filter(pl.col("form").is_in([BASE, *keep])),
+        BASE,
+    )
+    text = "\n".join(rule.report(verdict))
+    print("\n" + text)
+    assert entered(verdict) == {"small", "large"} and verdict.selected == "large"
+    chosen = text.split("Selected: large")[1].splitlines()[1:]
+    assert len(chosen) == 4 + 4 + 2 and all(
+        line.endswith("(m = 2)") for line in chosen
+    ), chosen
+
+    # A tie at the far end is the worse side; a value on target never is, even when the interval is.
+    on_target = rule.Quantity(
+        rule.number("2.23"),
+        rule.number("2.37"),
+        None,
+        rule.number("2.25"),
+        rule.number("2.30"),
+    )
+    assert not rule.worse_side(on_target, rule.number("2.37"))
+    assert rule.worse_side(on_target, rule.number("2.38"))
+    peak = rule.Quantity(
+        rule.number("1"),
+        rule.number("1"),
+        None,
+        rule.number("0.60"),
+        rule.number("0.85"),
+    )
+    assert rule.worse_side(peak, rule.number("0.60")) and rule.worse_side(
+        peak, rule.number("1.40")
+    )
+    assert not rule.worse_side(peak, rule.number("1.39"))
+    assert rule.number("−0.00") == 0
+
+    # A candidate with a cell missing does not enter.
+    candidates, differences, quantities_ = batch(larger_beats_smaller=True)
+    verdict = rule.decide(
+        candidates.filter(pl.col("candidate") == "winner"),
+        differences.filter(
+            (pl.col("candidate") == "winner") & (pl.col("level") != "storm")
+        ),
+        quantities_.filter(pl.col("form").is_in([BASE, "winner"])),
+        BASE,
+    )
+    assert verdict.selected is None and not entered(verdict)
+
+    # Nesting is transitive: `big` names only `mid`, which nests `small`; beating `mid` is not enough.
+    chain = frame(
+        [
+            {"candidate": "small", "nests": ""},
+            {"candidate": "mid", "nests": "small"},
+            {"candidate": "big", "nests": "mid"},
+        ],
+        "candidates",
+    )
+    spans = (*GOOD[:3], "-0.20 [-0.70, +0.03] spans 0")
+    verdict = rule.decide(
+        chain,
+        frame(
+            cells("small", BASE)
+            + cells("mid", BASE)
+            + cells("mid", "small")
+            + cells("big", BASE)
+            + cells("big", "mid")
+            + cells("big", "small", spans),
+            "differences",
+        ),
+        quantities(
+            {
+                "small": ("0.90", "2.50"),
+                "mid": ("0.90", "2.50"),
+                "big": ("0.90", "2.50"),
+            }
+        ),
+        BASE,
+    )
+    assert entered(verdict) == {"small", "mid"} and verdict.selected == "mid", entered(
+        verdict
+    )
+    order = next(o for o in verdict.outcomes if o.candidate == "big").failures
+    assert list(order) == [
+        "(1) against default",
+        "(1) against small",
+        "(1) against mid",
+        "(2) against default",
+    ]
+
+    # Malformed batches are refused, not guessed around.
+    for broken in (
+        lambda c, d, q: (
+            c.vstack(frame([{"candidate": "x", "nests": "ghost"}], "candidates")),
+            d,
+            q,
+        ),
+        lambda c, d, q: (
+            c.with_columns(
+                pl.when(pl.col("candidate") == "small")
+                .then(pl.lit("large"))
+                .otherwise("nests")
+                .alias("nests")
+            ),
+            d,
+            q,
+        ),
+        lambda c, d, q: (c, d.vstack(d.head(1)), q),
+        lambda c, d, q: (c, d, q.filter(pl.col("quantity") != rule.PEAK)),
+        lambda c, d, q: (
+            c,
+            d,
+            q.filter((pl.col("form") != BASE) | (pl.col("quantity") != rule.PEAK)),
+        ),
+        lambda c, d, q: (
+            c,
+            d,
+            q.vstack(
+                q.filter(
+                    (pl.col("form") == "winner") & (pl.col("quantity") == rule.PEAK)
+                ).with_columns(pl.lit("cd_starshine1").alias("quantity"))
+            ),
+        ),
+        lambda c, d, q: (
+            c,
+            d,
+            q.with_columns(
+                pl.when(pl.col("form") == "winner")
+                .then(pl.lit("2"))
+                .otherwise("target_high")
+                .alias("target_high")
+            ),
+        ),
+    ):
+        try:
+            rule.decide(*broken(*batch(True)), BASE)
+        except rule.InputError as error:
+            print(f"refused: {error}")
+        else:
+            raise AssertionError("a malformed batch was decided")
+
+    # cluster-intervals.py's printout, read back to B2's cells.
+    printout = """365146 rows scored, 365146 with default; 203 storm windows
+MAPE in %, 95 % percentile intervals, the difference paired on each draw:
+
+all rows: 365146 rows
+level | clusters | nitric_flux_wang | debiased | default | nitric_flux_wang - default | its design effect
+row | 365146 | 20.78 [20.70, 20.86] | 19.00 [18.9, 19.1] | 20.83 [20.75, 20.91] | -0.06 [-0.07, -0.05] | 1
+storm | 600 | 20.78 [20.2, 21.3] | 19.00 [18.5, 19.5] | 20.83 [20.3, 21.4] | -0.06 [-0.09, -0.03] | 31
+family | 5 | 20.78 [18.0, 23.0] | 19.00 [17.0, 21.0] | 20.83 [18.1, 23.1] | -0.06 [-0.12, +0.01] spans 0 | 140
+
+Ap < 15: 302082 rows
+level | clusters | nitric_flux_wang | debiased | default | nitric_flux_wang - default | its design effect
+family | 5 | 20.0 [1, 2] | 1 [1, 2] | 20.0 [1, 2] | -0.50 [-0.90, -0.10] | 9
+"""
+    rows = rule.parse_intervals(printout, "storm")
+    assert [(r["level"], r["high"]) for r in rows] == [
+        ("family", "+0.01"),
+        ("storm", "-0.03"),
+    ], rows
+    assert {(r["candidate"], r["against"], r["folds"]) for r in rows} == {
+        ("nitric_flux_wang", "default", "storm")
+    }
+    try:
+        rule.parse_intervals(printout.replace("all rows:", "every row:"), "storm")
+    except rule.InputError:
+        pass
+    else:
+        raise AssertionError("a printout without 'all rows' was read")
+
+    print(
+        "\ntools/batch-rule.py: the planted winner enters; every planted loser is refused, each by its clause"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

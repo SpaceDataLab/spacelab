@@ -85,21 +85,21 @@ if have maxima; then
     fi
 
     out=$(timeout 120 maxima --very-quiet -b ellipsoid_normal.mac 2>&1)
-    if printf '%s' "$out" | grep -q 'zenith direction is'; then
+    if grep -q 'zenith direction is' <<<"$out"; then
         ok "maxima ellipsoid_normal.mac: grad f of the ellipsoid is (x, y, gamma*z)"
     else
         bad "maxima ellipsoid_normal.mac" "the gradient derivation did not run"
     fi
 
     out=$(timeout 120 maxima --very-quiet -b step_bound.mac 2>&1)
-    if printf '%s' "$out" | grep -q 'a cosine: 0'; then
+    if grep -q 'a cosine: 0' <<<"$out"; then
         ok "maxima step_bound.mac: the Cauchy-Schwarz step in the |dg/dt| bound checks out"
     else
         bad "maxima step_bound.mac" "the bound derivation did not verify"
     fi
 
     out=$(timeout 120 maxima --very-quiet -b cull_bound.mac 2>&1)
-    if printf '%s' "$out" | grep -q 'negative => cos decreases'; then
+    if grep -q 'negative => cos decreases' <<<"$out"; then
         ok "maxima cull_bound.mac: d(cos lam_max)/dL < 0, so R_polar gives the conservative cap"
     else
         bad "maxima cull_bound.mac" "the cull monotonicity derivation did not verify"
@@ -107,7 +107,7 @@ if have maxima; then
 
     out=$(timeout 120 maxima --very-quiet -b dopri5_order.mac 2>&1)
     zeros=$(printf '%s' "$out" | grep -cE ': 0 *$')
-    if [ "$zeros" -ge 18 ] && printf '%s' "$out" | grep -q '^dense output is order 4 at every theta: true' && printf '%s' "$out" | grep -q '^rust D1, D3..D7 are exactly d: true'; then
+    if [ "$zeros" -ge 18 ] && grep -q '^dense output is order 4 at every theta: true' <<<"$out" && grep -q '^rust D1, D3..D7 are exactly d: true' <<<"$out"; then
         ok "maxima dopri5_order.mac: the DOPRI5 tableau satisfies every order condition through 5, its dense output is order 4 at every theta, and dopri5.rs holds its weights exactly"
     else
         bad "maxima dopri5_order.mac" "expected >=18 order conditions to vanish, found $zeros"
@@ -131,21 +131,21 @@ if have maxima; then
     fi
 
     out=$(timeout 120 maxima --very-quiet -b third_body_battin.mac 2>&1)
-    if printf '%s' "$out" | grep -qE 'battin identity: +0'; then
+    if grep -qE 'battin identity: +0' <<<"$out"; then
         ok "maxima third_body_battin.mac: the cancellation-free third-body form equals the direct one"
     else
         bad "maxima third_body_battin.mac" "the Battin identity did not reduce to 0"
     fi
 
     out=$(timeout 120 maxima --very-quiet -b yoshida_order.mac 2>&1)
-    if printf '%s' "$out" | grep -qE 'consistency: +1' && printf '%s' "$out" | grep -qE 'order4: +0'; then
+    if grep -qE 'consistency: +1' <<<"$out" && grep -qE 'order4: +0' <<<"$out"; then
         ok "maxima yoshida_order.mac: 2w1+w0=1 and 2w1^3+w0^3=0, so yoshida4 is 4th order"
     else
         bad "maxima yoshida_order.mac" "a Yoshida 4th-order condition failed"
     fi
 
     out=$(timeout 120 maxima --very-quiet -b drag_dissipation.mac 2>&1)
-    if printf '%s' "$out" | grep -qE 'drag trace identity: +0'; then
+    if grep -qE 'drag trace identity: +0' <<<"$out"; then
         ok "maxima drag_dissipation.mac: tr(da/dv) = -2(Cd A/m)rho|v_rel| < 0, so det Phi contracts"
     else
         bad "maxima drag_dissipation.mac" "the drag Jacobian trace did not match"
@@ -153,7 +153,7 @@ if have maxima; then
 
     out=$(timeout 120 maxima --very-quiet -Q -b nrlmsise00_structure.mac 2>&1 </dev/null)
     zeros=$(printf '%s\n' "$out" | grep -cE ': +0 *$')
-    if [ "$zeros" -eq 20 ] && ! printf '%s' "$out" | grep -q 'Lisp error'; then
+    if [ "$zeros" -eq 20 ] && ! grep -q 'Lisp error' <<<"$out"; then
         ok "maxima nrlmsise00_structure.mac: Bates-Walker, diffusive equilibrium, spline slopes, dnet and ccor limits (20 identities)"
     else
         bad "maxima nrlmsise00_structure.mac" "expected 20 identities reducing to 0, found $zeros"
@@ -161,7 +161,7 @@ if have maxima; then
 
     out=$(timeout 120 maxima --very-quiet -b adams_coeffs.mac 2>&1)
     arb_keep "$out"
-    if printf '%s' "$out" | grep -qE 'AB8 sum .*: +1' && printf '%s' "$out" | grep -qE 'AM8 sum .*: +1' && [ "$(printf '%s' "$out" | grep -cE 'leading.*: +0')" -ge 2 ] && [ "$(printf '%s' "$out" | grep -cE '^rust (AB8|AM8) is .*: true')" -eq 4 ]; then
+    if grep -qE 'AB8 sum .*: +1' <<<"$out" && grep -qE 'AM8 sum .*: +1' <<<"$out" && [ "$(printf '%s' "$out" | grep -cE 'leading.*: +0')" -ge 2 ] && [ "$(printf '%s' "$out" | grep -cE '^rust (AB8|AM8) is .*: true')" -eq 4 ]; then
         ok "maxima adams_coeffs.mac: AB8/AM8 sum to 1, the leading coefficients derive correctly, and abm.rs holds every coefficient rounded to its digits"
     else
         bad "maxima adams_coeffs.mac" "an Adams coefficient identity failed"
@@ -170,7 +170,7 @@ if have maxima; then
     out=$(timeout 120 maxima --very-quiet -b suzuki_triplejump.mac 2>&1)
     cancels=$(printf '%s' "$out" | grep -cE 'cancellation p = [357] : +0')
     roots=$(printf '%s' "$out" | grep -cE 'root - closed form \(=0\?\): +0')
-    if [ "$cancels" -ge 3 ] && [ "$roots" -ge 3 ] && printf '%s' "$out" | grep -qE 'yoshida8 cancellation.*: +0'; then
+    if [ "$cancels" -ge 3 ] && [ "$roots" -ge 3 ] && grep -qE 'yoshida8 cancellation.*: +0' <<<"$out"; then
         ok "maxima suzuki_triplejump.mac: z=1/(2-2^(1/(2k+1))) is the unique root that lifts yoshida4->6->8"
     else
         bad "maxima suzuki_triplejump.mac" "a triple-jump coefficient identity failed (cancels=$cancels roots=$roots)"
@@ -178,9 +178,9 @@ if have maxima; then
 
     out=$(timeout 120 maxima --very-quiet -b gauss_jackson_coeffs.mac 2>&1)
     # both series must sum to 1, the m=9 residuals vanish (order >= 8) and m=10 residuals do not (=8)
-    if printf '%s' "$out" | grep -qE 'Stormer sum .*: +1' && printf '%s' "$out" | grep -qE 'Cowell sum .*: +1' \
+    if grep -qE 'Stormer sum .*: +1' <<<"$out" && grep -qE 'Cowell sum .*: +1' <<<"$out" \
        && [ "$(printf '%s' "$out" | grep -cE 'm=9 residual.*: +0')" -ge 2 ] \
-       && ! printf '%s' "$out" | grep -qE 'm=10 residual.*: +0 *$'; then
+       && ! grep -qE 'm=10 residual.*: +0 *$' <<<"$out"; then
         ok "maxima gauss_jackson_coeffs.mac: Stormer/Cowell weights sum to 1 and are exactly order 8"
     else
         bad "maxima gauss_jackson_coeffs.mac" "a Gauss-Jackson moment condition failed"
@@ -211,7 +211,7 @@ if have maxima; then
     # eight Gauss-Radau nodes (h0=0, h7<1) and the c/d conversion matrices are mutually inverse
     cdinv=$(printf '%s' "$out" | grep -oE 'c.d - I largest entry \(=0\?\): [0-9.]+b-[0-9]+' | grep -oE 'b-[0-9]+' | tr -d 'b-')
     rust=$(printf '%s' "$out" | grep -cE '^rust (H|CC|DD) is the nearest doubles to .*: true')
-    if printf '%s' "$out" | grep -qE 'node count .*: +8' && [ -n "$cdinv" ] && [ "$cdinv" -ge 30 ] && [ "$rust" -eq 3 ]; then
+    if grep -qE 'node count .*: +8' <<<"$out" && [ -n "$cdinv" ] && [ "$cdinv" -ge 30 ] && [ "$rust" -eq 3 ]; then
         ok "maxima ias15_nodes.mac: 8 Gauss-Radau nodes derived, c and d conversion matrices invert to ~1e-${cdinv}, and ias15.rs holds them to the last digit shown, which parse to their nearest doubles"
     else
         bad "maxima ias15_nodes.mac" "IAS15 node/matrix derivation failed (c.d-I exponent e-${cdinv:-?}, ${rust:-0} of 3 Rust tables match)"
@@ -221,7 +221,7 @@ if have maxima; then
     # Stumpff identities (closed forms/recurrences/doubling) plus the Kepler-drift derivation
     # (radius, Kepler equation, symplectic Wronskian) must all reduce to 0.
     stumpff=$(printf '%s' "$out" | grep -cE '=0\?\): 0( |$)')
-    if [ "$stumpff" -ge 13 ] && printf '%s' "$out" | grep -qE 'Wronskian.*: +0'; then
+    if [ "$stumpff" -ge 13 ] && grep -qE 'Wronskian.*: +0' <<<"$out"; then
         ok "maxima whfast_stumpff.mac: Stumpff identities and the symplectic Kepler f/g map all reduce to 0"
     else
         bad "maxima whfast_stumpff.mac" "a Stumpff/Kepler identity failed ($stumpff reduced to 0)"
@@ -229,9 +229,9 @@ if have maxima; then
 
     out=$(timeout 120 maxima --very-quiet -b adams_nordsieck.mac 2>&1)
     # the order-5 Nordsieck l-vector is derived (char poly x^5(x-1), stable) and the Pascal predictor is exact
-    if printf '%s' "$out" | grep -qE 'char poly M0.*\(=0\?\): 0' \
-       && printf '%s' "$out" | grep -qE 'l-vector - .*\(=0\?\): \[0, 0, 0, 0, 0, 0\]' \
-       && printf '%s' "$out" | grep -qE 'Pascal.*\(=0\?\): 0'; then
+    if grep -qE 'char poly M0.*\(=0\?\): 0' <<<"$out" \
+       && grep -qE 'l-vector - .*\(=0\?\): \[0, 0, 0, 0, 0, 0\]' <<<"$out" \
+       && grep -qE 'Pascal.*\(=0\?\): 0' <<<"$out"; then
         ok "maxima adams_nordsieck.mac: the order-5 Nordsieck l-vector is derived (spurious roots at 0), Pascal exact"
     else
         bad "maxima adams_nordsieck.mac" "the Nordsieck l-vector derivation or Pascal predictor failed"
@@ -258,8 +258,8 @@ if have maxima; then
 
     out=$(timeout 120 maxima --very-quiet -b mri_gark_order.mac 2>&1)
     # MRI-GARK-ERK33a: internal consistency + base order 3 + the order-3 coupling condition
-    if printf '%s' "$out" | grep -qE 'Gamma\^0 . 1 - Dc \(=0\?\): \[0, 0, 0\]' \
-       && printf '%s' "$out" | grep -qE 'coupling.*- 1/6 \(=0\?\): 0'; then
+    if grep -qE 'Gamma\^0 . 1 - Dc \(=0\?\): \[0, 0, 0\]' <<<"$out" \
+       && grep -qE 'coupling.*- 1/6 \(=0\?\): 0' <<<"$out"; then
         ok "maxima mri_gark_order.mac: MRI-GARK-ERK33a is internally consistent and order 3"
     else
         bad "maxima mri_gark_order.mac" "an MRI-GARK order condition failed"
@@ -269,7 +269,7 @@ if have maxima; then
     arb_keep "$out"
     # SABA drift lengths and kick weights each sum to 1 (n=1..4, to ~1e-33), and SABA2 matches its form
     sums=$(printf '%s' "$out" | grep -cE 'max \|sum - 1\| \(~0\?\): (0\.0|[0-9.]+b-[0-9][0-9])')
-    if [ "$sums" -ge 4 ] && printf '%s' "$out" | grep -qE 'SABA2 c1.*\(=0\?\): 0\.0' && printf '%s' "$out" | grep -qE 'SABA2 c2.*\(=0\?\): 0\.0' && [ "$(printf '%s' "$out" | grep -cE '^rust SABA[24]_[CD] is .*: true')" -eq 4 ]; then
+    if [ "$sums" -ge 4 ] && grep -qE 'SABA2 c1.*\(=0\?\): 0\.0' <<<"$out" && grep -qE 'SABA2 c2.*\(=0\?\): 0\.0' <<<"$out" && [ "$(printf '%s' "$out" | grep -cE '^rust SABA[24]_[CD] is .*: true')" -eq 4 ]; then
         ok "maxima saba_coeffs.mac: SABA_n Gauss-Legendre drift/kick coefficients sum to 1, SABA2 closed form checks, and saba.rs holds them rounded to their digits"
     else
         bad "maxima saba_coeffs.mac" "a SABA coefficient identity failed (sums=$sums)"
@@ -287,7 +287,7 @@ if have maxima; then
     out=$(timeout 120 maxima --very-quiet -b lie_so3.mac 2>&1)
     # the SO(3) machinery: commutator=cross, Rodrigues orthogonal+unit-det, dexpinv Bernoulli coeffs
     zeros=$(printf '%s' "$out" | grep -cE '\(=0\?\): 0 *$')
-    if [ "$zeros" -ge 6 ] && printf '%s' "$out" | grep -qE 'orthogonality.*\(=0\?\): 0'; then
+    if [ "$zeros" -ge 6 ] && grep -qE 'orthogonality.*\(=0\?\): 0' <<<"$out"; then
         ok "maxima lie_so3.mac: so(3)=cross, Rodrigues is a rotation, dexpinv is the Bernoulli series"
     else
         bad "maxima lie_so3.mac" "an SO(3) Lie-group identity failed ($zeros reduced to 0)"
@@ -297,7 +297,7 @@ if have maxima; then
     # the jet recurrences (recip, sqrt, powf) must match the true Taylor coefficients, and the ODE
     # bootstrap on y'=y^2 must reproduce the geometric series (all a_k − 1 = 0)
     jets=$(printf '%s' "$out" | grep -cE '\(=0\?\): 0 *$')
-    if [ "$jets" -ge 3 ] && printf '%s' "$out" | grep -qE 'ode bootstrap.*\[0(, 0)+\]'; then
+    if [ "$jets" -ge 3 ] && grep -qE 'ode bootstrap.*\[0(, 0)+\]' <<<"$out"; then
         ok "maxima taylor_jets.mac: jet recip/sqrt/powf recurrences match Taylor, ODE bootstrap reproduces the series"
     else
         bad "maxima taylor_jets.mac" "a jet recurrence or the ODE bootstrap failed ($jets recurrences matched)"
@@ -310,8 +310,8 @@ if have maxima; then
     # simplifies to a scalar unless `scalarmatrixp` is off, and then `integrate` returns a noun form
     # and the limit fails several lines later.
     resid=$(printf '%s' "$out" | grep -cE 'residual: 0 *$')
-    if [ "$resid" -ge 2 ] && printf '%s' "$out" | grep -qE 'stationary variance:' \
-       && printf '%s' "$out" | grep -q 'q tau'; then
+    if [ "$resid" -ge 2 ] && grep -qE 'stationary variance:' <<<"$out" \
+       && grep -q 'q tau' <<<"$out"; then
         ok "maxima process_noise.mac: Van Loan equals the definition, and the stationary variance is q*tau/2"
     else
         bad "maxima process_noise.mac" "expected 2 zero residuals and the q*tau/2 limit, found $resid residuals"
@@ -352,20 +352,20 @@ if have maxima; then
     fi
 
     out=$(macf consensus_delay.mac)
-    if printf '%s' "$out" | grep -q 'A: tau_max \* lam (must be pi/2) : %pi/2' \
-       && printf '%s' "$out" | grep -q 'A: residual of the transcendental equation : 0\.0b0' \
-       && printf '%s' "$out" | grep -q 'C_6 lam_max / k : 4'; then
+    if grep -q 'A: tau_max \* lam (must be pi/2) : %pi/2' <<<"$out" \
+       && grep -q 'A: residual of the transcendental equation : 0\.0b0' <<<"$out" \
+       && grep -q 'C_6 lam_max / k : 4' <<<"$out"; then
         ok "maxima consensus_delay.mac: the consensus critical delay is pi/(2 lam_max), and lam_max(C_6) = 4k"
     else
         bad "maxima consensus_delay.mac" "the Olfati-Saber bound did not come out as pi/(2 lam_max)"
     fi
 
     out=$(macf csa_fm_rate.mac)
-    if printf '%s' "$out" | grep -q 'r doubled  *2\.0b0' \
-       && printf '%s' "$out" | grep -q 'lambda doubled 8\.0b0' \
-       && printf '%s' "$out" | grep -q 'f_eta doubled  *4\.0b0' \
-       && printf '%s' "$out" | grep -q 'v doubled  *2\.5b-1' \
-       && printf '%s' "$out" | grep -q 'D doubled  *1\.25b-1'; then
+    if grep -q 'r doubled  *2\.0b0' <<<"$out" \
+       && grep -q 'lambda doubled 8\.0b0' <<<"$out" \
+       && grep -q 'f_eta doubled  *4\.0b0' <<<"$out" \
+       && grep -q 'v doubled  *2\.5b-1' <<<"$out" \
+       && grep -q 'D doubled  *1\.25b-1' <<<"$out"; then
         ok "maxima csa_fm_rate.mac: K_m scales as r lambda^3 f^2 / (v^2 D^3) -- 2, 8, 4, 1/4, 1/8 exactly"
     else
         bad "maxima csa_fm_rate.mac" "a scaling exponent of the chirp-scaling FM rate moved"
@@ -375,18 +375,18 @@ if have maxima; then
     cont=$(printf '%s' "$out" | grep -cE "^x'? +continuous at t = [1-8] : 0 *$")
     resid=$(printf '%s' "$out" | grep -cE '^[0-8]  <= t <=  [1-9]  :  0 *$')
     if [ "$cont" -eq 16 ] && [ "$resid" -eq 8 ] \
-       && printf '%s' "$out" | grep -q '0  <= t <=  1  :  1-t' \
-       && printf '%s' "$out" | grep -q '1  <= t <=  2  :  (t^2-4\*t+3)/2' \
-       && printf '%s' "$out" | grep -qE "x'' jump at t = 1 [^:]*: 1 *$" \
-       && printf '%s' "$out" | grep -qE "x'' jump at t = 2 [^:]*: 0 *$"; then
+       && grep -q '0  <= t <=  1  :  1-t' <<<"$out" \
+       && grep -q '1  <= t <=  2  :  (t^2-4\*t+3)/2' <<<"$out" \
+       && grep -qE "x'' jump at t = 1 [^:]*: 1 *$" <<<"$out" \
+       && grep -qE "x'' jump at t = 2 [^:]*: 0 *$" <<<"$out"; then
         ok "maxima dde_method_of_steps.mac: 8 exact arcs solve x'(t) = -x(t-1), and the x'' jump sits at t = 1 only"
     else
         bad "maxima dde_method_of_steps.mac" "expected 16 continuity zeros and 8 residual zeros, found $cont and $resid"
     fi
 
     out=$(macf kepler_acceleration_partials.mac)
-    if printf '%s' "$out" | grep -q 'jacobian: 9 of 9 residuals are 0' \
-       && printf '%s' "$out" | grep -q 'hessian: 27 of 27 residuals are 0'; then
+    if grep -q 'jacobian: 9 of 9 residuals are 0' <<<"$out" \
+       && grep -q 'hessian: 27 of 27 residuals are 0' <<<"$out"; then
         ok "maxima kepler_acceleration_partials.mac: the two-body Jacobian and Hessian closed forms, 36 residuals 0"
     else
         bad "maxima kepler_acceleration_partials.mac" "a closed form of the two-body partials no longer reduces to 0"
@@ -395,9 +395,9 @@ if have maxima; then
     out=$(macf delay_margin.mac)
     # the third entry of each [w_c, tau_max, |char. eq.|] triple: the residual, not the margin
     worst=$(tozero ',[0-9.]+b-[0-9]+\] *$' "$out")
-    if printf '%s' "$out" | grep -q 'crossing_u(w^2) - crossing (must be 0) : 0' \
-       && printf '%s' "$out" | grep -q 'substituting it back (must be 0) : 0' \
-       && printf '%s' "$out" | grep -q '^tau_max = 0\.0b0' \
+    if grep -q 'crossing_u(w^2) - crossing (must be 0) : 0' <<<"$out" \
+       && grep -q 'substituting it back (must be 0) : 0' <<<"$out" \
+       && grep -q '^tau_max = 0\.0b0' <<<"$out" \
        && [ -n "$worst" ] && [ "$worst" -ge 30 ]; then
         ok "maxima delay_margin.mac: w_c solves the crossing polynomial (char. eq. ~1e-${worst}), and kw = 0 gives tau_max = 0"
     else
@@ -409,7 +409,7 @@ if have maxima; then
     out=$(macf footprint.mac 'u : sqrt(sin(a)^2 + L^2 - 1)$ v : sqrt(1 - L^2*sin(a)^2)$
 print(MASKROOT, ratsimp(rhs(sol[2]) - (sin(a)*u + 1 - sin(a)^2)/L))$
 print(CONEROOT, trigsimp(ratsimp(rhs(solc[2]) - (L - L*(1 - sin(a)^2) + cos(a)*v))))$')
-    if printf '%s' "$out" | grep -qE '^MASKROOT 0 *$' && printf '%s' "$out" | grep -qE '^CONEROOT 0 *$'; then
+    if grep -qE '^MASKROOT 0 *$' <<<"$out" && grep -qE '^CONEROOT 0 *$' <<<"$out"; then
         ok "maxima footprint.mac: both roots solved from the geometry are the ones footprint3.mac proves SaVi's forms from"
     else
         bad "maxima footprint.mac" "a derived root no longer matches the root footprint3.mac assumes"
@@ -429,8 +429,8 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
     fi
 
     out=$(macf gbs_extrapolation.mac)
-    if printf '%s' "$out" | grep -q '^ALL ORDERS CONFIRMED (2,4,6,8,10)' \
-       && ! printf '%s' "$out" | grep -q 'MISMATCH'; then
+    if grep -q '^ALL ORDERS CONFIRMED (2,4,6,8,10)' <<<"$out" \
+       && ! grep -q 'MISMATCH' <<<"$out"; then
         ok "maxima gbs_extrapolation.mac: the extrapolation diagonal T[j][j] is order 2j for j = 1..5"
     else
         bad "maxima gbs_extrapolation.mac" "an extrapolation-diagonal order is not 2j"
@@ -473,8 +473,8 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
     fi
 
     out=$(macf richardson_acceleration.mac)
-    if printf '%s' "$out" | grep -q '^ALL ORDERS CONFIRMED: m-point cancels m-1 terms' \
-       && ! printf '%s' "$out" | grep -q 'ORDER MISMATCH'; then
+    if grep -q '^ALL ORDERS CONFIRMED: m-point cancels m-1 terms' <<<"$out" \
+       && ! grep -q 'ORDER MISMATCH' <<<"$out"; then
         ok "maxima richardson_acceleration.mac: the m-point Richardson diagonal cancels m-1 error terms"
     else
         bad "maxima richardson_acceleration.mac" "an m-point diagonal did not reach order m"
@@ -490,15 +490,15 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
     lin=$(tozero 'orders eps\^1 and eps\^2 = [0-9.]+e-[0-9]+' "$out")
     nres=$(tozero 'at order eps\^3 = [0-9.]+e-[0-9]+' "$out")
     solv=$(tozero 'Px - k Py\| / \|Px\| = [0-9.]+e-[0-9]+' "$out")
-    if printf '%s' "$out" | grep -q 'P3(u) = (5\*uu\^3-3\*uu)/2 *P4(u) = (35\*uu\^4-30\*uu\^2+3)/8' \
-       && printf '%s' "$out" | grep -q 'lambda\^2 roots: \[LL = -((sqrt(9\*c2\^2-8\*c2)+c2-2)/2),LL = (sqrt(9\*c2\^2-8\*c2)-c2+2)/2\]' \
-       && printf '%s' "$out" | grep -q 'k from balance: \[kk = (lam\^2+2\*c2+1)/(2\*lam)\]' \
+    if grep -q 'P3(u) = (5\*uu\^3-3\*uu)/2 *P4(u) = (35\*uu\^4-30\*uu\^2+3)/8' <<<"$out" \
+       && grep -q 'lambda\^2 roots: \[LL = -((sqrt(9\*c2\^2-8\*c2)+c2-2)/2),LL = (sqrt(9\*c2\^2-8\*c2)-c2+2)/2\]' <<<"$out" \
+       && grep -q 'k from balance: \[kk = (lam\^2+2\*c2+1)/(2\*lam)\]' <<<"$out" \
        && [ "$(printf '%s' "$out" | grep -c '^  L [12] :')" -eq 6 ] \
        && [ "$(printf '%s' "$out" | grep -c 'eps\^4 truncation of [0-9]\+\.')" -eq 2 ] \
        && [ -n "$lin" ] && [ "$lin" -ge 13 ] \
        && [ -n "$nres" ] && [ "$nres" -ge 13 ] \
        && [ -n "$solv" ] && [ "$solv" -ge 13 ] \
-       && printf '%s' "$out" | grep -q '^DONE'; then
+       && grep -q '^DONE' <<<"$out"; then
         ok "maxima richardson_halo.mac: the third-order series annihilates orders eps^1..eps^2 (~1e-${lin}) and every non-resonant harmonic of eps^3 (~1e-${nres}), the resonant pair satisfying Px = k Py to ~1e-${solv}"
     else
         bad "maxima richardson_halo.mac" "the series no longer satisfies the EOM (orders 1-2 ~1e-${lin:-?}, non-resonant eps^3 ~1e-${nres:-?}, solvability ~1e-${solv:-?})"
@@ -506,8 +506,8 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
 
     out=$(macf shapiro_delay.mac)
     quad=$(tozero 'quadrature - closed form = [^ ]+' "$out")
-    if printf '%s' "$out" | grep -q '^d/dl F(l) - 1/r(l) = 0 ' \
-       && printf '%s' "$out" | grep -q '^difference from the IERS form = 0 ' \
+    if grep -q '^d/dl F(l) - 1/r(l) = 0 ' <<<"$out" \
+       && grep -q '^difference from the IERS form = 0 ' <<<"$out" \
        && [ -n "$quad" ] && [ "$quad" -ge 15 ]; then
         ok "maxima shapiro_delay.mac: the antiderivative and the IERS closed form are exact, and quadrature agrees to ~1e-${quad} m"
     else
@@ -515,18 +515,18 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
     fi
 
     out=$(macf src_fm_rate.mac)
-    if printf '%s' "$out" | grep -q 'lambda x2, f_eta /2 (mig fixed) 5\.0b-1' \
-       && printf '%s' "$out" | grep -q 'lambda x2, v x2 *(mig fixed) 5\.0b-1' \
-       && printf '%s' "$out" | grep -q 'f_eta x2, v x2 *(mig fixed) 1\.0b0' \
-       && printf '%s' "$out" | grep -q 'R0 x2 *5\.0b-1'; then
+    if grep -q 'lambda x2, f_eta /2 (mig fixed) 5\.0b-1' <<<"$out" \
+       && grep -q 'lambda x2, v x2 *(mig fixed) 5\.0b-1' <<<"$out" \
+       && grep -q 'f_eta x2, v x2 *(mig fixed) 1\.0b0' <<<"$out" \
+       && grep -q 'R0 x2 *5\.0b-1' <<<"$out"; then
         ok "maxima src_fm_rate.mac: K_src scales as v^2 lambda^-3 f^-2 r^-1 at fixed range migration"
     else
         bad "maxima src_fm_rate.mac" "a scaling exponent of the secondary range compression FM rate moved"
     fi
 
     out=$(macf nadir_deflection.mac)
-    if printf '%s' "$out" | grep -q 'deflection closed form agrees with the sweep' \
-       && printf '%s' "$out" | grep -q 'rate bound holds: the sweep never exceeds'; then
+    if grep -q 'deflection closed form agrees with the sweep' <<<"$out" \
+       && grep -q 'rate bound holds: the sweep never exceeds' <<<"$out"; then
         ok "maxima nadir_deflection.mac: atan(e^2/(2 sqrt(1-e^2))) is the max deflection and e^2/(1-e^2) bounds its rate"
     else
         bad "maxima nadir_deflection.mac" "the closed form or the rate bound disagreed with its own sweep"
@@ -535,7 +535,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
 
     out=$(macf gpt3_reduction.mac)
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 9 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 9 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima gpt3_reduction.mac: the barometric law at Tv, the humidity inversion and (p/p0)^(1+lambda) are the shipped lines; Tv is exact in q"
     else
         bad "maxima gpt3_reduction.mac" "expected 9 identities to hold, found $holds"
@@ -543,7 +543,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
 
     out=$(macf sentman_panel.mac)
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 9 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 9 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima sentman_panel.mac: the Maxwellian's moments are the shipped c_p and c_t on both sides, and v_ratio is alpha's definition"
     else
         bad "maxima sentman_panel.mac" "expected 9 identities and limits to hold, found $holds"
@@ -551,7 +551,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
 
     out=$(macf cll_panel.mac)
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9][a-z]?\) holds:')
-    if [ "$holds" -eq 9 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 9 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima cll_panel.mac: Lord's kernels integrate to 1, the mean reflected normal speed is (sqrt(pi a)/2) 1F1(-1/2;1;-q), a = 1 is Sentman's full accommodation and the hyperthermal limit is 2(1 + sqrt(1 - a))"
     else
         bad "maxima cll_panel.mac" "expected 9 identities and limits to hold, found $holds"
@@ -559,7 +559,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
 
     out=$(macf knocke_lambert.mac)
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 27 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 27 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima knocke_lambert.mac: Lambert's cosine gives the view factor (R/r)^2 exactly; Orekit's gives 1.97x it at 500 km and 2M at the surface; the central cap is R^2 sin^2 D / d^2, a crown the difference of two caps, the lumped element the cap's D^2 term; an exitance varying across r pushes the flux across it by a closed form; a crown's view factor, first moment and cross flux are closed forms in the slant distance, three or more azimuths sum a linear exitance exactly, and a thin crown's moments are held at 30 digits"
     else
         bad "maxima knocke_lambert.mac" "expected 27 identities to hold, found $holds"
@@ -567,7 +567,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
 
     out=$(macf sgp4_eccentricity_boundary.mac)
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 7 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 7 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima sgp4_eccentricity_boundary.mac: SGP4's drag terms above e = 1e-4 shift M and w oppositely, moving the state a e delta sin M radially and 2 a e delta cos M along track, of order a coef B* whatever e"
     else
         bad "maxima sgp4_eccentricity_boundary.mac" "expected 7 identities to hold, found $holds"
@@ -575,7 +575,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
 
     out=$(macf shadow_lens.mac)
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 15 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 15 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima shadow_lens.mac: the shipped segment form and Orekit's lens are the circle-intersection area, the series is x - sin x's, and dA/dd is minus the chord"
     else
         bad "maxima shadow_lens.mac" "expected 15 identities to hold, found $holds"
@@ -583,7 +583,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
 
     out=$(macf x_minus_sin_roundoff.mac)
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 7 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 7 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima x_minus_sin_roundoff.mac: x_minus_sin's series, every rounding bounded, is within 1.245 u relative and 0.745 ulp of x - sin x on [2^-180, 2)"
     else
         bad "maxima x_minus_sin_roundoff.mac" "expected 7 bounds to hold, found $holds"
@@ -591,7 +591,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
 
     out=$(macf shadow_lens_budget.mac)
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 9 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 9 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima shadow_lens_budget.mac: lens_area's 23 rounding sensitivities in closed form, and the first-order budget under 18 + 2 kappa where a segment angle is below 1/25 (the rest is shadow_lens_budget_arb.c's)"
     else
         bad "maxima shadow_lens_budget.mac" "expected 9 checks to hold, found $holds"
@@ -599,7 +599,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
 
     out=$(macf decimal_year.mac)
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 3 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 3 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima decimal_year.mac: the ICGEM epoch day count matches the Julian Day Number on all 73414 days of 1900-2100"
     else
         bad "maxima decimal_year.mac" "expected 3 checks to hold, found $holds"
@@ -607,7 +607,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
 
     out=$(macf lunar_frames.mac)
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 13 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 13 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima lunar_frames.mac: the PA/ME rotation is the kernel's inverse sequence, and every quoted number follows from its three angles"
     else
         bad "maxima lunar_frames.mac" "expected 13 checks to hold, found $holds"
@@ -615,7 +615,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
 
     out=$(macf stt_variational.mac)
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 11 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 11 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima stt_variational.mac: the variational equations hold on a closed-form flow, and the STT moments are exact for a full P0"
     else
         bad "maxima stt_variational.mac" "expected 11 checks to hold, found $holds"
@@ -623,7 +623,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
 
     out=$(macf gravity_gradient.mac)
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 7 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 7 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima gravity_gradient.mac: 3 mu/R^5 (R x I R) is the second-order moment of the mass elements, and the slender body's pendulum is stable"
     else
         bad "maxima gravity_gradient.mac" "expected 7 checks to hold, found $holds"
@@ -631,7 +631,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
 
     out=$(macf solid_tide_love.mac)
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 10 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 10 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima solid_tide_love.mac: the DEHANTTIDEINEL terms are the Conventions' eqs 7.5-7.11, and the pole tide's 33/9 mm follow from h and l"
     else
         bad "maxima solid_tide_love.mac" "expected 10 checks to hold, found $holds"
@@ -640,7 +640,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
     out=$(macf solid_tide_iers.mac)
     arb_keep "$out"
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 8 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 8 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima solid_tide_iers.mac: the force is eqs (6.6)-(6.8), (6.22) and (6.24); 1.333e-9 and the ocean coefficients follow from k2 and Desai; the G3 goldens are the chapter's potential at 40 digits"
     else
         bad "maxima solid_tide_iers.mac" "expected 8 checks to hold, found $holds"
@@ -649,7 +649,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
     out=$(macf ocean_tide_iers.mac)
     arb_keep "$out"
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 4 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 4 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima ocean_tide_iers.mac: the force is eq (6.15) under the Doodson-to-Delaunay map of eq 5.43; the G3 goldens are its field and gradient at 40 digits, less only theta's f64 rounding"
     else
         bad "maxima ocean_tide_iers.mac" "expected 4 checks to hold, found $holds"
@@ -658,7 +658,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
     out=$(macf relativity_iers.mac)
     arb_keep "$out"
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 6 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 6 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima relativity_iers.mac: the forces are eq (10.12)'s three lines; averaged they give Einstein's perigee advance, the Lense-Thirring rates, the geodesic precession and the chapter's 0.8, 180 and 19 mas/y; the G3 goldens at 40 digits"
     else
         bad "maxima relativity_iers.mac" "expected 6 checks to hold, found $holds"
@@ -667,7 +667,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
     out=$(macf maneuver.mac)
     arb_keep "$out"
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 4 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 4 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima maneuver.mac: the mass channel is the rocket equation, the RTN basis and argument of latitude their definitions, the empirical polynomial its Horner loop; the G3 goldens at 40 digits"
     else
         bad "maxima maneuver.mac" "expected 4 checks to hold, found $holds"
@@ -676,7 +676,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
     out=$(macf gnss_mapping.mac)
     arb_keep "$out"
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 6 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 6 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima gnss_mapping.mac: GMF and VMF1 are IERS GMF.F and VMF1_HT.F, which reproduce their own test cases, on both hemispheres; VMF3 is TU Wien's vmf3.m; the G3 goldens at 40 digits"
     else
         bad "maxima gnss_mapping.mac" "expected 6 checks to hold, found $holds"
@@ -685,7 +685,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
     out=$(macf vmf_grid.mac)
     arb_keep "$out"
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 3 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 3 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima vmf_grid.mac: the shipped weights are the bilinear interpolant, the fixture's rows run in the order the reshape undoes; the G3 goldens are the file's own rows"
     else
         bad "maxima vmf_grid.mac" "expected 3 checks to hold, found $holds"
@@ -694,7 +694,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
     out=$(macf modip_grid.mac)
     arb_keep "$out"
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 4 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 4 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima modip_grid.mac: the third-order interpolation is the cubic through its four samples, the Galileo file's wrap rows and columns are the sphere's, the G3 goldens the bicubic through the sixteen nearest samples"
     else
         bad "maxima modip_grid.mac" "expected 4 checks to hold, found $holds"
@@ -703,7 +703,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
     out=$(macf earth_rotation_rate.mac)
     arb_keep "$out"
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 3 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 3 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima earth_rotation_rate.mac: EARTH_ROTATION_RATE is the nearest double to the ERA's rate, slowed by 1 - LOD/86400 per SI second; the G3 goldens at 40 digits"
     else
         bad "maxima earth_rotation_rate.mac" "expected 3 checks to hold, found $holds"
@@ -712,7 +712,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
     # 123-143 s alone; at a load of 22 on 16 threads it needed more than 300 s, so its bound is wider.
     out=$(MACF_BOUND=900 macf brouwer_lyddane.mac)
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9][ab]?\) holds:')
-    if [ "$holds" -eq 12 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 12 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima brouwer_lyddane.mac: the J2^2/J4 secular rates by Lie-Deprit, the short-period terms the brackets of a generator solving the homological equation, the long-period terms those of the g-generator, G cos i kept, the osculating a by the energy integral equal to the second-order generator's"
     else
         bad "maxima brouwer_lyddane.mac" "expected 12 checks to hold, found $holds"
@@ -720,7 +720,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
 
     out=$(macf eckstein_hechler.mac)
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9][ab]?\) holds:')
-    if [ "$holds" -eq 11 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 11 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima eckstein_hechler.mac: the first-order short-period terms the brackets of Brouwer's generator to first order in e, da by the energy integral, the second-order rates at e = 0, the averaged long-period dynamics, the J2 part of the eccentricity ellipse"
     else
         bad "maxima eckstein_hechler.mac" "expected 11 checks to hold, found $holds"
@@ -729,7 +729,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
     out=$(macf light_time_down_leg.mac)
     arb_keep "$out"
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 3 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 3 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima light_time_down_leg.mac: the two-body orbit by f and g, the down leg the fixed point of c tau = |r(t_r - tau) - s|; the G3 goldens at 40 digits"
     else
         bad "maxima light_time_down_leg.mac" "expected 3 checks to hold, found $holds"
@@ -738,7 +738,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
 
     out=$(macf ocean_loading.mac)
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 11 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 11 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima ocean_loading.mac: HARDISP's arguments are SOFA's to 2.2e-6 arcsec and loading.rs writes them, its constituents Darwin's, its spline clamped at parabolic slopes"
     else
         bad "maxima ocean_loading.mac" "expected 11 checks to hold, found $holds"
@@ -747,7 +747,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
     out=$(macf binding_defaults.mac)
     arb_keep "$out"
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 5 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 5 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima binding_defaults.mac: every default the Python and C bindings write is its source's value to the digits it shows"
     else
         bad "maxima binding_defaults.mac" "expected 5 checks to hold, found $holds"
@@ -756,7 +756,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
     out=$(macf constants_readback.mac)
     arb_keep "$out"
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 6 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 6 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima constants_readback.mac: WGS 84's copies, 2^±53, the conjunction width, the GPU kernels' constants, SGP4's resonance window and Mars's GM are their sources' values"
     else
         bad "maxima constants_readback.mac" "expected 6 checks to hold, found $holds"
@@ -764,7 +764,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
 
     out=$(macf edl_entry_fixture.mac)
     arb_keep "$out"
-    if printf '%s' "$out" | grep -q '^(1) holds:' && printf '%s' "$out" | grep -q '^DONE'; then
+    if grep -q '^(1) holds:' <<<"$out" && grep -q '^DONE' <<<"$out"; then
         ok "maxima edl_entry_fixture.mac: edl.rs's entry-equation fixtures are the 60-digit evaluation at the inputs' doubles"
     else
         bad "maxima edl_entry_fixture.mac" "the fixtures do not hold"
@@ -775,7 +775,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
     out=$(macf dsst_coefficients.mac)
     holds=$(printf '%s' "$out" | grep -cE "^\([0-9]'?\) holds:")
     fixture=../crates/spacelab-propagation/tests/fixtures/dsst_coefficients.csv
-    if [ "$holds" -eq 8 ] && printf '%s' "$out" | grep -q '^DONE' \
+    if [ "$holds" -eq 8 ] && grep -q '^DONE' <<<"$out" \
         && diff -q <(printf '%s\n' "$out" | grep -E '^(dnl|rnml|vns|qns|gs|hs|jacobi_value|jacobi_deriv),') \
             <(grep -v '^#' "$fixture") >/dev/null; then
         ok "maxima dsst_coefficients.mac: V, Q, G/H, Jacobi, D and R recurrences are their closed forms; the 7712 fixture rows are their values"
@@ -787,7 +787,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
     # exact tables fundamental.rs and cio.rs hold the functions to are the polynomials in exact arithmetic.
     out=$(macf fundamental_arguments.mac)
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 3 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 3 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima fundamental_arguments.mac: the 14 arguments and the ERA are the published decimals; ARGUMENTS_EXACT and ERA_EXACT are their exact values"
     else
         bad "maxima fundamental_arguments.mac" "expected 3 checks to hold, found $holds"
@@ -806,7 +806,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
     # TDB - TT: the Fairhead & Bretagnon series tdb.rs sums, in 40-digit arithmetic; TDB_EXACT is its value.
     out=$(macf tdb_series.mac)
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 2 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 2 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima tdb_series.mac: the 787-term series and the JPL-mass adjustment summed exactly; TDB_EXACT is their value at eight epochs"
     else
         bad "maxima tdb_series.mac" "expected 2 checks to hold, found $holds"
@@ -820,7 +820,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
         # shellcheck disable=SC2046 # pkg-config prints separate flags
         if cc -O2 fa_series_arb.c -o "$tmp/arb" $(pkg-config --cflags --libs flint) 2>"$tmp/cc.log" \
             && cert=$(macf fa_series_arb.mac | timeout 120 "$tmp/arb" 2>&1) \
-            && printf '%s' "$cert" | grep -q '^CERTIFIED 266 literals'; then
+            && grep -q '^CERTIFIED 266 literals' <<<"$cert"; then
             ok "arb fa_series_arb.c: $cert"
         else
             bad "arb fa_series_arb.c" "$(cat "$tmp/cc.log")${cert:-}"
@@ -843,7 +843,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
         else
             out=$(macf nutation_iers.mac)
             holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-            if [ "$holds" -eq 4 ] && printf '%s' "$out" | grep -q '^DONE'; then
+            if [ "$holds" -eq 4 ] && grep -q '^DONE' <<<"$out"; then
                 ok "maxima nutation_iers.mac: nut_tables.rs is IERS Tables 5.3a/5.3b row for row; only the 11 out-of-phase rates A''' and B''' are the IERS's alone"
             else
                 bad "maxima nutation_iers.mac" "expected 4 checks to hold, found $holds"
@@ -867,7 +867,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
         else
             out=$(macf cio_iers.mac)
             holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-            if [ "$holds" -eq 3 ] && printf '%s' "$out" | grep -q '^DONE'; then
+            if [ "$holds" -eq 3 ] && grep -q '^DONE' <<<"$out"; then
                 ok "maxima cio_iers.mac: cio_tables.rs is IERS Tables 5.2a/5.2b/5.2d term for term, polynomials included"
             else
                 bad "maxima cio_iers.mac" "expected 3 checks to hold, found $holds"
@@ -892,7 +892,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
             gzip -dc "$desai" > "${desai%.gz}.txt"
             out=$(macf tide_step2_iers.mac)
             holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-            if [ "$holds" -eq 6 ] && printf '%s' "$out" | grep -q '^DONE'; then
+            if [ "$holds" -eq 6 ] && grep -q '^DONE' <<<"$out"; then
                 ok "maxima tide_step2_iers.mac: tide_step2_tables.rs is Tables 6.5a/b/c row for row; every row's Delaunay multipliers follow from its Doodson number and its amplitudes from its dk"
             else
                 bad "maxima tide_step2_iers.mac" "expected 6 checks to hold, found $holds"
@@ -915,7 +915,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
             pdftotext -layout "$navic_icd" "${navic_icd%.pdf}.txt"
             out=$(macf navic_klobuchar_icd.mac)
             holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-            if [ "$holds" -eq 5 ] && printf '%s' "$out" | grep -q '^DONE'; then
+            if [ "$holds" -eq 5 ] && grep -q '^DONE' <<<"$out"; then
                 ok "maxima navic_klobuchar_icd.mac: the ICD's Table 17 scale is IS-GPS-200's, NavIC's Klobuchar delay is referred to L5, and klobuchar_at_reference has Appendix H's constants both ways round"
             else
                 bad "maxima navic_klobuchar_icd.mac" "expected 5 checks to hold, found $holds"
@@ -927,7 +927,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
 
     out=$(macf sgp4_regime.mac)
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 2 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 2 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima sgp4_regime.mac: Regime is the document's branch for all 33 published sets, none within 1e-6 of an edge"
     else
         bad "maxima sgp4_regime.mac" "expected 2 checks to hold, found $holds"
@@ -935,7 +935,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
 
     out=$(macf sgp4_document.mac)
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 5 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 5 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima sgp4_document.mac: the document's SGP4 at 40 digits reproduces tcppver.out to < 1 mm, ends every published section where it first refuses, and DOCUMENT_REFUSALS and DAY_REFUSALS are its every refusal"
     else
         bad "maxima sgp4_document.mac" "expected 5 checks to hold, found $holds"
@@ -943,7 +943,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
 
     out=$(macf hansen_zonal.mac)
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 4 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 4 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima hansen_zonal.mac: Collins' recurrence gives the zonal Hansen kernels' defining orbit average exactly, s <= 8"
     else
         bad "maxima hansen_zonal.mac" "expected 4 checks to hold, found $holds"
@@ -951,7 +951,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
 
     out=$(macf dsst_zonal_average.mac)
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 4 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 4 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima dsst_zonal_average.mac: DSST's zonal U is the orbit average for J2..J6, its partials are U's, and J2 gives Kozai's secular rates"
     else
         bad "maxima dsst_zonal_average.mac" "expected 4 checks to hold, found $holds"
@@ -959,7 +959,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
 
     out=$(macf dsst_third_body_average.mac)
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 5 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 5 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima dsst_third_body_average.mac: the third-body Hansen kernels are their definition, U is the point-mass orbit average for n = 2..6, its partials are U's"
     else
         bad "maxima dsst_third_body_average.mac" "expected 5 checks to hold, found $holds"
@@ -967,7 +967,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
 
     out=$(macf dsst_tesseral_expansion.mac)
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 7 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 7 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima dsst_tesseral_expansion.mac: the tesseral Hansen, G/H, Jacobi and inclination layers multiply out to the order-m harmonic, n <= 5; its partials are its terms'"
     else
         bad "maxima dsst_tesseral_expansion.mac" "expected 7 checks to hold, found $holds"
@@ -975,7 +975,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
 
     out=$(macf dsst_gaussian_short_period.mac)
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 7 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 7 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima dsst_gaussian_short_period.mac: rho_j + i sigma_j are the lambda-means of exp(ijL), U1/V1/U2/V2 are the product to sum, and the shipped assembly is F = cos L's closed form to its e^13 cut"
     else
         bad "maxima dsst_gaussian_short_period.mac" "expected 7 checks to hold, found $holds"
@@ -983,7 +983,7 @@ print(CONENUM, lmax(makelist(abs(bfloat(subst([L = g[1], a = g[2]], rho_cone_our
 
     out=$(macf dsst_srp_conical_shadow.mac)
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]+\) holds:')
-    if [ "$holds" -eq 25 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 25 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima dsst_srp_conical_shadow.mac: the shipped S is the conical shadow on the orbit, its quartic in tan((L - L0)/2) and the roots it keeps, the precheck, and the smoothstep of the penumbra rule"
     else
         bad "maxima dsst_srp_conical_shadow.mac" "expected 25 checks to hold, found $holds"
@@ -1045,8 +1045,8 @@ fi
 if have gp; then
     out=$(printf '%s\n' 'read("binary64.gp"); print("misses: ", binary64_check(f64, f32, 1));' \
         | timeout 60 gp -q -f 2>&1)
-    if [ "$(printf '%s\n' "$out" | grep -c '^ok ')" -eq 15 ] && printf '%s\n' "$out" | grep -qx 'misses: 0' \
-        && ! printf '%s' "$out" | grep -qF '***'; then
+    if [ "$(printf '%s\n' "$out" | grep -c '^ok ')" -eq 15 ] && grep -qx 'misses: 0' <<<"$out" \
+        && ! grep -qF '***' <<<"$out"; then
         ok "pari binary64.gp: round to nearest, ties to even, with gradual underflow, on all 15 doubles and floats it is checked against"
     else
         bad "pari binary64.gp" "$(printf '%s\n' "$out" | grep -E '^FAIL|\*\*\*|^misses' | head -n 5)"
@@ -1054,7 +1054,7 @@ if have gp; then
     planted=$(printf '%s\n' 'read("binary64.gp");' \
         'old(x, p) = if (x == 0, 0, my(e = exponent(x)); round(x * 2^(p - 1 - e)) / 2^(p - 1 - e));' \
         'print("misses: ", binary64_check(x -> old(x, 53), x -> old(x, 24), 0));' | timeout 60 gp -q -f 2>&1)
-    if printf '%s\n' "$planted" | grep -qx 'misses: 10'; then
+    if grep -qx 'misses: 10' <<<"$planted"; then
         ok "pari binary64.gp, planted: the exponent() rounding it replaced misses all 10 binade, tie and subnormal cases"
     else
         bad "pari binary64.gp, planted" "the replaced rounding was not caught: $(printf '%s\n' "$planted" | tail -n 1)"
@@ -1104,7 +1104,7 @@ sys.exit(0 if a == b else 1)
     # The DSST Gaussian short periods: the second engine beside dsst_gaussian_short_period.mac.
     out=$(timeout 600 gp -q -f dsst_gaussian_short_period.gp </dev/null 2>&1)
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 6 ] && ! printf '%s' "$out" | grep -qF '***' && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 6 ] && ! grep -qF '***' <<<"$out" && grep -q '^DONE' <<<"$out"; then
         ok "pari dsst_gaussian_short_period.gp: rho_j + i sigma_j by residues, the product to sum at JMAX = 12 in exact rationals, F = cos L's closed forms for every ellipse"
     else
         bad "pari dsst_gaussian_short_period.gp" "expected 6 checks to hold and no error, found $holds"
@@ -1116,8 +1116,8 @@ sys.exit(0 if a == b else 1)
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
     rows=$(printf '%s\n' "$out" | grep -E '^ +\(')
     n=$(printf '%s\n' "$rows" | grep -c .)
-    if [ "$holds" -eq 5 ] && [ "$n" -eq 34 ] && ! printf '%s' "$out" | grep -qF '***' \
-        && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 5 ] && [ "$n" -eq 34 ] && ! grep -qF '***' <<<"$out" \
+        && grep -q '^DONE' <<<"$out"; then
         missing=$(printf '%s\n' "$rows" | grep -cvxF -f <(cat ../crates/spacelab-propagation/tests/dsst_srp_conical_reference.rs ../crates/spacelab-propagation/src/dsst/srp.rs))
         if [ "$missing" -eq 0 ]; then
             ok "pari dsst_srp_conical_average.gp: the SRP mean rates and Fourier coefficients over the conical shadow, at 80 digits by two routes, are in the tests verbatim"
@@ -1133,7 +1133,7 @@ sys.exit(0 if a == b else 1)
     lens=$(timeout 300 gp -q -f shadow_lens.gp </dev/null 2>&1)
     rows=$(printf '%s\n' "$lens" | grep -E '^    \(')
     n=$(printf '%s\n' "$rows" | grep -c .)
-    if [ "$n" -eq 275 ] && ! printf '%s' "$lens" | grep -qF '***'; then
+    if [ "$n" -eq 275 ] && ! grep -qF '***' <<<"$lens"; then
         missing=$(printf '%s\n' "$rows" | grep -cvxF -f <(cat ../crates/spacelab-propagation/tests/shadow_lens.rs ../crates/spacelab-propagation/src/shadow.rs))
         if [ "$missing" -eq 0 ]; then
             ok "pari shadow_lens.gp: the 183 lens (170 on the grid, 13 off it) and 92 x - sin x reference rows, at 200 digits on exact doubles, are in the tests verbatim"
@@ -1169,8 +1169,8 @@ sys.exit(0 if a == b else 1)
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:.*, 0 off$')
     rows=$(printf '%s\n' "$out" | grep -E '^        \(')
     n=$(printf '%s\n' "$rows" | grep -c .)
-    if [ "$holds" -eq 2 ] && [ "$n" -eq 16 ] && ! printf '%s' "$out" | grep -qF '***' \
-        && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 2 ] && [ "$n" -eq 16 ] && ! grep -qF '***' <<<"$out" \
+        && grep -q '^DONE' <<<"$out"; then
         missing=$(printf '%s\n' "$rows" | grep -cvxF -f ../crates/spacelab-estimation/src/conjunction.rs)
         if [ "$missing" -eq 0 ]; then
             ok "pari conjunction_chan_series.gp: Chan's series by the Poisson mixture and the Rice integral, every published value that series rounded, the 16 rows in the test verbatim"
@@ -1189,7 +1189,7 @@ fi
 # ---------------------------------------------------------------------------------------------
 if have octave; then
     out=$(timeout 900 octave --no-gui --quiet step_bound_check.m 2>&1)
-    if printf '%s' "$out" | grep -q 'bound holds'; then
+    if grep -q 'bound holds' <<<"$out"; then
         ratio=$(printf '%s' "$out" | grep -oE 'worst  max\|dg/dt\| / bound  = [0-9.]+' | grep -oE '[0-9.]+$')
         ok "octave step_bound_check.m: bound never violated over 3.2e8 samples (worst ratio ${ratio:-?})"
     else
@@ -1197,7 +1197,7 @@ if have octave; then
     fi
 
     out=$(timeout 600 octave --no-gui --quiet predicate_identical.m 2>&1)
-    if printf '%s' "$out" | grep -q 'true .* true'; then
+    if grep -q 'true .* true' <<<"$out"; then
         ok "octave predicate_identical.m: sqrt-free, one-sqrt and asin forms decide identically"
     else
         bad "octave predicate_identical.m" "the three predicate forms diverged"
@@ -1356,7 +1356,7 @@ mac_zeros() { # file count what
     out=$(timeout 300 maxima --very-quiet --suppress-input-echo -Q -b "$1" </dev/null 2>&1)
     arb_keep "$out"
     zeros=$(printf '%s\n' "$out" | grep -cE ': +0 *$')
-    if [ "$zeros" -eq "$2" ] && ! printf '%s' "$out" | grep -q 'Lisp error'; then
+    if [ "$zeros" -eq "$2" ] && ! grep -q 'Lisp error' <<<"$out"; then
         ok "maxima $1: $3 ($2 identities)"
     else
         bad "maxima $1" "expected $2 identities reducing to 0, found $zeros"
@@ -1368,8 +1368,8 @@ second_engine() { # file what
         *.gp) out=$(timeout 300 gp -q -f "$1" </dev/null 2>&1); rc=$? ;;
         *.g) out=$(timeout 300 gap -q -A --quitonbreak "$1" 2>&1); rc=$? ;;
     esac
-    if [ "$rc" -eq 0 ] && [ -n "$out" ] && ! printf '%s' "$out" | grep -qF '***' \
-        && ! printf '%s' "$out" | grep -qiE '\bfalse\b|\bfail|not ok|^Error|Syntax error'; then
+    if [ "$rc" -eq 0 ] && [ -n "$out" ] && ! grep -qF '***' <<<"$out" \
+        && ! grep -qiE '\bfalse\b|\bfail|not ok|^Error|Syntax error' <<<"$out"; then
         ok "${1##*.} $1: $2"
     else
         bad "${1##*.} $1" "an error, or a check printed false/FAIL (exit $rc)"
@@ -1512,7 +1512,7 @@ if have maxima; then
     out=$(timeout 300 maxima --very-quiet --suppress-input-echo -Q -b diurnal_aberration.mac </dev/null 2>&1)
     arb_keep "$out"
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 2 ] && printf '%s' "$out" | grep -q '^DONE' && ! printf '%s' "$out" | grep -q 'Lisp error'; then
+    if [ "$holds" -eq 2 ] && grep -q '^DONE' <<<"$out" && ! grep -q 'Lisp error' <<<"$out"; then
         ok "maxima diurnal_aberration.mac: DIURNAL_EXACT is omega times the distance from the axis and asin(v/c) across the motion"
     else
         bad "maxima diurnal_aberration.mac" "expected 2 checks to hold, found $holds"
@@ -1522,7 +1522,7 @@ if have maxima; then
     # Monte Carlo gates are held to, recomputed in 40 digits on a reduced input.
     out=$(macf slab_doubling.mac)
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 6 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 6 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima slab_doubling.mac: slab_doubling.jl's doubling on a reduced input in 40 digits, Rayleigh's three azimuthal orders, reciprocity, the single-scattering limit and conservation"
     else
         bad "maxima slab_doubling.mac" "expected 6 checks to hold, found $holds"
@@ -1544,7 +1544,7 @@ if have maxima; then
     out=$(macf mendes_pavlis_zenith.mac)
     arb_keep "$out"
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 2 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 2 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima mendes_pavlis_zenith.mac: the zenith delay's 26 constants are Mendes & Pavlis's decimals; ZENITH_EXACT is d_h and d_nh at the IERS test point"
     else
         bad "maxima mendes_pavlis_zenith.mac" "expected 2 checks to hold, found $holds"
@@ -1552,7 +1552,7 @@ if have maxima; then
     out=$(macf hardisp_goldens.mac)
     arb_keep "$out"
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 3 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 3 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima hardisp_goldens.mac: M2, K1, Ssa and S2's exact Doodson sums at the published epoch; the clamped spline's defining equations solved exactly at six unequal knots"
     else
         bad "maxima hardisp_goldens.mac" "expected 3 checks to hold, found $holds"
@@ -1560,7 +1560,7 @@ if have maxima; then
     out=$(macf geopotential_degree70.mac)
     arb_keep "$out"
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 2 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 2 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima geopotential_degree70.mac: each term an exact rational times Nbar_nm / r, its gradient the defining one; the degree-70 XGM2019e acceleration at two points"
     else
         bad "maxima geopotential_degree70.mac" "expected 2 checks to hold, found $holds"
@@ -1622,7 +1622,7 @@ if have maxima; then
         # shellcheck disable=SC2046 # pkg-config prints separate flags
         if cc -O2 arb_balls.c -o "$tmp/arb" $(pkg-config --cflags --libs flint) 2>"$tmp/cc.log" \
             && cert=$(timeout 300 "$tmp/arb" < "$ARB_IN" 2>&1) \
-            && printf '%s' "$cert" | grep -q "^CERTIFIED $literals literals, 92 doubles;"; then
+            && grep -q "^CERTIFIED $literals literals, 92 doubles;" <<<"$cert"; then
             ok "arb arb_balls.c: $cert"
         else
             bad "arb arb_balls.c" "$(cat "$tmp/cc.log")${cert}"
@@ -1637,7 +1637,7 @@ fi
 if have maxima; then
     out=$(timeout 300 maxima --very-quiet --suppress-input-echo -Q -b jacchia_bowman_quartic.mac </dev/null 2>&1)
     zeros=$(printf '%s\n' "$out" | grep -cE '= +0 *$')
-    if [ "$zeros" -eq 5 ] && ! printf '%s' "$out" | grep -q 'Lisp error'; then
+    if [ "$zeros" -eq 5 ] && ! grep -q 'Lisp error' <<<"$out"; then
         ok "maxima jacchia_bowman_quartic.mac: Jacchia's quartic below 125 km solves eqs. (10)-(11) (5 residuals)"
     else
         bad "maxima jacchia_bowman_quartic.mac" "expected 5 residuals reducing to 0, found $zeros"
@@ -1647,7 +1647,7 @@ if have maxima; then
     mac_zeros epoch_range.mac 12 "the range an Epoch holds: the calendar's i32 years at both ends, TAI 32.184 s below TT, inside i128, i64 and 2^53 days (D-57)"
     for f in jacchia_bowman_static_reference jacchia_bowman_full_model_terms; do
         out=$(timeout 600 maxima --very-quiet --suppress-input-echo -Q -b "$f.mac" </dev/null 2>&1)
-        if [ $? -eq 0 ] && ! printf '%s' "$out" | grep -qE 'Lisp error|incorrect syntax'; then
+        if [ $? -eq 0 ] && ! grep -qE 'Lisp error|incorrect syntax' <<<"$out"; then
             ok "maxima $f.mac: the independent reference the Jacchia-Bowman tests compare against"
         else
             bad "maxima $f.mac" "the reference generator failed"
@@ -1787,7 +1787,7 @@ if have maxima && have gp; then
     gp_out=$(timeout 300 gp -q -f ellipsoid_geodesic.gp </dev/null 2>&1)
     rc=$?
     geodesic_test=../crates/spacelab-earth/tests/geodesic.rs
-    if [ "$rc" -eq 0 ] && ! printf '%s' "$gp_out" | grep -qE '\*\*\*|^FAIL' \
+    if [ "$rc" -eq 0 ] && ! grep -qE '\*\*\*|^FAIL' <<<"$gp_out" \
         && [ "$(printf '%s\n' "$gp_out" | grep -c '^ok ')" -eq 13 ] \
         && [ "$(printf '%s\n' "$mac_out" | grep -c '^COEF ')" -eq 85 ] \
         && diff -q <(printf '%s\n' "$mac_out" | grep '^COEF ' | sort) \
@@ -1811,7 +1811,7 @@ if have gp; then
     gp_out=$(timeout 300 gp -q -f zone_meridian_crossing.gp </dev/null 2>&1)
     rc=$?
     zone_src=../crates/spacelab/src/zone.rs
-    if [ "$rc" -eq 0 ] && ! printf '%s' "$gp_out" | grep -qE '\*\*\*|^FAIL' \
+    if [ "$rc" -eq 0 ] && ! grep -qE '\*\*\*|^FAIL' <<<"$gp_out" \
         && [ "$(printf '%s\n' "$gp_out" | grep -c '^ok ')" -eq 3 ] \
         && [ "$(printf '%s\n' "$gp_out" | grep -c '^ *\[')" -eq 10 ] \
         && diff -q <(printf '%s\n' "$gp_out" | sed -n '/^BEGIN zone_meridian_crossing.gp$/,/^END zone_meridian_crossing.gp$/p' | grep '^ *\[') \
@@ -1835,7 +1835,7 @@ if have gappa; then
         student_t_b_neg alpha_dot; do
         out=$(timeout 120 gappa -Wno-null-denominator "${f}_roundoff.gappa" 2>&1)
         rc=$?
-        if [ "$rc" -eq 0 ] && ! printf '%s' "$out" | grep -qE 'not satisfied|^Error'; then
+        if [ "$rc" -eq 0 ] && ! grep -qE 'not satisfied|^Error' <<<"$out"; then
             ok "gappa ${f}_roundoff.gappa: the f64 round-off bound holds over its declared domain"
         else
             bad "gappa ${f}_roundoff.gappa" "a bound was not proved (exit $rc)"
@@ -1858,7 +1858,7 @@ if have cargo && have gp; then
     out=$({ cat enclosure_s2.gp; s2 kfold 20000 1; s2 alpha 20000 2; s2_sites; echo 'report();'; } \
         | timeout 1800 gp -q 2>&1)
     held=$(printf '%s\n' "$out" | grep -cE '^S2 (kfold level|alpha|site): [0-9]+ checked, 0 missed')
-    if [ "$held" -eq 3 ] && ! printf '%s' "$out" | grep -qF '***'; then
+    if [ "$held" -eq 3 ] && ! grep -qF '***' <<<"$out"; then
         ok "pari enclosure_s2.gp: every enclosure holds its 60-digit value; $(printf '%s\n' "$out" | grep '^S2 ' | tr '\n' ' ')"
     else
         bad "pari enclosure_s2.gp" "$(printf '%s\n' "$out" | grep -E '^S2|\*\*\*' | head -n 5)"
@@ -1879,7 +1879,7 @@ if have maxima; then
     # Ф28.K: so3_log and AttitudeError::angle, closed by hand from shepperd_roundoff.gappa's bounds.
     out=$(macf rotation_angle_roundoff.mac)
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
-    if [ "$holds" -eq 6 ] && printf '%s' "$out" | grep -q '^DONE'; then
+    if [ "$holds" -eq 6 ] && grep -q '^DONE' <<<"$out"; then
         ok "maxima rotation_angle_roundoff.mac: so3_log within 2.53e-15 and the error angle within 2.31e-15, relative, under H-libm; the tests' tolerances cover both"
     else
         bad "maxima rotation_angle_roundoff.mac" "expected 6 bounds to hold, found $holds"
@@ -1998,14 +1998,14 @@ if have cargo && have cc && pkg-config --exists flint 2>/dev/null; then
             --example libm_eval 2>>"$tmp/build.log"; then
         report=$(timeout 120 "$tmp/hl" gen | libm_eval | timeout 900 "$tmp/hl" check h_libm.txt 2>&1)
         rc=$?
-        if [ "$rc" -eq 0 ] && printf '%s\n' "$report" | grep -q "^HOLDS $rows rows"; then
+        if [ "$rc" -eq 0 ] && grep -q "^HOLDS $rows rows" <<<"$report"; then
             ok "arb libm_hypothesis_arb.c: H-libm $(printf '%s\n' "$report" | tail -n 1 | tr '[:upper:]' '[:lower:]'), libm 0.2.16 against Arb balls"
         else
             bad "arb libm_hypothesis_arb.c" "$(printf '%s\n' "$report" | grep -E 'ABOVE|UNDECIDED|REFUTED|not in|malformed' | head -n 5)"
         fi
         awk '/^[a-z]/ { $3 = $3 / 2 } 1' h_libm.txt > "$tmp/planted.txt"
         planted=$(timeout 120 "$tmp/hl" gen | libm_eval | timeout 900 "$tmp/hl" check "$tmp/planted.txt" 2>&1)
-        if printf '%s\n' "$planted" | grep -q "^REFUTED $rows of $rows rows"; then
+        if grep -q "^REFUTED $rows of $rows rows" <<<"$planted"; then
             ok "arb libm_hypothesis_arb.c, planted: with every constant halved, all $rows rows are refuted"
         else
             bad "arb libm_hypothesis_arb.c, planted" "a halved constant was not refuted: $(printf '%s\n' "$planted" | tail -n 1)"
@@ -2027,7 +2027,7 @@ if have cargo && have cc && pkg-config --exists flint 2>/dev/null; then
             hardest=$(timeout 120 "$tmp/hl" hard | awk -v n="$rows" '/^HARDEST/ { printf "hardest(%d, %s, %s, %s);\n", n + 1, $2, $3, $4 }')
             out=$({ cat libm_hypothesis.gp; printf '%s\n%s\n' "$calls" "$hardest"; } | timeout 300 gp -q -f 2>&1)
             holds=$(printf '%s\n' "$out" | grep -c '^([0-9]*) holds:')
-            if [ "$holds" -eq $((rows + 1)) ] && ! printf '%s' "$out" | grep -qF '***'; then
+            if [ "$holds" -eq $((rows + 1)) ] && ! grep -qF '***' <<<"$out"; then
                 ok "pari libm_hypothesis.gp: each row's worst error recomputed at 600 digits as Arb found it; $(printf '%s\n' "$out" | tail -n 1 | sed 's/^([0-9]*) holds: //')"
             else
                 bad "pari libm_hypothesis.gp" "expected $((rows + 1)) checks to hold, found $holds"

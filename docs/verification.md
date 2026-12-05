@@ -11762,6 +11762,11 @@ the analysis environment: Python 3.14, numpy 2.5.4, pandas 3.1.1, scipy 1.18.1, 
 
     uv run --project tools --locked python -I tools/evaluate-sdtm.py run --kind frozen
 
+Since 2026-12-05 every command line of §10 whose tool needs the analysis environment is written in that form
+(the standard-library tools keep `--no-project`), and the pinned environment is CPython 3.15
+with polars in place of pandas (`129a57a`). The move changed no printed number: the runner reprinted §10.38's
+table to its digits, and the harness outputs, the coefficient tables and the frozen fields compared byte for byte.
+
 `just harness` runs its tests that way. Two checks, from the archive and the drivers alone, on 2026-11-12:
 
 | check | against | result |

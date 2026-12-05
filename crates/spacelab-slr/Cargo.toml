@@ -13,6 +13,9 @@ keywords = ["slr", "laser-ranging", "crd", "sinex", "geodesy"]
 categories = ["aerospace", "science::geo", "parser-implementations"]
 exclude.workspace = true
 
+[package.metadata.docs.rs]
+all-features = true
+
 [dependencies]
 libm = "0.2"
 

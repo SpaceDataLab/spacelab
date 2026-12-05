@@ -127,6 +127,40 @@ enum State {
 /// [`NdmError::NotThisMessage`] if the file does not open with `CCSDS_OEM_VERS`,
 /// [`NdmError::NoSegments`] if it carries no `META_START` block, and otherwise the first structural
 /// failure; see [`NdmError`].
+///
+/// # Example
+///
+/// The first segment of CCSDS 502.0-B-3 annex G, figure G-11, cut to its first two records:
+///
+/// ```
+/// # use spacelab_ndm::{parse_oem, write_oem};
+/// let oem = parse_oem("CCSDS_OEM_VERS = 3.0
+/// CREATION_DATE = 1996-11-04T17:22:31
+/// ORIGINATOR = NASA/JPL
+/// META_START
+/// OBJECT_NAME = MARS GLOBAL SURVEYOR
+/// OBJECT_ID = 1996-062A
+/// CENTER_NAME = MARS BARYCENTER
+/// REF_FRAME = EME2000
+/// TIME_SYSTEM = UTC
+/// START_TIME = 2019-12-18T12:00:00.331
+/// STOP_TIME = 2019-12-28T21:28:00.331
+/// INTERPOLATION = HERMITE
+/// INTERPOLATION_DEGREE = 7
+/// META_STOP
+/// 2019-12-18T12:00:00.331 2789.619 -280.045 -1746.755 4.73372 -2.49586 -1.04195
+/// 2019-12-18T12:01:00.331 2783.419 -308.143 -1877.071 5.18604 -2.42124 -1.99608
+/// ")?;
+/// let segment = &oem.segments[0];
+/// assert_eq!((oem.segments.len(), segment.states.len()), (1, 2));
+/// assert_eq!(segment.metadata.interpolation_degree, Some(7));
+/// // The figure states km and km/s; the reader returns m and m/s.
+/// assert!((segment.states[0].position[0] - 2_789_619.0).abs() < 1e-6);
+/// assert!((segment.states[1].velocity[2] + 1_996.08).abs() < 1e-9);
+/// // Every OEM field scales by a power of ten, so write → parse is exact.
+/// assert_eq!(parse_oem(&write_oem(&oem))?, oem);
+/// # Ok::<(), spacelab_ndm::NdmError>(())
+/// ```
 #[allow(clippy::too_many_lines)]
 pub fn parse_oem(text: &str) -> Result<Oem, NdmError> {
     let mut opened = false;

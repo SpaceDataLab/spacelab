@@ -13,6 +13,9 @@ keywords = ["ccsds", "oem", "opm", "cdm", "kvn"]
 categories = ["aerospace", "aerospace::space-protocols", "parser-implementations"]
 exclude.workspace = true
 
+[package.metadata.docs.rs]
+all-features = true
+
 [dependencies]
 spacelab-core = { path = "../spacelab-core", version = "0.3.0" }
 

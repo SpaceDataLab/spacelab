@@ -138,6 +138,18 @@ fn integrate(
 /// GLONASS FDMA nominal **L1** carrier frequency for channel `k`, Hz: `(1602.0 + k·0.5625)` MHz
 /// (GLONASS ICD). Unlike the CDMA constellations, GLONASS satellites transmit on per-satellite
 /// frequencies set by their channel number — so the ionospheric delay is per satellite.
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_gnss::{glonass_l1_frequency, glonass_l2_frequency};
+/// assert_eq!(glonass_l1_frequency(0), 1_602.0e6);
+/// assert_eq!(glonass_l1_frequency(-7), 1_598.062_5e6); // 1602 − 7 × 0.5625 MHz
+/// // 1602/1246 = 0.5625/0.4375 = 9/7, so L1/L2 is 9/7 on every channel k = −7..=6.
+/// for k in -7..=6 {
+///     assert!((glonass_l1_frequency(k) / glonass_l2_frequency(k) - 9.0 / 7.0).abs() < 1e-15);
+/// }
+/// ```
 #[must_use]
 pub fn glonass_l1_frequency(channel: i8) -> f64 {
     (1602.0 + f64::from(channel) * 0.5625) * 1.0e6

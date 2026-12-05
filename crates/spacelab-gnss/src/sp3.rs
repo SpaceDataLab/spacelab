@@ -327,6 +327,29 @@ impl Sp3 {
     /// Line 1 supplies the [`ReferenceFrame`] and the `%c` header record the [`TimeSystem`]; other
     /// header, correlation and comment lines are skipped, and a satellite first seen mid-file is
     /// back-filled with `None`.
+    ///
+    /// # Example
+    ///
+    /// Two epochs of G01 from the IGS rapid orbit for 2026-08-12 (this crate's
+    /// `tests/fixtures/igs_sp3c_2026224.sp3`).
+    ///
+    /// ```
+    /// use spacelab_gnss::{SatId, Sp3};
+    ///
+    /// let sp3 = Sp3::parse("#cP2026  8 12  0  0  0.00000000      96 ORBIT IGc20 HLM  IGS
+    /// *  2026  8 12  0  0  0.00000000
+    /// PG01 -14376.064778 -14920.609979 -16677.293137    199.217521  7  7  8 339
+    /// *  2026  8 12  0 15  0.00000000
+    /// PG01 -12378.385675 -14735.308564 -18352.969378    199.208495  8  6  8 406
+    /// ");
+    /// assert_eq!(sp3.epochs(), &[0.0, 900.0]);
+    /// // 2026-08-12 00:00 is 26·365 + 7 leap days + 223 − 0.5 = 9719.5 days after J2000.
+    /// assert_eq!(sp3.start_epoch(), Some(9_719.5 * 86_400.0));
+    /// // An interpolant passes through its nodes; SP3 positions are in km.
+    /// let g01 = SatId { system: 'G', prn: 1 };
+    /// let at_node = sp3.interpolate(g01, 900.0, 1).expect("two samples");
+    /// assert!((at_node[0] + 12_378_385.675).abs() < 1e-6); // X at 00:15 above
+    /// ```
     #[must_use]
     pub fn parse(text: &str) -> Self {
         let mut epochs: Vec<f64> = Vec::new();

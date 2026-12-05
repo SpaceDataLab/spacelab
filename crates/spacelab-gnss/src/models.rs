@@ -12,6 +12,31 @@
 //! reads the pinned ICD: the reference carrier, Appendix H's constants and Table 17's scale factors.
 //! [`saastamoinen_zenith_hydrostatic`] and [`saastamoinen_zenith_wet`] are the classic tropospheric
 //! zenith delays, projected to a slant path by [`obliquity_mapping`].
+//!
+//! # Example
+//!
+//! A mapping function turns a zenith delay into a slant one, so at the zenith it is 1 whatever
+//! its coefficients: each Marini continued fraction here is normalised by its own value at
+//! `sin ε = 1`, and the Niell height correction is a multiple of `1/sin ε − 1`.
+//!
+//! ```
+//! use core::f64::consts::FRAC_PI_2 as ZENITH;
+//! use spacelab_gnss::{gmf_mapping, ionospheric_mapping_factor, niell_mapping, obliquity_mapping};
+//! use spacelab_gnss::{vmf1_mapping, vmf3_mapping};
+//!
+//! let (lat, lon, height, doy) = (0.8, 0.2, 300.0, 150.5);
+//! let (ah, aw) = (0.001_21, 0.000_58);
+//! let mut factors = vec![obliquity_mapping(ZENITH), ionospheric_mapping_factor(ZENITH, 3.5e5, 6.4e6)];
+//! for (hydrostatic, wet) in [
+//!     niell_mapping(lat, height, doy, ZENITH),
+//!     gmf_mapping(lat, lon, height, doy, ZENITH),
+//!     vmf1_mapping(ah, aw, lat, height, doy, ZENITH),
+//!     vmf3_mapping(ah, aw, lat, lon, height, doy, ZENITH),
+//! ] {
+//!     factors.extend([hydrostatic, wet]);
+//! }
+//! assert!(factors.iter().all(|m| (m - 1.0).abs() < 1e-15));
+//! ```
 
 // The Klobuchar/Saastamoinen notation uses single letters; the doc allow covers spec/author names;
 // the Niell/GMF coefficient tables are kept byte-identical to the primary source (no digit

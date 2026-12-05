@@ -121,6 +121,21 @@ where
 /// It is 9.5 mm one-way to LAGEOS at the zenith, its shortest leg, and 19 mm on the round trip,
 /// more at low elevation — small, but ten times the precision of a normal point, so it is not
 /// optional at this level.
+///
+/// # Example
+///
+/// On a radial path `path = r₂ − r₁`, so `(r₁ + r₂ + p)/(r₁ + r₂ − p) = r₂/r₁` and the delay is
+/// `(2GM/c²)·ln(r₂/r₁)`, the integral of `2GM/(c² r)` along the ray:
+///
+/// ```
+/// # use spacelab_slr::range::{SPEED_OF_LIGHT, shapiro_delay};
+/// let gm = 3.986_004_418e14; // IERS Conventions (2010) table 1.1, m³/s²
+/// let (r1, r2): (f64, f64) = (6.4e6, 1.2e7);
+/// let radial = 2.0 * gm / (SPEED_OF_LIGHT * SPEED_OF_LIGHT) * (r2 / r1).ln();
+/// assert!((shapiro_delay(r1, r2, r2 - r1, gm) / radial - 1.0).abs() < 1e-14);
+/// // No path, no delay.
+/// assert_eq!(shapiro_delay(r1, r1, 0.0, gm), 0.0);
+/// ```
 #[must_use]
 pub fn shapiro_delay(r_emitter: f64, r_receiver: f64, path: f64, gm: f64) -> f64 {
     let sum = r_emitter + r_receiver;

@@ -130,6 +130,20 @@ pub fn mendes_pavlis_zenith_delay(
 /// It grows without bound as the elevation goes to zero, as every Marini fraction does. SLR
 /// stations do not track below about 10°, and neither the fit nor this function is meaningful
 /// there.
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_slr::fcul_a_mapping;
+/// use core::f64::consts::FRAC_PI_2;
+/// let lat = 30.671_666_67_f64.to_radians(); // McDonald Observatory, FCUL_A.F test case
+/// // At the zenith the continued fraction collapses onto its own numerator.
+/// assert!((fcul_a_mapping(lat, 2075.0, 300.15, FRAC_PI_2) - 1.0).abs() < 1e-15);
+/// // The test case printed in the header of the IERS routine FCUL_A.F (IERS Conventions
+/// // (2010) chapter 9 software): 2075 m, 300.15 K, 15° elevation.
+/// let m = fcul_a_mapping(lat, 2075.0, 300.15, 15.0_f64.to_radians());
+/// assert!((m - 3.800_243_667_312_344).abs() < 1e-14);
+/// ```
 #[must_use]
 pub fn fcul_a_mapping(latitude: f64, height: f64, temperature: f64, elevation: f64) -> f64 {
     const A10: f64 = 0.121_008e-2;

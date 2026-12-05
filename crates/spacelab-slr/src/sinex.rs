@@ -197,6 +197,35 @@ fn parse_eccentricity(f: &[&str]) -> Option<Eccentricity> {
 /// Everything outside `SOLUTION/ESTIMATE`, `SOLUTION/EPOCHS` and `SITE/ECCENTRICITY` is ignored,
 /// including the covariance blocks that make up most of the file. A station that has estimates but
 /// no epoch record gets an unbounded span, which is what a single-solution site means.
+///
+/// # Example
+///
+/// One station in the SINEX 2.02 layout (the record this module's tests use). Its reference epoch
+/// `15:001:00000` is 2015.0 exactly, so ten years later the linear model puts it at
+/// `STA + 10 · VEL`, with the values as the record prints them.
+///
+/// ```
+/// # use spacelab_slr::sinex::parse_sinex;
+/// let frame = parse_sinex("\
+/// +SOLUTION/EPOCHS
+///  7090  A    1 C 83:011:70773 21:002:61827 02:007:23100
+/// -SOLUTION/EPOCHS
+/// +SOLUTION/ESTIMATE
+///      1 STAX   7090  A    1 15:001:00000 m    2 -.245009898814000E+07 0.11095E+00
+///      2 STAY   7090  A    1 15:001:00000 m    2 0.501601837771000E+07 0.19261E+00
+///      3 STAZ   7090  A    1 15:001:00000 m    2 -.307895670000000E+07 0.15348E+00
+///      4 VELX   7090  A    1 15:001:00000 m/y  2 -.470000000000000E-01 0.38655E-02
+///      5 VELY   7090  A    1 15:001:00000 m/y  2 0.100000000000000E-01 0.65747E-02
+///      6 VELZ   7090  A    1 15:001:00000 m/y  2 0.500000000000000E-01 0.65747E-02
+/// -SOLUTION/ESTIMATE
+/// ");
+/// let at = frame.position_at("7090", 2025.0).expect("the station is in the file");
+/// // STAX, STAY, STAZ as printed above, plus ten years of VELX, VELY, VELZ.
+/// let want = [-2_450_098.988_14 - 0.47, 5_016_018.377_71 + 0.1, -3_078_956.7 + 0.5];
+/// for k in 0..3 {
+///     assert!((at[k] - want[k]).abs() < 1e-6);
+/// }
+/// ```
 #[must_use]
 pub fn parse_sinex(text: &str) -> StationCatalogue {
     /// Position, velocity and reference epoch accumulated for one (site, solution) pair.

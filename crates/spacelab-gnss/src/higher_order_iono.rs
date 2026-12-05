@@ -88,6 +88,27 @@ fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
 /// This is the degree-1 IGRF scalar potential `V = a(a/r)²·(g₁¹cosφ + h₁¹sinφ)sinθ + g₁⁰cosθ)` written
 /// vectorially and differentiated (`B⃗ = −∇V`); at the north geomagnetic pole it points down and at the
 /// magnetic equator its magnitude is `B₀`, as it must.
+///
+/// # Example
+///
+/// On the dipole axis `ĝ·r̂ = ±1`, so `B⃗ = 2(a/r)³B₀·ĝ`; at `r = 2a` that is `B₀/4`. The
+/// second-order delay is `∝ 1/f³`, so doubling the frequency divides it by 8.
+///
+/// ```
+/// # use spacelab_gnss::higher_order_iono::{geomagnetic_dipole_field, second_order_group_delay};
+/// // IGRF-14 degree-1 Gauss coefficients at 2025.0, nT (IAGA igrf14coeffs.txt).
+/// let (g10, g11, h11): (f64, f64, f64) = (-29_350.0, -1_410.3, 4_545.5);
+/// let b0 = (g10 * g10 + g11 * g11 + h11 * h11).sqrt() * 1e-9;
+/// let axis = [g11, h11, g10].map(|g| g * 1e-9 / b0);
+/// let a = 6_371_200.0; // the IGRF reference radius
+/// let b = geomagnetic_dipole_field(axis.map(|u| 2.0 * a * u));
+/// let norm = (b[0] * b[0] + b[1] * b[1] + b[2] * b[2]).sqrt();
+/// assert!((norm / (b0 / 4.0) - 1.0).abs() < 1e-14);
+/// let (pierce, los, stec) = ([0.0, 0.0, 6.8e6], [0.0, 0.0, 1.0], 2.0e17);
+/// let ratio = second_order_group_delay(pierce, los, stec, 1.2e9)
+///     / second_order_group_delay(pierce, los, stec, 2.4e9);
+/// assert!((ratio - 8.0).abs() < 1e-14);
+/// ```
 #[must_use]
 pub fn geomagnetic_dipole_field(r: [f64; 3]) -> [f64; 3] {
     let b0_nt = sqrt(G10_NT * G10_NT + G11_NT * G11_NT + H11_NT * H11_NT);

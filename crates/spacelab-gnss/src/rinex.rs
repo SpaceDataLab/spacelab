@@ -209,6 +209,32 @@ pub fn parse_nav(text: &str) -> Vec<BroadcastEphemeris> {
 }
 
 /// Parse only the GPS records from RINEX 3 `text` — [`parse_nav`] filtered to [`GnssSystem::Gps`].
+///
+/// # Example
+///
+/// The G01 record of the IGS merged broadcast file for 2024-01-01 (BKG,
+/// `BRDC00WRD_R_20240010000_01D_MN.rnx`; this crate's `tests/fixtures/rinex3_nav_igs_brdc.24n`).
+/// GPS week 2295 began on Sunday 2023-12-31, 16 065 = 2295·7 days after 1980-01-06, so the
+/// 00:00 epoch of Monday 2024-01-01 is `toc` = 86 400 s of the week, the `toe` the record prints.
+///
+/// ```
+/// use spacelab_gnss::parse_gps_nav;
+///
+/// let ephemerides = parse_gps_nav("                                                            END OF HEADER
+/// G01 2024 01 01 00 00 00 1.649968326092e-04 7.958078640513e-13 0.000000000000e+00
+///      7.200000000000e+01 6.956250000000e+01 3.974094108400e-09 2.047872163810e-01
+///      3.783032298088e-06 1.305347960442e-02 6.282702088356e-06 5.154024417877e+03
+///      8.640000000000e+04-8.009374141693e-08-1.609681262806e+00 1.192092895508e-07
+///      9.903294508767e-01 2.726875000000e+02 9.986756881767e-01-8.096765834225e-09
+///      8.143196339671e-11 1.000000000000e+00 2.295000000000e+03 0.000000000000e+00
+///      2.800000000000e+00 6.300000000000e+01 5.122274160385e-09 7.200000000000e+01
+///      7.921800000000e+04 4.000000000000e+00
+/// ");
+/// let g01 = &ephemerides[0];
+/// assert_eq!((ephemerides.len(), g01.prn, g01.week), (1, 1, 2295));
+/// assert_eq!((g01.toc, g01.toe), (86_400.0, 86_400.0));
+/// assert_eq!(g01.sqrt_a, 5.154_024_417_877e3); // √A as the record prints it
+/// ```
 #[must_use]
 pub fn parse_gps_nav(text: &str) -> Vec<BroadcastEphemeris> {
     let mut out = parse_nav(text);

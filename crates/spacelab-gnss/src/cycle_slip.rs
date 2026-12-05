@@ -124,6 +124,21 @@ fn check_limits(threshold: f64, max_gap: f64) -> Result<(), DetectorError> {
 /// `(ΔN1, ΔN2)` with `ΔN1·λ1 = ΔN2·λ2`. On GPS L1/L2 the smallest such pair is `(77, 60)`, which no
 /// receiver produces by accident — this is the standard blind spot of the geometry-free test and
 /// the reason a Melbourne–Wübbena series is usually run beside it.
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_gnss::combinations::{L1_HZ, L2_HZ};
+/// # use spacelab_gnss::{GeometryFreeDetector, SlipVerdict};
+/// let (lambda1, lambda2) = (299_792_458.0 / L1_HZ, 299_792_458.0 / L2_HZ);
+/// let mut detector = GeometryFreeDetector::new(0.05, 60.0).expect("positive limits");
+/// assert_eq!(detector.update(0.0, 0.0), SlipVerdict::ArcStart);
+/// // A one-cycle L1 slip moves L1 − L2 by λ1 = 0.19 m.
+/// assert!(matches!(detector.update(30.0, lambda1), SlipVerdict::Slipped { .. }));
+/// // 77λ1 = 60λ2 because f1/f2 = 154/120 = 77/60: the pair (77, 60) moves L1 − L2 by nothing.
+/// let blind = lambda1 + 77.0 * lambda1 - 60.0 * lambda2;
+/// assert!(matches!(detector.update(60.0, blind), SlipVerdict::Continuous { .. }));
+/// ```
 #[derive(Debug, Clone, PartialEq)]
 pub struct GeometryFreeDetector {
     threshold: f64,

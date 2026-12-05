@@ -94,3 +94,8 @@ mod delay_tests {
         assert!(path_delay(0.0, l1) < 1e-12);
     }
 }
+
+// The README's example, run by `cargo test --doc` as crates.io shows it (tools/gen-readme.py).
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

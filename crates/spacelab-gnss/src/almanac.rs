@@ -151,6 +151,49 @@ fn numbers<const N: usize>(line: &str) -> Option<[f64; N]> {
 /// the truncated week, as [`resolve_week`] describes. Records that will not parse are skipped rather
 /// than failing the file: an almanac with one malformed satellite is still an almanac for the other
 /// thirty-one, and a receiver treats it that way.
+///
+/// # Example
+///
+/// PRN 1 of the CelesTrak almanac for week 384, time of applicability 147 456 s, in both formats
+/// (this crate's `tests/fixtures/almanac.{sem,yuma}.week0384.147456.txt`). SEM gives the
+/// inclination as an offset from 0.30 semicircles and the node in semicircles; Yuma gives both in
+/// radians to ten digits. They agree to Yuma's half last digit, 5e-11 rad (Maxima, 40 digits:
+/// 1.3e-11 and 2.6e-11).
+///
+/// ```
+/// # use spacelab_gnss::almanac::{parse_sem, parse_yuma};
+/// let sem = parse_sem("1  CURRENT.ALM
+///  384 147456
+///
+/// 1
+/// 80
+/// 0
+///  1.88255310058594E-03  4.62722778320312E-03 -2.55022314377129E-09
+///  5.15354541015625E+03  4.08679246902466E-02  5.51252365112305E-02
+///  1.16535902023315E-01  1.94549560546875E-04 -1.09139364212751E-11
+/// 0
+/// 12
+/// ", 2432);
+/// let yuma = parse_yuma("******** Week 384 almanac for PRN-01 ********
+/// ID:                         01
+/// Health:                     000
+/// Eccentricity:               0.1882553101E-002
+/// Time of Applicability(s):  147456.0000
+/// Orbital Inclination(rad):   0.9570146609
+/// Rate of Right Ascen(r/s):  -0.8011762293E-008
+/// SQRT(A)  (m 1/2):           5153.545410
+/// Right Ascen at Week(rad):   0.1283903720E+000
+/// Argument of Perigee(rad):   0.173181038
+/// Mean Anom(rad):             0.3661083337E+000
+/// Af0(s):                     0.1945495605E-003
+/// Af1(s/s):                  -0.1091393642E-010
+/// week:                        384
+/// ", 2432);
+/// let (s, y) = (&sem[0].ephemeris, &yuma[0].ephemeris);
+/// // Both formats keep the week modulo 1024; the hint places 384 at 384 + 2·1024 = 2432.
+/// assert_eq!((s.week, y.week), (2432, 2432));
+/// assert!((s.i0 - y.i0).abs() < 5e-11 && (s.omega0 - y.omega0).abs() < 5e-11);
+/// ```
 #[must_use]
 pub fn parse_sem(text: &str, hint: u16) -> Vec<AlmanacEntry> {
     let lines: Vec<&str> = text.lines().map(str::trim_end).collect();

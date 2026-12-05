@@ -433,6 +433,22 @@ pub fn solid_earth_tide_displacement(
 /// a centimetre one.
 ///
 /// `station` is the geocentric Earth-fixed position in metres.
+///
+/// # Example
+///
+/// At the equator on the Greenwich meridian `sin 2φ = sin φ = 0`, so only the north term
+/// `−9 mm · cos 2φ · m₁` of §7.1.4 survives; north there is `+z`. A pole at its secular position
+/// moves nothing.
+///
+/// ```
+/// # use spacelab_slr::pole_tide_displacement;
+/// let arcsecond = core::f64::consts::PI / (180.0 * 3600.0);
+/// let station = [6_378_137.0, 0.0, 0.0];
+/// let d = pole_tide_displacement(station, arcsecond, 0.0, 0.0, 0.0); // m₁ = 1″, m₂ = 0
+/// assert!(d[0].abs() < 1e-15 && d[1].abs() < 1e-15);
+/// assert!((d[2] + 0.009).abs() < 1e-15);
+/// assert_eq!(pole_tide_displacement(station, 2e-6, 1e-6, 2e-6, 1e-6), [0.0; 3]);
+/// ```
 #[must_use]
 pub fn pole_tide_displacement(
     station: [f64; 3],

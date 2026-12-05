@@ -28,6 +28,33 @@ pub struct LoadingSite {
 /// Blocks that do not carry six complete rows of eleven numbers are skipped. A file whose header
 /// mentions stations it does not tabulate — the providers emit one when a request fails partway —
 /// therefore returns the stations it does carry rather than an error for the file as a whole.
+///
+/// # Example
+///
+/// Reykjavik's block as the Bos–Scherneck loading service wrote it for the `HARDISP.F` test case
+/// (IERS Conventions (2010) chapter 7 software), behind a `$$` comment and a station whose block
+/// stops after one row:
+///
+/// ```
+/// # use spacelab_slr::blq::parse_blq;
+/// let sites = parse_blq("$$ CSR4.0, no geocentre correction
+/// TRUNCATED
+///  .00352 .00123 .00080 .00032 .00187 .00112 .00063 .00003 .00082 .00044 .00037
+/// REYKJAVIK
+///  .02359 .01481 .00448 .00419 .00273 .00033 .00088 .00005 .00081 .00034 .00034
+///  .00514 .00280 .00089 .00078 .00106 .00074 .00035 .00018 .00004 .00001 .00003
+///  .00209 .00077 .00051 .00021 .00151 .00066 .00047 .00019 .00014 .00008 .00006
+///    78.5  102.3   76.3  104.1  -52.0 -160.4  -52.6 -128.0 -174.8 -175.7 -178.1
+///    54.2   93.8   38.9   96.9    2.3  -12.5    3.1  -31.6 -144.4 -122.6 -173.5
+///   156.2 -167.1  141.9 -164.9  155.9  178.7  155.6 -168.5  177.7  178.7  179.7
+/// ");
+/// // The one-row block is dropped, not padded.
+/// assert_eq!(sites.len(), 1);
+/// assert_eq!(sites[0].name, "REYKJAVIK");
+/// // Rows are radial, west, south amplitudes (m), then the three phases (°); M2 is column 1, Ssa 11.
+/// assert_eq!(sites[0].loading.amplitude[0][0], 0.02359);
+/// assert_eq!(sites[0].loading.phase[2][10], 179.7);
+/// ```
 #[must_use]
 pub fn parse_blq(text: &str) -> Vec<LoadingSite> {
     let mut sites = Vec::new();

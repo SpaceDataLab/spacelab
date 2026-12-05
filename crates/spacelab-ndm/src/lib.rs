@@ -38,6 +38,37 @@
 //! These parsers read third-party files that arrive over a network. [`NdmError`]
 //! carries a `&'static str` keyword from this crate's own table and an integer line number, and
 //! never the offending bytes — an error message is a place untrusted input ends up in a log.
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_ndm::{parse_opm, write_opm};
+//!
+//! // CCSDS 502.0-B-3 annex G, figure G-1: a state-only OPM, in km and km/s.
+//! let text = "CCSDS_OPM_VERS = 3.0
+//! CREATION_DATE = 2022-11-06T09:23:57
+//! ORIGINATOR = JAXA
+//! OBJECT_NAME = OSPREY 5
+//! OBJECT_ID = 1998-999A
+//! CENTER_NAME = EARTH
+//! REF_FRAME = ITRF2000
+//! TIME_SYSTEM = UTC
+//! EPOCH = 2022-12-18T14:28:15.1172
+//! X = 6503.514000
+//! Y = 1239.647000
+//! Z = -717.490000
+//! X_DOT = -0.873160
+//! Y_DOT = 8.740420
+//! Z_DOT = -4.191076
+//! ";
+//! let opm = parse_opm(text)?;
+//! // The reader returns SI: 6503.514 km is 6 503 514 m, 8.740420 km/s is 8740.42 m/s.
+//! assert!((opm.position[0] - 6_503_514.0).abs() < 1e-6);
+//! assert!((opm.velocity[1] - 8_740.42).abs() < 1e-9);
+//! // With no angles to convert, write → parse returns the message bit for bit.
+//! assert_eq!(parse_opm(&write_opm(&opm))?, opm);
+//! Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 
 pub mod cdm;
 pub mod kvn;
@@ -48,3 +79,8 @@ pub use cdm::{Cdm, CdmObject, parse_cdm};
 pub use kvn::{COVARIANCE_ENTRIES, NdmError, symmetric_from_lower};
 pub use oem::{EphemerisRecord, Oem, OemCovariance, OemMetadata, OemSegment, parse_oem, write_oem};
 pub use opm::{Anomaly, Covariance, Keplerian, Maneuver, Opm, Spacecraft, parse_opm, write_opm};
+
+// The README's example, run by `cargo test --doc` as crates.io shows it (tools/gen-readme.py).
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

@@ -90,6 +90,18 @@ pub const MAX_SSR_SATELLITES: usize = 63;
 /// Zero initial value, most-significant bit first, no final inversion — the parameters GPS and RTCM
 /// use, and therefore the reveng catalogue's CRC-24/LTE-A rather than its CRC-24/OPENPGP, which is
 /// the same polynomial seeded with `0xB704CE`.
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_gnss::crc24q;
+/// // The reveng catalogue's check value for CRC-24/LTE-A over the ASCII digits 1 to 9.
+/// assert_eq!(crc24q(b"123456789"), 0xCD_E7_03);
+/// // With a zero initial value and no final inversion, a message followed by its own CRC
+/// // (most significant byte first, as an RTCM frame carries it) has remainder zero.
+/// assert_eq!(crc24q(b"123456789\xCD\xE7\x03"), 0);
+/// assert_eq!(crc24q(b""), 0);
+/// ```
 #[must_use]
 pub fn crc24q(bytes: &[u8]) -> u32 {
     const POLYNOMIAL: u32 = 0x0186_4CFB;

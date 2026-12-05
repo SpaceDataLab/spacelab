@@ -109,6 +109,22 @@ pub struct Gpt3Result {
 /// given geodetic `latitude`/`longitude` (radians), `day_of_year` (Orekit's continuous seasonal
 /// argument: physical days since 31 December of the previous year, 00:00 UTC), and `height` (metres
 /// above the ellipsoid). Uses only the embedded 5°×5° climatology — no external files.
+///
+/// # Example
+///
+/// Vienna (48.2° N, 16.37° E, 156 m) on day 215. The reference is `derivations/gpt3_evaluation.mac`
+/// evaluating the model's definition from the grid in 40-digit arithmetic, as held by
+/// `tests/gpt3_maxima.rs` (site 1).
+///
+/// ```
+/// use spacelab_gnss::gpt3;
+///
+/// let r = gpt3(48.2_f64.to_radians(), 16.37_f64.to_radians(), 215.0, 156.0);
+/// // Maxima, derivations/gpt3_evaluation.mac, site 1:
+/// let (ah, pressure) = (1.258_153_998_327_929_8e-3, 1.002_577_297_099_498_6e5);
+/// assert!((r.ah / ah - 1.0).abs() < 1e-13);
+/// assert!((r.pressure / pressure - 1.0).abs() < 1e-13);
+/// ```
 #[must_use]
 pub fn gpt3(latitude: f64, longitude: f64, day_of_year: f64, height: f64) -> Gpt3Result {
     grid().evaluate(latitude, longitude, day_of_year, height)

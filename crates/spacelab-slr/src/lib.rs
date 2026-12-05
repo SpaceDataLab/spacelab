@@ -13,6 +13,26 @@
 //! one without this crate depending on any of them.
 //!
 //! `no_std` + `libm` for the models; the two text parsers need `std`.
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_slr::range::SPEED_OF_LIGHT;
+//! use spacelab_slr::two_way_light_time;
+//!
+//! // A still station at the origin and a satellite receding along x from d0 at speed v. The up
+//! // leg solves c·τ = d0 + v·τ, so τ = d0 / (c − v); with the station still, the down leg spans
+//! // the same distance back.
+//! let (d0, v) = (6.0e6, 7.0e3);
+//! let station = |_t: f64| [0.0; 3];
+//! let satellite = |t: f64| Some([d0 + v * t, 0.0, 0.0]);
+//! let legs = two_way_light_time(0.0, station, satellite, 1e-15, 20).expect("converges");
+//! let tau = d0 / (SPEED_OF_LIGHT - v);
+//! assert!((legs.up_leg / tau - 1.0).abs() < 1e-14);
+//! assert!((legs.down_leg / tau - 1.0).abs() < 1e-14);
+//! // The published range is c·(τ_up + τ_down)/2.
+//! assert!((legs.range / (SPEED_OF_LIGHT * tau) - 1.0).abs() < 1e-14);
+//! ```
 
 #![cfg_attr(not(any(test, feature = "std")), no_std)]
 
@@ -40,3 +60,8 @@ pub use range::{TwoWayRange, shapiro_delay, two_way_light_time};
 pub use troposphere::{
     ZenithDelay, fcul_a_mapping, mendes_pavlis_zenith_delay, water_vapour_pressure,
 };
+
+// The README's example, run by `cargo test --doc` as crates.io shows it (tools/gen-readme.py).
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

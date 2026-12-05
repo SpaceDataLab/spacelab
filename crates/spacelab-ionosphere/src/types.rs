@@ -35,6 +35,19 @@ impl GeodeticPoint {
 /// enters: the solar declination uses the mid-month approximation
 /// `dy = 30.5 * month - 15`. Both reference test epochs therefore reduce to a
 /// `(month, seconds_in_utc_day)` pair.
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_ionosphere::{DateTimeComponents, GeodeticPoint};
+/// // 2018-04-02 06:00 UTC and 2018-04-30 06:00 UTC are one epoch to the model.
+/// assert_eq!(DateTimeComponents::new(4, 21_600.0), DateTimeComponents::new(4, 6.0 * 3600.0));
+/// // A month outside 1..=12 is refused, not wrapped.
+/// assert!(std::panic::catch_unwind(|| DateTimeComponents::new(13, 0.0)).is_err());
+/// // A point keeps radians and metres as given: no ellipsoid, no conversion.
+/// let p = GeodeticPoint::new(0.5, -1.0, 350_000.0);
+/// assert_eq!((p.latitude, p.longitude, p.altitude), (0.5, -1.0, 350_000.0));
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DateTimeComponents {
     /// Calendar month, 1 (January) through 12 (December).

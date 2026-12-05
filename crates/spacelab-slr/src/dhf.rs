@@ -72,6 +72,29 @@ impl DataHandling {
     /// A record whose station, epochs or value do not parse is dropped. That is the safe direction:
     /// a missed correction leaves a known bias in the residual, where it is visible, while a
     /// misparsed one moves the answer by a number nobody wrote.
+    ///
+    /// # Example
+    ///
+    /// Records from `ILRS_Data_Handling_File_20250513.snx`: a published bias for pad 1890 on
+    /// LAGEOS-1 in green (`501`) from 2012 day 1, open-ended, and a station whose bias is to be
+    /// estimated on every target (`--`).
+    ///
+    /// ```
+    /// # use spacelab_slr::dhf::{DataHandling, RangeBias, Target};
+    /// let dhf = DataHandling::parse("\
+    /// +MODEL/RANGE_BIAS
+    ///  1890 51  501 A 12:001:00000 00:000:00000 R         11.4     1.1             mm
+    /// -MODEL/RANGE_BIAS
+    /// +SOLUTION/DATA_HANDLING
+    ///  7249 --  501 A 00:000:00000 00:000:00000 E                                  mm
+    /// -SOLUTION/DATA_HANDLING
+    /// ");
+    /// let bias = |pad, target, year| dhf.range_bias(pad, target, 532.0, year);
+    /// assert_eq!(bias(1890, Target::LAGEOS_1, 2025.0), Some(RangeBias::Apply(11.4)));
+    /// assert_eq!(bias(1890, Target::LAGEOS_2, 2025.0), None); // the record is target 51 only
+    /// assert_eq!(bias(1890, Target::LAGEOS_1, 2011.5), None); // before the record opens
+    /// assert_eq!(bias(7249, Target::LAGEOS_2, 2025.0), Some(RangeBias::Estimate));
+    /// ```
     #[must_use]
     pub fn parse(text: &str) -> Self {
         let mut out = Self::default();

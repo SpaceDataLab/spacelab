@@ -28,6 +28,27 @@
 //! roots to trust — and baking one in here would make it the library's opinion instead. The pieces
 //! an application needs to build them ([`NtripClient::request`], [`Response::parse`],
 //! [`SourceTable`]) are all public.
+//!
+//! # Example
+//!
+//! The pure half, offline: the request a client sends and the head it parses back.
+//!
+//! ```
+//! use spacelab_gnss::{Credentials, NtripClient, Response, Revision};
+//!
+//! let credentials = Credentials::new("Aladdin", "open sesame")?;
+//! let client = NtripClient::new("caster.example", 2101, "FRAN0", Some(credentials))?;
+//! let request = client.request();
+//! assert!(request.starts_with("GET /FRAN0 HTTP/1.1\r\n"));
+//! // RFC 7617 §2's own example: user "Aladdin", password "open sesame".
+//! assert!(request.contains("Authorization: Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==\r\n"));
+//! // A line break in a mountpoint would inject a header, so it is refused at construction.
+//! assert!(NtripClient::new("caster.example", 2101, "X\r\nEvil: 1", None).is_err());
+//! // NTRIP 1.0 answers `ICY 200 OK` with no headers: the RTCM body starts after that line.
+//! let head = Response::parse(b"ICY 200 OK\r\n\xD3\x00\x13")?.expect("a complete head");
+//! assert_eq!((head.revision, head.body_offset), (Revision::Ntrip1, 12));
+//! # Ok::<(), spacelab_gnss::NtripError>(())
+//! ```
 
 use std::fmt;
 use std::io::{Read, Write};

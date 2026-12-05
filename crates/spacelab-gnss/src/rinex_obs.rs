@@ -611,6 +611,34 @@ impl RinexObs {
     /// missing its terminator or its observation-type lists, or if any epoch or observation record
     /// does not hold what its fixed columns promise. Header records this reader does not interpret
     /// are skipped rather than rejected, so an unfamiliar but well-formed file still reads.
+    ///
+    /// # Example
+    ///
+    /// The first epoch of this crate's `tests/fixtures/rinex3_obs_handbuilt.24o`, GPS only. RINEX 3.05
+    /// writes each observation as `F14.3` followed by the loss-of-lock and signal-strength digits.
+    ///
+    /// ```
+    /// use spacelab_gnss::{ObsCode, ObsKind, RinexObs};
+    ///
+    /// let obs = RinexObs::parse("     3.05           OBSERVATION DATA    M: MIXED            RINEX VERSION / TYPE
+    /// G    6 C1C L1C S1C C2W L2W S2W                              SYS / # / OBS TYPES
+    ///                                                             END OF HEADER
+    /// > 2024 01 09 12 00  0.0000000  0  2       0.000000123456
+    /// G07  23629347.915 6 124144623.32507        45.500    23629350.021 5  96745123.11416        41.000
+    /// G30  21112233.445 8 110987654.321 8        50.000
+    /// ")?;
+    /// let epoch = &obs.epochs[0];
+    /// // 2024-01-09 12:00 is 24·365 + 6 leap days + 8 = 8774 days after 2000-01-01 12:00.
+    /// assert_eq!(epoch.seconds_j2000, 8774.0 * 86_400.0);
+    /// assert_eq!(epoch.receiver_clock_offset, Some(1.23456e-7));
+    /// let l2w = ObsCode { kind: ObsKind::CarrierPhase, band: '2', attribute: Some('W') };
+    /// let slot = obs.slot_of('G', l2w).expect("declared in the G header");
+    /// let (g07, g30) = (&epoch.satellites[0], &epoch.satellites[1]);
+    /// assert!(g07.values[slot].unwrap().lost_lock()); // LLI 1 after the L2W value
+    /// assert_eq!(g07.values[0].unwrap().value, 23_629_347.915); // C1C as printed
+    /// assert_eq!(g30.values[slot], None); // the G30 record stops after S1C
+    /// # Ok::<(), spacelab_gnss::RinexObsError>(())
+    /// ```
     pub fn parse(text: &str) -> Result<Self, RinexObsError> {
         let lines: Vec<&str> = text.lines().collect();
         let (header, start) = parse_header(&lines)?;

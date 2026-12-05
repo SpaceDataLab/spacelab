@@ -13,6 +13,9 @@ keywords = ["gnss", "gps", "galileo", "rinex", "beidou"]
 categories = ["aerospace", "science::geo", "parser-implementations"]
 exclude.workspace = true
 
+[package.metadata.docs.rs]
+all-features = true
+
 [dependencies]
 libm = "0.2"
 spacelab-autodiff = { path = "../spacelab-autodiff", version = "0.3.0" }

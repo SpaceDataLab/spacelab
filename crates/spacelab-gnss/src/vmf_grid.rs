@@ -127,6 +127,29 @@ impl VmfGrid {
     /// # Errors
     /// Returns [`VmfGridError`] if the `Data_types:`/`Range/resolution:` headers are missing or
     /// malformed, a data row is malformed, or the row count disagrees with the header dimensions.
+    ///
+    /// # Example
+    ///
+    /// A 2×2 corner of TU Wien's VMF3 5°×5° grid for 2018-11-25 00h (this crate's
+    /// `tests/fixtures/vmf3_5x5_20181125.H00`), with its range header cut to that corner. At the cell
+    /// centre every bilinear weight is 1/4.
+    ///
+    /// ```
+    /// use spacelab_gnss::{VmfGrid, VmfModel};
+    ///
+    /// let grid = VmfGrid::parse("! Data_types:         VMF3 (lat lon ah aw zhd zwd)
+    /// ! Range/resolution:   82.5 87.5 2.5 7.5 5 5
+    ///  87.5    2.5  0.00115927  0.00074158  2.3281  0.0196
+    ///  87.5    7.5  0.00115963  0.00058740  2.3281  0.0192
+    ///  82.5    2.5  0.00115922  0.00055800  2.3264  0.0184
+    ///  82.5    7.5  0.00115817  0.00066528  2.3243  0.0190
+    /// ")?;
+    /// assert_eq!(grid.model(), VmfModel::Vmf3);
+    /// let centre = grid.interpolate(85_f64.to_radians(), 5_f64.to_radians());
+    /// let corners = (2.3281 + 2.3281 + 2.3264 + 2.3243) / 4.0;
+    /// assert!((centre.zhd - corners).abs() < 1e-12);
+    /// # Ok::<(), spacelab_gnss::VmfGridError>(())
+    /// ```
     pub fn parse(text: &str) -> Result<Self, VmfGridError> {
         let mut model: Option<VmfModel> = None;
         let mut range: Option<[f64; 6]> = None;

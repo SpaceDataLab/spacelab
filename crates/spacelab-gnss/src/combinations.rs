@@ -217,6 +217,22 @@ impl FrequencyPair {
     ///
     /// Applies to a code pair or a phase pair alike; on phases the result carries a non-integer
     /// ambiguity, which is why PPP resolves the wide lane first.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// # use spacelab_gnss::combinations::{L1_HZ, L2_HZ};
+    /// # use spacelab_gnss::{FrequencyPair, geometry_free};
+    /// let pair = FrequencyPair::new(L1_HZ, L2_HZ).expect("L1 above L2");
+    /// // Two code ranges with a first-order delay I/f² (I = 40.3·TEC, here 20 TECU).
+    /// let (rho, i) = (22_000_000.0, 40.3e16 * 20.0);
+    /// let (p1, p2) = (rho + i / (L1_HZ * L1_HZ), rho + i / (L2_HZ * L2_HZ));
+    /// // The ionosphere-free combination removes the 1/f² term exactly and keeps ρ ...
+    /// assert!((pair.ionosphere_free(p1, p2) - rho).abs() < 1e-6);
+    /// // ... and the geometry-free one removes ρ and keeps I·(1/f1² − 1/f2²).
+    /// let iono = i * (1.0 / (L1_HZ * L1_HZ) - 1.0 / (L2_HZ * L2_HZ));
+    /// assert!((geometry_free(p1, p2) - iono).abs() < 1e-6);
+    /// ```
     #[must_use]
     pub fn ionosphere_free(self, x1: f64, x2: f64) -> f64 {
         let (a, b) = (self.f1 * self.f1, self.f2 * self.f2);

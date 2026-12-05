@@ -856,6 +856,36 @@ fn keplerian_system(letter: char) -> Option<GnssSystem> {
 /// [`Rinex4Error`] if the header does not identify a version-4 navigation file, or never ends.
 /// Individual records that fail to decode are counted in [`Rinex4Nav::rejected`] rather than
 /// failing the file.
+///
+/// # Example
+///
+/// The GPS LNAV ionosphere record of the DLR merged broadcast file for 2026-07-19
+/// (`BRD400DLR_S_20262000000_01D_MN.rnx`; this crate's `tests/fixtures/rinex4_nav_brd400dlr.rnx`).
+/// IS-GPS-200 Table 20-X broadcasts `αₙ` as integers times 2⁻³⁰, 2⁻²⁷, 2⁻²⁴, 2⁻²⁴ and `βₙ` as
+/// integers times 2¹¹, 2¹⁴, 2¹⁶, 2¹⁶, so each coefficient in its right slot divides out to an
+/// integer.
+///
+/// ```
+/// use spacelab_gnss::rinex4::{IonosphereModel, parse};
+///
+/// let nav = parse("     4.02           NAVIGATION DATA     M                   RINEX VERSION / TYPE
+///                                                             END OF HEADER
+/// > ION G05 LNAV
+///     2026 07 19 23 03 54 9.313225746155e-09 2.235174179077e-08-5.960464477539e-08
+///     -1.192092895508e-07 9.830400000000e+04 1.474560000000e+05-6.553600000000e+04
+///     -4.587520000000e+05
+/// ")?;
+/// assert!(nav.rejected.is_empty());
+/// let IonosphereModel::Klobuchar { alpha, beta, .. } = nav.ionosphere[0].model else {
+///     panic!("a GPS LNAV ION record is a Klobuchar set");
+/// };
+/// let lsb = [2_f64.powi(-30), 2_f64.powi(-27), 2_f64.powi(-24), 2_f64.powi(-24)];
+/// for (a, (unit, n)) in alpha.iter().zip(lsb.iter().zip([10.0, 3.0, -1.0, -2.0])) {
+///     assert!((a / unit - n).abs() < 1e-9);
+/// }
+/// assert_eq!(beta, [48.0 * 2048.0, 9.0 * 16_384.0, -65_536.0, -7.0 * 65_536.0]);
+/// # Ok::<(), spacelab_gnss::rinex4::Rinex4Error>(())
+/// ```
 pub fn parse(text: &str) -> Result<Rinex4Nav, Rinex4Error> {
     let lines: Vec<&str> = text.lines().collect();
 

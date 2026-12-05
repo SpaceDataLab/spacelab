@@ -12,6 +12,27 @@ another code's output is a comparison, never the proof. This crate is verified i
 - API documentation: <https://docs.rs/spacelab-gnss>
 - Homepage: <https://spacedatalab.org>
 
+## Example
+
+```rust
+use spacelab_gnss::{BroadcastEphemeris, EARTH_GM};
+
+// A circular GPS orbit with every harmonic correction zero: the IS-GPS-200 algorithm reduces
+// to a circle of radius a, and since the Earth turns about z, z = a·sin i₀·sin(n·tk).
+let eph = BroadcastEphemeris {
+    sqrt_a: 5_153.6,
+    i0: 55_f64.to_radians(),
+    ..BroadcastEphemeris::default()
+};
+let a = eph.semi_major_axis();
+let n = (EARTH_GM / (a * a * a)).sqrt();
+for tk in [0.0, 1_800.0, 7_200.0] {
+    let [x, y, z] = eph.position_ecef(tk);
+    assert!(((x * x + y * y + z * z).sqrt() / a - 1.0).abs() < 1e-14);
+    assert!((z - a * eph.i0.sin() * (n * tk).sin()).abs() < 1e-6);
+}
+```
+
 ## Licence
 
 Licensed under either of [Apache-2.0](https://github.com/SpaceDataLab/spacelab/blob/main/LICENSE-APACHE) or

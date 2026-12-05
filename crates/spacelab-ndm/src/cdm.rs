@@ -119,6 +119,101 @@ impl Cdm {
 /// [`NdmError::NotThisMessage`] if the file does not open with `CCSDS_CDM_VERS`,
 /// [`NdmError::ObjectCount`] if it does not describe exactly two objects, and otherwise the first
 /// structural failure; see [`NdmError`].
+///
+/// # Example
+///
+/// The obligatory-keyword example of CCSDS 508.0-B-1 §3.6.2 (this crate's `ccsds_508_362.cdm`
+/// fixture); the 21 covariance lines of each object are hidden here but parsed. `MISS_DISTANCE` is
+/// the norm of the relative position at TCA, and the two state vectors give 715.75 m (Maxima,
+/// 40 digits) against the 715 m the message states in whole metres.
+///
+/// ```
+/// # use spacelab_ndm::parse_cdm;
+/// let cdm = parse_cdm("CCSDS_CDM_VERS = 1.0
+/// CREATION_DATE = 2010-03-12T22:31:12.000
+/// ORIGINATOR = JSPOC
+/// TCA = 2010-03-13T22:37:52.618
+/// MISS_DISTANCE = 715 [m]
+/// OBJECT = OBJECT1
+/// OBJECT_DESIGNATOR = 12345
+/// CATALOG_NAME = SATCAT
+/// OBJECT_NAME = SATELLITE A
+/// INTERNATIONAL_DESIGNATOR = 1997-030E
+/// EPHEMERIS_NAME = EPHEMERIS SATELLITE A
+/// COVARIANCE_METHOD = CALCULATED
+/// MANEUVERABLE = YES
+/// REF_FRAME = EME2000
+/// X = 2570.097065 [km]
+/// Y = 2244.654904 [km]
+/// Z = 6281.497978 [km]
+/// X_DOT = 4.418769571 [km/s]
+/// Y_DOT = 4.833547743 [km/s]
+/// Z_DOT = -3.526774282 [km/s]
+/// # CR_R = 4.142E+01
+/// # CT_R = -8.579E+00
+/// # CT_T = 2.533E+03
+/// # CN_R = -2.313E+01
+/// # CN_T = 1.336E+01
+/// # CN_N = 7.098E+01
+/// # CRDOT_R = 2.520E-03
+/// # CRDOT_T = -5.476E+00
+/// # CRDOT_N = 8.626E-04
+/// # CRDOT_RDOT = 5.744E-03
+/// # CTDOT_R = -1.006E-02
+/// # CTDOT_T = 4.041E-03
+/// # CTDOT_N = -1.359E-03
+/// # CTDOT_RDOT = -1.502E-05
+/// # CTDOT_TDOT = 1.049E-05
+/// # CNDOT_R = 1.053E-03
+/// # CNDOT_T = -3.412E-03
+/// # CNDOT_N = 1.213E-02
+/// # CNDOT_RDOT = -3.004E-06
+/// # CNDOT_TDOT = -1.091E-06
+/// # CNDOT_NDOT = 5.529E-05
+/// OBJECT = OBJECT2
+/// OBJECT_DESIGNATOR = 30337
+/// CATALOG_NAME = SATCAT
+/// OBJECT_NAME = FENGYUN 1C DEB
+/// INTERNATIONAL_DESIGNATOR = 1999-025AA
+/// EPHEMERIS_NAME = NONE
+/// COVARIANCE_METHOD = CALCULATED
+/// MANEUVERABLE = NO
+/// REF_FRAME = EME2000
+/// X = 2569.540800 [km]
+/// Y = 2245.093614 [km]
+/// Z = 6281.599946 [km]
+/// X_DOT = -2.888612500 [km/s]
+/// Y_DOT = -6.007247516 [km/s]
+/// Z_DOT = 3.328770172 [km/s]
+/// # CR_R = 1.337E+03
+/// # CT_R = -4.806E+04
+/// # CT_T = 2.492E+06
+/// # CN_R = -3.298E+01
+/// # CN_T = -7.5888E+02
+/// # CN_N = 7.105E+01
+/// # CRDOT_R = 2.591E-03
+/// # CRDOT_T = -4.152E-02
+/// # CRDOT_N = -1.784E-06
+/// # CRDOT_RDOT = 6.886E-05
+/// # CTDOT_R = -1.016E-02
+/// # CTDOT_T = -1.506E-04
+/// # CTDOT_N = 1.637E-03
+/// # CTDOT_RDOT = -2.987E-06
+/// # CTDOT_TDOT = 1.059E-05
+/// # CNDOT_R = 4.400E-03
+/// # CNDOT_T = 8.482E-03
+/// # CNDOT_N = 8.633E-05
+/// # CNDOT_RDOT = -1.903E-06
+/// # CNDOT_TDOT = -4.594E-06
+/// # CNDOT_NDOT = 5.178E-05
+/// ")?;
+/// let (r1, r2) = (cdm.object1.position, cdm.object2.position);
+/// let miss = (0..3).map(|k| (r1[k] - r2[k]).powi(2)).sum::<f64>().sqrt();
+/// assert!((miss - cdm.miss_distance).abs() < 1.0);
+/// // A CDM covariance is in metres already (table 3-5) and takes no scaling: CR_R = 41.42 m².
+/// assert_eq!(cdm.object1.covariance[0], 41.42);
+/// # Ok::<(), spacelab_ndm::NdmError>(())
+/// ```
 pub fn parse_cdm(text: &str) -> Result<Cdm, NdmError> {
     let mut opened = false;
     let mut header = Header::default();

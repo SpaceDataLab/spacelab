@@ -96,6 +96,23 @@ const G7_WEIGHTS: [f64; 7] = [
 /// Construct it once with the effective-ionisation coefficients `α = [a0, a1, a2]`
 /// broadcast in the Galileo navigation message, then call [`NeQuickGalileo::stec`] for
 /// each receiver/satellite geometry and epoch.
+///
+/// # Example
+///
+/// The coefficients enter only through `Az = a0 + a1·μ + a2·μ²` (ICD Eq. 18), with two rules
+/// the ICD states: an all-zero broadcast means "no coefficients" and Az = 63.7 is used instead
+/// (Eq. 17), and Az is clamped to `[0, 400]` (section 3.3). So these pairs give the same STEC,
+/// bit for bit:
+///
+/// ```
+/// # use spacelab_ionosphere::{DateTimeComponents, GeodeticPoint, NeQuickGalileo};
+/// let receiver = GeodeticPoint::new(40_f64.to_radians(), 15_f64.to_radians(), 0.0);
+/// let satellite = GeodeticPoint::new(45_f64.to_radians(), 20_f64.to_radians(), 900_000.0);
+/// let noon = DateTimeComponents::new(6, 43_200.0);
+/// let stec = |alpha| NeQuickGalileo::new(alpha).stec(noon, receiver, satellite);
+/// assert_eq!(stec([0.0, 0.0, 0.0]), stec([63.7, 0.0, 0.0]));
+/// assert_eq!(stec([1000.0, 0.0, 0.0]), stec([400.0, 0.0, 0.0]));
+/// ```
 pub struct NeQuickGalileo {
     /// Broadcast effective-ionisation coefficients.
     alpha: [f64; 3],

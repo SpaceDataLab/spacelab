@@ -394,6 +394,41 @@ impl Reduction {
     /// # Errors
     /// [`LambdaError::SearchExhausted`] if the enumeration visits [`MAX_SEARCH_NODES`] nodes
     /// without emptying the ellipsoid.
+    ///
+    /// # Example
+    ///
+    /// A strongly correlated pair, where rounding each float alone gives `(1, 1)` at
+    /// `f = 1.936/0.79 ≈ 2.45` and is not the answer. `f(a) ≥ |a − â|²/λ_max(Q)` with
+    /// `λ_max = 7.9`, so any better vector lies within `√(2.45 · 7.9) = 4.4` of `â`, and
+    /// enumerating a box of ±10 decides the minimiser by its definition.
+    ///
+    /// ```
+    /// # use spacelab_gnss::lambda::Reduction;
+    /// let (float, q) = ([1.4, 0.7], [4.0, 3.9, 3.9, 4.0]);
+    /// let reduction = Reduction::new(&float, &q)?;
+    /// let best = &reduction.search(1)?[0];
+    /// // (a − â)ᵀ Q⁻¹ (a − â), with the 2×2 inverse written out.
+    /// let f = |a: [f64; 2]| {
+    ///     let (x, y) = (a[0] - float[0], a[1] - float[1]);
+    ///     (q[3] * x * x - 2.0 * q[1] * x * y + q[0] * y * y) / (q[0] * q[3] - q[1] * q[2])
+    /// };
+    /// let mut brute = (f64::INFINITY, vec![0, 0]);
+    /// for i in -10..=10_i64 {
+    ///     for j in -10..=10_i64 {
+    ///         let v = f([i as f64, j as f64]);
+    ///         if v < brute.0 {
+    ///             brute = (v, vec![i, j]);
+    ///         }
+    ///     }
+    /// }
+    /// assert_eq!(best.ambiguities, brute.1);
+    /// assert_ne!(best.ambiguities, vec![1, 1]); // not the rounded floats
+    /// assert!((best.squared_norm - brute.0).abs() < 1e-12);
+    /// // Z is unimodular, det Z = ±1, so z = Zᵀa is an integer exactly when a is.
+    /// let z = reduction.transformation();
+    /// assert_eq!((z[0] * z[3] - z[1] * z[2]).abs(), 1.0);
+    /// # Ok::<(), spacelab_gnss::LambdaError>(())
+    /// ```
     pub fn search(&self, count: usize) -> Result<Vec<Candidate>, LambdaError> {
         if count == 0 {
             return Ok(Vec::new());

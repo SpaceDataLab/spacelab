@@ -74,6 +74,19 @@ pub const F_RELATIVITY: f64 = -4.442_807_633e-10;
 ///
 /// Converges quadratically for the near-circular GPS orbits (`e ≲ 0.02`); iterates to a `1e-14`
 /// residual (a handful of steps) with a hard cap so a pathological input cannot spin.
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_gnss::kepler_solve;
+/// for (m, e) in [(0.3, 0.01), (2.5, 0.02), (-1.0, 0.1)] {
+///     let ek = kepler_solve(m, e);
+///     // The defining equation, IS-GPS-200 Table 20-IV: M = E − e·sin E.
+///     assert!((ek - e * ek.sin() - m).abs() < 1e-14);
+/// }
+/// // A circular orbit has E = M.
+/// assert_eq!(kepler_solve(1.2, 0.0), 1.2);
+/// ```
 #[must_use]
 pub fn kepler_solve(m: f64, e: f64) -> f64 {
     let mut ek = m;

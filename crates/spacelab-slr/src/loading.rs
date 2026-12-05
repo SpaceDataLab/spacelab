@@ -105,6 +105,33 @@ pub struct OceanLoading {
 /// West and south rather than east and north because that is the convention the `BLQ` tables and
 /// the reference program use, and silently flipping two of the three signs on the way in is how a
 /// centimetre-level correction ends up with the wrong sign in one component.
+///
+/// # Example
+///
+/// The test case in the header of the IERS routine `HARDISP.F` (IERS Conventions (2010) chapter 7
+/// software, revised 2015 June 09): Onsala's table, and the first epoch the program prints,
+/// 2009 June 25 01:10:45 UTC, as `dU dS dW`. It prints six decimals, so a printed value stands
+/// for an interval of ±5e-7 m.
+///
+/// ```
+/// # use spacelab_slr::blq::parse_blq;
+/// # use spacelab_slr::ocean_loading_topocentric;
+/// let onsala = &parse_blq("ONSALA
+///  .00352 .00123 .00080 .00032 .00187 .00112 .00063 .00003 .00082 .00044 .00037
+///  .00144 .00035 .00035 .00008 .00053 .00049 .00018 .00009 .00012 .00005 .00006
+///  .00086 .00023 .00023 .00006 .00029 .00028 .00010 .00007 .00004 .00002 .00001
+///   -64.7  -52.0  -96.2  -55.2  -58.8 -151.4  -65.6 -138.1    8.4    5.2    2.1
+///    85.5  114.5   56.5  113.6   99.4   19.1   94.1  -10.4 -167.4 -170.0 -177.7
+///   109.5  147.0   92.7  148.8   50.5  -55.1   36.4 -170.4  -15.0    2.3    5.2
+/// ")[0];
+/// let day_fraction = 4245.0 / 86_400.0; // 01:10:45
+/// // JD 2455007.5 is 2009-06-25 0h; J2000 is JD 2451545.0; TT − UTC was 66.184 s.
+/// let t = (2_455_007.5 + day_fraction - 2_451_545.0 + 66.184 / 86_400.0) / 36_525.0;
+/// let [up, west, south] = ocean_loading_topocentric(&onsala.loading, day_fraction, t);
+/// assert!((up - 0.003_094).abs() < 5e-7);
+/// assert!((south + 0.001_538).abs() < 5e-7);
+/// assert!((west + 0.000_895).abs() < 5e-7);
+/// ```
 #[must_use]
 pub fn ocean_loading_topocentric(
     loading: &OceanLoading,

@@ -166,6 +166,28 @@ impl BiasSinex {
     /// record among four thousand is still four thousand-odd usable biases; refusing the file would
     /// be the wrong trade, and [`BiasSinex::biases`] having fewer entries than the file has lines is
     /// visible to a caller that cares.
+    ///
+    /// # Example
+    ///
+    /// Satellite records in the Bias-SINEX 1.00 column layout, with the blank station and second
+    /// observable fields a whitespace split would misread.
+    ///
+    /// ```
+    /// use spacelab_gnss::BiasSinex;
+    ///
+    /// let sinex = BiasSinex::parse("+BIAS/SOLUTION
+    ///  DSB  G001 G01           C1C  C2W  2021:001:00000 2021:002:00000 ns                 -5.6789      0.0123
+    ///  OSB  G001 G01           C1C       2021:001:00000 2021:002:00000 ns                  1.2345      0.0056
+    ///  OSB  R701 R01           C1C       0000:000:00000 0000:000:00000 cyc                 0.2500      0.0100
+    /// -BIAS/SOLUTION
+    /// ");
+    /// // A DSB is OBS1 − OBS2, so the reverse order is the negation.
+    /// assert_eq!(sinex.dsb("G01", "C2W", "C1C"), Some(5.6789));
+    /// // Nanoseconds become metres through c alone; cycles would need a carrier frequency.
+    /// let osb = sinex.osb("G01", "C1C").expect("the OSB record");
+    /// assert!((osb.metres().unwrap() - 1.2345e-9 * 299_792_458.0).abs() < 1e-12);
+    /// assert_eq!(sinex.osb("R01", "C1C").unwrap().metres(), None);
+    /// ```
     #[must_use]
     pub fn parse(text: &str) -> Self {
         let mut biases = Vec::new();

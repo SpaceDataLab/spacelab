@@ -98,6 +98,28 @@ pub struct Dop {
 
 /// Dilution of precision for a `receiver` (ECEF, m) seeing `satellites` (ECEF, m). Local vertical is
 /// the geocentric radial. Returns `None` with fewer than four satellites or a rank-deficient geometry.
+///
+/// # Example
+///
+/// The regular tetrahedron: the zenith and three directions at `sin el = −1/3`, 120° apart. Then
+/// `Σeᵢ = 0` and `Σeᵢeᵢᵀ = (4/3)I`, so `Q = diag(3/4, 3/4, 3/4, 1/4)`: PDOP = 3/2, TDOP = 1/2,
+/// GDOP = √10/2.
+///
+/// ```
+/// # use spacelab_gnss::dop;
+/// use core::f64::consts::{SQRT_2, TAU};
+/// // A receiver on the +x axis has Up = +x, East = +y, North = +z.
+/// let (re, d) = (6_378_137.0, 2.0e7);
+/// let c = 2.0 * SQRT_2 / 3.0; // cos el
+/// let mut sats = vec![[re + d, 0.0, 0.0]];
+/// for k in 0..3 {
+///     let az = TAU * f64::from(k) / 3.0;
+///     sats.push([re - d / 3.0, d * c * az.sin(), d * c * az.cos()]);
+/// }
+/// let g = dop([re, 0.0, 0.0], &sats).expect("the tetrahedron has full rank");
+/// assert!((g.pdop - 1.5).abs() < 1e-14 && (g.tdop - 0.5).abs() < 1e-14);
+/// assert!((g.gdop - 10_f64.sqrt() / 2.0).abs() < 1e-14);
+/// ```
 #[must_use]
 pub fn dop(receiver: [f64; 3], satellites: &[[f64; 3]]) -> Option<Dop> {
     if satellites.len() < 4 {

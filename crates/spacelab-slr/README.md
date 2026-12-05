@@ -12,6 +12,26 @@ another code's output is a comparison, never the proof. This crate is verified i
 - API documentation: <https://docs.rs/spacelab-slr>
 - Homepage: <https://spacedatalab.org>
 
+## Example
+
+```rust
+use spacelab_slr::range::SPEED_OF_LIGHT;
+use spacelab_slr::two_way_light_time;
+
+// A still station at the origin and a satellite receding along x from d0 at speed v. The up
+// leg solves c·τ = d0 + v·τ, so τ = d0 / (c − v); with the station still, the down leg spans
+// the same distance back.
+let (d0, v) = (6.0e6, 7.0e3);
+let station = |_t: f64| [0.0; 3];
+let satellite = |t: f64| Some([d0 + v * t, 0.0, 0.0]);
+let legs = two_way_light_time(0.0, station, satellite, 1e-15, 20).expect("converges");
+let tau = d0 / (SPEED_OF_LIGHT - v);
+assert!((legs.up_leg / tau - 1.0).abs() < 1e-14);
+assert!((legs.down_leg / tau - 1.0).abs() < 1e-14);
+// The published range is c·(τ_up + τ_down)/2.
+assert!((legs.range / (SPEED_OF_LIGHT * tau) - 1.0).abs() < 1e-14);
+```
+
 ## Licence
 
 Licensed under either of [Apache-2.0](https://github.com/SpaceDataLab/spacelab/blob/main/LICENSE-APACHE) or

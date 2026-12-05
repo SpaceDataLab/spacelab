@@ -214,6 +214,46 @@ impl PendingManeuver {
 ///
 /// [`NdmError::NotThisMessage`] if the file does not open with `CCSDS_OPM_VERS`, and otherwise the
 /// first structural failure; see [`NdmError`].
+///
+/// # Example
+///
+/// The state vector and the Keplerian block of CCSDS 502.0-B-3 annex G, figure G-2, describe one
+/// orbit, so vis-viva `a = 1 / (2/r − v²/μ)` on the parsed state gives the parsed semi-major axis.
+/// That holds only if position, velocity, `a` and `GM` were each scaled to SI correctly.
+///
+/// ```
+/// # use spacelab_ndm::parse_opm;
+/// let opm = parse_opm("CCSDS_OPM_VERS = 3.0
+/// CREATION_DATE = 2021-06-03T05:33:00.000
+/// ORIGINATOR = GSOC
+/// OBJECT_NAME = EUTELSAT W4
+/// OBJECT_ID = 2021-028A
+/// CENTER_NAME = EARTH
+/// REF_FRAME = TOD
+/// TIME_SYSTEM = UTC
+/// EPOCH = 2021-06-03T00:00:00.000
+/// X = 6655.9942 [km]
+/// Y = -40218.5751 [km]
+/// Z = -82.9177 [km]
+/// X_DOT = 3.11548208 [km/s]
+/// Y_DOT = 0.47042605 [km/s]
+/// Z_DOT = -0.00101495 [km/s]
+/// SEMI_MAJOR_AXIS = 41399.5123 [km]
+/// ECCENTRICITY = 0.020842611
+/// INCLINATION = 0.117746 [deg]
+/// RA_OF_ASC_NODE = 17.604721 [deg]
+/// ARG_OF_PERICENTER = 218.242943 [deg]
+/// TRUE_ANOMALY = 41.922339 [deg]
+/// GM = 398600.4415 [km**3/s**2]
+/// ")?;
+/// let kep = opm.keplerian.expect("figure G-2 has a Keplerian block");
+/// let norm = |v: [f64; 3]| v.iter().map(|x| x * x).sum::<f64>().sqrt();
+/// let (r, v) = (norm(opm.position), norm(opm.velocity));
+/// let a = 1.0 / (2.0 / r - v * v / kep.gm);
+/// // The annex prints both blocks rounded; in Maxima (40 digits) they differ by 0.72 m, 1.7e-8.
+/// assert!((a / kep.semi_major_axis - 1.0).abs() < 1e-7);
+/// # Ok::<(), spacelab_ndm::NdmError>(())
+/// ```
 pub fn parse_opm(text: &str) -> Result<Opm, NdmError> {
     let mut builder = Builder::default();
     let mut opened = false;

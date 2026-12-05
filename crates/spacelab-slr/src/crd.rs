@@ -161,6 +161,34 @@ fn number(field: &str) -> Option<f64> {
 /// Malformed records are skipped rather than rejected: an ILRS monthly file is the concatenation of
 /// what forty stations submitted, and one station's bad line is not a reason to lose the other
 /// thirty-nine passes. A session with no normal points is not returned at all.
+///
+/// # Example
+///
+/// A CRD version 2 LAGEOS-1 pass from station 7119, cut to the records the parser reads (the
+/// session this module's tests use):
+///
+/// ```
+/// # use spacelab_slr::crd::{EpochEvent, parse_crd};
+/// let sessions = parse_crd("\
+/// h1 CRD  2 2025  1  1  3
+/// h2 HA4T       7119 14  2 3       ILRS
+/// h3 lageos1     7603901 1155     8820 0 1 1
+/// h4  1 2025  1  1  3  5 29 2025  1  1  3 10 21  0 0 0 0 1 0 2 0
+/// c0 0  532.000 new la1 mcp ti1 swm met    cac
+/// 20 11144.007  710.80 281.50  38. 0
+/// 11 11144.006706800001     0.052749914678 new 2  120.0     16   39.0  -0.001  -1.218 na          2.67 0 na
+/// h8
+/// ");
+/// let pass = &sessions[0];
+/// assert_eq!((pass.station.as_str(), pass.pad_id, pass.target.as_str()), ("HA4T", 7119, "lageos1"));
+/// // The `11` record's epoch event is 2, ground transmit. `h4`'s indicators read troposphere 0,
+/// // centre of mass 0, station system delay 1, and range type 2 (two-way).
+/// assert_eq!(pass.epoch_event, EpochEvent::GroundTransmit);
+/// assert!(!pass.applied.troposphere && !pass.applied.centre_of_mass && pass.applied.system_delay);
+/// assert!(pass.two_way);
+/// assert_eq!(pass.normal_points[0].time_of_flight, 0.052_749_914_678); // the `11` record
+/// assert_eq!(pass.meteorology_at(11_144.0).map(|m| m.pressure), Some(710.80));
+/// ```
 #[must_use]
 pub fn parse_crd(text: &str) -> Vec<Session> {
     let mut sessions = Vec::new();

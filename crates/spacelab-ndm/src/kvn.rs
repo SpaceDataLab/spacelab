@@ -374,6 +374,26 @@ pub(crate) const CDM_COVARIANCE_KEYWORDS: [&str; COVARIANCE_ENTRIES] = [
 ];
 
 /// Expand a lower triangle, read row by row, into the full symmetric 6×6 matrix.
+///
+/// # Example
+///
+/// Entry `(i, j)` with `i ≥ j` is element `i(i+1)/2 + j` of the triangle, and the result is
+/// symmetric:
+///
+/// ```
+/// use spacelab_ndm::{COVARIANCE_ENTRIES, symmetric_from_lower};
+///
+/// let lower: [f64; COVARIANCE_ENTRIES] = core::array::from_fn(|k| k as f64);
+/// let full = symmetric_from_lower(&lower);
+/// for i in 0..6 {
+///     for j in 0..=i {
+///         assert_eq!(full[i][j], lower[i * (i + 1) / 2 + j]);
+///         assert_eq!(full[j][i], full[i][j]);
+///     }
+/// }
+/// // The diagonal closes each row of the triangle: entries 0, 2, 5, 9, 14, 20.
+/// assert_eq!(full[5][5], 20.0);
+/// ```
 #[must_use]
 pub fn symmetric_from_lower(lower: &[f64; COVARIANCE_ENTRIES]) -> [[f64; 6]; 6] {
     let mut out = [[0.0; 6]; 6];

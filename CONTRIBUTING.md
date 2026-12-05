@@ -159,7 +159,9 @@ cargo deny check
 ```
 
 No CI job runs on a push or a pull request, so these are the gate. A change that touches a
-derivation runs `derivations/verify.sh`; the others run on every change.
+derivation runs `derivations/verify.sh`; the others run on every change. The `credibility` row of
+`just gates` also reads the signature of `HEAD` (`git log -1 --format=%G?` must print `G`), so on an
+unsigned commit that row alone is red.
 
 If a commit implements an equation from a book, state in the commit body which
 equation, and whether the errata touch it.

@@ -77,11 +77,16 @@ TREE = {
             "",
         ]
     ),
-    # The two exempt crates of the real tree, so that the untouched exemptions name families.
+    # The exempt crates of the real tree, so that the untouched exemptions name families.
     "crates/spacelab-python/Cargo.toml": '[package]\nname = "spacelab-python"\n\n'
     "[package.metadata.docs.rs]\nall-features = true\n",
     "crates/spacelab-python/src/lib.rs": "//! Bindings.\n\n"
     '#[cfg(doctest)]\n#[doc = include_str!("../README.md")]\nstruct ReadmeDoctests;\n',
+    "crates/spacelab-ephemeris/Cargo.toml": '[package]\nname = "spacelab-ephemeris"\n\n'
+    "[package.metadata.docs.rs]\nall-features = true\n",
+    "crates/spacelab-ephemeris/src/lib.rs": "//! Kernels.\n\npub mod bridge;\n\n"
+    '#[cfg(doctest)]\n#[doc = include_str!("../README.md")]\nstruct ReadmeDoctests;\n',
+    "crates/spacelab-ephemeris/src/bridge.rs": "//! A bridge.\n",
     "crates/spacelab-python-harness/Cargo.toml": '[package]\nname = "spacelab-python-harness"\n'
     "publish = false\n",
     "crates/spacelab-python-harness/src/lib.rs": "//! The module.\n",

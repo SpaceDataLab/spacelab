@@ -136,6 +136,14 @@ and storms. In the public tree the clean-room JB2008's row and difference print 
 row, SDTM-1's two fields agree with the harness's residuals to 2.5e-14 in `ln`, and NRLMSISE-00 exactly. Over the tables' 15-day `HISTORY`, the fields frozen at 2020 (nitric oxide 40 h, against the shipped 30 h)
 differed by up to 4.9e-4 and moved one interval bound by 0.01; hence the 120 days.
 
+Added on 2026-12-05, before any blind row is read: the runner chain moved from pandas to polars, by that day's
+decision that polars is the analysis default. The chain is `tools/score-blind.py`, `tools/evaluate-sdtm.py`,
+`tools/fit-sdtm-corpus.py`, `tools/gen_sdtm_coefficients.py`, `tools/cluster-intervals.py` and
+`tools/residual-maps.py`. What it computes did not change: the rows and their drivers load bit for bit as before,
+at the same microsecond time. The runner's commit is now RUNNER_COMMIT. On the same day, `tools/score-blind.py cut`
+printed §10.38's public table to its printed digits again, and `blind` and `gap` printed the same lines before
+and after the move on test directories cut from the frozen corpus, which hold no blind row.
+
 ## 8 · What a reader can regenerate
 
 Every public number above, from a clean checkout, the TU Delft data and the drivers of §2, except the rows

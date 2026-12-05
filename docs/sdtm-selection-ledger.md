@@ -118,6 +118,7 @@ printed whatever it shows, and it is never edited after its read: its outcome go
 | R2 | Ф23.AH | The drag-weighted statistic `J` tracks the propagated arcs: the first-order drift `δs(T) = −(3/2) n ∫₀ᵀ (T − τ) ȧ₀(τ) ε̃(τ) dτ` (`derivations/drag_weighted_drift.mac`), taken on the harness residuals with no propagation, orders §10.57's arcs as their propagation does. If it does, `J` can score satellites and years that have no propagated arc, GOCE and low CHAMP included | **Arcs:** the 149 of §10.57's calibrated table, by `tools/orbit-pilot.py`'s rules (40 GRACE-FO C, 34 Swarm A, 40 Swarm B, 35 Swarm C). An arc enters when the field's scored rows hold at least 9 in its fit span `[t_e − 24 h, t_e)` and at least 27 in `[t_e, t_e + 72 h]`, with no gap above 6 h; GRACE-FO C, Swarm A and Swarm C of 2020-01-01 have their fit span in 2019, before the field's cut, and leave, so 146 are read. **Propagated error `s`:** `along_m` of `sdtm`, mode `observed`, 72 h, in `results.tsv` (predicted minus true, positive ahead). The observed mode, because the harness residuals read the measured indices as it does; the forecast mode adds the held indices' error, which `J` cannot see. **`J`:** `r` the residual of `default/frozen-2020.npz`, the field the pilot propagated; `ε = eʳ − 1`; `ε̃ = ε − ε̄`, `ε̄` the mean of `ε` over the fit-span rows, the level a fitted drag scale absorbs; `ȧ₀ = −B ρ_measured √(μ a)` with `B` = 0.004 m²/kg (the pilot's nominal `C_d A/m`), `a` = 6 378 137 m plus the row's altitude, `μ` = 3.986004418e14 m³/s² (WGS 84); `n = √(μ/ā³)`, `ā` the mean `a` over the prediction rows; `J = −(3/2) n Σᵢ (T − τᵢ) ȧ₀,ᵢ ε̃ᵢ wᵢ` over the prediction rows, `T` = 72 h, `wᵢ` the length of the part of `[0, T]` nearer to `τᵢ` than to any other row. **Statistic:** Spearman's rank correlation of `J` with `s` over the arcs; 95 % percentile interval from 4 000 draws of epochs, the arcs of one epoch drawn together (§10.57's cluster), seed 20261205 | `J` tracks the propagated arcs when the interval's lower end is above **0.5**. Why 0.5 and the lower end: the ledger decides on the far end of a 95 % cluster interval, never on a point (rule 13: a sampled estimate never accepts); and `J` is to stand in for the propagation as a printed row of Ф30.P's rule, so a correlation merely clear of zero would not let it rank arcs as the propagation does. 0.5 is the conventional edge of a large association (Cohen's `r` = 0.5). If it holds, `J` at 72 h is computed on the family folds' residuals (`default`) for every satellite and year, on arcs at 00:00 UTC every 14 days from 2000-01-01 under the same row rule, and printed as the median `\|J\|` by satellite and year with its interval over epochs. If it fails, `J` scores nothing and the row says so. Description only, deciding nothing: `\|J\|` against `\|s\|`, the forecast mode, each satellite, Pearson's `r` | Ф23.AH, `docs/verification.md` |
 | R3 | Ф30.P, for Ф23.AA | Ф23.AA's batch holds a form that is better than the frozen baseline on held-out data. The rule chooses among the batch's m candidates: it is a selection, not a test. The folds chose the winner, so its numbers stay validation numbers; its confirmation is a blind row (`docs/sdtm1-blind-protocol.md` A5), not a fold | The printed numbers that "The batch rule" below names, and no other: `tools/cluster-intervals.py`'s paired differences on two fold sets at two levels; the peak ratio at first-peak `ap` ≥ 300; the `C_d` each sphere arm needs. `tools/batch-rule.py` reads them | Clauses B1–B7 of "The batch rule" below | Ф23.AA, `docs/verification.md` |
 | R4 | Ф23.AA | B1's list: the batch of Ф23.AA is the eleven candidates of "Ф23.AA's batch" below, each a key of `tools/evaluate-sdtm.py`'s `FIELDS`, with the nesting that table fixes. m = 11 | Every number B2–B4 name, for each of the eleven, as R3 reads them; and, deciding nothing, the rows the table names as printed | B1–B7 of R3, on this list and this nesting, with nothing added | Ф23.AA, `docs/verification.md` |
+| R5 | Ф23.AA, for B4 | How B4's two baseline intervals are drawn, and the candidate value each is read against. Written before any fit of R4's batch, as B4 asks | See "B4's two quantities, drawn (row R5)" below | B4 as written, on these numbers | Ф23.AA, `docs/verification.md` |
 
 ## The batch rule (Ф30.P)
 
@@ -222,3 +223,57 @@ compared with `default` anyway. No other candidate nests another.
 - For row 11, Ф23.AF's target. Regime 5's coverage on the campaign rows (`tools/regime-coverage.py`, each family's
   table built without it) is 88 % or more. It is printed met or not met; entry is B's.
 - For the profile rival that enters, if one does, row R1.
+
+## B4's two quantities, drawn (row R5)
+
+Row R5 registers this on 2026-12-05, before any fit of R4's batch and in a commit of its own (B4, rule 24). It
+fixes how each quantity of B4 is drawn for the baseline, `default`, and for a candidate. B4's distance, its
+worse side and its tie rule are unchanged.
+
+**The peak ratio at `peak_ap` ≥ 300.**
+
+- *Rows.* For a form, five storm tables of §10.33's protocol, one family held out in each
+  (`tools/fit-sdtm-corpus.py --storms --folds FAMILY --storm-table T`), pooled. These are §10.22's held-out
+  comparisons. One comparison is one storm seen by one satellite. Its peak ratio is `storm_assessment`'s peak
+  M/O: the model's peak enhancement over the measured one (rule 22). A comparison enters when its storm's
+  `peak_ap` is 300 or more and its peak ratio is finite.
+- *Statistic.* The median of those peak ratios, §10.22's statistic (0.727 on 33 comparisons there). The mean
+  is not used, because a measured enhancement near zero sends it anywhere (§10.22: worst 29.5).
+- *The baseline's interval.* A 95 % percentile interval from 4 000 draws. Each draw takes the storms (`t0`) with
+  replacement, and every comparison of a drawn storm goes with it; its median is the draw's value. The seed is
+  20261205. The cluster is the storm, because the satellites of one storm see one event. The interval is printed
+  at three decimals, rounded inward: the lower end up, the upper end down.
+- *A candidate's value.* Its median, printed at three decimals and rounded to nearest.
+- *Why this errs toward refusal.* About nine storms reach `peak_ap` 300 (§10.41). A percentile interval on that
+  few clusters is too narrow. Clause (2) can only refuse, so a narrow baseline interval, and inward rounding,
+  refuse more and admit less (rule 13).
+
+**The `C_d` each sphere arm needs: a stated rule, not a 95 % interval.**
+
+No 95 % interval over the spheres exists. The four arms hold 1, 2, 1 and 2 launches: GFZ-1; ODERACS on STS-60 and
+STS-63; Starshine 3; ANDE-RR and ANDE-2. The spheres of one launch fly the same years at the same heights and see
+one atmosphere, so the launch is the cluster. A percentile interval over one or two clusters is no interval
+(§10.43: "no interval can be put on them"). What can be resampled is the data the field is fitted on. So
+clause (2)'s sphere part is decided by this rule.
+
+- *Fields.* A form's field is its fit on the split `frozen-2020`, written by `tools/evaluate-sdtm.py export` and
+  read by `lifetime_campaign --field` (§10.58). The baseline and the candidate are paired on the same split, the
+  same spheres and the same leads.
+- *Statistic.* For each arm of B4 (GFZ-1, ODERACS, Starshine 3, ANDE), the median `C_d` the field needs over the
+  arm's spheres and leads, as `tools/evaluate-sdtm.py spheres --field-file F` prints it. The target is the arm's
+  smooth-sphere band in §10.43: 2.23–2.37 (GFZ-1, ODERACS), 2.18–2.30 (Starshine 3), 2.23–2.31 (ANDE).
+- *The baseline's band, in place of an interval.* `[lo, hi]` is the smallest and the largest arm median over six
+  fields of `default`: its five family folds and `frozen-2020`. It is printed at three decimals, rounded inward.
+- *A candidate's value.* Its arm median under its `frozen-2020` field, printed at three decimals and rounded to
+  nearest.
+- *Why the range of six fits.* It shows how far the needed `C_d` moves when the baseline's own data change, a
+  family at a time. That is the scale on which a candidate's field differs from the baseline's. The range is
+  narrower than the jackknife's 95 % interval over the five families. That interval scales the leave-one-out
+  spread by about n − 1 = 4 in variance and then by the t quantile at 4 degrees of freedom, 2.78. So the range
+  errs toward refusal (rule 13).
+- *Rejected.* A band of zero width at the baseline's own value: with B4's tie rule it refuses every candidate
+  that is not strictly closer on all four arms at three decimals, so it would turn "not worse" into "better".
+  The jackknife's 95 % interval: it widens the band toward entry.
+
+**What R5 leaves as B4 has it.** A candidate whose field the lifetime worker cannot read prints no sphere value,
+and by B4 it fails (2). Today the worker reads only the frozen form's keys (§10.58).

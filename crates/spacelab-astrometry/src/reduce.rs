@@ -51,6 +51,22 @@
 //! `the_boost_is_the_relativistic_aberration_law` (G2) in `tests/derivation_gates.rs`. The
 //! refraction removed here is `spacelab-coverage`'s fit; the tilt that applies it is pinned by
 //! `tests/reduction.rs`.
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_astrometry::reduce::{Aberration, SPEED_OF_LIGHT};
+//! use spacelab_core::Vec3;
+//!
+//! // An observer moving at 3/5 c along x; a star at 90° to the motion.
+//! let aberration = Aberration::new(Vec3::new(0.6 * SPEED_OF_LIGHT, 0.0, 0.0)).expect("subluminal");
+//! let natural = Vec3::new(0.0, 0.0, 1.0);
+//! let apparent = aberration.apply(natural).expect("a direction");
+//! // cos θ' = (cos θ + β)/(1 + β cos θ) = 3/5 at cos θ = 0: the star moves forward to (3/5, 0, 4/5).
+//! assert!((apparent - Vec3::new(0.6, 0.0, 0.8)).norm() < 1e-15);
+//! // The boost by −β undoes it exactly.
+//! assert!((aberration.remove(apparent).expect("a direction") - natural).norm() < 1e-15);
+//! ```
 
 use spacelab_core::{Epoch, Tt, Vec3};
 use spacelab_coverage::observability::{ApparentAltitude, Refraction, TrueAltitude};

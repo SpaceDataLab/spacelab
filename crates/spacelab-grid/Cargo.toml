@@ -13,6 +13,9 @@ keywords = ["h3", "geodesic-grid", "tessellation", "coverage", "geospatial"]
 categories = ["science::geo", "aerospace"]
 exclude.workspace = true
 
+[package.metadata.docs.rs]
+all-features = true
+
 [dependencies]
 h3o = "0.11"
 spacelab-core = { path = "../spacelab-core", version = "0.3.0" }

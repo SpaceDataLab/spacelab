@@ -27,6 +27,44 @@
 //! `the_phase_multiplies_compose_to_a_pure_delay` (G2) and
 //! `a_target_off_the_reference_range_focuses_in_azimuth` (its regression) hold the shipped phase
 //! functions and the focus to them.
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_signal::csa::{CsaParams, chirp_scaling_focus};
+//! # use spacelab_signal::fft::Complex;
+//! # use core::f64::consts::PI;
+//! # const C: f64 = 299_792_458.0;
+//! # fn point_target_echo(na: usize, nr: usize, p: &CsaParams) -> Vec<Complex> {
+//! #     let mut raw = vec![Complex::ZERO; na * nr];
+//! #     for a in 0..na {
+//! #         let eta = (a as f64 - na as f64 / 2.0) / p.prf;
+//! #         let range = (p.r_ref * p.r_ref + p.velocity * p.velocity * eta * eta).sqrt();
+//! #         for r in 0..nr {
+//! #             let tau = (r as f64 - nr as f64 / 2.0) / p.range_sample_rate - 2.0 * (range - p.r_ref) / C;
+//! #             if tau.abs() < 0.1e-6 {
+//! #                 let phase = -4.0 * PI * range / p.wavelength + PI * p.range_fm_rate * tau * tau;
+//! #                 raw[a * nr + r] = Complex::from_polar(1.0, phase);
+//! #             }
+//! #         }
+//! #     }
+//! #     raw
+//! # }
+//! let p = CsaParams {
+//!     prf: 60.0,
+//!     velocity: 100.0,
+//!     wavelength: 0.3,
+//!     r_ref: 2000.0,
+//!     range_sample_rate: 150e6,
+//!     range_fm_rate: 5e14, // 100 MHz swept in the 0.2 µs pulse
+//! };
+//! // The raw echo of a point target at the reference range, broadside.
+//! let (na, nr) = (64, 64);
+//! let image = chirp_scaling_focus(&point_target_echo(na, nr, &p), na, nr, &p);
+//! // Zero range offset and zero azimuth time: it focuses on the reference cell (na/2, nr/2).
+//! let brightest = (0..na * nr).max_by(|&i, &j| image[i].abs().total_cmp(&image[j].abs()));
+//! assert_eq!(brightest, Some(na / 2 * nr + nr / 2));
+//! ```
 
 // Physical single letters and SAR doc terms mirror the literature; casts are in range.
 #![allow(

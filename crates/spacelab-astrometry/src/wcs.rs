@@ -44,6 +44,29 @@
 //! `the_projection_is_paper_ii_tan_and_deprojection_inverts_it`,
 //! `the_plate_fit_is_the_least_squares_solution_on_exact_data` (G2) and
 //! `a_sip_plate_is_the_coded_polynomial_in_the_coded_monomial_order` (G1).
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_astrometry::wcs::{Pixel, TanSip};
+//!
+//! // A pure TAN plate: 2⁻¹⁶ rad/px, rotated and sheared, about (1.25, 0.5) rad.
+//! let s = 1.0 / 65536.0;
+//! let plate = TanSip {
+//!     ra0: 1.25,
+//!     dec0: 0.5,
+//!     crpix: Pixel::new(512.0, 384.0),
+//!     order: 1,
+//!     xi: vec![0.0, 0.8 * s, -0.6 * s],
+//!     eta: vec![0.0, 0.6 * s, 0.9 * s],
+//! };
+//! // The reference pixel is the tangent point, and pixel → sky → pixel returns the pixel.
+//! let (ra, dec) = plate.pixel_to_sky(plate.crpix);
+//! assert!((ra - 1.25).abs() < 1e-15 && (dec - 0.5).abs() < 1e-15);
+//! let (ra, dec) = plate.pixel_to_sky(Pixel::new(100.0, 700.0));
+//! let back = plate.sky_to_pixel(ra, dec).expect("near the tangent point");
+//! assert!((back.x - 100.0).abs() < 1e-9 && (back.y - 700.0).abs() < 1e-9);
+//! ```
 
 use alloc::vec;
 use alloc::vec::Vec;

@@ -37,6 +37,22 @@
 //! complex rationals. The gates are in `tests/derivation_gates.rs`:
 //! `the_quad_code_is_the_similarity_that_puts_a_and_b_at_the_unit_corners` (G2) and
 //! `a_similarity_of_the_field_leaves_the_code_bit_for_bit` (G4).
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_astrometry::quads::quad_code;
+//!
+//! // The quad of `derivations/quad_hash.mac`, whose code is exactly (89, 638, 556, 177)/745.
+//! let field = [(0.0, 0.0), (37.0, 11.0), (14.0, 19.0), (21.0, -4.0)];
+//! let quad = quad_code(&field, [0, 1, 2, 3]).expect("C and D inside the circle on AB");
+//! let exact = [89.0 / 745.0, 638.0 / 745.0, 556.0 / 745.0, 177.0 / 745.0];
+//! assert!(quad.code.iter().zip(exact).all(|(c, e)| (c - e).abs() < 1e-15));
+//! // Rotate by 90°, scale by 3 and shift the field: a similarity leaves the code unchanged.
+//! let moved: Vec<(f64, f64)> = field.iter().map(|&(x, y)| (-3.0 * y + 17.0, 3.0 * x - 5.0)).collect();
+//! let again = quad_code(&moved, [0, 1, 2, 3]).expect("still a valid quad");
+//! assert!(again.code.iter().zip(quad.code).all(|(a, b)| (a - b).abs() < 1e-15));
+//! ```
 
 use alloc::vec::Vec;
 

@@ -14,7 +14,7 @@ categories = ["computer-vision", "science", "aerospace"]
 exclude.workspace = true
 
 [package.metadata.docs.rs]
-features = ["onnx"]
+all-features = true
 
 [dependencies]
 libm = "0.2"

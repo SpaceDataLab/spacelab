@@ -40,6 +40,28 @@
 //!
 //! `no_std` + `alloc` + `libm`; the only other dependency is `spacelab-core` for its vector and
 //! epoch types.
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_astrometry::wcs::{Correspondence, Pixel, PlateSolution, deproject};
+//!
+//! // Six stars seen through a pure TAN plate of 2⁻¹⁶ rad/px about (1.25, 0.5) rad.
+//! let (ra0, dec0, scale, crpix) = (1.25, 0.5, 1.0 / 65536.0, Pixel::new(512.0, 384.0));
+//! let offsets = [(-40.0, -30.0), (50.0, -20.0), (10.0, 45.0), (-25.0, 35.0), (60.0, 55.0), (-55.0, -50.0)];
+//! let stars: Vec<Correspondence> = offsets
+//!     .iter()
+//!     .map(|&(u, v)| {
+//!         let (ra, dec) = deproject(scale * u, scale * v, ra0, dec0);
+//!         let pixel = Pixel::new(crpix.x + u, crpix.y + v);
+//!         Correspondence { pixel, right_ascension: ra, declination: dec }
+//!     })
+//!     .collect();
+//! let plate = PlateSolution::fit(&stars, ra0, dec0, crpix, 1).expect("six stars, not collinear");
+//! // On exact data the least-squares plate is the plate that made the data.
+//! assert!((plate.wcs.plate_scale() / scale - 1.0).abs() < 1e-10);
+//! assert!(plate.rms < 1e-14); // radians
+//! ```
 
 #![cfg_attr(not(any(test, feature = "std")), no_std)]
 
@@ -146,3 +168,8 @@ impl StarCatalogue for InMemoryCatalogue {
             .collect()
     }
 }
+
+// The README's example, run by `cargo test --doc` as crates.io shows it (tools/gen-readme.py).
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

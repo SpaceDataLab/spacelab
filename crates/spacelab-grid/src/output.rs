@@ -1,6 +1,32 @@
 //! Serialising a coverage map to portable text: CSV for a spreadsheet or `pandas`, GeoJSON for a
 //! web map. Both are hand-written — the fields are an H3 index and a handful of numbers, so no
 //! serialisation dependency earns its place.
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_grid::{CellCoverage, Resolution, disk_cells, to_csv, to_geojson};
+//! # use spacelab_core::{Angle, Length};
+//! # use spacelab_earth::Geodetic;
+//! # let centre = Geodetic {
+//! #     latitude: Angle::from_degrees(35.0),
+//! #     longitude: Angle::from_degrees(33.0),
+//! #     height: Length::from_metres(0.0),
+//! # };
+//!
+//! // The seven cells of one ring at resolution 5, each seen twice for 300 s with a 3600 s gap.
+//! let records: Vec<CellCoverage> = disk_cells(centre, 1, Resolution::Five)?
+//!     .into_iter()
+//!     .map(|cell| CellCoverage::new(cell, 2, 300.0, 3600.0))
+//!     .collect();
+//! // CSV: a header and one row per cell. GeoJSON: one Feature per cell.
+//! assert_eq!(to_csv(&records).lines().count(), 1 + 7);
+//! assert_eq!(to_geojson(&records).matches("\"type\":\"Feature\"").count(), 7);
+//! // Every row leads with its cell's H3 index.
+//! let csv = to_csv(&records);
+//! assert!(csv.lines().skip(1).zip(&records).all(|(row, r)| row.starts_with(&r.h3_index)));
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 
 // GeoJSON, MapLibre, deck.gl, pandas are product and format names in prose, not code identifiers.
 #![allow(clippy::doc_markdown)]

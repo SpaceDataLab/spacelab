@@ -24,6 +24,26 @@
 //! `sbas_inverts_phases_from_the_exact_two_antenna_geometry` (G3) and
 //! `amplitude_dispersion_is_its_closed_form_and_keeps_its_digits` (G3) hold the shipped code to
 //! them.
+//!
+//! # Example
+//!
+//! ```
+//! use core::f64::consts::PI;
+//! use spacelab_signal::psinsar::sbas_invert;
+//!
+//! // C-band, 800 km slant range, 38° incidence; twelve interferograms.
+//! let (lambda, range, incidence) = (0.056, 800e3, 38.0_f64.to_radians());
+//! let dt: Vec<f64> = (0..12).map(|i| 0.3 * f64::from(i) - 1.5).collect(); // years
+//! let b_perp: Vec<f64> = (0..12).map(|i| 120.0 * f64::from((7 * i) % 11) - 600.0).collect(); // m
+//! // Noise-free phases of a 2 cm/yr line-of-sight velocity and a 15 m DEM error.
+//! let (v, dh) = (0.02, 15.0);
+//! let phases: Vec<f64> = (0..12)
+//!     .map(|i| 4.0 * PI / lambda * (v * dt[i] + b_perp[i] / (range * incidence.sin()) * dh))
+//!     .collect();
+//! // The least-squares pair returns the parameters that built them.
+//! let (v_hat, dh_hat) = sbas_invert(&phases, &dt, &b_perp, lambda, range, incidence);
+//! assert!((v_hat - v).abs() < 1e-9 && (dh_hat - dh).abs() < 1e-6);
+//! ```
 
 // Short physical names (v, r, θ) and the SAR terms in the docs mirror the InSAR literature.
 #![allow(

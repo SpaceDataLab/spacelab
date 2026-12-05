@@ -6,6 +6,28 @@
 //! so counting covered cells *is* measuring covered area, with no projection distortion to correct
 //! (`notes/06-coverage-source-material.md`). This crate is the bridge: an area of interest to a set
 //! of H3 cells, and each cell to the Cartesian point the sensor geometry needs.
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_core::{Angle, Length};
+//! use spacelab_earth::Geodetic;
+//! use spacelab_grid::{Resolution, cell_center, disk_cells};
+//!
+//! let nicosia = Geodetic {
+//!     latitude: Angle::from_degrees(35.17),
+//!     longitude: Angle::from_degrees(33.36),
+//!     height: Length::from_metres(0.0),
+//! };
+//! // Two grid rings around the centre cell: 1 + 3k(k + 1) = 19 hexagons.
+//! let cells = disk_cells(nicosia, 2, Resolution::Seven)?;
+//! assert_eq!(cells.len(), 19);
+//! // Each cell's centre lies in that cell: the zero-ring disk about it is the cell itself.
+//! for &cell in &cells {
+//!     assert_eq!(disk_cells(cell_center(cell), 0, Resolution::Seven)?, vec![cell]);
+//! }
+//! Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 
 pub mod output;
 
@@ -51,3 +73,8 @@ pub fn cell_center(cell: CellIndex) -> Geodetic {
 pub fn cell_center_itrf(cell: CellIndex) -> Vec3 {
     geodetic_to_itrf(cell_center(cell)).vector
 }
+
+// The README's example, run by `cargo test --doc` as crates.io shows it (tools/gen-readme.py).
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

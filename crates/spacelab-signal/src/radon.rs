@@ -14,6 +14,27 @@
 //! `the_ramp_filter_convolves_each_projection_with_the_ram_lak_kernel` (G2) and
 //! `filtered_back_projection_inverts_the_analytic_sinogram_of_a_gaussian` (G2) hold the shipped
 //! code to them.
+//!
+//! # Example
+//!
+//! ```
+//! use core::f64::consts::PI;
+//! use spacelab_signal::radon::radon_forward;
+//!
+//! // A sampled unit Gaussian of width σ = 3 px, centred in a 65 × 65 image.
+//! let (size, sigma) = (65, 3.0_f64);
+//! let gauss = |x: f64, y: f64| (-(x * x + y * y) / (2.0 * sigma * sigma)).exp();
+//! let image: Vec<f64> = (0..size * size)
+//!     .map(|k| gauss((k % size) as f64 - 32.0, (k / size) as f64 - 32.0))
+//!     .collect();
+//! let mut sinogram = vec![0.0; size];
+//! radon_forward(&image, size, &[0.0], size, &mut sinogram);
+//! // Its line integral at offset s is √(2π)·σ·exp(-s²/(2σ²)); at 0° every ray runs down a column.
+//! for (d, &p) in sinogram.iter().enumerate() {
+//!     let s = d as f64 - 32.0;
+//!     assert!((p - (2.0 * PI).sqrt() * sigma * gauss(s, 0.0)).abs() < 1e-12);
+//! }
+//! ```
 
 // Grid indices are small non-negative integer-valued f64s; the single letters (s, t, x, y, d) are the
 // notation of the Radon geometry.

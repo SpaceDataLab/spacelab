@@ -7,6 +7,25 @@
 //! [`weights_from_le_bytes`], and run inference here (embedded / offline). Tensors flow in **HWC**
 //! layout; a [`Layer::Dense`] flattens the current `h·w·c` tensor and thereafter the shape is
 //! `1 × 1 × out_dim`.
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_vision::model::{Layer, Sequential, weights_from_le_bytes};
+//!
+//! // A bias blob as a trainer dumps it (little-endian f64), read back bit for bit.
+//! let bias = [0.0, 3.0_f64.ln()];
+//! let blob: Vec<u8> = bias.iter().flat_map(|b| b.to_le_bytes()).collect();
+//! assert_eq!(weights_from_le_bytes(&blob), bias);
+//! // A 2 × 2 × 1 input → Dense with zero weights and that bias → Softmax.
+//! let model = Sequential::new(2, 2, 1, vec![
+//!     Layer::Dense { weights: vec![0.0; 2 * 4], bias: weights_from_le_bytes(&blob), out_dim: 2 },
+//!     Layer::Softmax,
+//! ]);
+//! // The input cannot matter, and softmax(0, ln 3) = (1, 3)/4.
+//! let p = model.forward(&[0.3, -1.2, 5.0, 2.0]);
+//! assert!((p[0] - 0.25).abs() < 1e-15 && (p[1] - 0.75).abs() < 1e-15);
+//! ```
 
 // `out_h`/`out_w` are the natural tensor-dimension pair; they only look alike.
 #![allow(clippy::similar_names)]

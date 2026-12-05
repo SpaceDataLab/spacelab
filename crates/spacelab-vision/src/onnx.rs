@@ -7,6 +7,27 @@
 //! U-Net over a multispectral tile, [`threshold_mask`] the per-pixel score, and feed the usable
 //! pixels to the swath/footprint geometry. [`OnnxModel`] deliberately exposes only plain `f32`
 //! slices, never a `tract` type, so the runtime stays swappable.
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_vision::onnx::{OnnxModel, threshold_mask};
+//!
+//! // Bytes that are not an ONNX protobuf are refused with a typed error.
+//! assert!(OnnxModel::load(b"not an onnx graph").is_err());
+//! // The repository's test CNN (`tests/fixtures/gen_cloud_fixture.py`): a 3 × 3 padded convolution,
+//! // ReLU, 2 × 2 max pooling, a 1 × 1 convolution and a sigmoid, so 3 × 8 × 8 in, 1 × 4 × 4 out.
+//! let bytes = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/cloud_tiny.onnx"));
+//! let model = OnnxModel::load(bytes)?;
+//! assert!(model.run_chw(&[0.0; 10], 3, 8, 8).is_err()); // 10 ≠ 3·8·8
+//! // A uniform tile gives every pixel the same zero neighbourhood, so a uniform score in (0, 1).
+//! let score = model.run_chw(&[0.0; 3 * 8 * 8], 3, 8, 8)?;
+//! assert_eq!(score.len(), 16);
+//! assert!(score.iter().all(|&p| p == score[0] && p > 0.0 && p < 1.0));
+//! let mask = threshold_mask(&score, score[0]); // p ≥ threshold
+//! assert!(mask.iter().all(|&cloudy| cloudy));
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 
 use tract_onnx::prelude::*;
 

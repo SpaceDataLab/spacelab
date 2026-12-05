@@ -32,6 +32,23 @@
 //! `the_rda_geometry_terms_are_the_stationary_phase_values` (G2),
 //! `the_src_rate_matches_the_stationary_phase_value_where_the_migration_factor_bites` (G2) and
 //! `chirp_scaling_completes_the_square` (G1) hold the shipped code to them.
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_signal::fft::Complex;
+//! use spacelab_signal::sar::{lfm_chirp, matched_filter};
+//!
+//! // A 64-sample chirp sweeping half the sample rate, echoed by a point target 37 samples late.
+//! let replica = lfm_chirp(64, 1.0 / 128.0, 1.0);
+//! let mut echo = vec![Complex::ZERO; 128];
+//! echo[37..37 + 64].copy_from_slice(&replica);
+//! let compressed: Vec<f64> = matched_filter(&echo, &replica).iter().map(|z| z.abs()).collect();
+//! let peak = (0..compressed.len()).max_by(|&i, &j| compressed[i].total_cmp(&compressed[j]));
+//! // By Cauchy–Schwarz the correlation peaks at the target's delay, at the replica's energy Σ|r|² = 64.
+//! assert_eq!(peak, Some(37));
+//! assert!((compressed[37] - 64.0).abs() < 1e-9);
+//! ```
 
 // n·dt casts and SAR/LFM/PSLR/FFT doc terms are intentional; short physical names mirror the literature.
 #![allow(

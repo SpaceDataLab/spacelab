@@ -16,6 +16,27 @@
 //! `nms_is_the_greedy_rule_on_the_exact_ious`,
 //! `an_anchor_has_the_scale_as_its_root_area_and_the_ratio_as_its_aspect` and
 //! `a_decoded_box_is_the_faster_rcnn_parameterisation_at_forty_digits` (G2) hold the code to them.
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_vision::detect::{BBox, decode_box, generate_anchors, nms};
+//!
+//! // One cell at stride 16, scale 32, aspects 1/2, 1, 2: area scale², height/width the aspect.
+//! let anchors = generate_anchors(1, 1, 16.0, &[32.0], &[0.5, 1.0, 2.0]);
+//! for (anchor, ratio) in anchors.iter().zip([0.5, 1.0, 2.0]) {
+//!     assert!((anchor.area() - 1024.0).abs() < 1e-12);
+//!     assert!((anchor.height() / anchor.width() - ratio).abs() < 1e-14);
+//! }
+//! // A zero delta decodes to the anchor; dw = ln 2 doubles the width about the same centre.
+//! assert_eq!(decode_box(&anchors[1], [0.0; 4]), anchors[1]);
+//! let wide = decode_box(&anchors[1], [0.0, 0.0, core::f64::consts::LN_2, 0.0]);
+//! assert!((wide.width() - 64.0).abs() < 1e-12);
+//! // IoU(a, b) = 90/110 > 0.5, so NMS keeps the higher-scoring of the two, and the far box.
+//! let (a, b) = (BBox::new(0.0, 0.0, 10.0, 10.0), BBox::new(1.0, 0.0, 11.0, 10.0));
+//! let far = BBox::new(50.0, 50.0, 60.0, 60.0);
+//! assert_eq!(nms(&[a, b, far], &[0.6, 0.9, 0.7], 0.5), [1, 2]);
+//! ```
 
 // doc names detector families (Faster-R-CNN, RetinaNet); single letters are box-geometry notation;
 // feature-map indices cast to f64 for pixel centres.

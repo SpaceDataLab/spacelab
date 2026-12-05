@@ -8,6 +8,27 @@
 //! computes the reference transform. The module tests
 //! `the_fft_is_the_dft_of_an_exact_gaussian_integer_input` (G2), `ifft_inverts_fft` (G1) and
 //! `the_fft_keeps_parseval_s_energy` (G4) hold the shipped code to them.
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_signal::fft::{Complex, fft, ifft};
+//!
+//! // The DFT of a unit impulse at n = 0 is 1 at every frequency.
+//! let mut impulse = vec![Complex::ZERO; 8];
+//! impulse[0] = Complex::new(1.0, 0.0);
+//! fft(&mut impulse);
+//! assert!(impulse.iter().all(|z| (*z - Complex::new(1.0, 0.0)).abs() < 1e-15));
+//!
+//! // Parseval, Σ|X_k|² = N·Σ|x_n|², and ifft(fft(x)) = x.
+//! let x: Vec<Complex> = (0..16).map(|n| Complex::new(f64::from(n % 5) - 2.0, f64::from(n % 3))).collect();
+//! let mut spectrum = x.clone();
+//! fft(&mut spectrum);
+//! let energy = |v: &[Complex]| v.iter().map(|z| z.norm_sqr()).sum::<f64>();
+//! assert!((energy(&spectrum) / 16.0 - energy(&x)).abs() < 1e-12 * energy(&x));
+//! ifft(&mut spectrum);
+//! assert!(spectrum.iter().zip(&x).all(|(a, b)| (*a - *b).abs() < 1e-12));
+//! ```
 
 // The butterfly's single-char names (a, u, v, w, i, j, k) are the standard FFT notation; `n as f64` is
 // in range for any realistic transform size.

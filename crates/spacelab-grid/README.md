@@ -12,6 +12,28 @@ another code's output is a comparison, never the proof. This crate is verified i
 - API documentation: <https://docs.rs/spacelab-grid>
 - Homepage: <https://spacedatalab.org>
 
+## Example
+
+```rust
+use spacelab_core::{Angle, Length};
+use spacelab_earth::Geodetic;
+use spacelab_grid::{Resolution, cell_center, disk_cells};
+
+let nicosia = Geodetic {
+    latitude: Angle::from_degrees(35.17),
+    longitude: Angle::from_degrees(33.36),
+    height: Length::from_metres(0.0),
+};
+// Two grid rings around the centre cell: 1 + 3k(k + 1) = 19 hexagons.
+let cells = disk_cells(nicosia, 2, Resolution::Seven)?;
+assert_eq!(cells.len(), 19);
+// Each cell's centre lies in that cell: the zero-ring disk about it is the cell itself.
+for &cell in &cells {
+    assert_eq!(disk_cells(cell_center(cell), 0, Resolution::Seven)?, vec![cell]);
+}
+Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 ## Licence
 
 Licensed under either of [Apache-2.0](https://github.com/SpaceDataLab/spacelab/blob/main/LICENSE-APACHE) or

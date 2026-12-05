@@ -13,6 +13,9 @@ keywords = ["radon", "tomography", "sar", "back-projection", "signal"]
 categories = ["science", "mathematics", "multimedia::images"]
 exclude.workspace = true
 
+[package.metadata.docs.rs]
+all-features = true
+
 [dependencies]
 libm = "0.2"
 

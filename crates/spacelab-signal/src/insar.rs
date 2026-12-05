@@ -27,6 +27,24 @@
 //! `residues_vanish_on_a_smooth_field_and_ring_a_singularity` (G3),
 //! `lstsq_solves_the_discrete_poisson_equation` (G2) and
 //! `the_inverse_dct_undoes_the_forward_one_at_every_length` (G1) hold the shipped code to them.
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_signal::fft::Complex;
+//! use spacelab_signal::insar::{coherence, unwrap_phase_1d, wrap_phase};
+//!
+//! // A second pass that differs from the first only by a constant phase is fully coherent.
+//! let s1: Vec<Complex> = (0..16).map(|k| Complex::from_polar(1.0 + f64::from(k % 4), 0.7 * f64::from(k))).collect();
+//! let s2: Vec<Complex> = s1.iter().map(|z| *z * Complex::from_polar(1.0, 2.0)).collect();
+//! assert!(coherence(&s1, &s2, 4, 4, 1).iter().all(|g| (g - 1.0).abs() < 1e-12));
+//!
+//! // A ramp that steps by less than π per sample is recovered from its wrapped phase.
+//! let ramp: Vec<f64> = (0..20).map(|k| 0.9 * f64::from(k)).collect();
+//! let wrapped: Vec<f64> = ramp.iter().map(|&p| wrap_phase(p)).collect();
+//! let unwrapped = unwrap_phase_1d(&wrapped);
+//! assert!(unwrapped.iter().zip(&ramp).all(|(u, r)| (u - r).abs() < 1e-12));
+//! ```
 
 // Grid indices cast usize↔isize/f64 in range; short names (r, c) are the standard raster notation.
 #![allow(

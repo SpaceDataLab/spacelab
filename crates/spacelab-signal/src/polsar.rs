@@ -17,6 +17,21 @@
 //! solver at 60 digits. The module tests
 //! `the_canonical_scatterers_have_their_exact_entropy_anisotropy_and_alpha` (G3) and
 //! `coherency_matrix_is_hermitian_and_averages` (G4) hold the shipped code to them.
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_signal::fft::Complex;
+//! use spacelab_signal::polsar::{cloude_pottier, coherency_matrix, pauli_powers};
+//!
+//! let (hh, hv, vv) = (Complex::new(0.3, 0.4), Complex::new(0.1, -0.2), Complex::new(-0.5, 0.1));
+//! // The three Pauli powers sum to the span |S_hh|² + 2|S_hv|² + |S_vv|².
+//! let span = hh.norm_sqr() + 2.0 * hv.norm_sqr() + vv.norm_sqr();
+//! assert!((pauli_powers(hh, hv, vv).iter().sum::<f64>() - span).abs() < 1e-15);
+//! // One deterministic scatterer has a rank-one coherency matrix, so its entropy is 0.
+//! let (entropy, _anisotropy, _alpha) = cloude_pottier(&coherency_matrix(&[(hh, hv, vv)]));
+//! assert!(entropy.abs() < 1e-12);
+//! ```
 
 // Physical single letters (h, v, a, s) mirror the polarimetry literature; the doc uses SAR terms;
 // the Jacobi rotation's akp/akq bindings only look alike.

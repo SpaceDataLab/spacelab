@@ -3,6 +3,22 @@
 //! Convolution weights are laid out `[out_channel][ky][kx][in_channel]`, dense weights
 //! `[out][in]`; biases are per output channel/unit. Each op writes into a caller output slice sized
 //! with [`conv_out_dim`] / [`pool_out_dim`].
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_vision::nn::{dense, softmax};
+//!
+//! // Dense is W·x + b: rows (1, 0, 1) and (0, 2, -1) on x = (1, 2, 3), bias (0, ln 2).
+//! let weights = [1.0, 0.0, 1.0, 0.0, 2.0, -1.0];
+//! let mut logits = [0.0; 2];
+//! dense(&[1.0, 2.0, 3.0], &weights, &[0.0, core::f64::consts::LN_2], 3, 2, &mut logits);
+//! assert_eq!(logits[0], 4.0);
+//! // Softmax of (4, 1 + ln 2) is (e⁴, 2e)/(e⁴ + 2e): it sums to 1, and p₁/p₀ = 2e/e⁴ = 2e⁻³.
+//! softmax(&mut logits);
+//! assert!((logits[0] + logits[1] - 1.0).abs() < 1e-15);
+//! assert!((logits[1] / logits[0] - 2.0 * (-3.0_f64).exp()).abs() < 1e-15);
+//! ```
 
 // Padding offsets cross zero (usize→isize); the single letters (h, w, k, x, y, c) are the notation of
 // tensor shapes.

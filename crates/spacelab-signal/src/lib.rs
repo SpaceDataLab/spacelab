@@ -10,6 +10,26 @@
 //! spectral pillars — [`fft`](mod@fft) (complex FFT), [`sar`] (synthetic-aperture-radar focusing), [`insar`]
 //! (interferometry) and [`tomosar`] (tomographic elevation estimation) — add `alloc` for their FFT and
 //! image buffers.
+//!
+//! # Example
+//!
+//! ```
+//! use core::f64::consts::PI;
+//! use spacelab_signal::filtered_back_projection;
+//!
+//! // The unit Gaussian exp(-(x² + y²)/(2σ²)) projects to √(2π)·σ·exp(-s²/(2σ²)) at every angle.
+//! let (sigma, size, detectors) = (3.0_f64, 65, 65);
+//! let angles: Vec<f64> = (0..60).map(|k| PI * f64::from(k) / 60.0).collect();
+//! let projection: Vec<f64> = (0..detectors)
+//!     .map(|d| (d as f64 - 32.0).powi(2))
+//!     .map(|s2| (2.0 * PI).sqrt() * sigma * (-s2 / (2.0 * sigma * sigma)).exp())
+//!     .collect();
+//! let mut sinogram = projection.repeat(angles.len());
+//! let (mut image, mut scratch) = (vec![0.0; size * size], vec![0.0; detectors]);
+//! filtered_back_projection(&mut sinogram, &angles, detectors, size, &mut image, &mut scratch);
+//! // The inverse Radon transform returns the Gaussian's centre value, 1, at the centre pixel.
+//! assert!((image[32 * size + 32] - 1.0).abs() < 1e-12);
+//! ```
 
 #![cfg_attr(not(test), no_std)]
 
@@ -43,3 +63,8 @@ pub use tomosar::{
     refit_amplitudes, sample_covariance, sensing_matrix, sl1mmer, sl1mmer_spectrum,
     steering_vector,
 };
+
+// The README's example, run by `cargo test --doc` as crates.io shows it (tools/gen-readme.py).
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

@@ -8,6 +8,24 @@
 //! connection: an [`Op::Add`] takes two tensors and sums them (the ResNet residual), an [`Op::Concat`]
 //! stacks them along the channel axis (the U-Net decoder merge). Tensors flow in **HWC** layout, as in
 //! [`crate::nn`]; the graph's output is its last node.
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_vision::graph::{Graph, Node, Op};
+//!
+//! // A residual block whose 3 × 3 convolution has zero weights and bias 0.5: x + conv(x) = x + 0.5.
+//! let (weights, bias) = (vec![0.0; 9], vec![0.5]);
+//! let conv = Op::Conv { weights, bias, out_channels: 1, kernel: 3, stride: 1, pad: 1 };
+//! let residual = Graph::new(3, 3, 1, vec![
+//!     Node::source(Op::Input),
+//!     Node::unary(conv, 0),
+//!     Node::binary(Op::Add, 0, 1), // the skip connection reaches back to node 0
+//! ]);
+//! let x: Vec<f64> = (0..9).map(f64::from).collect();
+//! let y = residual.forward(&x);
+//! assert!(y.iter().zip(&x).all(|(y, x)| *y == x + 0.5));
+//! ```
 
 // out_h/out_w are the natural tensor-dimension pair; the eval() match is one big dispatch; the doc
 // names architectures (ResNet, U-Net); single letters (h, w, c) are tensor-shape notation.

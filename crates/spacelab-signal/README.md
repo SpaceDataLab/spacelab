@@ -12,6 +12,26 @@ another code's output is a comparison, never the proof. This crate is verified i
 - API documentation: <https://docs.rs/spacelab-signal>
 - Homepage: <https://spacedatalab.org>
 
+## Example
+
+```rust
+use core::f64::consts::PI;
+use spacelab_signal::filtered_back_projection;
+
+// The unit Gaussian exp(-(x² + y²)/(2σ²)) projects to √(2π)·σ·exp(-s²/(2σ²)) at every angle.
+let (sigma, size, detectors) = (3.0_f64, 65, 65);
+let angles: Vec<f64> = (0..60).map(|k| PI * f64::from(k) / 60.0).collect();
+let projection: Vec<f64> = (0..detectors)
+    .map(|d| (d as f64 - 32.0).powi(2))
+    .map(|s2| (2.0 * PI).sqrt() * sigma * (-s2 / (2.0 * sigma * sigma)).exp())
+    .collect();
+let mut sinogram = projection.repeat(angles.len());
+let (mut image, mut scratch) = (vec![0.0; size * size], vec![0.0; detectors]);
+filtered_back_projection(&mut sinogram, &angles, detectors, size, &mut image, &mut scratch);
+// The inverse Radon transform returns the Gaussian's centre value, 1, at the centre pixel.
+assert!((image[32 * size + 32] - 1.0).abs() < 1e-12);
+```
+
 ## Licence
 
 Licensed under either of [Apache-2.0](https://github.com/SpaceDataLab/spacelab/blob/main/LICENSE-APACHE) or

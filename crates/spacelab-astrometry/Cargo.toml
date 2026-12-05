@@ -13,6 +13,9 @@ keywords = ["astrometry", "plate-solving", "wcs", "star-tracker", "astronomy"]
 categories = ["aerospace", "science", "computer-vision"]
 exclude.workspace = true
 
+[package.metadata.docs.rs]
+all-features = true
+
 [dependencies]
 libm = "0.2"
 spacelab-core = { path = "../spacelab-core", version = "0.3.0" }

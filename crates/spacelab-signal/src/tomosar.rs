@@ -30,6 +30,23 @@
 //! `soft_thresholding_shrinks_the_magnitude_and_keeps_the_phase` (G2) and
 //! `fista_returns_a_point_that_satisfies_the_lasso_optimality_conditions` (G2) hold the shipped code
 //! to them.
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_signal::tomosar::{bartlett_spectrum, sample_covariance, steering_vector};
+//!
+//! // Eight baselines, X-band at 600 km; one unit scatterer 12 m up in elevation.
+//! let baselines: Vec<f64> = (0..8).map(|n| 35.0 * f64::from(n)).collect();
+//! let (lambda, range) = (0.031, 600e3);
+//! let y = steering_vector(&baselines, lambda, range, 12.0);
+//! let covariance = sample_covariance(&[&y], 8);
+//! let elevations: Vec<f64> = (0..=40).map(|k| f64::from(k) - 8.0).collect();
+//! let p = bartlett_spectrum(&covariance, &baselines, lambda, range, &elevations);
+//! // P(s) = |a(s)ᴴ a(12)|²/N ≤ N by Cauchy–Schwarz, with equality at the scatterer (index 20).
+//! assert!((p[20] - 8.0).abs() < 1e-12);
+//! assert!(p.iter().all(|&v| v <= 8.0 + 1e-12));
+//! ```
 
 // Physical single letters (b, r, s, a, n) mirror the tomography literature; casts are in range.
 #![allow(

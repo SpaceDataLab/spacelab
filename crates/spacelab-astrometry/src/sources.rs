@@ -33,6 +33,27 @@
 //! gates are in `tests/derivation_gates.rs`:
 //! `the_mad_to_sigma_factor_is_the_inverse_gaussian_upper_quartile` (G3) and
 //! `the_blob_moments_are_their_definitions_and_a_symmetric_blob_centroids_exactly` (G2, G3).
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_astrometry::sources::{Frame, detect};
+//!
+//! // Sky of 9, 10, 11 (median 10, MAD 1) and a 3 × 3 star 10·[1 2 1]ᵀ[1 2 1] centred on (5, 6).
+//! let profile = [1.0, 2.0, 1.0];
+//! let pixels: Vec<f64> = (0..11 * 11)
+//!     .map(|i| match (i % 11, i / 11) {
+//!         (x @ 4..=6, y @ 5..=7) => 10.0 + 10.0 * profile[x - 4] * profile[y - 5],
+//!         (x, y) => 9.0 + ((x + 2 * y) % 3) as f64,
+//!     })
+//!     .collect();
+//! let sources = detect(&Frame { pixels: &pixels, width: 11, height: 11 }, 3.0, 3).expect("11 × 11");
+//! // A profile symmetric about a point centroids on it; its flux is 10·16 above the sky, and
+//! // its second moment is ½ px² per axis, so the circular-equivalent width is √½.
+//! assert_eq!(sources.len(), 1);
+//! assert_eq!((sources[0].centroid.x, sources[0].centroid.y, sources[0].flux), (5.0, 6.0, 160.0));
+//! assert!((sources[0].width - core::f64::consts::FRAC_1_SQRT_2).abs() < 1e-15);
+//! ```
 
 use alloc::vec;
 use alloc::vec::Vec;

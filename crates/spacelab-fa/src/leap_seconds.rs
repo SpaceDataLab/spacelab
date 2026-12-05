@@ -148,15 +148,17 @@ fn month_start_naive_ns(year: i32, month: u8) -> i128 {
 ///
 /// [`LeapError::BeforeIntegerSecondEra`] before 1972-01-01.
 pub fn delta_at(utc: UtcDateTime) -> Result<i32, LeapError> {
-    let midnight = midnight_naive_ns(utc.year(), utc.month(), utc.day());
+    // Every row takes effect on the first of its month, so a date has reached a row exactly when
+    // its (year, month) has: no day count is needed, and the loop's body stays cheap for Kani.
+    let month = (utc.year(), utc.month());
 
-    if midnight < month_start_naive_ns(TABLE[0].year, TABLE[0].month) {
+    if month < (TABLE[0].year, TABLE[0].month) {
         return Err(LeapError::BeforeIntegerSecondEra);
     }
 
     let mut delta = TABLE[0].delta_at;
     for entry in TABLE {
-        if midnight >= month_start_naive_ns(entry.year, entry.month) {
+        if month >= (entry.year, entry.month) {
             delta = entry.delta_at;
         } else {
             break;
@@ -479,6 +481,15 @@ mod tests {
 #[cfg(kani)]
 mod proofs {
     use super::*;
+
+    /// Every valid label, any second: `ΔAT` lies in `10..=37`.
+    #[kani::proof]
+    #[kani::unwind(30)]
+    fn delta_at_lies_in_the_table() {
+        if let Ok(d) = delta_at(kani::any()) {
+            assert!((10..=37).contains(&d));
+        }
+    }
 
     /// Every valid label with a whole second, `23:59:60` included; `ΔAT` lies in `10..=37`.
     #[kani::proof]

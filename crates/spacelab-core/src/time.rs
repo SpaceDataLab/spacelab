@@ -160,6 +160,13 @@ impl<S: TimeScale> Epoch<S> {
         }
     }
 
+    /// The invariant, for the contracts and proofs of `just kani`.
+    #[cfg(kani)]
+    const fn is_in_range(self) -> bool {
+        Self::MIN.ns_since_j2000 <= self.ns_since_j2000
+            && self.ns_since_j2000 <= Self::MAX.ns_since_j2000
+    }
+
     /// Construct from an exact nanosecond count since J2000.
     ///
     /// `None` outside [`Self::MIN`]`..=`[`Self::MAX`] (Kani proof
@@ -194,6 +201,7 @@ impl<S: TimeScale> Epoch<S> {
     /// `checked_add_seconds_keeps_the_range`).
     #[must_use]
     #[allow(clippy::cast_possible_truncation)] // the cast saturates, and a saturated count is refused
+    #[cfg_attr(kani, kani::ensures(|r: &Option<Self>| r.is_none_or(|e| e.is_in_range())))]
     pub fn checked_add_seconds(self, seconds: f64) -> Option<Self> {
         if !seconds.is_finite() {
             return None;
@@ -245,6 +253,7 @@ impl<S: TimeScale> Epoch<S> {
     /// small fractional one.
     #[must_use]
     #[allow(clippy::cast_precision_loss)] // `rem` < 2^53, so the conversion is exact
+    #[cfg_attr(kani, kani::ensures(|r: &(i128, f64)| (0.0..1.0).contains(&r.1) && r.0.abs() < 1 << 40))]
     pub fn day_and_fraction(self) -> (i128, f64) {
         let day = self.ns_since_j2000.div_euclid(NS_PER_DAY);
         let rem = self.ns_since_j2000.rem_euclid(NS_PER_DAY);
@@ -511,28 +520,24 @@ mod tests {
 
 // Bounded proofs, `just kani`. Each states its domain; overflow and NaN checks are Kani's own.
 // Together they are the invariant of D-57: no constructor returns an epoch outside the range, and
-// no conversion leaves it.
+// no conversion leaves it. `kani::any()` makes an epoch only inside the range, as the constructors
+// do, so a contract's proof covers every epoch a caller can hold.
+#[cfg(kani)]
+impl<S: TimeScale> kani::Arbitrary for Epoch<S> {
+    fn any() -> Self {
+        let ns: i128 = kani::any();
+        kani::assume(Self::MIN.ns_since_j2000 <= ns && ns <= Self::MAX.ns_since_j2000);
+        Self::inside(ns)
+    }
+}
+
 #[cfg(kani)]
 mod proofs {
     use super::*;
 
-    fn in_range<S: TimeScale>(e: Epoch<S>) -> bool {
-        Epoch::<S>::MIN.ns_since_j2000() <= e.ns_since_j2000()
-            && e.ns_since_j2000() <= Epoch::<S>::MAX.ns_since_j2000()
-    }
-
-    /// An arbitrary epoch of the range: anything a constructor can return.
-    fn any_epoch<S: TimeScale>() -> Epoch<S> {
-        let ns: i128 = kani::any();
-        kani::assume(
-            Epoch::<S>::MIN.ns_since_j2000() <= ns && ns <= Epoch::<S>::MAX.ns_since_j2000(),
-        );
-        Epoch::inside(ns)
-    }
-
     fn refuses_exactly_outside<S: TimeScale>(ns: i128) {
         match Epoch::<S>::from_ns_since_j2000(ns) {
-            Some(e) => assert!(in_range(e) && e.ns_since_j2000() == ns),
+            Some(e) => assert!(e.is_in_range() && e.ns_since_j2000() == ns),
             None => assert!(
                 ns < Epoch::<S>::MIN.ns_since_j2000() || ns > Epoch::<S>::MAX.ns_since_j2000()
             ),
@@ -553,53 +558,49 @@ mod proofs {
     #[kani::proof]
     fn from_ns_since_j2000_i64_is_total() {
         let ns: i64 = kani::any();
-        assert!(in_range(Epoch::<Tai>::from_ns_since_j2000_i64(ns)));
-        assert!(in_range(Epoch::<Tt>::from_ns_since_j2000_i64(ns)));
-        assert!(in_range(Epoch::<Ut1>::from_ns_since_j2000_i64(ns)));
-        assert!(in_range(Epoch::<Tdb>::from_ns_since_j2000_i64(ns)));
+        assert!(Epoch::<Tai>::from_ns_since_j2000_i64(ns).is_in_range());
+        assert!(Epoch::<Tt>::from_ns_since_j2000_i64(ns).is_in_range());
+        assert!(Epoch::<Ut1>::from_ns_since_j2000_i64(ns).is_in_range());
+        assert!(Epoch::<Tdb>::from_ns_since_j2000_i64(ns).is_in_range());
     }
 
     /// Every `f64`, NaN and both infinities included: no overflow, and `Some` only inside the range.
     #[kani::proof]
     fn from_days_since_j2000_keeps_the_range() {
         if let Some(e) = Epoch::<Tai>::from_days_since_j2000(kani::any()) {
-            assert!(in_range(e));
+            assert!(e.is_in_range());
         }
     }
 
-    /// Every epoch of the range; the fraction lies in `[0, 1)` and the day below 2⁴⁰.
-    #[kani::proof]
+    /// Contract: every epoch of the range; the fraction lies in `[0, 1)` and the day below 2⁴⁰.
+    #[kani::proof_for_contract(Epoch::<Tai>::day_and_fraction)]
     fn day_and_fraction_is_total() {
-        let (day, frac) = any_epoch::<Tai>().day_and_fraction();
-        assert!((0.0..1.0).contains(&frac));
-        assert!(day.abs() < 1 << 40);
+        let _ = kani::any::<Epoch<Tai>>().day_and_fraction();
     }
 
-    /// Every epoch of the range and every `f64`: no overflow, and `Some` only inside the range.
-    #[kani::proof]
+    /// Contract: every epoch of the range and every `f64`; `Some` only inside the range.
+    #[kani::proof_for_contract(Epoch::<Tt>::checked_add_seconds)]
     fn checked_add_seconds_keeps_the_range() {
-        if let Some(e) = any_epoch::<Tt>().checked_add_seconds(kani::any()) {
-            assert!(in_range(e));
-        }
+        let _ = kani::any::<Epoch<Tt>>().checked_add_seconds(kani::any());
     }
 
     /// Every two epochs of the range: the midpoint lies between them.
     #[kani::proof]
     fn midpoint_lies_between() {
-        let (a, b) = (any_epoch::<Ut1>(), any_epoch::<Ut1>());
+        let (a, b): (Epoch<Ut1>, Epoch<Ut1>) = (kani::any(), kani::any());
         let m = a.midpoint(b);
-        assert!(a.min(b) <= m && m <= a.max(b) && in_range(m));
+        assert!(a.min(b) <= m && m <= a.max(b) && m.is_in_range());
     }
 
     /// Every TAI and every TT epoch of the range: each conversion lands inside the other's range and
     /// the two invert each other.
     #[kani::proof]
     fn tai_tt_conversions_are_total_and_exact() {
-        let tai = any_epoch::<Tai>();
-        assert!(in_range(tai_to_tt(tai)));
+        let tai: Epoch<Tai> = kani::any();
+        assert!(tai_to_tt(tai).is_in_range());
         assert_eq!(tt_to_tai(tai_to_tt(tai)), tai);
-        let tt = any_epoch::<Tt>();
-        assert!(in_range(tt_to_tai(tt)));
+        let tt: Epoch<Tt> = kani::any();
+        assert!(tt_to_tai(tt).is_in_range());
         assert_eq!(tai_to_tt(tt_to_tai(tt)), tt);
     }
 }

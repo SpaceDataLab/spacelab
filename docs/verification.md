@@ -695,21 +695,35 @@ regression test, and the tests fail on the parent commit with the outputs quoted
 | `UtcDateTime::from_naive_ns_since_j2000`, `spacelab_fa::tai_to_utc` | The same wrap, and `ns + 12 h` overflowed near `i128::MAX`. `tai_to_utc` of the last `i128` panicked in a debug build. | Returns `Option`. `tai_to_utc` returns the new `LeapError::OutsideCalendar`. |
 | `Epoch::from_days_since_j2000` | The saturating casts turned NaN into J2000. An infinity overflowed. | Returns `Option`: `None` unless \|days\| < 2⁸⁰. |
 
-`tai_to_tt` and `tt_to_tai` keep their infallible signatures. Their `i128` addition overflows only
-within 32.184 s of the ends of `i128`, 5.4 × 10²¹ years from J2000, and the proof names that bound.
-`spacelab_sgp4::Satellite` now stores its epoch label when it is built, so `Satellite::epoch` needs
-no conversion.
+Since Ф32.O an `Epoch` holds only the instants of the calendar's `i32` years (D-57, derived in
+`derivations/epoch_range.mac` and counted again in `epoch_range.gp`): TT, TDB and UT1 from 00:00 of
+1 January of year `i32::MIN` to the last nanosecond of 31 December of year `i32::MAX`, TAI the same
+instants, 32.184 s lower. Every constructor refuses outside the range, so `tai_to_tt` and `tt_to_tai`
+are total and exact; `tt_to_tdb` and `tdb_to_tt` return `Option`, since a periodic offset cannot map
+a bounded range onto itself. Contracts (`kani::ensures`) state what `UtcDateTime::new`,
+`Epoch::day_and_fraction` and `Epoch::checked_add_seconds` return, and `proof_for_contract` proves
+each. `kani::any()` makes an `Epoch` only inside the range, as the constructors do. A contract on
+`leap_seconds::delta_at` was tried and dropped: its proof grew to 243 million clauses and more than
+10 GB, where the plain proof below has 132 thousand.
+`spacelab_sgp4::Satellite` stores its epoch label when it is built, so `Satellite::epoch` needs no
+conversion.
 
 | Proof | Domain | Property, besides no overflow and no NaN |
 |---|---|---|
 | `calendar::days_from_civil_is_total` | every `i32` year, month `1..=12`, day `1..=31` | — |
 | `calendar::civil_from_days_is_total` | every `i64` | — |
 | `calendar::from_naive_ns_since_j2000_is_total` | every `i128`, both flags | — |
-| `time::from_days_since_j2000_is_total` | every `f64`, NaN and both infinities included | — |
-| `time::day_and_fraction_is_total` | every `i128` | fraction in [0, 1) |
-| `time::tai_tt_round_trip_is_exact` | every `i128` at least 32.184 s inside the end it moves towards | TAI → TT → TAI and TT → TAI → TT are the identity |
+| `calendar::utc_date_time_new_admits_only_valid_labels` (contract) | every value of each field, NaN seconds included | `Ok` only for a valid label |
+| `time::from_ns_since_j2000_refuses_exactly_outside_the_range` | every `i128`, each scale | `Some` exactly inside the range, with the count kept |
+| `time::from_ns_since_j2000_i64_is_total` | every `i64`, each scale | inside the range |
+| `time::from_days_since_j2000_keeps_the_range` | every `f64`, NaN and both infinities included | `Some` only inside the range |
+| `time::day_and_fraction_is_total` (contract) | every TAI epoch | fraction in [0, 1), \|day\| < 2⁴⁰ |
+| `time::checked_add_seconds_keeps_the_range` (contract) | every TT epoch and every `f64` | `Some` only inside the range |
+| `time::midpoint_lies_between` | every two UT1 epochs | between them, inside the range |
+| `time::tai_tt_conversions_are_total_and_exact` | every TAI and every TT epoch | inside the other range; TAI → TT → TAI and TT → TAI → TT are the identity |
+| `leap_seconds::delta_at_lies_in_the_table` (`spacelab-fa`) | every valid label | `ΔAT` in `10..=37` |
 | `leap_seconds::utc_to_tai_is_total` (`spacelab-fa`) | every valid label with a whole second, `23:59:60` included | `ΔAT` in `10..=37` |
-| `leap_seconds::tai_to_utc_is_total` (`spacelab-fa`) | every `i128` | — |
+| `leap_seconds::tai_to_utc_is_total` (`spacelab-fa`) | every TAI epoch | never `OutsideCalendar` |
 | `kvn::day_of_year_is_total` (`spacelab-ndm`) | every `i32` year and `u32` ordinal | — |
 
 Two properties of `civil_from_days` are not Kani proofs: the month and day ranges, and the round
@@ -726,6 +740,8 @@ refuses, over one cycle and at both ends of `i32`.
 The TLE fields are parsed by the `sgp4` crate, not here. A proof that a repaired TLE checksum is
 valid for every 69-byte ASCII line did not settle in 25 minutes either: it runs UTF-8 validation
 and a heap copy over 69 symbolic bytes. The checksum tests stay as they are, and no proof was kept.
+Nor was one kept for the OMM readers (Ф32.O): a fixed head and a tail of two arbitrary bytes were
+still in CBMC's UTF-8 validation after 9 minutes.
 
 ---
 

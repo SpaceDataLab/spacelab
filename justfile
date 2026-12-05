@@ -260,9 +260,10 @@ no-std:
 
 # Kani 0.68.0 is out of tree (`cargo install --locked kani-verifier && cargo kani setup`) and is not
 # a CI step. Each proof states its domain in its doc comment.
-# The bounded proofs of the time and calendar arithmetic (Ф28.I, docs/verification.md §1.6).
+# The bounded proofs of the time and calendar arithmetic (Ф28.I, Ф32.O, docs/verification.md §1.6):
+# 15 harnesses, three of them proofs of function contracts.
 kani:
-    cargo kani -p spacelab-core
+    cargo kani -p spacelab-core -Z function-contracts
     cargo kani -p spacelab-fa
     cargo kani -p spacelab-ndm
 

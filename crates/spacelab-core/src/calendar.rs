@@ -184,6 +184,7 @@ impl UtcDateTime {
     /// # Errors
     ///
     /// [`CalendarError`] if any field is outside the range the calendar admits.
+    #[cfg_attr(kani, kani::ensures(|r: &Result<Self, CalendarError>| r.as_ref().is_err() || r.as_ref().is_ok_and(|u| u.is_valid())))]
     pub fn new(
         year: i32,
         month: u8,
@@ -224,6 +225,16 @@ impl UtcDateTime {
     /// [`CalendarError`] if the date does not exist.
     pub fn from_date(year: i32, month: u8, day: u8) -> Result<Self, CalendarError> {
         Self::new(year, month, day, 0, 0, 0.0)
+    }
+
+    /// Every field inside the range the calendar admits: what [`Self::new`] checks.
+    #[cfg(kani)]
+    fn is_valid(self) -> bool {
+        (1..=12).contains(&self.month)
+            && (1..=days_in_month(self.year, self.month)).contains(&self.day)
+            && self.hour <= 23
+            && self.minute <= 59
+            && (0.0..61.0).contains(&self.second)
     }
 
     /// The calendar year.
@@ -499,9 +510,47 @@ mod tests {
 }
 
 // Bounded proofs, `just kani`. Each states its domain; overflow and NaN checks are Kani's own.
+// `kani::any()` makes only a label `UtcDateTime::new` accepts, so a contract's proof covers every
+// label a caller can hold.
+#[cfg(kani)]
+impl kani::Arbitrary for UtcDateTime {
+    fn any() -> Self {
+        let label = Self::new(
+            kani::any(),
+            kani::any(),
+            kani::any(),
+            kani::any(),
+            kani::any(),
+            kani::any(),
+        );
+        kani::assume(label.is_ok());
+        label.unwrap_or(Self {
+            year: 0,
+            month: 1,
+            day: 1,
+            hour: 0,
+            minute: 0,
+            second: 0.0,
+        })
+    }
+}
+
 #[cfg(kani)]
 mod proofs {
     use super::*;
+
+    /// Contract: every field of every type the constructor takes, NaN seconds included.
+    #[kani::proof_for_contract(UtcDateTime::new)]
+    fn utc_date_time_new_admits_only_valid_labels() {
+        let _ = UtcDateTime::new(
+            kani::any(),
+            kani::any(),
+            kani::any(),
+            kani::any(),
+            kani::any(),
+            kani::any(),
+        );
+    }
 
     /// Every `i32` year, month `1..=12` and day `1..=31`.
     #[kani::proof]

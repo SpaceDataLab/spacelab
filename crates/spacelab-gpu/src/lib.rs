@@ -9,6 +9,21 @@
 //! coarse maps — not for precision propagation. The flagship case is a conjunction all-pairs screen:
 //! the O(N²) closest-approach filter runs on the GPU in `f32` (fine against a kilometre-scale gate),
 //! and the CPU computes the precise collision probability only for the few flagged pairs.
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_gpu::{ScreenState, pairwise_min_approach};
+//!
+//! // Two objects in uniform relative motion: 3 km apart along x, 400 m along y, closing at 100 m/s
+//! // along x. The closest approach is the 400 m offset, at t = 30 s; a 10 s window ends first, at
+//! // √(2000² + 400²) m. Two objects stay on the CPU path, so no GPU is needed.
+//! let a = ScreenState::new([0.0, 0.0, 0.0], [0.0, 0.0, 0.0]);
+//! let b = ScreenState::new([-3000.0, 400.0, 0.0], [100.0, 0.0, 0.0]);
+//! assert_eq!(pairwise_min_approach(&[a, b], 60.0), [400.0, 400.0]);
+//! let short = pairwise_min_approach(&[a, b], 10.0);
+//! assert!((f64::from(short[0]) - 2000f64.hypot(400.0)).abs() < 1e-3); // f32 ulp here: 1.2e-4 m
+//! ```
 
 #![allow(
     clippy::cast_possible_truncation, // f32 is the GPU's — and this screen's — working precision

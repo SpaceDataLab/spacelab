@@ -3354,19 +3354,19 @@ exclude_re = [
     # tested to produce bit-identical output -- `parallel_cpu_paths_are_bit_identical_to_serial`
     # recomputes a 1200-object screen serially and requires exact equality. Every mutation of the
     # threshold therefore changes only which of two identical results is computed, and how fast.
-    "lib\\.rs:147:16: replace <= with > in parallel_fill",
-    "lib\\.rs:147:21: replace \\|\\| with && in parallel_fill",
-    "lib\\.rs:147:26: replace < with <= in parallel_fill",
-    "lib\\.rs:147:26: replace < with == in parallel_fill",
-    "lib\\.rs:147:26: replace < with > in parallel_fill",
-    "lib\\.rs:147:30: replace \\* with \\+ in parallel_fill",
-    "lib\\.rs:147:30: replace \\* with / in parallel_fill",
+    "lib\\.rs:162:16: replace <= with > in parallel_fill",
+    "lib\\.rs:162:21: replace \\|\\| with && in parallel_fill",
+    "lib\\.rs:162:26: replace < with <= in parallel_fill",
+    "lib\\.rs:162:26: replace < with == in parallel_fill",
+    "lib\\.rs:162:26: replace < with > in parallel_fill",
+    "lib\\.rs:162:30: replace \\* with \\+ in parallel_fill",
+    "lib\\.rs:162:30: replace \\* with / in parallel_fill",
 
     # `wgpu::BufferUsages` is a bitflag set and both operands of each of these are single, distinct
     # bits, so exclusive-or and or produce the same mask. The buffers are created with exactly the
     # usages they are then used with, and the GPU tests exercise both.
-    "lib\\.rs:912:48: replace \\| with \\^ in Gpu::output",
-    "lib\\.rs:937:49: replace \\| with \\^ in Gpu::run",
+    "lib\\.rs:927:48: replace \\| with \\^ in Gpu::output",
+    "lib\\.rs:952:49: replace \\| with \\^ in Gpu::run",
 
     # Four tolerance comparisons whose two forms differ only on the tie, and the tie is an exact
     # `f64` equality with a literal that the quantity being compared never produces: the Newton
@@ -3377,16 +3377,16 @@ exclude_re = [
     # `the_branch_boundaries_a_tle_cannot_express_agree_with_the_sgp4_crate` puts an element set
     # inside the third guard band on purpose.
     "batch_sgp4\\.rs:156:38: replace > with >= in Sgp4Sat::from_elements",
-    "batch_sgp4\\.rs:281:28: replace < with <= in Sgp4Sat::propagate",
-    "batch_sgp4\\.rs:288:15: replace < with <= in Sgp4Sat::propagate",
-    "batch_sgp4\\.rs:304:15: replace < with <= in Sgp4Sat::propagate",
+    "batch_sgp4\\.rs:300:28: replace < with <= in Sgp4Sat::propagate",
+    "batch_sgp4\\.rs:307:15: replace < with <= in Sgp4Sat::propagate",
+    "batch_sgp4\\.rs:323:15: replace < with <= in Sgp4Sat::propagate",
 
     # A porkchop cell with `tof = 0` is refused either way: `spacelab_astro::lambert` validates its
     # own time of flight, so the mutated branch calls it and gets `None`, which `map_or` turns into
     # the same `PORKCHOP_NO_SOLUTION` the guard produces directly. The guard is the cheaper of two
     # identical answers. `a_porkchop_cell_that_arrives_before_it_departs_has_no_solution` pins the
     # value from the caller's side.
-    "lib\\.rs:254:29: replace > with >= in porkchop_c3_cpu",
+    "lib\\.rs:269:29: replace > with >= in porkchop_c3_cpu",
 
     # The dispatch threshold chooses which of two implementations answers, and that they agree is
     # the invariant the crate is built on -- `gpu_matches_cpu_coverage` allows a count to differ
@@ -3394,7 +3394,7 @@ exclude_re = [
     # under 2% of the grid. Inverting the comparison sends large grids to the CPU and small ones to
     # the GPU, which is a performance decision. A test that separated them would be asserting the
     # width of `f32`.
-    "lib\\.rs:178:54: replace >= with < in coverage_counts",
+    "lib\\.rs:193:54: replace >= with < in coverage_counts",
 
     # The low half of a two-sided modulo correction, on a residue that cannot come out negative.
     #

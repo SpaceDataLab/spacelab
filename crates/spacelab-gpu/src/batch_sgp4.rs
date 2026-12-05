@@ -226,6 +226,25 @@ impl Sgp4Sat {
 
     /// TEME position (km) and velocity (km/s) at `t` minutes since epoch, or `None` where the
     /// document refuses. Mirrors `sgp4::Constants::propagate_from_state` (near-Earth branch).
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use spacelab_gpu::batch_sgp4::Sgp4Sat;
+    ///
+    /// // Catalogue 00005 of AIAA 2006-6753, a near-Earth case (period 133 min).
+    /// let elements = sgp4::Elements::from_tle(
+    ///     None,
+    ///     b"1 00005U 58002B   00179.78495062  .00000023  00000-0  28098-4 0  4753",
+    ///     b"2 00005  34.2682 348.7242 1859667 331.7664  19.3264 10.82419157413667",
+    /// )?;
+    /// let satellite = Sgp4Sat::from_elements(&elements).ok_or("near-Earth, so accepted")?;
+    /// let (r, _) = satellite.propagate(360.0).ok_or("inside the document's domain")?;
+    /// // tcppver.out (the paper's Appendix E) at 360 min, km; a millimetre is 1e-6 km.
+    /// let printed = [-7154.03120202, -3783.17682504, -3536.19412294];
+    /// assert!(r.iter().zip(printed).all(|(ours, theirs)| (ours - theirs).abs() < 1e-6));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     #[allow(clippy::similar_names, clippy::too_many_lines)]
     pub fn propagate(&self, t: f64) -> Option<([f64; 3], [f64; 3])> {

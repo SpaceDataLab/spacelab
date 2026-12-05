@@ -22,11 +22,10 @@ allow = [
     "Unicode-3.0",
     "Zlib",
     # Permissive / public-domain, non-copyleft — safe under the one-way relicense rule above; all
-    # transitive: CC0-1.0 (hexf-parse via wgpu, tiny-keccak via ahash), BlueOak-1.0.0 (minicbor via
-    # anise/dhall), CDLA-Permissive-2.0 (webpki-roots' Mozilla CA-root data via anise/ureq).
+    # transitive: CC0-1.0 (hexf-parse via wgpu, tiny-keccak via ahash), BlueOak-1.0.0 (anymap3, which
+    # also offers MIT or Apache-2.0).
     "CC0-1.0",
     "BlueOak-1.0.0",
-    "CDLA-Permissive-2.0",
 ]
 confidence-threshold = 0.93
 

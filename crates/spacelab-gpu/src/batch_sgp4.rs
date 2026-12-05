@@ -237,7 +237,7 @@ impl Sgp4Sat {
     ///     None,
     ///     b"1 00005U 58002B   00179.78495062  .00000023  00000-0  28098-4 0  4753",
     ///     b"2 00005  34.2682 348.7242 1859667 331.7664  19.3264 10.82419157413667",
-    /// )?;
+    /// ).map_err(|e| e.to_string())?;
     /// let satellite = Sgp4Sat::from_elements(&elements).ok_or("near-Earth, so accepted")?;
     /// let (r, _) = satellite.propagate(360.0).ok_or("inside the document's domain")?;
     /// // tcppver.out (the paper's Appendix E) at 360 min, km; a millimetre is 1e-6 km.

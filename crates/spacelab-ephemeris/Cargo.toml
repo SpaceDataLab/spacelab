@@ -19,7 +19,10 @@ all-features = true
 [dependencies]
 # ANISE (MPL-2.0) reads JPL DE SPK kernels; it is the only crate pulling this heavy tree, so the
 # core crates' build is unaffected. It is NOT nyx-space (AGPL) — see plans/13-deep-space.md.
-anise = "0.10"
+# No default features: `metaload` (kernel download: an HTTP client and a TLS stack) and `analysis`
+# (rayon, dhall, csv, hyperdual) are never called here; loading, `translate`, `rotate` and
+# `convert_fk` need neither.
+anise = { version = "0.10", default-features = false }
 spacelab-core = { path = "../spacelab-core", version = "0.3.0" }
 # For the Ephemeris-trait bridge, so a DE440 body can feed ThirdBody / SolarRadiationPressure.
 spacelab-propagation = { path = "../spacelab-propagation", version = "0.3.0" }

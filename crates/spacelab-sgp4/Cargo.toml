@@ -26,12 +26,18 @@ spacelab-frames = { path = "../spacelab-frames", version = "0.3.0" }
 # one least-squares solver. `spacelab-estimation` knows nothing about SGP4, so the edge runs this way
 # and only this way.
 spacelab-estimation = { path = "../spacelab-estimation", version = "0.3.0" }
-sgp4 = "2.4"
+# `libm`, not `std`: with `std` the propagator's sin, cos, atan2 and powf are the host's libm, so its
+# bits depend on the platform. The two features exclude each other (a compile error). With `libm`
+# they go through `num_traits::Float`, which is the `libm` crate only while nothing in the build turns
+# on `num-traits/std`: `anise` (through `nalgebra/std`) and the dev-dependency `criterion` do, so the
+# Python bridge and this crate's own `cargo test` still run on the host's libm. `serde` keeps the
+# derives of the re-exported `Elements`.
+sgp4 = { version = "2.4", default-features = false, features = ["alloc", "serde", "libm"] }
 
 [dev-dependencies]
 spacelab-testkit = { path = "../spacelab-testkit" }
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
-sgp4 = "2.4"
+sgp4 = { version = "2.4", default-features = false, features = ["alloc", "serde", "libm"] }
 spacelab-earth = { path = "../spacelab-earth" }
 spacelab-fa = { path = "../spacelab-fa" }
 

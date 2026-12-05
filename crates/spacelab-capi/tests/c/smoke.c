@@ -2912,7 +2912,9 @@ static double double_of(uint64_t b) {
  * The ISS over the Orekit comparison's station (35 N, 33 E) for a day with no Earth orientation and
  * a 0 deg mask: the scan `iss-2008-no-eop` of `crates/spacelab/tests/fixtures/bridge_access_reference.tsv`,
  * station 0. The Rust suite holds every window of that file to the bit through `tests/access.rs`;
- * this holds the first and the last of these seven to the same bits through the header's layout.
+ * this holds the first and the last of these seven through the header's layout. The library runs
+ * SGP4 on the `libm` crate; the Rust suite's build turns on `num-traits/std` and so runs it on the
+ * host's libm, and two of these four edges differ from the file by one ulp (Ф32.G).
  */
 static void the_access_windows_answer_the_rust_values_to_the_bit(void) {
     CHECK(sizeof(sl_station_window) == sizeof(size_t) + 2 * sizeof(double));
@@ -2938,8 +2940,8 @@ static void the_access_windows_answer_the_rust_values_to_the_bit(void) {
               SL_OK);
         CHECK(windows[0].station == 0 && windows[6].station == 0);
         CHECK(bits_of(windows[0].rise_s) == UINT64_C(0x40c63d3ac7bf9576));
-        CHECK(bits_of(windows[0].set_s) == UINT64_C(0x40c72a7e29061a55));
-        CHECK(bits_of(windows[6].rise_s) == UINT64_C(0x40e66a78969f9284));
+        CHECK(bits_of(windows[0].set_s) == UINT64_C(0x40c72a7e29061a54));
+        CHECK(bits_of(windows[6].rise_s) == UINT64_C(0x40e66a78969f9283));
         CHECK(bits_of(windows[6].set_s) == UINT64_C(0x40e6ac487e2a41c2));
     }
 

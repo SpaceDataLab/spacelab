@@ -412,7 +412,7 @@ impl core::error::Error for TleError {}
 /// // A parsed element set prints back to the bytes it was read from, checksums included.
 /// let line1 = "1 25544U 98067A   08264.51782528 -.00002182  00000-0 -11606-4 0  2927";
 /// let line2 = "2 25544  51.6416 247.4627 0006703 130.5360 325.0288 15.72125391563537";
-/// let elements = Elements::from_tle(None, line1.as_bytes(), line2.as_bytes())?;
+/// let elements = Elements::from_tle(None, line1.as_bytes(), line2.as_bytes()).map_err(|e| e.to_string())?;
 /// let tle = TleBuilder::from_elements(&elements).build()?;
 /// assert_eq!((tle.line1(), tle.line2()), (line1, line2));
 /// # Ok::<(), Box<dyn std::error::Error>>(())

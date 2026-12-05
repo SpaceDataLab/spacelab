@@ -13,6 +13,11 @@ keywords = ["python", "pyo3", "bindings", "astrodynamics", "orbit"]
 categories = ["api-bindings", "aerospace", "science"]
 exclude.workspace = true
 
+# Every feature but `test-interpreter`, which links libpython where the default `extension-module`
+# promises not to: the pair is refused by a `compile_error!`, so `all-features` cannot build.
+[package.metadata.docs.rs]
+features = ["onnx"]
+
 # A library rather than the extension itself: the cdylib that links it owns the module and its name.
 # That is `spacedatalab-python` in SpaceDataLab/spacedatalab for the wheel on PyPI, and
 # `spacelab-python-harness` here for this repository's own Python tests.

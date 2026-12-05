@@ -1,0 +1,71 @@
+/* Weimer's nitric-oxide loss as the delta form: plans/18 Ф23.AA, candidate `storm_kelvin_weimer` (F125; R1 P1 (b)).
+
+   Weimer, Mlynczak, Hunt & Tobiska (JGR Space Physics 120, 2015, eqs. 7-9) drive a temperature excess dT and a
+   nitric-oxide excess dNO by a power P:
+     d dT/dt  = alpha P - dT/tau_c - gamma dNO (T_S + dT - eps),
+     d dNO/dt = beta P - dNO/tau_NO,
+   the loss proportional to dNO times the total temperature less an offset eps. The candidate takes the
+   structure with its own constants: T∞ = T_q + Theta D (derivations/sdtm_storm_kelvin.mac), the drive H in
+   place of P, and the cooling of derivations/sdtm_overcooling.mac's delta form.
+   Shown here, each line printing `<name>: 0`:
+     1. with D = dT/(alpha tau_c) and N = dNO/(beta tau_NO), the pair is exactly
+          dD/dt = (H - D)/tau_c - (D + delta) N/(tau_c H_s),   dN/dt = (H - N)/tau_NO,
+        with 1/H_s = gamma beta tau_NO tau_c and delta = (T_S - eps)/Theta, Theta = alpha tau_c;
+     2. the N equation;
+     3. the loss is N (T∞ - eps)/(Theta tau_c H_s): T∞ - eps = Theta (D + delta) with T_q = T_S;
+     4. at eps = T_q, delta = 0 and the D equation is the shipped cooling (derivations/sdtm_no_cooling.mac);
+     5. under a held drive the steady state is D* = H (H_s - delta)/(H_s + H);
+     6. as H -> inf, T∞ -> eps + Theta H_s whatever T_q: one thermostat temperature;
+     7. after the drive stops, at D = 0, dD/dt = -delta N/(tau_c H_s): the state overcools iff T_q > eps;
+     8. with N frozen at its interval mean nbar and delta held over the interval, the step
+          D <- tgt + (D0 - tgt) exp(-(1 + c) h/tau_c),  tgt = (H - delta c)/(1 + c),  c = nbar/H_s,
+        is exact (the step tools/fit-sdtm-corpus.py `cooling_grid` takes with a delta per interval);
+     9. Weimer's constants give Theta = 0.692 K/GW, H_s = 1158 GW and delta = 225 / 659 / 947 GW at T_q =
+        700 / 1000 / 1200 K, 1 - delta/H_s = 0.81 / 0.43 / 0.18 and a thermostat of 1346 K (R1 P1 (b), at its
+        printed digits); beta is 1e-4 per GW per 4 min step.
+   derivations/sdtm_weimer_loss.gp integrates the physical pair and the rescaled pair apart by RK4 at 60 digits.
+
+   Run: timeout --kill-after=10 300 maxima --very-quiet -Q -b derivations/sdtm_weimer_loss.mac </dev/null */
+
+ratprint : false$
+display2d : false$
+linel : 200$
+
+dTdt : alpha*P - dT/tauc - gam*dNO*(TS + dT - eps)$
+dNOdt : beta*P - dNO/tauNO$
+Theta : alpha*tauc$
+Hs : 1/(gam*beta*tauNO*tauc)$
+delta : (TS - eps)/Theta$
+sub : [dT = Theta*D, dNO = beta*tauNO*N, P = H]$
+print("1 the D equation:", ratsimp(subst(sub, dTdt)/Theta - ((H - D)/tauc - (D + delta)*N/(tauc*Hs))))$
+print("2 the N equation:", ratsimp(subst(sub, dNOdt)/(beta*tauNO) - (H - N)/tauNO))$
+Tinf : Tq + Theta*D$
+print("3 the loss is N (T_inf - eps)/(Theta tau_c H_s):",
+      ratsimp(subst(Tq = TS, (D + delta)*N/(tauc*Hs) - N*(Tinf - eps)/(Theta*tauc*Hs))))$
+print("4 at eps = T_q the shipped cooling:",
+      ratsimp(subst(eps = TS, (H - D)/tauc - (D + delta)*N/(tauc*Hs)) - ((H - D)/tauc - D*N/(tauc*Hs))))$
+
+Ds : H*(Hs - delta)/(Hs + H)$
+print("5 the steady state under a held drive:", ratsimp((H - Ds)/tauc - (Ds + delta)*H/(tauc*Hs)))$
+print("6 the thermostat as H -> inf:", ratsimp(limit(subst(TS = Tq, Tq + Theta*Ds), H, inf) - (eps + Theta*Hs)))$
+print("7 the rate after the drive at D = 0:",
+      ratsimp(subst([H = 0, D = 0], (H - D)/tauc - (D + delta)*N/(tauc*Hs)) + delta*N/(tauc*Hs)))$
+
+c : nbar/Hs$
+tgt : (H - dl*c)/(1 + c)$
+dstep(t) := tgt + (D0 - tgt)*exp(-(1 + c)*t/tauc)$
+print("8 the frozen step with delta held is exact:",
+      ratsimp(diff(dstep(t), t) - ((H - dstep(t))/tauc - (dstep(t) + dl)*nbar/(tauc*Hs)))^2
+      + ratsimp(dstep(0) - D0)^2)$
+
+/* 9. Weimer's constants in hours, GW and K. */
+w : [alpha = 708/10^6*60, tauc = 163/10, gam = 395/10^7*60, tauNO = 149/10, beta = 10^-4/4*60, eps = 544]$
+Th9 : float(subst(w, Theta))$
+Hs9 : float(subst(w, Hs))$
+dl9 : map(lambda([t], float(subst(append([TS = t], w), delta))), [700, 1000, 1200])$
+print("Theta, H_s, delta at 700 / 1000 / 1200 K, 1 - delta/H_s, thermostat:", Th9, Hs9, dl9,
+      map(lambda([d], 1 - d/Hs9), dl9), 544 + Th9*Hs9)$
+print("9 at R1's printed digits:",
+      abs(round(1000*Th9) - 692) + abs(round(Hs9) - 1158) + abs(round(dl9[1]) - 225) + abs(round(dl9[2]) - 659)
+      + abs(round(dl9[3]) - 947) + abs(round(100*(1 - dl9[1]/Hs9)) - 81) + abs(round(100*(1 - dl9[2]/Hs9)) - 43)
+      + abs(round(100*(1 - dl9[3]/Hs9)) - 18) + abs(round(544 + Th9*Hs9) - 1346))$

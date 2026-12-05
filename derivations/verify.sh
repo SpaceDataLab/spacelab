@@ -1458,6 +1458,11 @@ if have maxima; then
     mac_zeros sdtm_nitric_flux.mac 8 "the nitric-oxide time scaled by the flux: the shipped time at kn = 0, elasticity -kn, the held step exact with the shipped mean, a steady state free of the time, the ratio at two fluxes"
     mac_zeros sdtm_flux_memory.mac 9 "the daily flux's first-order memory: the exact daily step, the shipped flux as tau -> 0, a fixed point, lfilter's recursion, a spike's flux conserved, a held step's approach, the spike's peak"
     mac_zeros sdtm_profile_identifiability.mac 9 "SDTM-1's profile columns d ln rho/d ln sigma and d ln rho/d ln Tinf: the closed forms, the mixture's mass-weighted mean, the ratio (Tinf - T0)/Tinf at the boundary and 0 far above, the two-column condition number"
+    mac_zeros sdtm_two_scale_excess.mac 8 "Ф23.AA's two-time-scale flux excess: the shipped excess at W = 81, the parts telescope, the linear limit, the trailing mean of the held flux, continuous in W, its W-derivative"
+    mac_zeros sdtm_storm_kelvin.mac 7 "Ф23.AA's storm term in kelvins: the quiet limit, the theta and quiet columns, the responses per unit state against the shipped exponent, R1's flat 2.59-2.71 and the 700/1300 K ratio"
+    mac_zeros sdtm_weimer_loss.mac 9 "Weimer's nitric-oxide loss as the delta form: the rescaled pair, the loss on T_inf - eps, the shipped limit, steady state, thermostat, overcooling, the frozen step with delta held, R1's constants"
+    mac_zeros sdtm_sigma_flux.mac 5 "Ф23.AA's flux-dependent profile shape sigma0 (F/150)^p: the shipped limit, the elasticity, sigma0 at 150, the p and sigma0 columns"
+    mac_zeros sdtm_lyman_excess.mac 5 "Ф23.AA's Lyman-alpha excess: a proportional proxy gives back F, units cancel, the excess, none at the mean, its elasticity"
     mac_zeros gaussian_scores.mac 18 "the normal CRPS's closed form from E|X - y| - E|X - X'|/2, its derivative and its value at 0 against the defining integral, the log score, and the convexity of the continuous sigma's fit"
     mac_zeros central_difference.mac 3 "the nine-node central difference: its weights exact to degree 8, the Lagrange slope at the centre, the first missed term -h^8 f^(9)/630"
     mac_zeros drag_error_growth.mac 6 "a constant along-track force in Clohessy-Wiltshire and in mean elements: the along-track error of a density error eps grows as (3/2) eps a_D t^2"
@@ -1652,7 +1657,7 @@ if have gp; then
         soc_street_geometry flower_phasing draim_tetrahedral shell_surveillance analysis_alpha_closed_form analysis_alpha_exact kfold_coverage_area walker_min_separation outward_rounding repeat_track_gaps long_run_coverage \
         rk4_order rkn1210_order gauss_jackson8_generating symplectic_composition taylor_jet_recurrences \
         cr3bp cr3bp_variational cw lowthrust optimal_pmp lambert_universal lambert_izzo gpu_porkchop gpu_screen_bound iod_classical patched_conics \
-        targeting_hohmann powered_zem_zev edl_allen_eggers sdtm_uncertainty sdtm_no_cooling sdtm_flux_excess sdtm_storm_gain sdtm_solar_wind sdtm_ablation sdtm_no_step sdtm_column sdtm_composition sdtm_overcooling sdtm_nitric_flux sdtm_flux_memory sdtm_profile_identifiability gaussian_scores drag_error_growth drag_weighted_drift central_difference \
+        targeting_hohmann powered_zem_zev edl_allen_eggers sdtm_uncertainty sdtm_no_cooling sdtm_flux_excess sdtm_storm_gain sdtm_solar_wind sdtm_ablation sdtm_no_step sdtm_column sdtm_composition sdtm_overcooling sdtm_nitric_flux sdtm_flux_memory sdtm_profile_identifiability sdtm_two_scale_excess sdtm_storm_kelvin sdtm_weimer_loss sdtm_sigma_flux sdtm_lyman_excess gaussian_scores drag_error_growth drag_weighted_drift central_difference \
         density_calibration_ridge \
         wind_model_vsh attitude_law_frames analytic_ephemeris eclipse_beta node_local_time launch_injection thermosphere_legendre_terms nrlmsise00_flux_domain \
         chi_square_quantiles robust_weights se3_exponential log1p_expm1_sites particle_resampling sampling_transforms \

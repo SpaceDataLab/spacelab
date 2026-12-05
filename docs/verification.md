@@ -12435,6 +12435,74 @@ Run, after `tools/evaluate-sdtm.py run --kind frozen` and `tools/orbit-pilot.py 
     uv run --project tools --locked python -I tools/drag-weighted-residual.py --pari /tmp/j-check.gp
     timeout 300 gp -q -f /tmp/j-check.gp </dev/null
 
+### 10.62 Ф23.AA's batch, before its first fit: the new terms' gates
+
+Ledger rows R4 and R5 (`docs/sdtm-selection-ledger.md`) fix the batch's eleven candidates, their nesting, m = 11,
+and how B4's two baseline quantities are drawn. Each entered in a commit of its own, before any line of the
+candidates' code. This section records the T3 gates of the candidates' new terms. Nothing in it is a fit.
+
+**Derivations reused.** Rows 1–3 of R4 add no formula. Their terms are `derivations/sdtm_nitric_flux.mac` (8
+identities), `derivations/sdtm_flux_memory.mac` (9), and the two sub-steps of `derivations/sdtm_no_cooling.mac`
+(12) and `derivations/sdtm_no_step.mac` (4). The `.gp` of `sdtm_no_step` takes the frozen step twice at 60
+digits (§10.41). The saturation is `derivations/sdtm_flux_excess.mac`'s. The δ step with δ held over a step is
+`derivations/sdtm_overcooling.mac` A. Rows 7, 9 and 10 add no formula: the drivers 12–15 are the evaluator's
+own, and a level or a held scale is a constant.
+
+**Derivations added**, each with a PARI/GP second engine at 60 digits that reads `binary64.gp`:
+
+| row of R4 | file | identities | what the second engine does another way |
+|---|---|---|---|
+| 4 `excess_two_scales` | `sdtm_two_scale_excess.mac` | 8 | sums the held daily flux over the last `W` days piece by piece, at 200 values of `W` |
+| 5 `storm_kelvin` | `sdtm_storm_kelvin.mac` | 7 | takes `g = ∂ln ρ/∂T∞` by central differences of the five-species `ln ρ` |
+| 6 `storm_kelvin_weimer` | `sdtm_weimer_loss.mac` | 9 | integrates Weimer's physical pair and the rescaled pair apart by RK4; the frozen step against `intnum` |
+| 8 `sigma_flux` | `sdtm_sigma_flux.mac` | 5 | the `p` and `σ₀` columns by central differences on the five-species profile |
+| 11 `lyman_alpha` | `sdtm_lyman_excess.mac` | 5 | the 81-day means summed day by day on a synthetic series |
+
+What they show:
+
+- **Two time scales.** At `W` = 81 the slow part is 0 and the fast part is the shipped excess. The two parts
+  add to the shipped excess for every `W`. `M_W` is the mean of the held daily flux over the last `W` days. It is
+  continuous where `W` crosses a whole day, and inside a day `∂M_W/∂W = (x_{n+1} − M_W)/W`.
+- **Kelvins.** The shipped profile's `(T_q − T₀) ∂ln ρ/∂T∞` at 400 km is 2.594 / 2.715 / 2.683 / 2.609 at
+  `T_q` = 700 / 900 / 1100 / 1300 K. This reproduces R1 P1 (a)'s 2.59 / 2.71 / 2.68 / 2.61: in the shipped
+  exponent a storm's response is flat in the flux. The candidate's response ratio between 700 and 1300 K,
+  `g(700)/g(1300)`, is 2.914 / 2.761 / 2.859 / 2.795 at 250 / 300 / 400 / 500 km. R1 rounds this to "2.8–2.9";
+  the value at 300 km is 2.76.
+- **Weimer's loss.** With `D = ΔT/(α τ_c)` and `N = ΔNO/(β τ_NO)`, Weimer's pair is the δ form, with
+  `1/H_s = γ β τ_NO τ_c` and `δ = (T_q − ε)/Θ`, `Θ = α τ_c`. The loss acts on `T∞ − ε`. At `ε = T_q` it is the
+  shipped cooling. The steady state is `H (H_s − δ)/(H_s + H)`, and as `H → ∞`, `T∞ → ε + Θ H_s` whatever `T_q`.
+  After the drive, `dD/dt = −δN/(τ_c H_s)` at `D = 0`. Weimer's constants give Θ 0.692 K/GW, `H_s` 1158 GW, δ
+  225 / 659 / 947 GW at 700 / 1000 / 1200 K, and a thermostat of 1346 K, R1's numbers at its digits. The PARI
+  RK4 run overcools below zero after a 12 h storm at `T_S` = 1000 K.
+- **σ(F).** `p` = 0 is `σ₀`, and at 150 sfu the shape is `σ₀` for every `p`. `∂ln ρ/∂p = c_σ ln(F/150)`.
+- **Lyman-α.** A proxy proportional to F10.7 on every day gives F back, and the composite's units cancel. The
+  excess is `F̄₈₁ (L/L̄₈₁ − 1)/100`.
+
+**The planted defects (rule 16)**, each run through `verify.sh`'s own helpers on a scratch copy of
+`derivations/`:
+
+| defect | row | result |
+|---|---|---|
+| the fractional day weighted `W − 2` for `W − 3` | `mac_zeros sdtm_two_scale_excess.mac 8` | FAIL, 5 at 0 |
+| the held flux's partial day dropped | `second_engine sdtm_two_scale_excess.gp` | FAIL |
+| the flat response on `T_q` for `T_q − T₀` | `mac_zeros sdtm_storm_kelvin.mac 7` | FAIL, 6 at 0 |
+| the same in the second engine | `second_engine sdtm_storm_kelvin.gp` | FAIL |
+| `H_s` without `τ_c` | `mac_zeros sdtm_weimer_loss.mac 9` | FAIL, 7 at 0 |
+| the same in the second engine | `second_engine sdtm_weimer_loss.gp` | FAIL |
+| `c_σ` without its factor `σ` | `mac_zeros sdtm_sigma_flux.mac 5` | FAIL, 3 at 0 |
+| the shape referred to 100 for 150 sfu | `second_engine sdtm_sigma_flux.gp` | FAIL |
+| the Lyman-α ratio inverted | `mac_zeros sdtm_lyman_excess.mac 5` | FAIL, 2 at 0 |
+| the row's day for the day before | `second_engine sdtm_lyman_excess.gp` | FAIL |
+
+Unplanted, the ten rows pass.
+
+Run:
+
+    for f in sdtm_two_scale_excess sdtm_storm_kelvin sdtm_weimer_loss sdtm_sigma_flux sdtm_lyman_excess; do
+      timeout --kill-after=10 300 maxima --very-quiet -Q -b derivations/$f.mac </dev/null
+      timeout 300 gp -q -f derivations/$f.gp </dev/null
+    done
+
 ---
 
 ## 11 · Published errata as a second opinion

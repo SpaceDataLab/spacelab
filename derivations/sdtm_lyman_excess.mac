@@ -1,0 +1,31 @@
+/* A measured-EUV arm: the daily excess from the Lyman-alpha composite. plans/18 Ф23.AA, candidate `lyman_alpha`
+   (Ф23.AF, idea I3 I4).
+
+   The shipped field reads F, the day before's F10.7, and Fbar81, its 81-day mean, through the excess
+   d = (F - Fbar81)/100. The candidate replaces F by Feff = Fbar81 L/Lbar81: L the Lyman-alpha composite on the
+   day before, Lbar81 its mean over the 81 days that end on the row's day. Shown here, each line printing
+   `<name>: 0`:
+     1. a proxy proportional to F10.7 on every day (L = k x) gives back F where Fbar81 is the 81-day mean of
+        the same days, so the arm changes only what L says that F10.7 does not;
+     2. the composite's units do not enter: L -> lambda L leaves Feff unchanged;
+     3. the excess is Fbar81 (L/Lbar81 - 1)/100;
+     4. a day at its own 81-day mean has no excess;
+     5. the excess's elasticity in L is Fbar81 L/(100 Lbar81), Fbar81/100 at L = Lbar81: a 1 % rise in L
+        moves d by Fbar81/10^4, as a 1 % rise of F above its mean would.
+   The saturation D tanh(d/D) is derivations/sdtm_flux_excess.mac's, unchanged.
+   derivations/sdtm_lyman_excess.gp checks 1-4 on a synthetic daily series at 60 digits.
+
+   Run: timeout --kill-after=10 300 maxima --very-quiet -Q -b derivations/sdtm_lyman_excess.mac </dev/null */
+
+ratprint : false$
+display2d : false$
+assume(Lb > 0, k > 0, lam > 0, M81 > 0)$
+
+Feff(L, Lbar, Fb) := Fb*L/Lbar$
+print("1 a proportional proxy gives back F:", ratsimp(Feff(k*F, k*M81, M81) - F))$
+print("2 the composite's units do not enter:", ratsimp(Feff(lam*L, lam*Lb, Fb) - Feff(L, Lb, Fb)))$
+print("3 the excess:", ratsimp((Feff(L, Lb, Fb) - Fb)/100 - Fb*(L/Lb - 1)/100))$
+print("4 a day at its own mean has no excess:", ratsimp(Feff(Lb, Lb, Fb) - Fb))$
+print("5 the excess's elasticity in L:",
+      ratsimp(L*diff((Feff(L, Lb, Fb) - Fb)/100, L) - Fb*L/(100*Lb))^2
+      + ratsimp(subst(L = Lb, L*diff((Feff(L, Lb, Fb) - Fb)/100, L)) - Fb/100)^2)$

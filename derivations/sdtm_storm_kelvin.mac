@@ -1,0 +1,74 @@
+/* The storm term additive in kelvins: plans/18 Ф23.AA, candidate `storm_kelvin` (F125; plans/18 R1 P1 (a)).
+
+   The shipped field puts the storm state D inside the exponent of T∞ - T0, through a = ln(1 + D/15) and
+   s = D/100, with the flux gain (F10.7a/150)^kappa on D. The candidate takes the storm drivers out of the
+   exponent and adds kelvins, with no kappa:
+     T∞ = T0 + exp(E_q) + D Theta,    Theta = sum_k theta_k Y_k over the harmonics of degree <= 1,
+   E_q the shipped exponent without its storm drivers. g = d ln rho/d T∞ is the profile's column.
+   Shown here, each line printing `<name>: 0`:
+     1. at D = 0 the candidate is the quiet field, T0 + exp(E_q);
+     2. d ln rho/d theta_k = g D Y_k, the column the fit's Jacobian writes;
+     3. d ln rho/d c = g exp(E_q) X for a quiet coefficient c of regressor X, as the shipped chain;
+     4. the response per unit of storm state is g Theta in the candidate and, at a small state, g (T_q - T0)
+        c_a/15 in the shipped exponent (c_a the coefficient of a);
+     5. so between two quiet temperatures the candidate's response ratio is the shipped one's times
+        (T_q2 - T0)/(T_q1 - T0): the exponent multiplies every storm by the quiet excess, the kelvins do not;
+     6. the shipped profile's (T_q - T0) g at 400 km is 2.59 / 2.71 / 2.68 / 2.61 at T_q = 700 / 900 / 1100 /
+        1300 K (plans/18 R1 P1 (a), checked at two decimals): flat in the flux, so the shipped storm
+        response is too;
+     7. and g(700 K)/g(1300 K), the candidate's response ratio between those two quiet temperatures, lies in
+        [2.7, 3.0] at 250, 300, 400 and 500 km (printed below; R1 rounds it to 2.8-2.9).
+   The shipped profile is derivations/sdtm_profile_identifiability.mac's, in 40-digit bfloat.
+   derivations/sdtm_storm_kelvin.gp recomputes 2 and 6-7 by central differences at 60 digits.
+
+   Run: timeout --kill-after=10 300 maxima --very-quiet -Q -b derivations/sdtm_storm_kelvin.mac </dev/null */
+
+ratprint : false$
+display2d : false$
+linel : 200$
+
+Tinf : T0 + exp(Eq) + D*(th0*Y0 + th1*Y1 + th2*Y2 + th3*Y3)$
+print("1 at D = 0 the quiet field:", ratsimp(subst(D = 0, Tinf) - (T0 + exp(Eq))))$
+gradef(L(u), Lp(u))$
+gprime : Lp(Tinf)$
+print("2 d ln rho/d theta_k = g D Y_k:", ratsimp(diff(L(Tinf), th2) - gprime*D*Y2))$
+Eq1 : c*X + rest$
+print("3 d ln rho/d c = g exp(E_q) X:",
+      ratsimp(diff(L(subst(Eq = Eq1, Tinf)), c) - subst(Eq = Eq1, gprime*exp(Eq)*X)))$
+
+shipped : T0 + exp(Eq + ca*log(1 + D/15) + cs*D/100)$
+Sship : subst(D = 0, diff(L(shipped), D))$
+Skel : diff(L(Tinf), D)$
+print("4 the responses per unit state, kelvins and shipped at a small state:",
+      ratsimp(Skel - gprime*(th0*Y0 + th1*Y1 + th2*Y2 + th3*Y3))^2
+      + ratsimp(Sship - Lp(T0 + exp(Eq))*exp(Eq)*(ca/15 + cs/100))^2)$
+print("5 their ratios between two quiet temperatures:",
+      ratsimp((g1*Th)/(g2*Th) / ((g1*(T1 - T0))/(g2*(T2 - T0))) - (T2 - T0)/(T1 - T0)))$
+
+/* The shipped profile, exact from its decimal literals as derivations/sdtm_profile_identifiability.mac. */
+fpprec : 40$
+R : 6356766$
+z0 : 120000$
+g0 : 980665/100000*(R/(R + z0))^2$
+kB : 1380649/10^29$
+amu : 166053906892/10^38$
+TB : 380$
+sgs : 3341439818644104/10^20$
+species : [[280134/10^4, 4*10^17, 0], [319988/10^4, 75*10^15, 0], [159994/10^4, 76*10^15, 0],
+           [39948/10^3, 18*10^14, 0], [40026/10^4, 34*10^12, -38/100]]$
+geo(z) := (z - z0)*(R + z0)/(R + z)$
+spart(sp, t, s, h) := block([tt : t - (t - TB)*exp(-s*h), i],
+  i : (s*h + log(tt/TB))/(s*t),
+  sp[1]*amu*sp[2]*(TB/tt)^(1 + sp[3])*exp(-sp[1]*amu*g0/kB*i))$
+lnrho(t, s, h) := log(sum(spart(species[k], t, s, h), k, 1, 5))$
+gT(t, h) := block([tv], subst(tv = t, diff(lnrho(tv, sgs, h), tv)))$
+
+h400 : geo(400000)$
+flat : map(lambda([t], bfloat((t - TB)*gT(t, h400))), [700, 900, 1100, 1300])$
+print("(T_q - T0) g at 400 km, 700 / 900 / 1100 / 1300 K:", float(flat))$
+print("6 the shipped response at 400 km is 2.59 / 2.71 / 2.68 / 2.61 at two decimals:",
+      apply("+", map(lambda([v, r], abs(round(100*v) - r)), flat, [259, 271, 268, 261])))$
+ratios : map(lambda([z], bfloat(gT(700, geo(z))/gT(1300, geo(z)))), [250000, 300000, 400000, 500000])$
+print("g(700 K)/g(1300 K) at 250 / 300 / 400 / 500 km:", float(ratios))$
+print("7 the kelvin response ratio lies in [2.7, 3.0] at every height:",
+      apply("+", map(lambda([r], if r >= 27/10 and r <= 3 then 0 else 1), ratios)))$

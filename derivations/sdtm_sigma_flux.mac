@@ -1,0 +1,26 @@
+/* A profile shape that depends on the flux: plans/18 Ф23.AA, candidate `sigma_flux` (Ф23.AB step 2, idea I3 I2).
+
+   The shipped profile has one shape sigma. The candidate makes it sigma = sigma0 (F/150)^p on each row, F the
+   81-day mean F10.7. c_sig = d ln rho/d ln sigma is derivations/sdtm_profile_identifiability.mac's column.
+   Shown here, each line printing `<name>: 0`:
+     1. p = 0 is the shipped sigma0;
+     2. d ln sigma/d ln F = p: p is the elasticity;
+     3. at F = 150 the shape is sigma0 whatever p, so sigma0 keeps its meaning;
+     4. d ln rho/d p = c_sig ln(F/150), the column the fit's difference quotient takes;
+     5. d ln rho/d sigma0 = c_sig/sigma0, the shipped column at the row's own sigma.
+   derivations/sdtm_sigma_flux.gp checks 1-5 on the shipped five-species profile by differences at 60 digits.
+
+   Run: timeout --kill-after=10 300 maxima --very-quiet -Q -b derivations/sdtm_sigma_flux.mac </dev/null */
+
+ratprint : false$
+display2d : false$
+assume(F > 0, s0 > 0)$
+
+sig : s0*(F/150)^p$
+print("1 p = 0 is the shipped sigma0:", ratsimp(subst(p = 0, sig) - s0))$
+print("2 d ln sigma/d ln F = p:", radcan(F*diff(log(sig), F) - p))$
+print("3 at F = 150 the shape is sigma0:", ratsimp(subst(F = 150, sig) - s0))$
+gradef(L(u), Lp(u))$
+csig : sig*Lp(sig)$
+print("4 d ln rho/d p = c_sig ln(F/150):", radcan(diff(L(sig), p) - csig*log(F/150)))$
+print("5 d ln rho/d sigma0 = c_sig/sigma0:", radcan(diff(L(sig), s0) - csig/s0))$

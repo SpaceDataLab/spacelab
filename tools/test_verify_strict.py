@@ -20,7 +20,7 @@ VERIFY = ROOT / "derivations" / "verify.sh"
 # Every program verify.sh tests with `have` or `command -v`, and the compiler `cc` stands for.
 ENGINES = {
     "maxima", "fricas", "gp", "gap", "octave", "python3", "cc", "gcc", "pkg-config", "gappa",
-    "fptaylor", "sollya", "cargo", "pdftotext",
+    "fptaylor", "sollya", "cargo", "pdftotext", "z3", "cvc5",
 }  # fmt: skip
 
 

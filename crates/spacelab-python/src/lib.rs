@@ -640,8 +640,22 @@ fn teme_to_itrf(
     yp_rad: f64,
     lod_seconds: f64,
 ) -> PyResult<([f64; 3], [f64; 3])> {
-    let ut1 = epoch_arg::<Ut1>(ut1_ns, "ut1_ns")?;
-    let tt = epoch_arg::<Tt>(tt_ns, "tt_ns")?;
+    teme_to_itrf_state(r_teme, v_teme, ut1_ns, tt_ns, xp_rad, yp_rad, lod_seconds)
+        .map_err(value_err)
+}
+
+/// [`teme_to_itrf`] without the interpreter.
+fn teme_to_itrf_state(
+    r_teme: [f64; 3],
+    v_teme: [f64; 3],
+    ut1_ns: i128,
+    tt_ns: i128,
+    xp_rad: f64,
+    yp_rad: f64,
+    lod_seconds: f64,
+) -> Result<([f64; 3], [f64; 3]), OutsideEpochRange> {
+    let ut1 = epoch_in::<Ut1>(ut1_ns, "ut1_ns")?;
+    let tt = epoch_in::<Tt>(tt_ns, "tt_ns")?;
     let tf = frames_teme_to_itrf(
         ut1,
         tt,
@@ -673,8 +687,35 @@ fn gcrf_to_itrf(
     dy_rad: f64,
     lod_seconds: f64,
 ) -> PyResult<([f64; 3], [f64; 3])> {
-    let ut1 = epoch_arg::<Ut1>(ut1_ns, "ut1_ns")?;
-    let tt = epoch_arg::<Tt>(tt_ns, "tt_ns")?;
+    gcrf_to_itrf_state(
+        r_gcrf,
+        v_gcrf,
+        ut1_ns,
+        tt_ns,
+        xp_rad,
+        yp_rad,
+        dx_rad,
+        dy_rad,
+        lod_seconds,
+    )
+    .map_err(value_err)
+}
+
+/// [`gcrf_to_itrf`] without the interpreter.
+#[allow(clippy::too_many_arguments)] // state, epoch on two scales, and the five EOP quantities
+fn gcrf_to_itrf_state(
+    r_gcrf: [f64; 3],
+    v_gcrf: [f64; 3],
+    ut1_ns: i128,
+    tt_ns: i128,
+    xp_rad: f64,
+    yp_rad: f64,
+    dx_rad: f64,
+    dy_rad: f64,
+    lod_seconds: f64,
+) -> Result<([f64; 3], [f64; 3]), OutsideEpochRange> {
+    let ut1 = epoch_in::<Ut1>(ut1_ns, "ut1_ns")?;
+    let tt = epoch_in::<Tt>(tt_ns, "tt_ns")?;
     let tf = frames_gcrf_to_itrf(
         ut1,
         tt,
@@ -1170,10 +1211,10 @@ fn cio_fast(
     yp_rad: f64,
     dx_rad: f64,
     dy_rad: f64,
-) -> PyResult<CioInterpolator> {
+) -> Result<CioInterpolator, OutsideEpochRange> {
     Ok(CioInterpolator::new(
-        epoch_arg(epoch_ut1_ns, "epoch_ut1_ns")?,
-        epoch_arg(epoch_tt_ns, "epoch_tt_ns")?,
+        epoch_in(epoch_ut1_ns, "epoch_ut1_ns")?,
+        epoch_in(epoch_tt_ns, "epoch_tt_ns")?,
         span,
         Angle::from_radians(xp_rad),
         Angle::from_radians(yp_rad),
@@ -1183,14 +1224,32 @@ fn cio_fast(
     ))
 }
 
-/// The epoch a caller's nanosecond count names; `ValueError` outside the range an [`Epoch`] holds,
-/// the calendar's `i32` years.
-fn epoch_arg<S: TimeScale>(ns: i128, name: &str) -> PyResult<Epoch<S>> {
-    Epoch::from_ns_since_j2000(ns).ok_or_else(|| {
-        PyValueError::new_err(format!(
-            "{name} = {ns} ns is outside the range of a {} epoch, the calendar's i32 years",
-            S::NAME
-        ))
+/// A caller's nanosecond count outside the range an [`Epoch`] holds, the calendar's `i32` years.
+/// A plain Rust error, so the functions that return it stay callable from a test binary without
+/// libpython; [`value_err`] makes it the `ValueError` a Python caller sees.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct OutsideEpochRange {
+    name: &'static str,
+    ns: i128,
+    scale: &'static str,
+}
+
+impl core::fmt::Display for OutsideEpochRange {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "{} = {} ns is outside the range of a {} epoch, the calendar's i32 years",
+            self.name, self.ns, self.scale
+        )
+    }
+}
+
+/// The epoch a caller's nanosecond count names.
+fn epoch_in<S: TimeScale>(ns: i128, name: &'static str) -> Result<Epoch<S>, OutsideEpochRange> {
+    Epoch::from_ns_since_j2000(ns).ok_or(OutsideEpochRange {
+        name,
+        ns,
+        scale: S::NAME,
     })
 }
 
@@ -1268,7 +1327,8 @@ fn propagate_geopotential_itrf_dense(
         yp_rad,
         dx_rad,
         dy_rad,
-    )?;
+    )
+    .map_err(value_err)?;
     let rotate = move |t: f64| cio.rotation_rows(t);
     let sys = Plain(Newtonian(BodyOriented { inner: geo, rotate }));
     let y0 = [r0[0], r0[1], r0[2], v0[0], v0[1], v0[2]];
@@ -1325,7 +1385,8 @@ fn propagate_j2_itrf_dense(
         yp_rad,
         dx_rad,
         dy_rad,
-    )?;
+    )
+    .map_err(value_err)?;
     let rotate = move |t: f64| cio.rotation_rows(t);
     let sys = Plain(Newtonian((
         PointMass { mu },
@@ -1399,8 +1460,8 @@ fn propagate_j2_itrf_eop_dense(
             "tt_minus_utc_s and every EOP value must be finite",
         ));
     }
-    let epoch_utc_tt = epoch_arg::<Tt>(epoch_utc_ns, "epoch_utc_ns")?;
-    let epoch_utc_ut1 = epoch_arg::<Ut1>(epoch_utc_ns, "epoch_utc_ns")?;
+    let epoch_utc_tt = epoch_in::<Tt>(epoch_utc_ns, "epoch_utc_ns").map_err(value_err)?;
+    let epoch_utc_ut1 = epoch_in::<Ut1>(epoch_utc_ns, "epoch_utc_ns").map_err(value_err)?;
     let rotate = move |t: f64| {
         let xp = lerp_at(&eop_t, &eop_xp, t);
         let yp = lerp_at(&eop_t, &eop_yp, t);
@@ -1483,18 +1544,21 @@ fn propagate_geopotential_tide_dense(
     // `rotate`), so share one grid via `Arc` — cheap-clone, and `Send`/`Sync` so `sys` still crosses
     // `Python::detach`.
     let (epoch_tt, epoch_ut1) = (
-        epoch_arg::<Tt>(epoch_tt_ns, "epoch_tt_ns")?,
-        epoch_arg::<Ut1>(epoch_ut1_ns, "epoch_ut1_ns")?,
+        epoch_in::<Tt>(epoch_tt_ns, "epoch_tt_ns").map_err(value_err)?,
+        epoch_in::<Ut1>(epoch_ut1_ns, "epoch_ut1_ns").map_err(value_err)?,
     );
-    let cio = std::sync::Arc::new(cio_fast(
-        epoch_tt_ns,
-        epoch_ut1_ns,
-        t1,
-        xp_rad,
-        yp_rad,
-        dx_rad,
-        dy_rad,
-    )?);
+    let cio = std::sync::Arc::new(
+        cio_fast(
+            epoch_tt_ns,
+            epoch_ut1_ns,
+            t1,
+            xp_rad,
+            yp_rad,
+            dx_rad,
+            dy_rad,
+        )
+        .map_err(value_err)?,
+    );
     let cio_tide = std::sync::Arc::clone(&cio);
     let rotate = move |t: f64| cio.rotation_rows(t);
     let rotate_tide = move |t: f64| cio_tide.rotation_rows(t);
@@ -1947,15 +2011,18 @@ fn propagate_drag_nrlmsise00_dense(
     tol: f64,
 ) -> PyResult<DenseEphemeris> {
     let _ = lod_seconds; // the CIO rotation is independent of LOD (it only scales the discarded ω).
-    let geodetic = geodetic_over(cio_fast(
-        epoch_tt_ns,
-        epoch_ut1_ns,
-        t1,
-        xp_rad,
-        yp_rad,
-        dx_rad,
-        dy_rad,
-    )?);
+    let geodetic = geodetic_over(
+        cio_fast(
+            epoch_tt_ns,
+            epoch_ut1_ns,
+            t1,
+            xp_rad,
+            yp_rad,
+            dx_rad,
+            dy_rad,
+        )
+        .map_err(value_err)?,
+    );
     let drag = Drag {
         ballistic_coefficient,
         earth_rotation_rate: EARTH_ROTATION_RATE,
@@ -2135,15 +2202,18 @@ fn sdtm_drag_dense(
     [xp_rad, yp_rad, dx_rad, dy_rad]: [f64; 4],
     tol: f64,
 ) -> PyResult<DenseEphemeris> {
-    let geodetic = geodetic_over(cio_fast(
-        epoch_tt_ns,
-        epoch_ut1_ns,
-        t1,
-        xp_rad,
-        yp_rad,
-        dx_rad,
-        dy_rad,
-    )?);
+    let geodetic = geodetic_over(
+        cio_fast(
+            epoch_tt_ns,
+            epoch_ut1_ns,
+            t1,
+            xp_rad,
+            yp_rad,
+            dx_rad,
+            dy_rad,
+        )
+        .map_err(value_err)?,
+    );
     let drag = Drag {
         ballistic_coefficient: arc.ballistic_coefficient,
         earth_rotation_rate: EARTH_ROTATION_RATE,
@@ -9804,12 +9874,49 @@ mod tests {
     /// the rigorous CIO chain and the GMST-only TEME chain are kilometres apart on the same numbers,
     /// which is what says the two bindings are not one code path with two names.
     #[test]
+    fn the_frame_bindings_refuse_an_epoch_outside_the_range_at_both_ends() {
+        let (r, v) = ([7_000e3, 0.0, 0.0], [0.0, 7.5e3, 0.0]);
+        let below = Epoch::<Ut1>::MIN.ns_since_j2000() - 1;
+        let above = Epoch::<Tt>::MAX.ns_since_j2000() + 1;
+        assert_eq!(
+            teme_to_itrf_state(r, v, below, 0, 0.0, 0.0, 0.0),
+            Err(OutsideEpochRange {
+                name: "ut1_ns",
+                ns: below,
+                scale: Ut1::NAME
+            })
+        );
+        assert_eq!(
+            gcrf_to_itrf_state(r, v, 0, above, 0.0, 0.0, 0.0, 0.0, 0.0),
+            Err(OutsideEpochRange {
+                name: "tt_ns",
+                ns: above,
+                scale: Tt::NAME
+            })
+        );
+        assert!(
+            teme_to_itrf_state(
+                r,
+                v,
+                below + 1,
+                Epoch::<Tt>::MAX.ns_since_j2000(),
+                0.0,
+                0.0,
+                0.0
+            )
+            .is_ok()
+        );
+        assert!(cio_fast(above, 0, 60.0, 0.0, 0.0, 0.0, 0.0).is_err());
+        assert!(cio_fast(0, below, 60.0, 0.0, 0.0, 0.0, 0.0).is_err());
+    }
+
+    #[test]
     fn the_frame_bindings_rotate_the_state_the_way_their_crate_transforms_do() {
         let (r, v) = ([7_000e3, 1_200e3, -900e3], [1.0e3, 7.0e3, 0.5e3]);
         let (ut1_ns, tt_ns) = (631_152_000_000_000_000_i128, 631_152_069_184_000_000_i128);
         let (xp, yp, lod) = (1.2e-6, -0.8e-6, 1e-3);
 
-        let (r_teme, v_teme) = teme_to_itrf(r, v, ut1_ns, tt_ns, xp, yp, lod).unwrap();
+        let (r_teme, v_teme) = teme_to_itrf_state(r, v, ut1_ns, tt_ns, xp, yp, lod).unwrap();
         let tf = frames_teme_to_itrf(
             Epoch::<Ut1>::from_ns_since_j2000(ut1_ns).unwrap(),
             Epoch::<Tt>::from_ns_since_j2000(tt_ns).unwrap(),
@@ -9824,7 +9931,8 @@ mod tests {
             "teme_to_itrf is not the crate transform"
         );
 
-        let (r_gcrf, v_gcrf) = gcrf_to_itrf(r, v, ut1_ns, tt_ns, xp, yp, 1e-9, -2e-9, lod).unwrap();
+        let (r_gcrf, v_gcrf) =
+            gcrf_to_itrf_state(r, v, ut1_ns, tt_ns, xp, yp, 1e-9, -2e-9, lod).unwrap();
         let tf = frames_gcrf_to_itrf(
             Epoch::<Ut1>::from_ns_since_j2000(ut1_ns).unwrap(),
             Epoch::<Tt>::from_ns_since_j2000(tt_ns).unwrap(),
@@ -9861,7 +9969,8 @@ mod tests {
         // Half a sidereal day of UT1 turns the Earth-fixed position most of the way round: the mean
         // sidereal day is 86 164.090 530 833 s, so half of it is 43 082.045 265 417 s.
         let half_day_ns = 43_082_045_265_417_i128;
-        let (turned, _) = teme_to_itrf(r, v, ut1_ns + half_day_ns, tt_ns, xp, yp, lod).unwrap();
+        let (turned, _) =
+            teme_to_itrf_state(r, v, ut1_ns + half_day_ns, tt_ns, xp, yp, lod).unwrap();
         let dot = turned[0] * r_teme[0] + turned[1] * r_teme[1] + turned[2] * r_teme[2];
         assert!(
             dot < -0.5 * norm(r) * norm(r),
@@ -9870,7 +9979,7 @@ mod tests {
         );
 
         // 0.25 arcsec of polar motion is metres on the ground, and it has to reach the result.
-        let (unpolar, _) = teme_to_itrf(r, v, ut1_ns, tt_ns, 0.0, 0.0, lod).unwrap();
+        let (unpolar, _) = teme_to_itrf_state(r, v, ut1_ns, tt_ns, 0.0, 0.0, lod).unwrap();
         let shift = norm([
             unpolar[0] - r_teme[0],
             unpolar[1] - r_teme[1],

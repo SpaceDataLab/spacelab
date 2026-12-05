@@ -10296,12 +10296,12 @@ every fold read the measured indices.
 
 Run (results stay under `data/validation/sdtm-eval/`, never committed):
 
-    uv run --no-project --with numpy --with pandas --with scipy python -I tools/evaluate-sdtm.py run --kind origin
-    uv run --no-project --with numpy --with pandas --with scipy python -I tools/evaluate-sdtm.py summary --field default
-    uv run --no-project --with numpy --with pandas --with scipy python -I tools/cluster-intervals.py --kind family --against no_gain
-    uv run --no-project --with numpy --with pandas --with scipy python -I tools/fit-sdtm-corpus.py --fit-sigma --cooling \
+    uv run --project tools --locked python -I tools/evaluate-sdtm.py run --kind origin
+    uv run --project tools --locked python -I tools/evaluate-sdtm.py summary --field default
+    uv run --project tools --locked python -I tools/cluster-intervals.py --kind family --against no_gain
+    uv run --project tools --locked python -I tools/fit-sdtm-corpus.py --fit-sigma --cooling \
       --excess-saturation fit --storm-gain input-power --caps storm-log1-lin --storms --folds CHAMP --storm-table CHAMP.csv
-    uv run --no-project --with numpy --with pandas --with scipy python -I tools/cluster-intervals.py --phases CHAMP.csv ...
+    uv run --project tools --locked python -I tools/cluster-intervals.py --phases CHAMP.csv ...
 
 ### 10.37 Lifetime on real re-entries, under the measured Sun and under a guessed one (Ф23.F)
 
@@ -10493,8 +10493,8 @@ section and five hypotheses with their decision rules, fixed before the first bl
 
 Run (results stay under `data/`, never committed):
 
-    uv run --no-project --with numpy --with pandas --with scipy python -I tools/evaluate-sdtm.py splits
-    uv run --no-project --with numpy --with pandas --with scipy python -I tools/evaluate-sdtm.py run --kind frozen [--field solar_wind]
+    uv run --project tools --locked python -I tools/evaluate-sdtm.py splits
+    uv run --project tools --locked python -I tools/evaluate-sdtm.py run --kind frozen [--field solar_wind]
 
 ---
 
@@ -10639,8 +10639,8 @@ before the run; no other cut was tried.
 
 Run (reads the family folds; results stay under `data/validation/sdtm-eval/`, never committed):
 
-    uv run --no-project --with numpy --with pandas --with scipy python -I tools/evaluate-sdtm.py run --kind family
-    uv run --no-project --with numpy --with pandas --with scipy python -I tools/residual-maps.py
+    uv run --project tools --locked python -I tools/evaluate-sdtm.py run --kind family
+    uv run --project tools --locked python -I tools/residual-maps.py
 
 ### 10.41 The nitric-oxide step against its exact solution, on every storm (Ф23.Q)
 
@@ -10692,7 +10692,7 @@ than §10.40's, which starts at the first row.
 
 Run:
 
-    uv run --no-project --with numpy --with pandas --with scipy python -I tools/no-step-accuracy.py
+    uv run --project tools --locked python -I tools/no-step-accuracy.py
 
 ### 10.42 Composition: the column O/N₂ against GOLD, the local O/N₂ against TianMu-1 (Ф23.P)
 
@@ -10805,13 +10805,13 @@ after Ф30.F.
 
 Run:
 
-    tools/fetch-gold-on2.sh < <(uv run --no-project --python 3.13 --with numpy --with pandas --with scipy --with h5py python -I tools/column-on2.py days)
-    uv run --no-project --python 3.13 --with numpy --with pandas --with scipy --with h5py python -I tools/column-on2.py points
+    tools/fetch-gold-on2.sh < <(uv run --project tools --locked python -I tools/column-on2.py days)
+    uv run --project tools --locked python -I tools/column-on2.py points
     target/release/examples/column_on2 data/validation/density/SW-All.csv < data/validation/gold-on2/pixels.in > data/validation/gold-on2/pixels.out
-    uv run --no-project --python 3.13 --with numpy --with pandas --with scipy --with h5py python -I tools/column-on2.py score
-    uv run --no-project --with numpy --with pandas --with scipy python -I tools/tianmu-on2.py points
+    uv run --project tools --locked python -I tools/column-on2.py score
+    uv run --project tools --locked python -I tools/tianmu-on2.py points
     for h in 520 545; do target/release/examples/column_on2 --local $h data/validation/density/SW-All.csv < data/validation/tianmu-ngms/points.in > data/validation/tianmu-ngms/points-$h.out; done
-    uv run --no-project --with numpy --with pandas --with scipy python -I tools/tianmu-on2.py score
+    uv run --project tools --locked python -I tools/tianmu-on2.py score
 
 ### 10.43 Spheres by era: ODERACS in 1994–1996, ANDE in 2007–2010 (Ф23.U)
 
@@ -10970,10 +10970,10 @@ Run (each fold is resumable; results stay under `data/validation/sdtm-eval/`):
 
     for f in bates harmonics instant first_order two_constant nitric no_gain default solar_wind; do
       for k in family storm; do
-        uv run --no-project --with numpy --with pandas --with scipy python -I tools/evaluate-sdtm.py run --kind $k --field $f
+        uv run --project tools --locked python -I tools/evaluate-sdtm.py run --kind $k --field $f
       done
     done
-    uv run --no-project --with numpy --with pandas --with scipy python -I tools/ablation-table.py
+    uv run --project tools --locked python -I tools/ablation-table.py
 
 ---
 
@@ -11089,14 +11089,14 @@ answers on the refused rows were a median 36 times the measured density: GOCE 30
 Run (results stay under `data/validation/sdtm-eval/`):
 
     for f in CHAMP GOCE GRACE GRACE-FO Swarm; do
-      uv run --no-project --with numpy --with pandas --with scipy python -I tools/evaluate-sdtm.py run --kind family --field no_scales --only family-$f
+      uv run --project tools --locked python -I tools/evaluate-sdtm.py run --kind family --field no_scales --only family-$f
     done
     uv run --no-project --with numpy --with scipy python -I tools/satellite-scale.py [--field no_scales]
-    uv run --no-project --with numpy --with pandas python -I tools/density-versions.py --sat GC --old v02 --new v02c
-    uv run --no-project --with numpy --with pandas python -I tools/corpus-variant.py --sat GC --version v02 --out corpus-gc-v02
+    uv run --project tools --locked python -I tools/density-versions.py --sat GC --old v02 --new v02c
+    uv run --project tools --locked python -I tools/corpus-variant.py --sat GC --version v02 --out corpus-gc-v02
     # then the five family folds with --field gc_v02, and tools/satellite-scale.py --field gc_v02
-    uv run --no-project --with numpy --with pandas --with scipy python -I tools/low-flux-level.py --fields default gc_v02
-    uv run --no-project --with numpy --with pandas --with scipy python -I tools/ablation-table.py
+    uv run --project tools --locked python -I tools/low-flux-level.py --fields default gc_v02
+    uv run --project tools --locked python -I tools/ablation-table.py
 
 ### 10.46 The post-storm drop: four rivals, held out (Ф23.J)
 
@@ -11193,14 +11193,14 @@ still moves it up by 0.1 to 0.9 points in every bin.
 Run (the harness folds stay under `data/validation/sdtm-eval/`):
 
     for f in composition delta linear nitric_flux nitric_flux_wang; do for s in CHAMP GOCE GRACE GRACE-FO Swarm; do
-      uv run --no-project --with numpy --with pandas --with scipy python -I tools/evaluate-sdtm.py run --kind family --field $f --only family-$s
+      uv run --project tools --locked python -I tools/evaluate-sdtm.py run --kind family --field $f --only family-$s
     done; done
     # the eleven storm-out folds: --kind storm --field F --only storm-..., for composition, nitric_flux and nitric_flux_wang
     for r in composition nitric_flux nitric_flux_wang; do
-      uv run --no-project --with numpy --with pandas --with scipy python -I tools/fit-sdtm-corpus.py --fit-sigma --cooling \
+      uv run --project tools --locked python -I tools/fit-sdtm-corpus.py --fit-sigma --cooling \
         --excess-saturation fit --storm-gain input-power --caps storm-log1-lin --storms --storm-table $r.csv --rival $r
     done
-    uv run --no-project --with numpy --with pandas --with scipy python -I tools/ablation-table.py
+    uv run --project tools --locked python -I tools/ablation-table.py
 
 ### 10.47 Thinning: the fit at 10 min, 30 min and 2 h (Ф30.E)
 
@@ -11259,11 +11259,11 @@ changes.
 Run (results stay under `data/validation/sdtm-eval/thinning/`):
 
     for k in 5 15 60; do for f in CHAMP GOCE GRACE GRACE-FO Swarm; do
-      uv run --no-project --with numpy --with pandas --with scipy python -I tools/fit-sdtm-corpus.py --fit-sigma --cooling \
+      uv run --project tools --locked python -I tools/fit-sdtm-corpus.py --fit-sigma --cooling \
         --excess-saturation fit --storm-gain input-power --caps storm-log1-lin --step $k --score-step 60 --storms \
         --folds $f --storm-table data/validation/sdtm-eval/thinning/step$k-$f.csv > data/validation/sdtm-eval/thinning/step$k-$f.log
     done; done
-    uv run --no-project --with numpy --with pandas python -I tools/thinning-table.py
+    uv run --project tools --locked python -I tools/thinning-table.py
 
 ### 10.48 The daily flux's memory (Ф23.L)
 
@@ -11371,11 +11371,11 @@ Gannon main phase at 2.19 and 2.27. Neither of the two misses with the model bel
 Run (the harness folds stay under `data/validation/sdtm-eval/`):
 
     for f in flux_memory flux_memory_fit; do for s in CHAMP GOCE GRACE GRACE-FO Swarm; do
-      uv run --no-project --with numpy --with pandas --with scipy python -I tools/evaluate-sdtm.py run --kind family --field $f --only family-$s
+      uv run --project tools --locked python -I tools/evaluate-sdtm.py run --kind family --field $f --only family-$s
     done; done
     # the eleven storm-out folds: --kind storm --field F --only storm-...
-    uv run --no-project --with numpy --with pandas --with scipy python -I tools/regime-coverage.py --fields default flux_memory flux_memory_fit
-    uv run --no-project --with numpy --with pandas --with scipy python -I tools/ablation-table.py
+    uv run --project tools --locked python -I tools/regime-coverage.py --fields default flux_memory flux_memory_fit
+    uv run --project tools --locked python -I tools/ablation-table.py
     # the split (Ф23.Z): the shipped field's storm tables, one family held out each, then pooled
     for s in CHAMP GOCE GRACE GRACE-FO Swarm; do
       uv run --project tools --locked python -I tools/fit-sdtm-corpus.py --fit-sigma --cooling --excess-saturation fit \
@@ -11471,12 +11471,12 @@ rows, the smoothing shifts or the winter excess. The first run's values, where t
 Run (the harness folds stay under `data/validation/sdtm-eval/`):
 
     for f in degree3 boundary_latitude flux_latitude flux_boundary_latitude no_swarm; do for s in CHAMP GOCE GRACE GRACE-FO Swarm; do
-      uv run --no-project --with numpy --with pandas --with scipy python -I tools/evaluate-sdtm.py run --kind family --field $f --only family-$s
+      uv run --project tools --locked python -I tools/evaluate-sdtm.py run --kind family --field $f --only family-$s
     done; done
-    uv run --no-project --with numpy --with pandas --with scipy python -I tools/latitude-contrast.py \
+    uv run --project tools --locked python -I tools/latitude-contrast.py \
       --fields default degree3 boundary_latitude flux_latitude flux_boundary_latitude no_swarm
-    uv run --no-project --with numpy --with pandas --with scipy python -I tools/latitude-contrast.py --smoothing 10 20 40
-    uv run --no-project --with numpy --with pandas --with scipy python -I tools/ablation-table.py
+    uv run --project tools --locked python -I tools/latitude-contrast.py --smoothing 10 20 40
+    uv run --project tools --locked python -I tools/ablation-table.py
 
 ### 10.50 Uncertainty beyond six bins (Ф30.I)
 
@@ -11553,7 +11553,7 @@ Findings:
 
 Run:
 
-    uv run --no-project --with numpy --with pandas --with scipy python -I tools/uncertainty-scores.py
+    uv run --project tools --locked python -I tools/uncertainty-scores.py
 
 ### 10.51 Other benchmarks' cases: STORM-AI and AETHER-P3 (Ф25.E)
 
@@ -11693,13 +11693,13 @@ Findings:
 Run:
 
     tools/fetch-storm-ai.sh
-    uv run --no-project --with numpy --with pandas --with scipy python -I tools/benchmark-splits.py storm-ai-manifest data/validation/storm-ai
-    uv run --no-project --with numpy --with pandas --with scipy python -I tools/benchmark-splits.py aether-manifest
-    uv run --no-project --with numpy --with pandas --with scipy python -I tools/evaluate-sdtm.py run --kind windows
-    uv run --no-project --with numpy --with pandas --with scipy python -I tools/benchmark-splits.py score storm-ai
-    uv run --no-project --with numpy --with pandas --with scipy python -I tools/benchmark-splits.py table storm-ai
-    uv run --no-project --with numpy --with pandas --with scipy python -I tools/benchmark-splits.py score aether-p3
-    uv run --no-project --with numpy --with pandas --with scipy python -I tools/benchmark-splits.py table aether-p3
+    uv run --project tools --locked python -I tools/benchmark-splits.py storm-ai-manifest data/validation/storm-ai
+    uv run --project tools --locked python -I tools/benchmark-splits.py aether-manifest
+    uv run --project tools --locked python -I tools/evaluate-sdtm.py run --kind windows
+    uv run --project tools --locked python -I tools/benchmark-splits.py score storm-ai
+    uv run --project tools --locked python -I tools/benchmark-splits.py table storm-ai
+    uv run --project tools --locked python -I tools/benchmark-splits.py score aether-p3
+    uv run --project tools --locked python -I tools/benchmark-splits.py table aether-p3
 
 The archives, the targets and the scores stay under `data/`, which is never committed.
 
@@ -11748,8 +11748,8 @@ reading changes.
 
 Run:
 
-    uv run --no-project --with numpy --with pandas --with scipy python -I tools/evaluate-sdtm.py run --kind family --field ap60
-    uv run --no-project --with numpy --with pandas --with scipy python -I tools/hpo-driver-table.py
+    uv run --project tools --locked python -I tools/evaluate-sdtm.py run --kind family --field ap60
+    uv run --project tools --locked python -I tools/hpo-driver-table.py
 
 ### 10.53 The numbers rerun under pinned versions (Ф30.K)
 
@@ -13082,7 +13082,7 @@ The oracle-generating code is vendored so every number here is regenerable:
 
   ```bash
   cargo build -p spacelab-propagation --release --example nrlmsise00_rows
-  uv run --no-project --with numpy --with pandas --with scipy python -I tools/fit-sdtm-corpus.py \
+  uv run --project tools --locked python -I tools/fit-sdtm-corpus.py \
       --fit-sigma --cooling --emit
   ```
 

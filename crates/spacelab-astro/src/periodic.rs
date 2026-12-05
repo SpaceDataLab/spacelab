@@ -183,6 +183,24 @@ pub struct PeriodicOrbit {
 /// L1 needs 36 steps, and the periods it does return stop tracking the family.
 ///
 /// Returns `None` if `li` is not `0` or `1`, or if the shooting does not converge.
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_astro::{Cr3bp, lyapunov_orbit, monodromy};
+/// # use spacelab_core::Vec3;
+/// let sys = Cr3bp::EARTH_MOON;
+/// let orbit = lyapunov_orbit(sys, 0, 0.01).expect("inside the working range");
+/// let s = orbit.state; // crosses the x axis perpendicularly, in the plane
+/// assert_eq!([s[1], s[2], s[3], s[5]], [0.0; 4]);
+/// // One period carries a periodic orbit's flow direction f onto itself: M·f = f.
+/// let a = sys.acceleration(Vec3::new(s[0], s[1], s[2]), Vec3::new(s[3], s[4], s[5]));
+/// let f = [s[3], s[4], s[5], a.x, a.y, a.z];
+/// let m = monodromy(sys, &orbit, true);
+/// let norm = |x: [f64; 6]| x.iter().map(|c| c * c).sum::<f64>().sqrt();
+/// let mf: [f64; 6] = core::array::from_fn(|i| (0..6).map(|j| m[i][j] * f[j]).sum::<f64>() - f[i]);
+/// assert!(norm(mf) < 1e-8 * norm(f));
+/// ```
 #[must_use]
 pub fn lyapunov_orbit(sys: Cr3bp, li: usize, x_amplitude: f64) -> Option<PeriodicOrbit> {
     lyapunov_shoot(sys, li, x_amplitude).map(|(orbit, _)| orbit)

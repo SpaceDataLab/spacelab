@@ -127,6 +127,20 @@ pub struct MinEnergyTransfer {
 ///
 /// Positions/velocities are the caller's consistent units; the optimal control at time `t` is
 /// `u(t) = −λ_v(t)`, obtained by integrating [`optimal_control_at`] from `initial_costate`.
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_astro::{min_energy_transfer, optimal_control_at};
+/// // At μ = 0 this is the double integrator: rest to rest over a distance d in time T takes
+/// // u(t) = (6d/T²)(1 − 2t/T) and costs ½∫|u|² dt = 6d²/T³ — here d = T = 1.
+/// let (r0, rf, rest) = ([1.0, 0.0, 0.0], [2.0, 0.0, 0.0], [0.0; 3]);
+/// let sol = min_energy_transfer(r0, rest, rf, rest, 0.0, 1.0);
+/// assert!(sol.converged);
+/// assert!((sol.energy_cost - 6.0).abs() < 1e-9);
+/// let u0 = optimal_control_at(r0, rest, sol.initial_costate, 0.0, 0.0);
+/// assert!((u0[0] - 6.0).abs() < 1e-8 && u0[1].abs() < 1e-12 && u0[2].abs() < 1e-12);
+/// ```
 #[must_use]
 pub fn min_energy_transfer(
     r0: [f64; 3],

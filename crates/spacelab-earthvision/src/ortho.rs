@@ -176,6 +176,39 @@ pub fn orthorectify(
 /// pierces the DEM surface, searched over heights `[h_min, h_max]` by bisection. `None` if the ray does
 /// not cross the surface within that height bracket (the pixel looks off the DEM, or the bracket is too
 /// narrow). Increasing `h` must place the ray *above* the surface (`h_max` high, `h_min` low).
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_earthvision::RationalPolynomialCamera;
+/// # let (mut line_num, mut samp_num, mut den) = ([0.0; 20], [0.0; 20], [0.0; 20]);
+/// # (line_num[2], line_num[8]) = (-1.0, 0.02);
+/// # (samp_num[1], samp_num[3], samp_num[4]) = (1.0, 0.01, 0.03);
+/// # den[0] = 1.0;
+/// # let rpc = RationalPolynomialCamera {
+/// #     line_offset: 5_000.0, line_scale: 5_000.0, samp_offset: 6_000.0, samp_scale: 6_000.0,
+/// #     lat_offset: 43.6, lat_scale: 0.05, lon_offset: 1.44, lon_scale: 0.06,
+/// #     height_offset: 200.0, height_scale: 500.0,
+/// #     line_num, line_den: den, samp_num, samp_den: den,
+/// # };
+/// # use spacelab_earthvision::{DemGrid, orthorectify_point, ray_dem_intersection};
+/// # use spacelab_earthvision::sample_bilinear;
+/// // `rpc` is the camera of the `RationalPolynomialCamera` example; the terrain is flat at 350 m.
+/// let dem = DemGrid {
+///     min_lat: 43.5, min_lon: 1.3, d_lat: 0.05, d_lon: 0.05,
+///     rows: 5, cols: 6, heights: vec![350.0; 30],
+/// };
+/// // A map point projects where the RPC puts it at the terrain height ...
+/// let (row, col) = orthorectify_point(&rpc, &dem, 43.62, 1.41);
+/// assert_eq!((row, col), rpc.forward(43.62, 1.41, 350.0));
+/// // ... and that pixel's line of sight pierces the DEM at the map point.
+/// let pierce = ray_dem_intersection(&rpc, &dem, row, col, 0.0, 1_000.0);
+/// let (lat, lon, h) = pierce.expect("the ray crosses the terrain");
+/// assert!((lat - 43.62).abs() < 1e-9 && (lon - 1.41).abs() < 1e-9 && (h - 350.0).abs() < 1e-5);
+/// // Bilinear sampling reproduces an affine image, here 2·row + col on a 3 × 4 grid, exactly.
+/// let image: Vec<f64> = (0..12).map(|i| 2.0 * (i / 4) as f64 + (i % 4) as f64).collect();
+/// assert_eq!(sample_bilinear(&image, 3, 4, 1.25, 2.5), Some(5.0));
+/// ```
 #[must_use]
 pub fn ray_dem_intersection(
     rpc: &RationalPolynomialCamera,

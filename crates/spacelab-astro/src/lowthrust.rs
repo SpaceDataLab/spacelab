@@ -57,6 +57,20 @@ pub fn acceleration(r: Vec3, v: Vec3, mu: f64, thrust_accel: f64, steering: Stee
 
 /// Propagate `(r, v)` under two-body gravity plus a constant-magnitude low thrust for time `dt`, in
 /// `steps` fixed RK4 steps. Returns the final `(r, v)`.
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_astro::{Steering, propagate_lowthrust};
+/// # use spacelab_core::Vec3;
+/// // With μ = 0 and a fixed inertial thrust direction û the motion is uniform acceleration,
+/// // r(t) = r₀ + v₀t + ½a_T t²û — a quadratic in t, which RK4 integrates exactly.
+/// let (r0, v0, a_t, t) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0), 0.1, 2.0);
+/// let up = Steering::Inertial(Vec3::new(0.0, 0.0, 2.0)); // normalised to ẑ
+/// let (r, v) = propagate_lowthrust(r0, v0, 0.0, a_t, up, t, 10);
+/// assert!((r - Vec3::new(1.0, 2.0, 0.5 * a_t * t * t)).norm() < 1e-14);
+/// assert!((v - Vec3::new(0.0, 1.0, a_t * t)).norm() < 1e-14);
+/// ```
 #[must_use]
 pub fn propagate_lowthrust(
     r: Vec3,

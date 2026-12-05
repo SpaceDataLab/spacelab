@@ -325,6 +325,31 @@ fn fit_edge_line(image: &Image, config: &EdgeConfig) -> Result<(f64, f64, f64), 
 ///
 /// Any of [`EdgeError`] — the patch-rejection tests are run before the measurement, because each one
 /// of them is a way to get a confident wrong answer.
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_earthvision::Image;
+/// # use spacelab_earthvision::image_quality::{EdgeConfig, analyse_slanted_edge};
+/// use core::f64::consts::{PI, SQRT_2};
+/// // An edge blurred by a Gaussian PSF of σ = 0.8 px, leaning 0.1234 px per row (about 7°).
+/// let (h, w, sigma) = (64, 48, 0.8);
+/// let data: Vec<f64> = (0..h * w)
+///     .map(|i| {
+///         let edge = 24.0 + 0.1234 * ((i / w) as f64 - 32.0);
+///         0.5 * (1.0 + libm::erf(((i % w) as f64 - edge) / (sigma * SQRT_2)))
+///     })
+///     .collect();
+/// let edge = analyse_slanted_edge(&Image { data: &data, h, w }, &EdgeConfig::default())?;
+/// // The MTF is 1 at zero frequency and the Gaussian's exp(−2π²σ²f²) elsewhere, to the sampling's
+/// // 1 %.
+/// assert!((edge.mtf(0.0) - 1.0).abs() < 1e-12);
+/// let f = 0.25;
+/// assert!((edge.mtf(f) - (-2.0 * PI * PI * sigma * sigma * f * f).exp()).abs() < 0.01);
+/// // RER, the ESF's rise across one pixel, is erf(1/(2√2·σ)) for a Gaussian.
+/// assert!((edge.rer() - libm::erf(0.5 / (sigma * SQRT_2))).abs() < 0.01);
+/// # Ok::<(), spacelab_earthvision::image_quality::EdgeError>(())
+/// ```
 pub fn analyse_slanted_edge(image: &Image, config: &EdgeConfig) -> Result<SlantedEdge, EdgeError> {
     let (h, w) = (image.h, image.w);
     let (intercept, slope, angle_degrees) = fit_edge_line(image, config)?;

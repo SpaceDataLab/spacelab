@@ -169,6 +169,24 @@ impl<'a> KDistribution<'a> {
 /// Callers that cannot afford the product for such a channel have to say so with a measured pruning
 /// error; this function does not prune, because a silent cap on the terms is indistinguishable in the
 /// output from a band that was never there.
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_earthvision::{KDistribution, gas_optical_depths};
+/// // One term is a grey absorber: Beer–Lambert, T = exp(−k·u·m) over air mass m.
+/// let grey = [(1.0, 0.2)];
+/// let gas = KDistribution::new(&grey, 1.5)?;
+/// assert!((gas.transmittance(2.0) - (-0.2f64 * 1.5 * 2.0).exp()).abs() < 1e-15);
+/// // Combined, weights multiply and depths add: the vertical transmittance is the product.
+/// let band = [(0.25, 0.0), (0.75, 1.0)];
+/// let other = KDistribution::new(&band, 0.4)?;
+/// let terms = gas_optical_depths(&[gas, other]);
+/// assert!((terms.iter().map(|(w, _)| w).sum::<f64>() - 1.0).abs() < 1e-15);
+/// let t: f64 = terms.iter().map(|(w, tau)| w * (-tau).exp()).sum();
+/// assert!((t - gas.transmittance(1.0) * other.transmittance(1.0)).abs() < 1e-15);
+/// # Ok::<(), spacelab_earthvision::GasError>(())
+/// ```
 #[must_use]
 pub fn gas_optical_depths(gases: &[KDistribution<'_>]) -> Vec<(f64, f64)> {
     let mut terms = Vec::from([(1.0, 0.0)]);

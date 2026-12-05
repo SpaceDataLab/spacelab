@@ -75,6 +75,26 @@ pub struct BPlane {
 /// The B-plane parameters of a planetocentric hyperbolic state `(r, v)` under `mu`, resolved against
 /// a reference direction `reference_north` (e.g. the pole `ẑ`). Returns `None` if the state is not
 /// hyperbolic (`e ≤ 1`) or the asymptote is parallel to the reference.
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_astro::{b_plane, hyperbolic_arc, sphere_of_influence};
+/// # use spacelab_core::Vec3;
+/// use core::f64::consts::FRAC_PI_3;
+/// // μ = 1, r_p = 1, v∞ = 1: e = 1 + r_p v∞²/μ = 2, v_p = √(v∞² + 2μ/r_p) = √3, and the turn
+/// // angle 2·asin(1/e) = π/3.
+/// let s3 = 3f64.sqrt();
+/// let arc = hyperbolic_arc(1.0, 1.0, 1.0);
+/// assert!((arc.eccentricity - 2.0).abs() < 1e-15 && (arc.periapsis_speed - s3).abs() < 1e-15);
+/// assert!((arc.turn_angle - FRAC_PI_3).abs() < 1e-15);
+/// // From its periapsis, the impact parameter is |a|√(e² − 1) = h/v∞ = √3, in the orbit plane.
+/// let north = Vec3::new(0.0, 0.0, 1.0);
+/// let b = b_plane(Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, s3, 0.0), 1.0, north).expect("e > 1");
+/// assert!((b.b_magnitude - s3).abs() < 1e-14 && b.b_dot_r.abs() < 1e-14);
+/// // Laplace's sphere of influence a·(m/M)^(2/5): a mass ratio 1e-5 gives a/100.
+/// assert!((sphere_of_influence(1.0, 1e-5) - 0.01).abs() < 1e-16);
+/// ```
 #[must_use]
 pub fn b_plane(r: Vec3, v: Vec3, mu: f64, reference_north: Vec3) -> Option<BPlane> {
     let rn = r.norm();

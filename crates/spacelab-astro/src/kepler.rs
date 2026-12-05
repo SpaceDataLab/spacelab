@@ -380,6 +380,23 @@ fn universal_anomaly_from(
 /// against exact periodicity and pins it to a small multiple of the floor. Callers needing better
 /// over long spans must carry the epoch in something wider than one double, not ask this function
 /// for more.
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_astro::propagate;
+/// # use spacelab_core::Vec3;
+/// // The hyperbola μ = 1, a = −1, e = 2: periapsis r_p = a(1 − e) = 1, speed √(μ(1 + e)/r_p) = √3.
+/// let s3 = 3f64.sqrt();
+/// // To true anomaly 90°: tanh(F/2) = √((e − 1)/(e + 1))·tan 45° gives F = ln(2 + √3),
+/// // sinh F = √3, and the hyperbolic Kepler equation t = e sinh F − F.
+/// let t = 2.0 * s3 - (2.0 + s3).ln();
+/// let (r, v) = propagate(Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, s3, 0.0), 1.0, t)?;
+/// // There r = p = a(1 − e²) = 3 and v = √(μ/p)·(−sin ν, e + cos ν).
+/// assert!((r - Vec3::new(0.0, 3.0, 0.0)).norm() < 1e-13);
+/// assert!((v - Vec3::new(-1.0 / s3, 2.0 / s3, 0.0)).norm() < 1e-13);
+/// # Ok::<(), spacelab_astro::KeplerError>(())
+/// ```
 pub fn propagate(r: Vec3, v: Vec3, mu: f64, dt: f64) -> Result<(Vec3, Vec3), KeplerError> {
     let r0 = r.norm();
     let v0 = v.norm();

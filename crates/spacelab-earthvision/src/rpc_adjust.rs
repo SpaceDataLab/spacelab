@@ -157,6 +157,37 @@ fn fit_axis(design: &[[f64; 3]], targets: &[f64]) -> [f64; 3] {
 /// # Panics
 ///
 /// If `gcps` is empty.
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_earthvision::RationalPolynomialCamera;
+/// # let (mut line_num, mut samp_num, mut den) = ([0.0; 20], [0.0; 20], [0.0; 20]);
+/// # (line_num[2], line_num[8]) = (-1.0, 0.02);
+/// # (samp_num[1], samp_num[3], samp_num[4]) = (1.0, 0.01, 0.03);
+/// # den[0] = 1.0;
+/// # let rpc = RationalPolynomialCamera {
+/// #     line_offset: 5_000.0, line_scale: 5_000.0, samp_offset: 6_000.0, samp_scale: 6_000.0,
+/// #     lat_offset: 43.6, lat_scale: 0.05, lon_offset: 1.44, lon_scale: 0.06,
+/// #     height_offset: 200.0, height_scale: 500.0,
+/// #     line_num, line_den: den, samp_num, samp_den: den,
+/// # };
+/// # use spacelab_earthvision::{AdjustmentModel, GroundControlPoint};
+/// # use spacelab_earthvision::{adjustment_residual_rms, estimate_adjustment};
+/// // Control points measured with a constant image bias of (+3.5, −2.0) pixels against `rpc`.
+/// let gcp = |latitude: f64, longitude: f64, height: f64| {
+///     let (row, col) = rpc.forward(latitude, longitude, height);
+///     GroundControlPoint { latitude, longitude, height, row: row + 3.5, col: col - 2.0 }
+/// };
+/// let gcps = [gcp(43.58, 1.42, 150.0), gcp(43.63, 1.47, 400.0), gcp(43.61, 1.40, 250.0)];
+/// // The shift model recovers the bias and leaves no residual ...
+/// let shift = estimate_adjustment(&rpc, &gcps, AdjustmentModel::Shift);
+/// assert!((shift.row[0] - 3.5).abs() < 1e-9 && (shift.col[0] + 2.0).abs() < 1e-9);
+/// assert!(adjustment_residual_rms(&rpc, &gcps, &shift) < 1e-9);
+/// // ... and the six-parameter affine, exactly determined by three points, fits them as well.
+/// let affine = estimate_adjustment(&rpc, &gcps, AdjustmentModel::Affine);
+/// assert!(adjustment_residual_rms(&rpc, &gcps, &affine) < 1e-8);
+/// ```
 #[must_use]
 pub fn estimate_adjustment(
     rpc: &RationalPolynomialCamera,

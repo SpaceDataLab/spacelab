@@ -385,6 +385,26 @@ fn accumulate_intensity(mu: &[f64], a: &[Complex], b: &[Complex], weight: f64, o
 ///
 /// Returns `None` if `mu` and `out` differ in length, if the wavelength is not positive, or if no
 /// size in the quadrature yielded finite coefficients.
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_earthvision::{Complex, SizeDistribution};
+/// # use spacelab_earthvision::mie::phase_on_grid;
+/// // Particles a thousandth of the wavelength are in the Rayleigh limit: the phase function is
+/// // ⅜(1 + μ²), twice as bright forward and back as at right angles, and g → 0, all to O(x²) with
+/// // x < 0.011.
+/// let haze = SizeDistribution::Lognormal { median_radius: 1e-3, log_sigma: 0.1 };
+/// let mu = [-1.0, 0.0, 1.0];
+/// let mut intensity = [0.0; 3];
+/// let water = Complex::new(1.33, 0.0);
+/// let bulk = phase_on_grid(&haze, water, 1.0, &mu, &mut intensity).expect("valid inputs");
+/// assert!((intensity[2] / intensity[1] - 2.0).abs() < 1e-3);
+/// assert!((intensity[0] / intensity[1] - 2.0).abs() < 1e-3);
+/// assert!(bulk.asymmetry.abs() < 1e-3);
+/// // A real refractive index absorbs nothing.
+/// assert!((bulk.single_scattering_albedo - 1.0).abs() < 1e-9);
+/// ```
 #[must_use]
 pub fn phase_on_grid(
     distribution: &SizeDistribution,

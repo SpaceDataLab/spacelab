@@ -14,6 +14,25 @@
 //!
 //! Units are the caller's, consistent: state in (length, length/time), `mu` in length³/time². The
 //! two-body functions are unit-agnostic; the CR3BP is nondimensional (separation and mean motion 1).
+//!
+//! # Example
+//!
+//! ```
+//! use core::f64::consts::PI;
+//! use spacelab_astro::propagate;
+//! use spacelab_core::Vec3;
+//!
+//! // Periapsis of the ellipse a = 1, e = 1/2, μ = 1: r_p = a(1 − e), v_p = √(μ(1 + e)/r_p) = √3.
+//! let (r0, v0) = (Vec3::new(0.5, 0.0, 0.0), Vec3::new(0.0, 3f64.sqrt(), 0.0));
+//! // Half a period 2π√(a³/μ) later it is at apoapsis r_a = a(1 + e) = 3/2, speed v_p·r_p/r_a.
+//! let (r, v) = propagate(r0, v0, 1.0, PI)?;
+//! assert!((r - Vec3::new(-1.5, 0.0, 0.0)).norm() < 1e-12);
+//! assert!((v - Vec3::new(0.0, -3f64.sqrt() / 3.0, 0.0)).norm() < 1e-12);
+//! // A whole period returns the state it started from.
+//! let (r, v) = propagate(r0, v0, 1.0, 2.0 * PI)?;
+//! assert!((r - r0).norm() < 1e-12 && (v - v0).norm() < 1e-12);
+//! Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
@@ -60,3 +79,8 @@ pub use richardson::richardson_halo_guess;
 pub use synodic::{inertial_to_synodic, synodic_to_inertial};
 pub use targeting::{Control, DifferentialCorrector, Goal, TargeterError, TargeterReport, target};
 pub use transfer::{Transfer, transfer};
+
+// The README's example, run by `cargo test --doc` as crates.io shows it (tools/gen-readme.py).
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

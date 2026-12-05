@@ -211,6 +211,20 @@ fn validate(sightings: &[Sighting; 3]) -> Result<(), IodError> {
 ///
 /// [`IodError::NotCoplanar`] if the three positions do not lie in one plane, and
 /// [`IodError::Degenerate`] if they are collinear or coincident.
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_astro::gibbs;
+/// # use spacelab_core::Vec3;
+/// // Three points 0.5 rad apart on the circular orbit r = 2 under μ = 1 ...
+/// let at = |u: f64| Vec3::new(2.0 * u.cos(), 2.0 * u.sin(), 0.0);
+/// let v2 = gibbs(at(0.0), at(0.5), at(1.0), 1.0)?;
+/// // ... give, at the middle one, the circular speed √(μ/r) along the tangent.
+/// let want = Vec3::new(-0.5f64.sin(), 0.5f64.cos(), 0.0).scale(0.5f64.sqrt());
+/// assert!((v2 - want).norm() < 1e-14);
+/// # Ok::<(), spacelab_astro::IodError>(())
+/// ```
 pub fn gibbs(r1: Vec3, r2: Vec3, r3: Vec3, mu: f64) -> Result<Vec3, IodError> {
     let (n1, n2, n3) = (r1.norm(), r2.norm(), r3.norm());
     if n1 == 0.0 || n2 == 0.0 || n3 == 0.0 {

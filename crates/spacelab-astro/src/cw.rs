@@ -182,6 +182,23 @@ pub fn cw_propagate_curvilinear(state: [f64; 6], chief_radius: f64, n: f64, dt: 
 /// The along-track axis is treated as a straight line. [`cw_propagate_curvilinear`] is the same
 /// dynamics with the chief's actual curvature removed from the coordinates, and is the better choice
 /// past a few kilometres of along-track separation.
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_astro::cw_propagate;
+/// use core::f64::consts::PI;
+/// let n = 1.1e-3; // chief mean motion, rad/s (a low Earth orbit)
+/// // A deputy at rest on the chief stays there.
+/// assert_eq!(cw_propagate([0.0; 6], n, 500.0), [0.0; 6]);
+/// // ẏ₀ = −2n·x₀ removes every secular term: the motion is periodic, one orbit 2π/n closes it.
+/// let x0 = 100.0;
+/// let start = [x0, 0.0, 0.0, 0.0, -2.0 * n * x0, 0.0];
+/// let end = cw_propagate(start, n, 2.0 * PI / n);
+/// for i in 0..6 {
+///     assert!((end[i] - start[i]).abs() < 1e-10 * x0);
+/// }
+/// ```
 #[must_use]
 pub fn cw_propagate(state: [f64; 6], n: f64, dt: f64) -> [f64; 6] {
     let [x0, y0, z0, vx0, vy0, vz0] = state;

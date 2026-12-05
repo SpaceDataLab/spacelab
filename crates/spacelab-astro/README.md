@@ -12,6 +12,25 @@ another code's output is a comparison, never the proof. This crate is verified i
 - API documentation: <https://docs.rs/spacelab-astro>
 - Homepage: <https://spacedatalab.org>
 
+## Example
+
+```rust
+use core::f64::consts::PI;
+use spacelab_astro::propagate;
+use spacelab_core::Vec3;
+
+// Periapsis of the ellipse a = 1, e = 1/2, μ = 1: r_p = a(1 − e), v_p = √(μ(1 + e)/r_p) = √3.
+let (r0, v0) = (Vec3::new(0.5, 0.0, 0.0), Vec3::new(0.0, 3f64.sqrt(), 0.0));
+// Half a period 2π√(a³/μ) later it is at apoapsis r_a = a(1 + e) = 3/2, speed v_p·r_p/r_a.
+let (r, v) = propagate(r0, v0, 1.0, PI)?;
+assert!((r - Vec3::new(-1.5, 0.0, 0.0)).norm() < 1e-12);
+assert!((v - Vec3::new(0.0, -3f64.sqrt() / 3.0, 0.0)).norm() < 1e-12);
+// A whole period returns the state it started from.
+let (r, v) = propagate(r0, v0, 1.0, 2.0 * PI)?;
+assert!((r - r0).norm() < 1e-12 && (v - v0).norm() < 1e-12);
+Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 ## Licence
 
 Licensed under either of [Apache-2.0](https://github.com/SpaceDataLab/spacelab/blob/main/LICENSE-APACHE) or

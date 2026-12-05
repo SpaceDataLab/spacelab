@@ -109,6 +109,29 @@ pub struct SwathLine<'a> {
 /// (one per [`SwathLine::look_angles`] entry) becomes a ground [`Footprint`] via [`swath_geometry`] +
 /// [`ground_point_at`]; columns whose line of sight misses the Earth are dropped. Returns an empty
 /// vector on any shape mismatch (`cloudy.len() != rows*cols` or `look_angles.len() != cols`).
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_earthvision::{SwathLine, usable_footprints};
+/// use core::f64::consts::FRAC_PI_2;
+/// // Three across-track columns over two rows: cloudy left, clear at nadir, clear right but aimed
+/// // past the limb (asin(6371/7071) ≈ 1.12 rad at 700 km).
+/// let scan = SwathLine {
+///     re: 6_371_000.0,
+///     altitude: 700_000.0,
+///     sub_lat: 0.0,
+///     sub_lon: 0.0,
+///     ground_track_azimuth: 0.0,
+///     look_angles: &[-0.3, 0.0, 1.5],
+/// };
+/// let cloudy = [true, false, false, true, false, false];
+/// let footprints = usable_footprints(&scan, &cloudy, 2, 3, 0.5);
+/// // Only the nadir column survives: the sub-satellite point, with the satellite overhead.
+/// assert_eq!(footprints.len(), 1);
+/// let f = footprints[0];
+/// assert!(f.lat.abs() < 1e-15 && f.lon.abs() < 1e-15 && (f.elevation - FRAC_PI_2).abs() < 1e-15);
+/// ```
 #[must_use]
 pub fn usable_footprints(
     scan: &SwathLine<'_>,

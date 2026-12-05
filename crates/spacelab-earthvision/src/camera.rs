@@ -422,6 +422,26 @@ pub fn ransac_resection(
 /// Triangulate a world point from ≥2 views `(camera, pixel)` — a linear DLT seed refined by
 /// Gauss–Newton on the reprojection error. `None` if the linear system is degenerate (all rays
 /// parallel / a single view).
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_core::{Mat3, Vec3};
+/// # use spacelab_earthvision::{PinholeCamera, triangulate};
+/// let left = PinholeCamera {
+///     rotation: Mat3::IDENTITY,
+///     center: Vec3::ZERO,
+///     focal: 1_000.0,
+///     principal: [320.0, 240.0],
+/// };
+/// // A point on the optical axis projects onto the principal point.
+/// assert_eq!(left.project(Vec3::new(0.0, 0.0, 50.0)), [320.0, 240.0]);
+/// // The rays back through a point's two images meet at the point.
+/// let right = PinholeCamera { center: Vec3::new(1.0, 0.0, 0.0), ..left };
+/// let point = Vec3::new(0.3, -0.2, 20.0);
+/// let views = [(&left, left.project(point)), (&right, right.project(point))];
+/// assert!((triangulate(&views).expect("two rays") - point).norm() < 1e-9);
+/// ```
 #[must_use]
 pub fn triangulate(views: &[(&PinholeCamera, [f64; 2])]) -> Option<Vec3> {
     if views.len() < 2 {

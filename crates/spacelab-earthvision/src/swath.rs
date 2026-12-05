@@ -42,6 +42,27 @@ pub fn horizon_look_angle(re: f64, altitude: f64) -> f64 {
 
 /// The ground geometry for an off-nadir `look_angle` (radians) from a satellite at `altitude` over a
 /// spherical Earth of radius `re`. `None` when the look angle exceeds the limb ([`horizon_look_angle`]).
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_earthvision::{horizon_look_angle, swath_geometry};
+/// use core::f64::consts::FRAC_PI_2;
+/// let (re, h) = (6_371_000.0, 700_000.0);
+/// // At nadir the ground point is the sub-satellite point, straight below.
+/// let nadir = swath_geometry(re, h, 0.0).expect("on the Earth");
+/// assert_eq!(nadir.ground_range, 0.0);
+/// assert!((nadir.slant_range - h).abs() < 1e-6 && (nadir.elevation - FRAC_PI_2).abs() < 1e-15);
+/// // Off nadir: the law of sines, sin η = re/(re + h)·cos ε, and the slant range is a root of the
+/// // line-of-sight/sphere quadratic ρ² − 2(re + h)cos η·ρ + (re + h)² − re² = 0.
+/// let (eta, rs) = (0.6, re + h);
+/// let off = swath_geometry(re, h, eta).expect("inside the limb");
+/// assert!((eta.sin() - re / rs * off.elevation.cos()).abs() < 1e-15);
+/// let rho = off.slant_range;
+/// assert!((rho * rho - 2.0 * rs * eta.cos() * rho + rs * rs - re * re).abs() < 1e-9 * rs * rs);
+/// // Past the limb angle asin(re/(re + h)) the line of sight misses the Earth.
+/// assert!(swath_geometry(re, h, horizon_look_angle(re, h) + 1e-6).is_none());
+/// ```
 #[must_use]
 pub fn swath_geometry(re: f64, altitude: f64, look_angle: f64) -> Option<SwathGeometry> {
     let rs = re + altitude;

@@ -61,6 +61,27 @@ fn std_dev(v: &[f64], mu: f64) -> f64 {
 /// Gram–Schmidt component-substitution pan-sharpen. The simulated low-resolution pan is the per-pixel
 /// mean of the bands; the real `pan` is histogram-matched (mean/σ) to it before substitution. Returns
 /// one sharpened band per input band.
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_earthvision::{brovey_pan_sharpen, gram_schmidt_pan_sharpen};
+/// let (red, green, blue) = ([0.2, 0.4, 0.6, 0.3], [0.1, 0.5, 0.2, 0.4], [0.3, 0.3, 0.7, 0.2]);
+/// let bands: [&[f64]; 3] = [&red, &green, &blue];
+/// // A pan equal to the bands' own intensity (their mean) adds no detail: Gram–Schmidt is the
+/// // identity.
+/// let intensity: Vec<f64> = (0..4).map(|p| (red[p] + green[p] + blue[p]) / 3.0).collect();
+/// for (out, band) in gram_schmidt_pan_sharpen(&bands, &intensity).iter().zip(bands) {
+///     assert!(out.iter().zip(band).all(|(a, b)| (a - b).abs() < 1e-14));
+/// }
+/// // Brovey puts the pan into every band and keeps the band ratios: the bands sum to the pan.
+/// let pan = [0.9, 1.5, 1.2, 0.6];
+/// let sharp = brovey_pan_sharpen(&bands, &pan);
+/// for p in 0..4 {
+///     assert!((sharp.iter().map(|b| b[p]).sum::<f64>() - pan[p]).abs() < 1e-15);
+///     assert!((sharp[0][p] / sharp[1][p] - red[p] / green[p]).abs() < 1e-14);
+/// }
+/// ```
 #[must_use]
 pub fn gram_schmidt_pan_sharpen(ms_bands: &[&[f64]], pan: &[f64]) -> Vec<Vec<f64>> {
     let n = ms_bands.len();

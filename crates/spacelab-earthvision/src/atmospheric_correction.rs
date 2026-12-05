@@ -47,6 +47,29 @@ use alloc::vec::Vec;
 use crate::radiative_transfer::{Atmosphere, Layer, monte_carlo_stack, stack_path_reflectance};
 
 /// The four 6S atmosphere terms coupling surface and top-of-atmosphere reflectance.
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_earthvision::{AtmosphericCoupling, brdf_reflectance};
+/// # use spacelab_earthvision::{li_sparse_reciprocal_kernel, ross_thick_kernel};
+/// let coupling = AtmosphericCoupling {
+///     path_reflectance: 0.05,
+///     transmittance_down: 0.8,
+///     transmittance_up: 0.9,
+///     spherical_albedo: 0.1,
+/// };
+/// // Over a black surface the sensor sees the path reflectance alone, and the inverse undoes the
+/// // coupling: ρ_s = y/(1 + s·y) with y = (ρ_TOA − ρ_atm)/(T↓T↑).
+/// assert_eq!(coupling.toa_from_surface(0.0), 0.05);
+/// assert!((coupling.surface_from_toa(coupling.toa_from_surface(0.3)) - 0.3).abs() < 1e-15);
+/// // Both RTLSR kernels vanish with sun and sensor at nadir, leaving the isotropic weight ...
+/// assert!((brdf_reflectance(0.2, 0.1, 0.05, 0.0, 0.0, 0.0) - 0.2).abs() < 1e-15);
+/// // ... and are reciprocal: exchanging sun and view changes nothing.
+/// assert!((ross_thick_kernel(0.6, 0.2, 1.0) - ross_thick_kernel(0.2, 0.6, 1.0)).abs() < 1e-15);
+/// let li = li_sparse_reciprocal_kernel;
+/// assert!((li(0.6, 0.2, 1.0) - li(0.2, 0.6, 1.0)).abs() < 1e-15);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AtmosphericCoupling {
     /// Atmospheric path reflectance `ρ_atm` (the TOA reflectance over a black surface).

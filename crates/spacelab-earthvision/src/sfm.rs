@@ -80,6 +80,33 @@ impl UnionFind {
 /// # Panics
 ///
 /// If a match names a view or corner index outside `corners_per_view`.
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_core::{Mat3, Vec3};
+/// # use spacelab_earthvision::{Corner, PinholeCamera, build_tracks, triangulate_tracks};
+/// let camera = |x: f64| PinholeCamera {
+///     rotation: Mat3::IDENTITY,
+///     center: Vec3::new(x, 0.0, 0.0),
+///     focal: 800.0,
+///     principal: [400.0, 300.0],
+/// };
+/// let cameras = [camera(0.0), camera(1.0), camera(2.0)];
+/// let point = Vec3::new(0.5, 0.25, 10.0);
+/// let seen = |c: &PinholeCamera| {
+///     let [x, y] = c.project(point);
+///     Corner { x, y, response: 1.0 }
+/// };
+/// let stray = Corner { x: 5.0, y: 5.0, response: 1.0 };
+/// let (v0, v1, v2) = ([seen(&cameras[0]), stray], [seen(&cameras[1])], [seen(&cameras[2])]);
+/// // Matches 0↔1 and 1↔2 chain into one three-view track; the unmatched corner makes none.
+/// let tracks = build_tracks(&[&v0, &v1, &v2], &[(0, 0, 1, 0), (1, 0, 2, 0)]);
+/// assert_eq!(tracks.len(), 1);
+/// assert_eq!(tracks[0].observations.len(), 3);
+/// let points = triangulate_tracks(&tracks, &cameras);
+/// assert!((points[0].expect("three rays") - point).norm() < 1e-9);
+/// ```
 #[must_use]
 pub fn build_tracks(
     corners_per_view: &[&[Corner]],

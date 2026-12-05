@@ -68,6 +68,24 @@ pub struct Landing {
 
 /// A closed-loop ZEM/ZEV powered descent from `(r0, v0)` to rest at `r_target`, over `tof` seconds in
 /// `steps` RK4 steps, under gravity `g`. Returns the terminal errors and the Δv expended.
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_astro::{powered_descent, zem_zev};
+/// # use spacelab_core::Vec3;
+/// let g = Vec3::new(0.0, 0.0, -1.62); // lunar surface gravity, m/s²
+/// // Hovering at the target: ZEM = −½g·t², ZEV = −g·t, so a_T = 6·ZEM/t² − 2·ZEV/t = −g.
+/// let hover = zem_zev(Vec3::ZERO, Vec3::ZERO, Vec3::ZERO, Vec3::ZERO, g, 20.0);
+/// assert!((hover + g).norm() < 1e-15);
+/// // Holding that hover for 40 s spends |g|·40 s of Δv and goes nowhere.
+/// let stay = powered_descent(Vec3::ZERO, Vec3::ZERO, Vec3::ZERO, g, 40.0, 64);
+/// assert!((stay.delta_v - 1.62 * 40.0).abs() < 1e-12 && stay.position_error < 1e-12);
+/// // From a moving start the held-command loop lands exactly (deadbeat from three steps on).
+/// let (r0, v0) = (Vec3::new(500.0, 0.0, 1_000.0), Vec3::new(-20.0, 0.0, -10.0));
+/// let landing = powered_descent(r0, v0, Vec3::ZERO, g, 40.0, 64);
+/// assert!(landing.position_error < 1e-9 && landing.velocity_error < 1e-9);
+/// ```
 #[must_use]
 pub fn powered_descent(
     r0: Vec3,

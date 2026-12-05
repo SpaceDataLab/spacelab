@@ -19,6 +19,34 @@
 //!   trace footprint circles and ground tracks. The *where it looked* the two above take as given.
 //!
 //! `no_std` + `libm`, deterministic (a seeded `xoshiro256**` stream), no external dependencies.
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_core::Vec3;
+//! use spacelab_earthvision::{Atmosphere, PhaseFunction, monte_carlo_slab, observation_geometry};
+//!
+//! // The sun 60° from the zenith, the sensor at nadir; local frame north x̂, up ẑ.
+//! let (north, up) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+//! let to_sun = Vec3::new(3f64.sqrt() / 2.0, 0.0, 0.5);
+//! let geometry = observation_geometry(to_sun, up, up, north);
+//! let mu0 = geometry.solar_zenith.radians().cos();
+//! assert!((mu0 - 0.5).abs() < 1e-15);
+//!
+//! // A purely absorbing layer reflects nothing and passes only the direct beam, by Beer–Lambert
+//! // T = exp(−τ/μ₀) — here to four binomial standard deviations of the photon count.
+//! let (tau, photons) = (0.3, 20_000);
+//! let layer = Atmosphere {
+//!     optical_depth: tau,
+//!     single_scattering_albedo: 0.0,
+//!     phase: PhaseFunction::Rayleigh,
+//! };
+//! let slab = monte_carlo_slab(&layer, mu0, photons, 7);
+//! let exact = (-tau / mu0).exp();
+//! assert_eq!(slab.reflectance, 0.0);
+//! let sigma = (exact * (1.0 - exact) / f64::from(photons)).sqrt();
+//! assert!((slab.transmittance - exact).abs() < 4.0 * sigma);
+//! ```
 
 #![cfg_attr(not(any(test, feature = "onnx")), no_std)]
 
@@ -90,3 +118,8 @@ pub use swath::{SwathGeometry, ground_point_at, horizon_look_angle, swath_geomet
 
 #[cfg(feature = "onnx")]
 pub use cloud::{CloudMasker, Footprint, OnnxError, SwathLine, usable_footprints};
+
+// The README's example, run by `cargo test --doc` as crates.io shows it (tools/gen-readme.py).
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

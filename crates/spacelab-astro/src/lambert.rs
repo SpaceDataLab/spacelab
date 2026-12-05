@@ -87,6 +87,24 @@ const CLOSURE_TOLERANCE: f64 = 1e-6;
 /// time of flight, when the transfer angle is `0` or `π` (the transfer plane is undefined — an
 /// invariant of the single-revolution universal-variable method), if the iteration does not
 /// converge, or if the arc it converged on does not reach `r2` — see `CLOSURE_TOLERANCE`.
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_astro::lambert;
+/// # use spacelab_core::Vec3;
+/// use core::f64::consts::{FRAC_PI_2, PI};
+/// // A quarter of the circle r = 1 under μ = 1 takes a quarter period, π/2: the arc from (1, 0, 0)
+/// // to (0, 1, 0) in that time is the circle itself, at the circular speed √(μ/r) = 1.
+/// let r1 = Vec3::new(1.0, 0.0, 0.0);
+/// let (v1, v2) = lambert(r1, Vec3::new(0.0, 1.0, 0.0), FRAC_PI_2, 1.0, true).expect("a 90° arc");
+/// assert!((v1 - Vec3::new(0.0, 1.0, 0.0)).norm() < 1e-12);
+/// assert!((v2 - Vec3::new(-1.0, 0.0, 0.0)).norm() < 1e-12);
+/// // A Hohmann half-ellipse to r = 2 (time π√(a³/μ), a = 3/2) spans exactly 180°, where the
+/// // transfer plane is undefined: refused rather than guessed.
+/// let hohmann = PI * 1.5f64.powi(3).sqrt();
+/// assert!(lambert(r1, Vec3::new(-2.0, 0.0, 0.0), hohmann, 1.0, true).is_none());
+/// ```
 #[must_use]
 pub fn lambert(r1: Vec3, r2: Vec3, tof: f64, mu: f64, prograde: bool) -> Option<(Vec3, Vec3)> {
     // A non-positive `tof` has no root to bracket: the residual is then `√µ·t(z)` plus a

@@ -59,6 +59,26 @@ fn angle_between(a: Vec3, b: Vec3) -> f64 {
 }
 
 /// Compute the [`ObservationGeometry`] from the sun and sensor directions at a ground point.
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_core::Vec3;
+/// # use spacelab_earthvision::observation_geometry;
+/// // Local frame: north x̂, up ẑ, so east = north × up = −ŷ. Azimuth runs from north toward east.
+/// let (north, up) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+/// let dir = |z: f64, az: f64| Vec3::new(z.sin() * az.cos(), -z.sin() * az.sin(), z.cos());
+/// let (ts, tv) = (0.5, 0.3);
+/// let g = observation_geometry(dir(ts, 0.2), dir(tv, 1.2), up, north);
+/// assert!((g.solar_zenith.radians() - ts).abs() < 1e-15);
+/// assert!((g.view_zenith.radians() - tv).abs() < 1e-15);
+/// assert!((g.relative_azimuth.radians() - 1.0).abs() < 1e-15);
+/// // Between the incident −to_sun and the scattered to_sensor, by the spherical law of cosines.
+/// let cos_scatter = -(ts.cos() * tv.cos() + ts.sin() * tv.sin() * 1.0f64.cos());
+/// assert!((g.scattering_angle.radians().cos() - cos_scatter).abs() < 1e-15);
+/// // Near the zenith the air mass is the plane-parallel sec θs, to Kasten–Young's fraction of 1 %.
+/// assert!((g.air_mass * ts.cos() - 1.0).abs() < 1e-3);
+/// ```
 #[must_use]
 pub fn observation_geometry(
     to_sun: Vec3,

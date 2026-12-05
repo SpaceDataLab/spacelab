@@ -93,6 +93,42 @@ fn zmn_patch(r: isize, mut f: impl FnMut(isize, isize) -> Option<f64>) -> Option
 /// return the depth hypothesis from `depths` (camera-frame `z`, metres) that maximises the summed
 /// zero-mean NCC photo-consistency against the `neighbors` (each an image with its camera), over a
 /// `(2·patch_radius+1)²` window. Pixels with no consistent hypothesis get `0`.
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_core::{Mat3, Vec3};
+/// # use spacelab_earthvision::{PinholeCamera, plane_sweep_mvs};
+/// # let mut seed = 2024_u64;
+/// # let mut texture = || {
+/// #     // Knuth's MMIX linear congruential generator.
+/// #     seed = seed
+/// #         .wrapping_mul(6_364_136_223_846_793_005)
+/// #         .wrapping_add(1_442_695_040_888_963_407);
+/// #     (seed >> 40) as f64 / (1_u64 << 24) as f64
+/// # };
+/// // Cameras 5 m apart along x see a textured fronto-parallel plane at z = 500 m, so every pixel
+/// // has the same disparity f·B/z = 10 px.
+/// let (h, w, focal, baseline, z0) = (16, 40, 1_000.0, 5.0, 500.0);
+/// let camera = |x| PinholeCamera {
+///     rotation: Mat3::IDENTITY,
+///     center: Vec3::new(x, 0.0, 0.0),
+///     focal,
+///     principal: [20.0, 8.0],
+/// };
+/// let reference: Vec<f64> = (0..h * w).map(|_| texture()).collect();
+/// let shifted = |i: usize| if i % w + 10 < w { reference[i + 10] } else { texture() };
+/// let neighbour: Vec<f64> = (0..h * w).map(shifted).collect();
+/// let depths = [400.0, 450.0, 500.0, 550.0, 600.0];
+/// let (ref_cam, nbr_cam) = (camera(0.0), camera(baseline));
+/// let map = plane_sweep_mvs(&reference, &ref_cam, &[(&neighbour, &nbr_cam)], h, w, &depths, 2);
+/// // Wherever every hypothesis can be scored (past 12.5 px of disparity), it finds the plane.
+/// for y in 3..h - 3 {
+///     for x in 16..w - 3 {
+///         assert_eq!(map[y * w + x], z0);
+///     }
+/// }
+/// ```
 #[must_use]
 pub fn plane_sweep_mvs(
     reference: &[f64],

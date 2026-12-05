@@ -38,6 +38,25 @@ fn diff(a: Vec3, b: Vec3) -> Vec3 {
 /// `v_body2`) over time `tof`, under central gravitational parameter `mu`. `prograde` selects the
 /// transfer sense. Units are the caller's, consistent. Returns `None` when the Lambert geometry is
 /// degenerate (0° or 180° transfer).
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_astro::transfer;
+/// # use spacelab_core::Vec3;
+/// use core::f64::consts::FRAC_PI_3;
+/// // The ellipse a = 1, e = 1/2 (μ = 1) leaves the circle r = 1/2 tangentially at periapsis and
+/// // meets the circle r = p = 3/4 a quarter turn later; Kepler's equation gives E = π/3,
+/// // M = E − e sin E.
+/// let (s2, s3) = (2f64.sqrt(), 3f64.sqrt());
+/// let (r1, v_circ1) = (Vec3::new(0.5, 0.0, 0.0), Vec3::new(0.0, s2, 0.0));
+/// let (r2, v_circ2) = (Vec3::new(0.0, 0.75, 0.0), Vec3::new(-2.0 / s3, 0.0, 0.0));
+/// let leg = transfer(r1, v_circ1, r2, v_circ2, FRAC_PI_3 - s3 / 4.0, 1.0, true).expect("90° arc");
+/// // Departure: periapsis speed √3 less circular speed √2. Arrival: radial speed √(μ/p)·e = 1/√3.
+/// assert!((leg.v_inf_departure - (s3 - s2)).abs() < 1e-12);
+/// assert!((leg.c3 - (s3 - s2).powi(2)).abs() < 1e-12);
+/// assert!((leg.v_inf_arrival - 1.0 / s3).abs() < 1e-12);
+/// ```
 #[must_use]
 pub fn transfer(
     r1: Vec3,

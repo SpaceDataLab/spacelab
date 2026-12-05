@@ -221,6 +221,34 @@ fn normalized_patch(img: Image, cy: isize, cx: isize, r: isize) -> Vec<f64> {
 /// Match corners between two images by zero-mean NCC of their patches, with a ratio test. Each `a`
 /// corner takes its best `b` corner if the score clears [`NccConfig::min_score`] and beats the
 /// second-best by the ratio test.
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_earthvision::{HarrisConfig, Image, NccConfig, detect_corners, match_ncc};
+/// // A bright square on black, rows 12..=27 and columns 14..=29.
+/// let (h, w) = (40, 40);
+/// let inside = |i: usize| (12..28).contains(&(i / w)) && (14..30).contains(&(i % w));
+/// let data: Vec<f64> = (0..h * w).map(|i| if inside(i) { 1.0 } else { 0.0 }).collect();
+/// let image = Image { data: &data, h, w };
+/// let harris = HarrisConfig {
+///     k: 0.04,
+///     window_radius: 1,
+///     threshold_rel: 0.2,
+///     nms_radius: 3,
+///     max_corners: 8,
+/// };
+/// let corners = detect_corners(image, &harris);
+/// for (y, x) in [(12.0, 14.0), (12.0, 29.0), (27.0, 14.0), (27.0, 29.0)] {
+///     assert!(corners.iter().any(|c| (c.y - y).abs() <= 1.0 && (c.x - x).abs() <= 1.0));
+/// }
+/// // Zero-mean NCC ignores gain and offset: against 3·I − 7 each corner matches itself, score 1.
+/// let brighter: Vec<f64> = data.iter().map(|v| 3.0 * v - 7.0).collect();
+/// let ncc = NccConfig { patch_radius: 3, min_score: 0.9, max_ratio: 0.9 };
+/// let matches = match_ncc(image, &corners, Image { data: &brighter, h, w }, &corners, &ncc);
+/// assert_eq!(matches.len(), corners.len());
+/// assert!(matches.iter().all(|m| m.a == m.b && (m.score - 1.0).abs() < 1e-12));
+/// ```
 #[must_use]
 pub fn match_ncc(
     a: Image,

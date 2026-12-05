@@ -105,6 +105,30 @@ fn poly_grad_pl(c: &[f64; 20], p: f64, l: f64, h: f64) -> (f64, f64) {
 
 /// An RPC00B rational-polynomial camera: the offsets/scales that normalise ground and image
 /// coordinates, and the four 20-term cubic coefficient vectors.
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_earthvision::RationalPolynomialCamera;
+/// // Rows run south (−P) and samples east (L), each with a little curvature; denominators are 1.
+/// let (mut line_num, mut samp_num, mut den) = ([0.0; 20], [0.0; 20], [0.0; 20]);
+/// (line_num[2], line_num[8]) = (-1.0, 0.02);
+/// (samp_num[1], samp_num[3], samp_num[4]) = (1.0, 0.01, 0.03);
+/// den[0] = 1.0;
+/// let rpc = RationalPolynomialCamera {
+///     line_offset: 5_000.0, line_scale: 5_000.0, samp_offset: 6_000.0, samp_scale: 6_000.0,
+///     lat_offset: 43.6, lat_scale: 0.05, lon_offset: 1.44, lon_scale: 0.06,
+///     height_offset: 200.0, height_scale: 500.0,
+///     line_num, line_den: den, samp_num, samp_den: den,
+/// };
+/// // The normalisation centre images at the image offsets.
+/// assert_eq!(rpc.forward(43.6, 1.44, 200.0), (5_000.0, 6_000.0));
+/// // The inverse at the same height returns the ground point the forward map started from.
+/// let (row, col) = rpc.forward(43.62, 1.41, 350.0);
+/// let ground = rpc.inverse(row, col, 350.0)?;
+/// assert!((ground.latitude - 43.62).abs() < 1e-10 && (ground.longitude - 1.41).abs() < 1e-10);
+/// # Ok::<(), spacelab_earthvision::InverseError>(())
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RationalPolynomialCamera {
     /// Image line (row) offset and scale (pixels).

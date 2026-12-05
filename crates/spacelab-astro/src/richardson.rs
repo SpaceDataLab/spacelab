@@ -200,6 +200,24 @@ impl Coefficients {
 /// `z0 ≈ γ·az`). `northern` selects the class (`δ_n = +1` northern, `−1` southern). Feed the result to
 /// [`crate::periodic::halo_orbit`] to converge the exact orbit; it is a third-order-accurate seed.
 /// Returns `None` if `li > 1` or the amplitude is invalid.
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_astro::{Cr3bp, halo_orbit, richardson_halo_guess};
+/// let sys = Cr3bp::EARTH_MOON;
+/// let north = richardson_halo_guess(sys, 0, 0.2, true).expect("L1");
+/// let south = richardson_halo_guess(sys, 0, 0.2, false).expect("L1");
+/// // A perpendicular crossing of the x-z plane: y = ẋ = ż = 0.
+/// assert_eq!([north[1], north[3], north[5]], [0.0; 3]);
+/// // The CR3BP is symmetric under z → −z, so the two classes are mirror images.
+/// assert!(north[2] > 0.0 && north[2] == -south[2]);
+/// assert_eq!([north[0], north[4]], [south[0], south[4]]);
+/// // Only L1 and L2 have the expansion.
+/// assert!(richardson_halo_guess(sys, 2, 0.2, true).is_none());
+/// // The seed lies in the corrector's basin, which holds z₀ and closes the halo.
+/// assert_eq!(halo_orbit(sys, north).expect("converges").state[2], north[2]);
+/// ```
 #[must_use]
 pub fn richardson_halo_guess(sys: Cr3bp, li: usize, az: f64, northern: bool) -> Option<[f64; 6]> {
     let co = Coefficients::new(sys, li)?;

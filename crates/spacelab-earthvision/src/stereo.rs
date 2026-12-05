@@ -214,6 +214,35 @@ pub fn disparity_wta(agg: &[f64], h: usize, w: usize, d_max: usize) -> Vec<f64> 
 
 /// Full SGM: census cost, aggregation over [`DIRECTIONS_8`], winner-take-all with sub-pixel. Returns
 /// one disparity per pixel (`h·w`).
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_earthvision::{SgmConfig, depth_from_disparity, semi_global_match};
+/// # let mut seed = 2024_u64;
+/// # let mut texture = || {
+/// #     // Knuth's MMIX linear congruential generator.
+/// #     seed = seed
+/// #         .wrapping_mul(6_364_136_223_846_793_005)
+/// #         .wrapping_add(1_442_695_040_888_963_407);
+/// #     (seed >> 40) as f64 / (1_u64 << 24) as f64
+/// # };
+/// // A rectified pair of a textured fronto-parallel plane: right(x) = left(x + d₀) everywhere.
+/// let (h, w, d0) = (16, 32, 3);
+/// let left: Vec<f64> = (0..h * w).map(|_| texture()).collect();
+/// let shifted = |i: usize| if i % w + d0 < w { left[i + d0] } else { texture() };
+/// let right: Vec<f64> = (0..h * w).map(shifted).collect();
+/// let cfg = SgmConfig { d_max: 8, radius: 2, p1: 6.0, p2: 60.0 };
+/// let disparity = semi_global_match(&left, &right, h, w, &cfg);
+/// // Clear of the census window and of the d₀ columns the right image cannot see, it is d₀.
+/// for y in 3..h - 3 {
+///     for x in d0 + 3..w - 3 {
+///         assert!((disparity[y * w + x] - d0 as f64).abs() < 0.5);
+///     }
+/// }
+/// // Depth Z = f·B/d.
+/// assert_eq!(depth_from_disparity(4.0, 1_000.0, 0.5), 125.0);
+/// ```
 #[must_use]
 pub fn semi_global_match(
     left: &[f64],

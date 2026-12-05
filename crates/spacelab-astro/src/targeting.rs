@@ -205,6 +205,25 @@ pub enum TargeterError {
 /// [`TargeterError::InvalidSetup`] for a non-positive perturbation or tolerance, or a control whose
 /// initial value is outside its own bounds; [`TargeterError::SequenceFailed`] when `run` returns
 /// `None`; [`TargeterError::SingularJacobian`] when no step can be formed.
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_astro::{Control, DifferentialCorrector, Goal, target};
+/// // One tangential burn Δv on the circle r = 1 (μ = 1) to raise apoapsis to 2. Vis-viva gives
+/// // a = 1/(2 − v²) and apoapsis 2a − 1; Hohmann's closed form is
+/// // Δv = √(2r₂/(r₁ + r₂)) − 1 = √(4/3) − 1.
+/// let apoapsis = |dv: &[f64; 1]| {
+///     let v = 1.0 + dv[0];
+///     (v * v < 2.0).then(|| [2.0 / (2.0 - v * v) - 1.0])
+/// };
+/// let controls = [Control::new(0.0, 1e-3)];
+/// let goals = [Goal::new(2.0, 1e-12)];
+/// let (dv, report) =
+///     target(&DifferentialCorrector::default(), &controls, &goals, apoapsis).expect("solvable");
+/// assert!(report.converged);
+/// assert!((dv[0] - ((4.0f64 / 3.0).sqrt() - 1.0)).abs() < 1e-12);
+/// ```
 pub fn target<const C: usize, const G: usize, F>(
     corrector: &DifferentialCorrector,
     controls: &[Control; C],

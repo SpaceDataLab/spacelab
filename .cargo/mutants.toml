@@ -328,7 +328,7 @@ exclude_re = [
     # produced no difference in any of the three returned doubles, bit for bit. The other five
     # mutants of this iteration's private state do separate somewhere in that range and are killed
     # by the `μ = 0.4639` row of `the_collinear_points_are_the_correctly_rounded_roots_of_the_gradient`.
-    "cr3bp\\.rs:113:35: replace < with <= in Cr3bp::collinear_points",
+    "cr3bp\\.rs:131:35: replace < with <= in Cr3bp::collinear_points",
 
     # --- `lambert.rs`. Tolerance ties, an unreachable runaway guard, and a scan that cannot see a
     # sample landing exactly on its root.
@@ -372,10 +372,10 @@ exclude_re = [
     # 24.4 ulps of `v1` — the width of the run, which is the `κ` with which `T` is computed, and
     # inside the 64 ulps the 100-digit arcs of
     # `every_multi_revolution_arc_is_the_one_lagrange_s_equation_gives_at_100_digits` allow.
-    "lambert\\.rs:566:19: replace \\* with / in izzo_bracket",
-    "lambert\\.rs:566:24: replace < with <= in izzo_bracket",
-    "lambert\\.rs:706:17: replace \\* with / in lambert_multirev",
-    "lambert\\.rs:706:24: replace < with <= in lambert_multirev",
+    "lambert\\.rs:584:19: replace \\* with / in izzo_bracket",
+    "lambert\\.rs:584:24: replace < with <= in izzo_bracket",
+    "lambert\\.rs:724:17: replace \\* with / in lambert_multirev",
+    "lambert\\.rs:724:24: replace < with <= in lambert_multirev",
 
     # --- `lambert.rs` again, the single-revolution solver as #290 and #292 left it. Twelve survivors,
     # three kinds, and the measurement that separates them is `examples/lambert_domain_probe.rs`:
@@ -396,37 +396,37 @@ exclude_re = [
     # `+∞`. `no_transfer_is_solved_in_no_time` already presents 5 000 of those and the probe another
     # 5 616; every one is refused either way, because `y(z)` cannot reach a root that does not exist
     # and the arc the search settles on misses `r2` by a full radius.
-    "lambert\\.rs:97:26: replace && with \\|\\| in lambert",
-    "lambert\\.rs:97:33: replace > with >= in lambert",
+    "lambert\\.rs:115:26: replace && with \\|\\| in lambert",
+    "lambert\\.rs:115:33: replace > with >= in lambert",
 
     # `!yz.is_finite() || yz <= 0.0`, weakened to `&&`, which lets a non-positive `y` through. It
     # cannot survive the arithmetic below it: `lg = A√(y/µ)` is `NaN` for `y < 0` and exactly `0` for
     # `y = 0`, so `v1` is `NaN` or `±∞`, `propagate` returns the same, and the closure check refuses a
     # non-finite miss. `Arc::solve` refuses these first in any case — at `y = 0` the residual is
     # `−√µ·tof`, a full scale from zero.
-    "lambert\\.rs:105:24: replace \\|\\| with && in lambert",
+    "lambert\\.rs:123:24: replace \\|\\| with && in lambert",
 
     # Two exact identities in the Stumpff-free `y`.
     #
     # `if z > 0.0 { cos(√z/2) } else { cosh(√z/2) }`, tied to `>=`. The branches part only at `z == 0`,
     # where `√0 = 0`, `cos 0 = cosh 0 = 1` — the same double. `z == −0.0` goes the other way and lands
     # on `cosh(−0.0) = 1` against `cos(−0.0) = 1`, also the same double.
-    "lambert\\.rs:266:25: replace > with >= in Arc::y",
+    "lambert\\.rs:284:25: replace > with >= in Arc::y",
 
     # `!(self.y(z) > 0.0 && (value >= 0.0 || value.is_nan()))`, tied to `y(z) >= 0.0`. They can part
     # only at `y(z) == 0`, and there `tof_err` is `(0/C)^1.5·S + A·√0 − √µ·tof = −√µ·tof` exactly —
     # strictly negative for the `tof > 0` the entry gate enforces and never `NaN`. So the inner
     # disjunction is false, the conjunction is false, and `below` is `true` under both spellings.
-    "lambert\\.rs:310:33: replace > with >= in Arc::probe",
+    "lambert\\.rs:328:33: replace > with >= in Arc::probe",
 
     # Three ties on an exact equality between two independently computed doubles, in the safeguarded
     # Newton loop. `newton > lo && newton < hi` parts from `>=`/`<=` only when the Newton iterate lands
     # bit-exactly on a bracket endpoint, which needs `residual/F′` to equal `z − lo` to the last bit;
     # `|residual| > 1e-8·√µ·tof` parts only when the two sides are the same double. Bounded search:
     # 38 890 solves across the probe and the long-way sweep, no tie.
-    "lambert\\.rs:420:55: replace > with >= in Arc::solve",
-    "lambert\\.rs:420:70: replace < with <= in Arc::solve",
-    "lambert\\.rs:446:58: replace > with >= in Arc::solve",
+    "lambert\\.rs:438:55: replace > with >= in Arc::solve",
+    "lambert\\.rs:438:70: replace < with <= in Arc::solve",
+    "lambert\\.rs:464:58: replace > with >= in Arc::solve",
 
     # --- `iod.rs`. One redundant screen and one exact equality.
     #
@@ -437,14 +437,14 @@ exclude_re = [
     # `N = |r1|D + δ2 d13×r1 + δ3 r1×d12` carries a factor that vanishes with it, so
     # `|N| == 0` and the `D`/`N` check returns it. `gibbs_refuses_positions_that_are_not_one_orbit`
     # presents exactly that input and gets the same answer through the longer path.
-    "crates/spacelab-astro/src/iod\\.rs:216:18: replace \\|\\| with && in gibbs",
+    "crates/spacelab-astro/src/iod\\.rs:230:18: replace \\|\\| with && in gibbs",
 
     # `rho1 - damping * step1 > 0.0 && rho3 - damping * step3 > 0.0`, both tied to `>=`. They part only
     # when a damped Newton step lands a range at exactly zero — the object exactly at the observer,
     # which is the case the halving exists to step around. `damping` is a power of two, so that needs
     # `step == rho·2^k` bit for bit between two doubles computed from different Jacobian entries.
-    "crates/spacelab-astro/src/iod\\.rs:704:39: replace > with >= in gooding",
-    "crates/spacelab-astro/src/iod\\.rs:704:71: replace > with >= in gooding",
+    "crates/spacelab-astro/src/iod\\.rs:718:39: replace > with >= in gooding",
+    "crates/spacelab-astro/src/iod\\.rs:718:71: replace > with >= in gooding",
 
     # --- `laplace`'s degeneracy guard and range scan: the five `seal-laplace3` leaves behind.
     #
@@ -457,7 +457,7 @@ exclude_re = [
     # `shape.abs() < 1e-12`, tied to `<=`. They part only where the normalised triple product is
     # exactly the double nearest 1e-12 — one specific double out of a quotient of two cross-product
     # norms. No geometry can be aimed at it.
-    "crates/spacelab-astro/src/iod\\.rs:406:42: replace < with <= in laplace",
+    "crates/spacelab-astro/src/iod\\.rs:420:42: replace < with <= in laplace",
 
     # `previous * value <= 0.0 && previous != 0.0`, the product turned into a quotient. It is the
     # same sign test: the conjunct already rules out `previous == 0.0`, and `previous * value` and
@@ -466,12 +466,12 @@ exclude_re = [
     # consecutive values stays finite. They part only where `value` is exactly `0.0`, a sampled
     # abscissa landing on a root of the octic: the product form brackets it, the quotient form gets
     # `±inf` and does not.
-    "crates/spacelab-astro/src/iod\\.rs:438:21: replace \\* with / in laplace",
+    "crates/spacelab-astro/src/iod\\.rs:452:21: replace \\* with / in laplace",
 
     # `rho > 0.0`, tied to `>=`. The filter drops a range behind the observer; the two part only at
     # `rho == 0.0` exactly, the object *at* the observer, where the line of sight that produced the
     # sighting would have had to be a zero vector.
-    "crates/spacelab-astro/src/iod\\.rs:444:20: replace > with >= in laplace",
+    "crates/spacelab-astro/src/iod\\.rs:458:20: replace > with >= in laplace",
 
     # Both ends of the scan bracket `[0.01|R|, 1000|R|]`, each *widened* rather than narrowed:
     # `0.01 * scale -> 0.01 / scale` drops the bottom from `0.01|R|` to `0.01/|R|` — 6.2e4 m to
@@ -486,8 +486,8 @@ exclude_re = [
     # and nothing here exhibits a Laplace octic with more than one positive root — that would need
     # the multiple-solution geometry Gauss's method is also known for. The *narrowing* counterpart,
     # `0.01 * scale -> 0.01 + scale`, is caught, by `laplace_is_given_a_target_below_the_observer`.
-    "crates/spacelab-astro/src/iod\\.rs:432:26: replace \\* with / in laplace",
-    "crates/spacelab-astro/src/iod\\.rs:433:43: replace / with \\* in laplace",
+    "crates/spacelab-astro/src/iod\\.rs:446:26: replace \\* with / in laplace",
+    "crates/spacelab-astro/src/iod\\.rs:447:43: replace / with \\* in laplace",
 
     # --- `edl.rs`. The FNPEG corrector's acceptance test.
 
@@ -498,7 +498,7 @@ exclude_re = [
     # tie that `a_guidance_cycle_matched_to_the_predictor_flies_exactly_what_it_predicted` actually
     # hits: the banks differ by exactly 1.819e-12 and the range they fly by 9.9e-8 m on a 525.7 km
     # arc — 1.9e-13 relative, four orders below the guidance's own resolution.
-    "edl\\.rs:262:18: replace < with <= in fnpeg_bank_command_within",
+    "edl\\.rs:284:18: replace < with <= in fnpeg_bank_command_within",
 
     # Both halves of the outer guidance loop's stop test, `budget spent OR no longer flying`, are
     # equivalent for the same reason: the inner flight loop carries the flight condition too and is
@@ -509,8 +509,8 @@ exclude_re = [
     # mutant, `306:40`, is caught, because there nothing stops the vehicle flying past the terminal
     # condition. `290:23`, the `==` of the budget test, is caught for the opposite reason: it makes
     # the outer loop break before it has flown anything.
-    "edl\\.rs:299:28: replace \\|\\| with && in guided_entry",
-    "edl\\.rs:299:55: replace && with \\|\\| in guided_entry",
+    "edl\\.rs:321:28: replace \\|\\| with && in guided_entry",
+    "edl\\.rs:321:55: replace && with \\|\\| in guided_entry",
 
     # The same masking covers the *strictness* of the outer guard's two comparisons — and only the
     # outer one. `>` and `>=` part exactly where a state sits on a boundary; at the top of a cycle
@@ -528,8 +528,8 @@ exclude_re = [
     # reads one off a bank-independent ballistic vehicle, and `..._at_the_surface_and_not_one_step_
     # below_it` moves the surface onto a step endpoint under a zero-density atmosphere. Both now
     # kill their mutant and leave this pair equivalent, so the two guards are separated here.
-    "edl\\.rs:299:38: replace > with >= in guided_entry",
-    "edl\\.rs:299:63: replace > with >= in guided_entry",
+    "edl\\.rs:321:38: replace > with >= in guided_entry",
+    "edl\\.rs:321:63: replace > with >= in guided_entry",
 
     # `if 2.0 * p < min1.min(min2)`. It ties at `2p == min(min1, min2)`, admitting a step the
     # baseline rejects. When `min2 = |e·q|` is the binding bound, the tie gives `d = p/q = ±e/2`,
@@ -560,15 +560,15 @@ exclude_re = [
     # shooter's early exit `err < 1e-9`, and the reported `converged: err < 1e-6`. Each compares a
     # computed double against a constant it would have to equal bit for bit. Measured: zero move.
     "optimal\\.rs:87:36: replace < with <= in solve6",
-    "optimal\\.rs:161:16: replace < with <= in min_energy_transfer",
-    "optimal\\.rs:187:24: replace < with <= in min_energy_transfer",
+    "optimal\\.rs:175:16: replace < with <= in min_energy_transfer",
+    "optimal\\.rs:201:24: replace < with <= in min_energy_transfer",
 
     # `if err < 1e-9 { break }` rewritten as `err == 1e-9`, which never fires, so the shooter runs
     # all sixty iterations instead of stopping at four. Newton is at its fixed point by then and the
     # extra steps reproduce it: measured worst relative move 7.4e-12, three orders below the 1e-6
     # convergence the API promises. What the mutation costs is iterations, and unlike `kepler` there
     # is no count on this function's surface for a test to assert.
-    "optimal\\.rs:161:16: replace < with == in min_energy_transfer",
+    "optimal\\.rs:175:16: replace < with == in min_energy_transfer",
 
     # --- The four below are NOT proofs. Each perturbs a step-size or resolution heuristic that the
     # --- surrounding iteration then corrects, and each was measured over the probe rather than
@@ -579,16 +579,16 @@ exclude_re = [
     # move 1.6e-10 and 2.1e-10. The `-` form is the more fragile of the two — a costate component
     # near `1.0` in the caller's units collapses `1.0 - |p[j]|` toward zero and the Jacobian column
     # with it. The probe's costates are `O(1e-3)`, so it cannot see that; nothing here rules it out.
-    "optimal\\.rs:167:28: replace \\* with / in min_energy_transfer",
-    "optimal\\.rs:167:35: replace \\+ with - in min_energy_transfer",
+    "optimal\\.rs:181:28: replace \\* with / in min_energy_transfer",
+    "optimal\\.rs:181:35: replace \\+ with - in min_energy_transfer",
 
     # The step count of `optimal_control_at`, `400.max((t.abs() * 4.0) as usize)`, with the `*` tied
     # to `+` and `/`. All three resolutions integrate the same costate dynamics to convergence over
     # the spans the probe covers: worst relative move 2.8e-13 and 1.5e-11. For `t` far beyond the
     # probe the three diverge — `*` grows the count linearly and `/` collapses it to the `400` floor
     # — so this is a bounded measurement over the tested spans, not a statement about the function.
-    "optimal\\.rs:215:45: replace \\* with \\+ in optimal_control_at",
-    "optimal\\.rs:215:45: replace \\* with / in optimal_control_at",
+    "optimal\\.rs:229:45: replace \\* with \\+ in optimal_control_at",
+    "optimal\\.rs:229:45: replace \\* with / in optimal_control_at",
 
     # --- `periodic.rs`. Convergence tolerances, a power iteration that forgets where it started,
     # --- and a manifold branch the API does not name. 56 survivors before the eigen-analysis was
@@ -623,13 +623,13 @@ exclude_re = [
     # did would divide by a determinant at the rounding floor and hand a non-finite state to
     # `to_crossing`, which would then walk its whole 200 000-step bound before returning `None`
     # instead of refusing at once.
-    "periodic\\.rs:220:22: replace < with <= in lyapunov_shoot",
-    "periodic\\.rs:270:22: replace < with <= in halo_orbit",
-    "periodic\\.rs:255:22: replace < with == in halo_orbit",
+    "periodic\\.rs:238:22: replace < with <= in lyapunov_shoot",
+    "periodic\\.rs:288:22: replace < with <= in halo_orbit",
+    "periodic\\.rs:273:22: replace < with == in halo_orbit",
 
     # `halo_orbit`'s acceptance, `|ẋ₁| < 1e-11 && |ż₁| < 1e-11`, both comparisons tied to `<=`.
-    "periodic\\.rs:255:22: replace < with <= in halo_orbit",
-    "periodic\\.rs:255:43: replace < with <= in halo_orbit",
+    "periodic\\.rs:273:22: replace < with <= in halo_orbit",
+    "periodic\\.rs:273:43: replace < with <= in halo_orbit",
 
     # --- `dominant_eigen`'s starting vector. All six are the same proof.
 
@@ -643,12 +643,12 @@ exclude_re = [
     # `the_unstable_multiplier_is_the_manifolds_actual_growth` requires the returned pair to satisfy
     # `‖Mv − λv‖/‖Mv‖ < 1e-12` with the product written out in the test, and `|λ|` to match the
     # growth of the nonlinear flow to 1e-3.
-    "periodic\\.rs:360:28: delete - in dominant_eigen",
-    "periodic\\.rs:360:39: delete - in dominant_eigen",
-    "periodic\\.rs:361:20: replace / with \\* in dominant_eigen",
-    "periodic\\.rs:361:20: replace / with % in dominant_eigen",
-    "periodic\\.rs:362:39: replace \\* with \\+ in dominant_eigen",
-    "periodic\\.rs:362:39: replace \\* with / in dominant_eigen",
+    "periodic\\.rs:378:28: delete - in dominant_eigen",
+    "periodic\\.rs:378:39: delete - in dominant_eigen",
+    "periodic\\.rs:379:20: replace / with \\* in dominant_eigen",
+    "periodic\\.rs:379:20: replace / with % in dominant_eigen",
+    "periodic\\.rs:380:39: replace \\* with \\+ in dominant_eigen",
+    "periodic\\.rs:380:39: replace \\* with / in dominant_eigen",
 
     # `orbit.state[i] + epsilon * v[i]` in both manifold seeds, `+` tied to `-`. This picks the other
     # branch of the same manifold, and which branch is not a property either function has: an
@@ -657,8 +657,8 @@ exclude_re = [
     # without naming a side. Both branches are seeds, both depart (or approach) at `|λ|`, and the
     # growth assertion measures the same number for either. The `*` mutants of the same expressions
     # are killed, by the assertion that the seed is exactly `epsilon` from the orbit.
-    "periodic\\.rs:390:56: replace \\+ with - in unstable_manifold_seed",
-    "periodic\\.rs:403:56: replace \\+ with - in stable_manifold_seed",
+    "periodic\\.rs:408:56: replace \\+ with - in unstable_manifold_seed",
+    "periodic\\.rs:421:56: replace \\+ with - in stable_manifold_seed",
 
     # --- `cw.rs`.
 
@@ -680,7 +680,7 @@ exclude_re = [
     # for bit is a measure-zero coincidence. The exactly-parallel case, `sxn_norm == 0`, is asserted
     # by `a_reference_along_the_asymptote_has_no_aiming_plane`, which is what kills the mutants of
     # the constant itself.
-    "patched\\.rs:114:17: replace < with <= in b_plane",
+    "patched\\.rs:134:17: replace < with <= in b_plane",
 
     # --- `richardson.rs`.
 
@@ -2495,7 +2495,7 @@ exclude_re = [
     # applied, so the two forms differ only in whether one further iteration runs, and that iteration
     # moves the answer by under `1e-12` in normalised units — under a nanopixel at the 512-pixel
     # scales this camera uses.
-    "rpc\\.rs:263:21: replace < with <= in RationalPolynomialCamera::inverse",
+    "rpc\\.rs:287:21: replace < with <= in RationalPolynomialCamera::inverse",
 
     # --- `density_calibration.rs`. The recursion's own coefficient vanishes where the guard fires.
     #
@@ -2714,11 +2714,11 @@ exclude_re = [
     # --- These stop being equivalent the moment the cap is lowered or the geometry needs more than
     # --- ten iterations, and `a + b*c` / `a*b + c` are not norms at all -- they stop on a partial
     # --- step. Treat all five as open if the iteration count changes.
-    "camera\\.rs:451:58: replace < with <= in triangulate",
-    "camera\\.rs:451:58: replace < with == in triangulate",
-    "camera\\.rs:451:42: replace \\+ with - in triangulate",
-    "camera\\.rs:451:42: replace \\+ with \\* in triangulate",
-    "camera\\.rs:451:26: replace \\+ with \\* in triangulate",
+    "camera\\.rs:471:58: replace < with <= in triangulate",
+    "camera\\.rs:471:58: replace < with == in triangulate",
+    "camera\\.rs:471:42: replace \\+ with - in triangulate",
+    "camera\\.rs:471:42: replace \\+ with \\* in triangulate",
+    "camera\\.rs:471:26: replace \\+ with \\* in triangulate",
 
     # `hd[i * 6 + i] *= 1.0 + lambda`, the Marquardt diagonal scaling, with the index mutated to
     # `i / 6 + i`. NOT proved -- bounded search. Integer division makes `i / 6` zero for every
@@ -2757,7 +2757,7 @@ exclude_re = [
     # bit for bit; `<=` then accepts a zero step, halves `lambda` and spends the remaining budget
     # re-deriving the same cameras and points. Measured on every rung of
     # `bundle_adjustment_pays_a_measured_price_for_its_damping_schedule`: identical to the last digit.
-    "camera\\.rs:840:26: replace < with <= in bundle_adjust_inner",
+    "camera\\.rs:860:26: replace < with <= in bundle_adjust_inner",
 
     # --- `signal/psinsar.rs`. Two of the nine survivors; the other seven are killed by the closed
     # --- form for `D_A`, the exclusive-threshold boundary at exactly zero, and writing the two-way
@@ -2865,7 +2865,7 @@ exclude_re = [
     # `if gm > 0.0` tied to `>=`. Unreachable: the two forms differ only at `gm == 0.0`, and the line
     # above breaks out of the loop when `libm::fabs(gm) < 1e-6`, which zero satisfies. Line 205 is
     # never evaluated in the one state where its operator matters.
-    "ortho\\.rs:212:15: replace > with >= in ray_dem_intersection",
+    "ortho\\.rs:245:15: replace > with >= in ray_dem_intersection",
 
     # The stopping rule `libm::fabs(gm) < 1e-6 || (hi - lo) < 1e-9`, in five variants. Each of them
     # weakens the condition, so the loop stops no earlier than it should and never later than the
@@ -2875,11 +2875,11 @@ exclude_re = [
     # bracket -- an answer at least as close to the surface as the one the unmutated code gives, and
     # in the fixtures here 1e-9 m rather than 1e-6 m. Every property the function documents still
     # holds; separating them means asserting the result is *less* accurate than it is.
-    "ortho\\.rs:209:27: replace < with <= in ray_dem_intersection",
-    "ortho\\.rs:209:27: replace < with == in ray_dem_intersection",
-    "ortho\\.rs:209:34: replace \\|\\| with && in ray_dem_intersection",
-    "ortho\\.rs:209:47: replace < with <= in ray_dem_intersection",
-    "ortho\\.rs:209:47: replace < with == in ray_dem_intersection",
+    "ortho\\.rs:242:27: replace < with <= in ray_dem_intersection",
+    "ortho\\.rs:242:27: replace < with == in ray_dem_intersection",
+    "ortho\\.rs:242:34: replace \\|\\| with && in ray_dem_intersection",
+    "ortho\\.rs:242:47: replace < with <= in ray_dem_intersection",
+    "ortho\\.rs:242:47: replace < with == in ray_dem_intersection",
 
     # --- `earthvision/pansharpen.rs`. Four of the seventeen survivors; the other thirteen are killed
     # --- by stating the two moment helpers as moments, and by the single-band closed form
@@ -2892,12 +2892,12 @@ exclude_re = [
     # therefore unchanged, so every later component and every other φ is unchanged too. On the other
     # side, `sim_sg` scales by α, so the histogram-matching `scale` does, so the substituted GS₀ does
     # -- and the inverse pass adds back `(c/α)·(α GS₀) = c·GS₀`. The α cancels exactly.
-    "pansharpen\\.rs:74:61: replace / with \\* in gram_schmidt_pan_sharpen",
+    "pansharpen\\.rs:95:61: replace / with \\* in gram_schmidt_pan_sharpen",
 
     # `if psg > 1e-300` tied to `>=`. Unreachable: `psg` is a `libm::sqrt` of a mean of squares, so it
     # is either exactly 0.0 -- the square underflowed -- or at least `sqrt(5e-324)`, about 2.2e-162.
     # It cannot take the one value at which the two operators disagree.
-    "pansharpen\\.rs:102:24: replace > with >= in gram_schmidt_pan_sharpen",
+    "pansharpen\\.rs:123:24: replace > with >= in gram_schmidt_pan_sharpen",
 
     # `if sum.abs() > 1e-300` and `if norm > 1e-300`, each tied to `>=`. Unlike `psg` these two are
     # reachable at exactly 1e-300 -- one band pixel of 1e-300, or deviations whose squares sum to it --
@@ -2905,7 +2905,7 @@ exclude_re = [
     # boundary: `brovey_pan_sharpen` promises only that a pixel whose bands sum *to zero* stays zero.
     # Pinning which side of that single double the comparison falls on asserts the arithmetic path.
     "pansharpen\\.rs:43:22: replace > with >= in brovey_pan_sharpen",
-    "pansharpen\\.rs:90:29: replace > with >= in gram_schmidt_pan_sharpen",
+    "pansharpen\\.rs:111:29: replace > with >= in gram_schmidt_pan_sharpen",
 
     # --- `earthvision/rpc_adjust.rs`. Four of the eighteen survivors, all in `solve_sym3`'s pivot
     # --- search; the other fourteen are killed by Cramer's rule on four 3x3 systems, two singular
@@ -2954,14 +2954,14 @@ exclude_re = [
     # `else if score > second { second = score }` tied to `>=`. Exactly equivalent: the branch body
     # assigns the very value being compared, so the case the two forms disagree on -- `score == second`
     # -- writes `second = second`.
-    "features\\.rs:248:29: replace > with >= in match_ncc",
+    "features\\.rs:276:29: replace > with >= in match_ncc",
 
     # `if score > best` tied to `>=`: which of two equally good candidates is reported. Both forms end
     # the loop with the same `best` and the same `second`, so the accept/reject decision is identical;
     # only `b` differs, and `match_ncc` documents no tie-break. It could not matter in practice either:
     # a tie at the top means `second == best`, which fails `second <= max_ratio · best` for every
     # `max_ratio < 1` and throws the match away under both forms.
-    "features\\.rs:244:22: replace > with >= in match_ncc",
+    "features\\.rs:272:22: replace > with >= in match_ncc",
 
     # `if norm > 1e-12` tied to `>=`, the flat-patch guard. The two differ only on the single double
     # equal to 1e-12, which is an arbitrary "no variance here" threshold guarding a division, not a
@@ -4318,14 +4318,14 @@ exclude_re = [
     # or `+∞`, so every size parameter `x = k r` is non-positive or non-finite, `coefficients`
     # refuses all of them, `any` stays false and the function returns `None` at the terminal guard
     # anyway. The mismatched-length arm is unaffected and is killed by `unphysical_inputs_are_refused`.
-    "mie\\.rs:396:57: replace \\|\\| with && in phase_on_grid",
+    "mie\\.rs:416:57: replace \\|\\| with && in phase_on_grid",
 
     # `r_min <= 0.0 || r_max <= r_min` → `&&`. The mutant lets through exactly the two cases the
     # original blocks. If `r_min <= 0` then `ln r_min` is `−∞` or `NaN`, every node radius is `NaN`
     # and every size is refused. If `r_max <= r_min` with `r_min > 0` then `log_step <= 0`, and since
     # both densities are non-negative every quadrature weight is non-positive, so `number <= 0.0`
     # fires at the terminal guard. Either way the return value is the same `None`.
-    "mie\\.rs:400:21: replace \\|\\| with && in phase_on_grid",
+    "mie\\.rs:420:21: replace \\|\\| with && in phase_on_grid",
 
     # `!any || number <= 0.0 || scattering <= 0.0` → `&&` on the *first* `||`. `number` is only
     # accumulated on the same iterations that set `any`, so `!any` implies `number == 0.0` and the
@@ -4335,7 +4335,7 @@ exclude_re = [
     # established `log_step > 0` — in which case `scattering == 0.0` and the third disjunct fires in
     # both. (The `&&` on the *second* `||` is *not* equivalent and is killed by
     # `a_distribution_whose_scattering_underflows_is_refused`.)
-    "mie\\.rs:439:13: replace \\|\\| with && in phase_on_grid",
+    "mie\\.rs:459:13: replace \\|\\| with && in phase_on_grid",
 
     # `n_max.max(|y|) + 25 + ⌊1.5√|y|⌋`, the start of the downward recurrence for `Dₙ` → the two
     # mutants that leave the margin *wider* than it needs to be (`* 25`, and `1.5 + √|y|` in place of
@@ -4489,7 +4489,7 @@ exclude_re = [
     # `gibbs_refuses_positions_that_are_not_one_orbit` asserts the later check answers for the
     # zero vector. (`dn == 0.0 || nn == 0.0` -> `&&` was a tie here too while `D` was the classical
     # sum; from the chords, `D = r₂×r₃ ≠ 0` at `r₁ = 0`, the answer is `√(µ/0)`, and it is caught.)
-    "crates/spacelab-astro/src/iod\\.rs:216:31: replace \\|\\| with && in gibbs",
+    "crates/spacelab-astro/src/iod\\.rs:230:31: replace \\|\\| with && in gibbs",
 
     # The scan that brackets the 8th-degree polynomial — its lower bound `0.01·|R₂|`, the geometric
     # sample spacing `lo·(hi/lo)^(i/N)`, and the sign-change test. Six mutants, one proof: the scan
@@ -4506,18 +4506,18 @@ exclude_re = [
     # `f64`s. That pin was widened from `1e-12` relative to bit-exact for this block: a tolerance
     # sees none of these, because `ρ₁` cancels `r₂³` between numerator and denominator and `r₂`
     # reaches the ranges only through corrections of order `μτ²/r₂³`, 1e-5 on the shortest triple.
-    "crates/spacelab-astro/src/iod\\.rs:510:26: replace \\* with / in gauss_ranges",
-    "crates/spacelab-astro/src/iod\\.rs:511:43: replace / with \\* in gauss_ranges",
-    "crates/spacelab-astro/src/iod\\.rs:511:58: replace / with % in gauss_ranges",
-    "crates/spacelab-astro/src/iod\\.rs:518:21: replace \\* with / in gauss_ranges",
-    "crates/spacelab-astro/src/iod\\.rs:518:36: replace && with \\|\\| in gauss_ranges",
-    "crates/spacelab-astro/src/iod\\.rs:518:55: replace && with \\|\\| in gauss_ranges",
+    "crates/spacelab-astro/src/iod\\.rs:524:26: replace \\* with / in gauss_ranges",
+    "crates/spacelab-astro/src/iod\\.rs:525:43: replace / with \\* in gauss_ranges",
+    "crates/spacelab-astro/src/iod\\.rs:525:58: replace / with % in gauss_ranges",
+    "crates/spacelab-astro/src/iod\\.rs:532:21: replace \\* with / in gauss_ranges",
+    "crates/spacelab-astro/src/iod\\.rs:532:36: replace && with \\|\\| in gauss_ranges",
+    "crates/spacelab-astro/src/iod\\.rs:532:55: replace && with \\|\\| in gauss_ranges",
 
     # `ranges.iter().all(|&rho| rho > 0.0)` -> `>=`, the physical filter. The two differ only for a
     # slant range of exactly `0.0`, which puts the object exactly at its observer — and there the
     # unit line of sight `validate` requires cannot have been formed, because the direction from a
     # point to itself has no norm. There is no input behind the case the mutant decides differently.
-    "crates/spacelab-astro/src/iod\\.rs:521:63: replace > with >= in gauss_ranges",
+    "crates/spacelab-astro/src/iod\\.rs:535:63: replace > with >= in gauss_ranges",
 
     # `first == 0.0 || third == 0.0 || tau1 == 0.0 || tau3 == 0.0` -> `&&`, the divide-by-zero screen
     # in `ranges_at`. Every disjunct is redundant with the `is_finite` filter the function ends on:
@@ -4525,15 +4525,15 @@ exclude_re = [
     # whichever is zero makes its quotient `±∞` for a nonzero numerator or `NaN` for a zero one, and
     # `[ρ₁, ρ₂, ρ₃].all(is_finite)` then returns the same `None`. Two of the four cannot arise at
     # all: `validate` has already required `t₁ < t₂ < t₃`, so `tau1` and `tau3` are nonzero.
-    "crates/spacelab-astro/src/iod\\.rs:541:21: replace \\|\\| with && in ranges_at",
-    "crates/spacelab-astro/src/iod\\.rs:541:37: replace \\|\\| with && in ranges_at",
-    "crates/spacelab-astro/src/iod\\.rs:541:52: replace \\|\\| with && in ranges_at",
+    "crates/spacelab-astro/src/iod\\.rs:555:21: replace \\|\\| with && in ranges_at",
+    "crates/spacelab-astro/src/iod\\.rs:555:37: replace \\|\\| with && in ranges_at",
+    "crates/spacelab-astro/src/iod\\.rs:555:52: replace \\|\\| with && in ranges_at",
 
     # `let low_side = f(lo) < 0.0` -> `<=` in `bisect`. `bisect` has exactly one call site, and the
     # condition guarding it requires `previous != 0.0`, where `previous` *is* `f(lo)` — the same
     # deterministic closure at the same argument. `f(lo) == 0.0` is unreachable, so the two spellings
     # agree at every call the function receives.
-    "crates/spacelab-astro/src/iod\\.rs:567:26: replace < with <= in bisect",
+    "crates/spacelab-astro/src/iod\\.rs:581:26: replace < with <= in bisect",
 
     # `axis.x.abs() <= axis.y.abs() && …` -> `>`, the seed choice in `perpendicular_basis`. The
     # function's contract is *an* orthonormal basis of the plane perpendicular to `axis`, and the
@@ -4545,13 +4545,13 @@ exclude_re = [
     # and the Newton step solves `J δ = f`, so a common rotation gives `(RJ)⁻¹(Rf) = J⁻¹f`. Measured
     # with the converged state pinned bit for bit at three seeds in
     # `gooding_survives_seeds_that_are_not_gausss`: the mutant returns the identical `f64`s.
-    "crates/spacelab-astro/src/iod\\.rs:586:32: replace <= with > in perpendicular_basis",
+    "crates/spacelab-astro/src/iod\\.rs:600:32: replace <= with > in perpendicular_basis",
 
     # `residual < 1e-13` -> `<=`, Newton's convergence test. The two differ only where `residual` —
     # `hypot` of two differences of projected directions — is bit-exactly `fl(1e-13)`, and nothing in
     # the domain produces that value by construction. Where it did, the mutant would accept an
     # iterate the original refines once more from a point already at the tolerance.
-    "crates/spacelab-astro/src/iod\\.rs:676:21: replace < with <= in gooding",
+    "crates/spacelab-astro/src/iod\\.rs:690:21: replace < with <= in gooding",
 
     # `determinant == 0.0 || !determinant.is_finite()` -> `&&`, the singular-Jacobian escape. `0.0`
     # is finite, so the mutant's conjunction is never true and the guard is gone — and every path it
@@ -4562,7 +4562,7 @@ exclude_re = [
     # zero-valued steps instead, leaving the iterate unmoved, so the loop repeats identically and
     # returns that same residual after its 60 passes. What the guard buys is how long it takes, not
     # what it answers.
-    "crates/spacelab-astro/src/iod\\.rs:689:31: replace \\|\\| with && in gooding",
+    "crates/spacelab-astro/src/iod\\.rs:703:31: replace \\|\\| with && in gooding",
 
     # `!rho1.is_finite() || !rho3.is_finite()` -> `&&`, the post-step finiteness check. For the two
     # to disagree exactly one range must be non-finite, and the guard above has already taken the way
@@ -4571,7 +4571,7 @@ exclude_re = [
     # earlier. What is left is a numerator that overflows `f64` while the determinant does not, which
     # needs an observer within a few orders of `1.8e308` — `validate` asks only that it be finite, so
     # it is expressible — and there both branches return an error, differing only in which one.
-    "crates/spacelab-astro/src/iod\\.rs:711:30: replace \\|\\| with && in gooding",
+    "crates/spacelab-astro/src/iod\\.rs:725:30: replace \\|\\| with && in gooding",
     # --- `seal-robust-vector`: the vector-measurement robust updates (#283) ---------------------
     #
     # `prior + noise` -> `prior - noise` in `huber_weight`. `nominal` is read in exactly one place, the
@@ -4948,7 +4948,7 @@ exclude_re = [
     # function, so the sign of what it was built from is not observable anywhere.
     "image_quality\\.rs:275:65: replace \\* with / in fit_edge_line",
     "image_quality\\.rs:291:24: replace - with \\+ in fit_edge_line",
-    "image_quality\\.rs:358:29: replace \\+= with -= in analyse_slanted_edge",
+    "image_quality\\.rs:383:29: replace \\+= with -= in analyse_slanted_edge",
 
     # --- `earthvision/image_quality.rs`. A window with no deviation is a window that was rejected.
     #
@@ -4958,7 +4958,7 @@ exclude_re = [
     # equal, so all eight ring comparisons `ring[i] >= centre` are true, so the walk around the ring
     # has zero transitions, so `transitions <= 2` skips it before it can contribute. Every deviation
     # in the list is therefore positive, and so is any median of them.
-    "image_quality\\.rs:537:23: replace > with >= in snr_homogeneous_area",
+    "image_quality\\.rs:562:23: replace > with >= in snr_homogeneous_area",
 
     # --- `earthvision/image_quality.rs`. Four exact-boundary comparisons, on quantities that are
     # fitted rather than chosen.
@@ -4977,8 +4977,8 @@ exclude_re = [
     # equal it in f64.
     "image_quality\\.rs:162:33: replace < with <= in SlantedEdge::mtf",
     "image_quality\\.rs:308:17: replace > with >= in fit_edge_line",
-    "image_quality\\.rs:342:14: replace < with <= in analyse_slanted_edge",
-    "image_quality\\.rs:353:22: replace < with <= in analyse_slanted_edge",
+    "image_quality\\.rs:367:14: replace < with <= in analyse_slanted_edge",
+    "image_quality\\.rs:378:22: replace < with <= in analyse_slanted_edge",
 
     # --- `earthvision/image_quality.rs`. Resampling at unit factor, and a clamp that only binds
     # where the two taps it feeds are the same pixel.
@@ -4997,11 +4997,11 @@ exclude_re = [
     # `h + 1` or `h / 1` cannot index past the end. And the clamp binds only when `sy > h_src − 1`,
     # where `y0 = h_src − 1` and `y1 = min(y0 + 1, h_src − 1) = y0`: the two taps are the same
     # pixel, and `top·(1 − ty) + top·ty = top` for whatever `ty` the clamp left behind.
-    "image_quality\\.rs:631:40: replace < with <= in resample",
-    "image_quality\\.rs:644:87: replace - with \\+ in resample",
-    "image_quality\\.rs:644:87: replace - with / in resample",
-    "image_quality\\.rs:645:87: replace - with \\+ in resample",
-    "image_quality\\.rs:645:87: replace - with / in resample",
+    "image_quality\\.rs:656:40: replace < with <= in resample",
+    "image_quality\\.rs:669:87: replace - with \\+ in resample",
+    "image_quality\\.rs:669:87: replace - with / in resample",
+    "image_quality\\.rs:670:87: replace - with \\+ in resample",
+    "image_quality\\.rs:670:87: replace - with / in resample",
 
     # --- `earthvision/image_quality.rs`. Which side the one-pixel step is taken to.
     #
@@ -5013,8 +5013,8 @@ exclude_re = [
     # is quoted against a product specification, where the interesting disagreement is the 1.6 %
     # between the measured 0.5078 m and the nominal 0.5 m; a tolerance that rejected a step in the
     # other direction would have to be five decades tighter than the quantity it is checking.
-    "image_quality\\.rs:711:45: replace \\+ with - in ground_sample_distance",
-    "image_quality\\.rs:712:36: replace \\+ with - in ground_sample_distance",
+    "image_quality\\.rs:736:45: replace \\+ with - in ground_sample_distance",
+    "image_quality\\.rs:737:36: replace \\+ with - in ground_sample_distance",
 
     # --- `earthvision/radiative_transfer.rs`. A threshold with nothing on the other side of it.
     #
@@ -5033,7 +5033,7 @@ exclude_re = [
     # harmless, and a test asserting the branches agree at the threshold would be asserting
     # something false. `the_pole_threshold_is_unreachable_from_below` walks the `f64` neighbourhood
     # of `|d_z| = 1` and pins the emptiness instead.
-    "radiative_transfer\\.rs:326:19: replace < with <= in scatter_direction",
+    "radiative_transfer\\.rs:344:19: replace < with <= in scatter_direction",
 
     # --- `earthvision/radiative_transfer.rs`. The mirror image of a mirror-symmetric problem.
     #
@@ -5062,7 +5062,7 @@ exclude_re = [
     # over both hemispheres and eight azimuths, which is what makes the ensemble contain `mirror(d)`
     # with exactly the weight it gives `d`. Without that step the mutant is `d · mirror(view)` and
     # nothing says the walk visits the mirrored path.
-    "radiative_transfer\\.rs:460:46: replace \\+ with - in estimate",
+    "radiative_transfer\\.rs:478:46: replace \\+ with - in estimate",
 
     # --- `estimation/process_noise.rs`. A pivot search that re-examines the row it started from.
     #
@@ -5376,8 +5376,8 @@ exclude_re = [
     # array was initialised with — `delta[i]` is assigned on the line *after* the sum is formed. The
     # extra term is therefore `l[i][i] * 0.0 = 0.0` at every `i`, including `i = C-1` where the
     # unmutated range is empty. Same sum, same quotient, bit for bit, at every dimension.
-    "crates/spacelab-astro/src/targeting\\.rs:453:31: replace \\|\\| with && in damped_step",
-    "crates/spacelab-astro/src/targeting\\.rs:473:21: replace \\+ with \\* in damped_step",
+    "crates/spacelab-astro/src/targeting\\.rs:472:31: replace \\|\\| with && in damped_step",
+    "crates/spacelab-astro/src/targeting\\.rs:492:21: replace \\+ with \\* in damped_step",
 
     # Six `|` -> `^` mutants across the RTCM bit reader, the RTCM frame scanner and the NTRIP base64
     # encoder. All six are the same identity: `a | b` and `a ^ b` differ only where `a` and `b` share

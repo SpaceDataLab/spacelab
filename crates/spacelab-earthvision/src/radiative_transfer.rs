@@ -224,6 +224,24 @@ pub fn monte_carlo_slab(atmosphere: &Atmosphere, mu0: f64, photons: u32, seed: u
 /// # Panics
 ///
 /// If `mu0` is not in `(0, 1]`, or the stack is empty or longer than [`MAX_LAYERS`].
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_earthvision::{Atmosphere, PhaseFunction, monte_carlo_slab, monte_carlo_stack};
+/// let cloud = Atmosphere {
+///     optical_depth: 0.5,
+///     single_scattering_albedo: 1.0,
+///     phase: PhaseFunction::HenyeyGreenstein { asymmetry: 0.85 },
+/// };
+/// let slab = monte_carlo_slab(&cloud, 0.8, 5_000, 1);
+/// // A conservative layer absorbs nothing, and every photon leaves through one face or the other.
+/// assert_eq!(slab.absorptance, 0.0);
+/// assert!((slab.reflectance + slab.transmittance + slab.unresolved - 1.0).abs() < 1e-15);
+/// // Optical depth is additive, so the layer cut in two is the same walk, bit for bit.
+/// let half = Atmosphere { optical_depth: 0.25, ..cloud }.layer();
+/// assert_eq!(monte_carlo_stack(&[half, half], 0.8, 5_000, 1), slab);
+/// ```
 #[must_use]
 pub fn monte_carlo_stack(layers: &[Layer], mu0: f64, photons: u32, seed: u64) -> SlabResult {
     assert!(

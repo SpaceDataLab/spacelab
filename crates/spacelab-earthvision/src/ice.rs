@@ -721,6 +721,32 @@ fn moments(mu: &[f64], value: &[f64]) -> (f64, f64) {
 ///
 /// Returns `None` on the same conditions as [`diffraction_on_grid`], or if the ray table integrates
 /// to zero.
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_earthvision::{HexagonalCrystal, add_diffraction, trace_on_grid};
+/// use core::f64::consts::PI;
+/// let column = HexagonalCrystal {
+///     aspect_ratio: 2.0,
+///     refractive_index: 1.3105, // ice at 550 nm
+///     absorption: 0.0,
+///     size_parameter: 200.0,
+///     roughness: 0.0,
+/// };
+/// let mu: Vec<f64> = (0..=360).map(|i| (PI * (360 - i) as f64 / 360.0).cos()).collect();
+/// let mut value = vec![0.0; mu.len()];
+/// let rays = trace_on_grid(&column, &mu, &mut value, 20_000, 7).expect("a physical crystal");
+/// assert!(rays.single_scattering_albedo > 0.9999); // transparent ice lets out what it intercepts
+/// let optics = add_diffraction(&column, &rays, &mu, &mut value).expect("a resolvable lobe");
+/// // Diffraction scatters all it intercepts, so the combined albedo is (1 + ω_ray)/2 ...
+/// let half_way = 0.5 * (1.0 + rays.single_scattering_albedo);
+/// assert!((optics.single_scattering_albedo - half_way).abs() < 1e-15);
+/// // ... and the combined table is a density under the trapezoid rule.
+/// let trapezoid = |i: usize| 0.5 * (mu[i] - mu[i - 1]) * (value[i] + value[i - 1]);
+/// let area: f64 = (1..mu.len()).map(trapezoid).sum();
+/// assert!((area - 1.0).abs() < 1e-12);
+/// ```
 #[must_use]
 pub fn add_diffraction(
     crystal: &HexagonalCrystal,

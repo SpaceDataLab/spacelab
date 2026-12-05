@@ -14,7 +14,7 @@ categories = ["science::geo", "aerospace", "science"]
 exclude.workspace = true
 
 [package.metadata.docs.rs]
-features = ["onnx"]
+all-features = true
 
 [dependencies]
 libm = "0.2"

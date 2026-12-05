@@ -229,6 +229,26 @@ fn check_grid(mu: &[f64], value: &[f64]) -> Result<(), PhaseError> {
 /// ones invert their own CDF exactly, and [`Tabulated`](Self::Tabulated) inverts the CDF of its
 /// interpolant exactly. `Copy`, so it sits inside a `Copy` atmosphere without a heap allocation
 /// anywhere — the table is borrowed from the caller.
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_earthvision::PhaseFunction;
+/// let hg = PhaseFunction::HenyeyGreenstein { asymmetry: 0.7 };
+/// // Simpson's rule on 2000 panels: the density integrates to 1 and its mean cosine is g.
+/// let n = 2000;
+/// let simpson = |f: &dyn Fn(f64) -> f64| {
+///     let h = 2.0 / n as f64;
+///     let w = |i: usize| if i == 0 || i == n { 1.0 } else if i % 2 == 1 { 4.0 } else { 2.0 };
+///     (0..=n).map(|i| w(i) * f(-1.0 + i as f64 * h)).sum::<f64>() * h / 3.0
+/// };
+/// assert!((simpson(&|mu| hg.value(mu)) - 1.0).abs() < 1e-6);
+/// assert!((simpson(&|mu| mu * hg.value(mu)) - hg.asymmetry()).abs() < 1e-6);
+/// // Rayleigh's ⅜(1 + μ²) is twice as bright forward and back as at right angles.
+/// let rayleigh = PhaseFunction::Rayleigh;
+/// assert_eq!(rayleigh.value(1.0), 2.0 * rayleigh.value(0.0));
+/// assert_eq!(rayleigh.value(-1.0), rayleigh.value(1.0));
+/// ```
 #[derive(Clone, Copy, Debug)]
 pub enum PhaseFunction<'a> {
     /// Henyey–Greenstein, `p(μ) = (1 − g²) / (2 (1 + g² − 2gμ)^{3/2})`.

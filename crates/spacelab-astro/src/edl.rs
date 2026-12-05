@@ -100,6 +100,28 @@ pub struct EntryOutcome {
 
 /// Propagate an entry with RK4 (step `dt`, up to `max_steps`) until the vehicle reaches the surface
 /// or slows below `stop_speed`, tracking the peak deceleration (drag, in Earth-g).
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_astro::{Atmosphere, EntryVehicle, propagate_entry};
+/// use core::f64::consts::FRAC_PI_2;
+/// // A vertical ballistic entry without gravity is Allen and Eggers' closed form: peak
+/// // deceleration where ρ = β sin|γ|/H, at speed V_e·exp(−(ρ − ρ_e)H/(2β sin|γ|)).
+/// let atm = Atmosphere { mu: 0.0, ..Atmosphere::MARS };
+/// let vehicle = EntryVehicle { ballistic_coefficient: 100.0, lift_to_drag: 0.0 };
+/// let (v_e, h_e, dt) = (6_000.0, 120_000.0, 1e-2);
+/// let start = [v_e, -FRAC_PI_2, atm.radius + h_e, 0.0];
+/// let out = propagate_entry(start, vehicle, atm, dt, 0.0, 20_000);
+/// let (beta, h) = (vehicle.ballistic_coefficient, atm.scale_height);
+/// let rho_e = atm.surface_density * (-h_e / h).exp();
+/// let rho_peak = beta / h;
+/// let v_peak = v_e * (-(rho_peak - rho_e) * h / (2.0 * beta)).exp();
+/// let g_peak = 0.5 * rho_peak * v_peak * v_peak / beta / 9.806_65; // standard gravity, CGPM 1901
+/// // Sampled on the step grid: the altitude to one step, the peak to twice its ½(V·dt/H)² ≈ 5e-6.
+/// assert!((out.peak_altitude - h * (atm.surface_density / rho_peak).ln()).abs() <= v_peak * dt);
+/// assert!((out.peak_deceleration_g / g_peak - 1.0).abs() < 1e-5);
+/// ```
 #[must_use]
 pub fn propagate_entry(
     initial: EntryState,

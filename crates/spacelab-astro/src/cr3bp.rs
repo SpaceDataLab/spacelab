@@ -27,6 +27,24 @@
 use spacelab_core::Vec3;
 
 /// A CR3BP system, parameterised by its mass ratio.
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_astro::Cr3bp;
+/// # use spacelab_core::Vec3;
+/// let sys = Cr3bp::EARTH_MOON;
+/// // All five libration points are equilibria: zero acceleration at rest in the synodic frame.
+/// for point in sys.libration_points() {
+///     assert!(sys.acceleration(point, Vec3::ZERO).norm() < 1e-13);
+/// }
+/// // L4 is the apex of the equilateral triangle on the primaries (−μ, 0, 0) and (1 − μ, 0, 0) ...
+/// let (l4, _) = sys.triangular_points();
+/// assert!(((l4 - Vec3::new(-sys.mu, 0.0, 0.0)).norm() - 1.0).abs() < 1e-15);
+/// assert!(((l4 - Vec3::new(1.0 - sys.mu, 0.0, 0.0)).norm() - 1.0).abs() < 1e-15);
+/// // ... where the Jacobi constant 2Ω − v² is 3 − μ(1 − μ).
+/// assert!((sys.jacobi(l4, Vec3::ZERO) - (3.0 - sys.mu * (1.0 - sys.mu))).abs() < 1e-15);
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Cr3bp {
     /// Mass parameter `μ = m₂/(m₁+m₂) ∈ (0, ½]`. The secondary sits at `(1−μ, 0, 0)`.

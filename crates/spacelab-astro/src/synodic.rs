@@ -25,6 +25,21 @@ fn rot_z(theta: f64, x: f64, y: f64) -> (f64, f64) {
 
 /// Synodic → inertial at rotation angle `θ`. The inertial velocity carries the `ω × r` term of the
 /// rotating frame (`ω = ẑ`), so `v_I = Rz(θ)·(v_S + [−y, x, 0])`.
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_astro::{inertial_to_synodic, synodic_to_inertial};
+/// // A point at rest in inertial space moves in the rotating frame at v_S = −ẑ × r_S = (y, −x, 0).
+/// let synodic = [1.0, 0.5, 0.2, 0.5, -1.0, 0.0];
+/// let inertial = synodic_to_inertial(synodic, 0.7);
+/// assert_eq!(&inertial[3..], &[0.0; 3]);
+/// // The two maps are inverse.
+/// let back = inertial_to_synodic(inertial, 0.7);
+/// for i in 0..6 {
+///     assert!((back[i] - synodic[i]).abs() < 1e-15);
+/// }
+/// ```
 #[must_use]
 pub fn synodic_to_inertial(s: State, theta: f64) -> State {
     let (rx, ry) = rot_z(theta, s[0], s[1]);

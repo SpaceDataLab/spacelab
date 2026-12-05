@@ -12,6 +12,34 @@ another code's output is a comparison, never the proof. This crate is verified i
 - API documentation: <https://docs.rs/spacelab-earthvision>
 - Homepage: <https://spacedatalab.org>
 
+## Example
+
+```rust
+use spacelab_core::Vec3;
+use spacelab_earthvision::{Atmosphere, PhaseFunction, monte_carlo_slab, observation_geometry};
+
+// The sun 60° from the zenith, the sensor at nadir; local frame north x̂, up ẑ.
+let (north, up) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+let to_sun = Vec3::new(3f64.sqrt() / 2.0, 0.0, 0.5);
+let geometry = observation_geometry(to_sun, up, up, north);
+let mu0 = geometry.solar_zenith.radians().cos();
+assert!((mu0 - 0.5).abs() < 1e-15);
+
+// A purely absorbing layer reflects nothing and passes only the direct beam, by Beer–Lambert
+// T = exp(−τ/μ₀) — here to four binomial standard deviations of the photon count.
+let (tau, photons) = (0.3, 20_000);
+let layer = Atmosphere {
+    optical_depth: tau,
+    single_scattering_albedo: 0.0,
+    phase: PhaseFunction::Rayleigh,
+};
+let slab = monte_carlo_slab(&layer, mu0, photons, 7);
+let exact = (-tau / mu0).exp();
+assert_eq!(slab.reflectance, 0.0);
+let sigma = (exact * (1.0 - exact) / f64::from(photons)).sqrt();
+assert!((slab.transmittance - exact).abs() < 4.0 * sigma);
+```
+
 ## Licence
 
 Licensed under either of [Apache-2.0](https://github.com/SpaceDataLab/spacelab/blob/main/LICENSE-APACHE) or

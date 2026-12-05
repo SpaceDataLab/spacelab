@@ -27,6 +27,7 @@ gates:
         "classes         uv run --no-project python -I tools/check-classes.py --check"
         "readme          uv run --no-project python -I tools/gen-readme.py --check"
         "claims          uv run --no-project python -I tools/check-claims.py --check"
+        "doctests        uv run --no-project python -I tools/check-doctests.py --check"
     )
     logs=$(mktemp -d)
     trap 'rm -rf "$logs"' EXIT

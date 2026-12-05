@@ -12164,6 +12164,84 @@ Run (element sets and results stay under `data/`, never committed):
     uv run --project tools --locked python -I tools/evaluate-sdtm.py lifetimes [--field-file F] [--msis]
     just kinds [--full | --only quick | --only spheres | --only lifetimes]
 
+### 10.59 The season in the held-out residual, by flux and by family (Ф23.AE, step 1)
+
+The shipped cap set `storm-log1-lin` keeps the four seasonal drivers (`cos ω`, `sin ω`, `cos 2ω`, `sin 2ω`)
+and drops their products with the flux, drivers 12–15. So the field's season is additive in `ln(T∞ − T₀)`,
+and at a fixed height its amplitude barely changes with the flux. This step asks the held-out residual whether
+that holds, before the batch rule is written and with no refit. It chooses nothing.
+
+**The fit.** `tools/season-harmonics.py` reads the five family folds of §10.36 (`default` field) and their
+365 214 scored rows. §10.36's 365 146 are the rows where NRLMSISE-00 also answers since its refusal. On each
+group of rows it fits, by least squares,
+
+    r = c_sat + a₁ cos ω + b₁ sin ω + a₂ cos 2ω + b₂ sin 2ω,      ω = 2π·doy/365.25,
+
+with `r = ln(model/measured)` and `doy` as the harness builds it. Each satellite has its own intercept, so a
+level does not alias into the season. A test plants this case: a satellite that flies only half the year
+at a level 0.3 above the other gets an annual `b₁` of 0.19 (0.3·2/π) from one common intercept, and none
+from its own. The intervals are 95 %, with
+whole years drawn (the `year` level of §10.36, 4 000 draws). Under seven years every resample is taken once.
+The day of the maximum is printed where one component's interval clears zero. The flux terciles are those of
+the trailing 81-day F10.7 over the scored rows, split at 79.7 and 126.3 sfu.
+
+Coefficients and amplitudes of `ln(model/measured)`, × 100 (about per cent):
+
+| group | rows | years | `a₁` | `b₁` | `a₂` | `b₂` | annual amplitude | semiannual amplitude |
+|---|---|---|---|---|---|---|---|---|
+| all rows | 365 214 | 27 | −0.23 [−2.49, +2.00] | +0.28 [−2.24, +2.68] | +0.42 [−1.49, +2.28] | +0.07 [−2.24, +2.46] | 0.36 [0.27, 3.41] | 0.42 [0.26, 3.12] |
+| F10.7a low, 66–80 sfu | 121 524 | 11 | +1.20 [−2.62, +5.00] | −0.15 [−3.70, +3.74] | **−4.53 [−5.98, −2.66]** | +1.06 [−3.00, +4.76] | 1.21 [0.49, 5.76] | 4.65 [3.17, 6.87], max at day 85 |
+| F10.7a middle, 80–126 sfu | 121 830 | 16 | +1.37 [−2.67, +4.98] | −1.91 [−5.59, +2.10] | −0.06 [−2.89, +2.99] | +2.48 [−1.77, +7.03] | 2.35 [0.75, 6.40] | 2.48 [0.55, 7.27] |
+| F10.7a high, 126–232 sfu | 121 860 | 15 | −3.44 [−6.94, +0.06] | +1.42 [−3.44, +5.09] | **+5.69 [+2.58, +8.73]** | **−3.57 [−5.78, −1.07]** | 3.73 [1.02, 7.91] | 6.72 [4.50, 9.34], max at day 166 |
+| GOCE, 236–287 km | 15 280 | 5 | +1.72 [−1.00, +4.06] | +0.82 [−1.21, +2.36] | **+3.46 [+0.84, +5.94]** | +1.69 [−2.99, +6.41] | 1.90 [0.22, 4.24] | 3.85 [2.08, 8.74], max at day 13 |
+| CHAMP, 305–452 km | 40 885 | 11 | −3.54 [−9.11, +1.47] | **−3.87 [−8.53, −0.12]** | +0.49 [−1.46, +2.01] | −0.35 [−5.34, +3.91] | 5.24 [1.45, 11.94], max at day 231 | 0.61 [0.38, 5.54] |
+| GRACE, 373–504 km | 114 694 | 16 | **+4.63 [+2.12, +6.93]** | −1.31 [−4.56, +1.66] | −0.44 [−3.30, +2.62] | +1.82 [−2.34, +5.62] | 4.81 [2.45, 7.72], max at day 349 | 1.87 [0.48, 6.07] |
+| Swarm, 435–528 km | 159 849 | 13 | −2.82 [−5.53, +0.18] | +2.04 [−1.55, +5.16] | +1.32 [−1.11, +3.98] | −1.19 [−3.67, +1.34] | 3.48 [1.18, 6.78] | 1.78 [0.38, 4.76] |
+| GRACE-FO, 465–526 km | 34 506 | 9 | −1.00 [−4.98, +3.96] | +2.06 [−3.53, +6.77] | −2.29 [−6.43, +1.82] | −0.47 [−4.44, +3.85] | 2.29 [0.85, 7.51] | 2.33 [0.68, 7.18] |
+
+The heights are the 5–95 % range of the family's scored rows. Bold marks an interval clear of zero. An
+amplitude is `hypot(a, b)`, biased upward when it is small, so its interval never reaches zero; the components
+carry the test.
+
+**Findings.**
+
+- **Over every row the season is right.** Both amplitudes are below 0.5 %, and all four components' intervals
+  contain zero.
+- **The semiannual residual changes sign with the flux.** In the low tercile the residual peaks near the
+  equinoxes (day 85) at 4.7 %. In the high tercile it peaks near the solstices (day 166) at 6.7 %. A positive
+  residual means the field is too dense. So the measured semiannual swing is about 5 % smaller than the
+  field's at low flux and about 7 % larger at high flux, and the middle tercile lies between them, near
+  zero. This is the residual that drivers 14–15 (`f cos 2ω`, `f sin 2ω`) can carry. By I10's reading, a
+  harmonic that changes sign with the flux asks for the cross terms.
+- **The annual residual does not follow the flux.** Only the high tercile's `a₁` comes near significance,
+  with an upper end of +0.06.
+- **By family, the annual term has no common sign.** GRACE peaks in December, +4.6 %, and CHAMP's `b₁` is
+  negative. The satellites' local time precesses through 24 h in four to five months, so within one year
+  a family's annual term can also carry local-time structure. Clustering by year does not separate the two.
+- **GOCE's semiannual term has the sign of the high tercile, not of the low one** (+3.5 %, with the maximum at
+  the solstices), although GOCE flew at low flux. So below 300 km the residual season does not follow the flux
+  as it does above. With five years, its interval comes from 3 125 enumerated resamples and is coarse.
+
+**What this does not settle.** The families differ in height and in the flux of their years at once, so this
+table does not separate the two. The terciles pool every height. The batch decides with step 2 (Ф23.AA's rival
+with drivers 12–15 at degree 0, judged by Ф30.P's rule), not with this table.
+
+**Checks.** `tools/test_season_harmonics.py` (in `just harness`) plants a season under three satellite
+levels and recovers it inside its intervals. A calendar shifted by a quarter year, its planted defect, is
+not recovered. `--pari FILE` writes the all-rows normal equations, as the doubles summed them, for PARI/GP
+to solve exactly over the rationals. The tool's four coefficients match to 3.9e-14 relative, and a
+coefficient moved by 1e-6 prints `FAIL` (the same test).
+
+The inputs, by SHA-256 prefix: `family-CHAMP.npz` 76bd7b721e3f485c, `family-GOCE.npz` 178c76e138738065,
+`family-GRACE.npz` 4a23376cfba2deb6, `family-GRACE-FO.npz` 8400c42dedc59fd6, `family-Swarm.npz`
+902d32113fde4ef3, `SW-All.csv` be232576e1d99d25. The tool prints them.
+
+Run, after `tools/evaluate-sdtm.py run --kind family` (results stay under `data/`, never committed):
+
+    uv run --project tools --locked python -I tools/season-harmonics.py --pari /tmp/season-normal.gp
+    timeout 300 gp -q -f /tmp/season-normal.gp </dev/null
+    uv run --project tools --locked python -I tools/test_season_harmonics.py
+
 ---
 
 ## 11 · Published errata as a second opinion

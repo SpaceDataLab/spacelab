@@ -87,8 +87,8 @@ freeze-data:
     uv run --no-project python -I tools/check-sdtm-freeze.py --data
 
 # The evaluation harness's leak tests, the clustered intervals' laws, the residual maps' coordinates, the
-# exact nitric-oxide step, the blind runner's amended rules and the lifetime worker's field read back
-# (Ф30.B, Ф30.C, Ф23.O, Ф23.Q, Ф30.N, Ф30.O).
+# exact nitric-oxide step, the blind runner's amended rules, the season fit's planted harmonics and the
+# lifetime worker's field read back (Ф30.B, Ф30.C, Ф23.O, Ф23.Q, Ф30.N, Ф23.AE, Ф30.O).
 # Under the pinned analysis environment, `tools/pyproject.toml` and its `uv.lock` (Ф30.K).
 harness:
     uv run --project tools --locked python -I tools/test_evaluate_sdtm.py
@@ -97,6 +97,7 @@ harness:
     uv run --project tools --locked python -I tools/test_no_step_accuracy.py
     uv run --project tools --locked python -I tools/test_column_on2.py
     uv run --project tools --locked python -I tools/test_score_blind.py
+    uv run --project tools --locked python -I tools/test_season_harmonics.py
     cargo run -q -p spacelab-propagation --release --example column_on2 -- --check
     cargo run -q -p spacelab --release --example cpf_mean_state -- --check
     cargo run -q -p spacelab-propagation --release --example lifetime_campaign -- --check-field

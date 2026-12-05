@@ -90,11 +90,13 @@ def frozen_temperatures(split: str) -> tuple[np.ndarray, float]:
     harness = load("evaluate_sdtm", "evaluate-sdtm.py")
     fit = harness.fit
     saved = np.load(harness.OUT / "default" / f"{split}.npz")
-    rows = fit.load_corpus(harness.STEP, trailing_mean=True, phase=harness.PHASE)
-    arg = g.fit_arguments(rows, 2)
+    rows, drivers = fit.load_corpus(
+        harness.STEP, trailing_mean=True, phase=harness.PHASE
+    )
+    arg = g.fit_arguments(rows, drivers, 2)
     model = harness.fold_model(
         arg,
-        rows.sat.to_numpy(),
+        rows["sat"].to_numpy(),
         tuple(saved["train_sats"]),
         harness.FIELDS["default"],
         None,

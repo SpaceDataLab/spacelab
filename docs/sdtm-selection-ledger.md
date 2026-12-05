@@ -116,3 +116,51 @@ printed whatever it shows, and it is never edited after its read: its outcome go
 |---|---|---|---|---|---|
 | R1 | Ф23.AB | §10.55's post-hoc lead is a profile error: at F10.7a ≥ 153 SDTM-1's own mean `ln(B_below/B_above)` is +0.063 [+0.015, +0.110] on 24 objects, the field too thin below 225 km at high flux. A profile rival that fixes it moves that ratio toward zero | `tools/lifetime-campaign.py halves`' SDTM-1 ratio `ln(B_below/B_above)`, read on the same 24 objects (the rows of `halves.tsv` whose `f107a_split` is at or above the median of its 48, printed 153), once under the frozen baseline and once under the winning profile rival, each through the field file of Ф30.O's lifetime kind (the shipped field written by `lifetime_campaign --write-field`, the rival as `evaluate-sdtm.py export` writes it). Paired by object; 95 % percentile interval from 4 000 draws over objects, §10.55's bootstrap | The lead falls toward zero when the paired difference rival minus baseline has a 95 % interval below zero, and the rival's own mean is above −0.063, so that it has not crossed to the other side by more than the lead it removes. "The winning rival" is the profile rival of Ф23.AB step 2 that enters by Ф30.P's rule; if none enters, the row is printed for each of the three rivals and decides nothing. `halves` reads no field file today: the step that runs this row gives it the `--field` of the lifetime kind first, and shows the baseline through the file equal to the compiled-in run | Ф23.AB step 2, `docs/verification.md` |
 | R2 | Ф23.AH | The drag-weighted statistic `J` tracks the propagated arcs: the first-order drift `δs(T) = −(3/2) n ∫₀ᵀ (T − τ) ȧ₀(τ) ε̃(τ) dτ` (`derivations/drag_weighted_drift.mac`), taken on the harness residuals with no propagation, orders §10.57's arcs as their propagation does. If it does, `J` can score satellites and years that have no propagated arc, GOCE and low CHAMP included | **Arcs:** the 149 of §10.57's calibrated table, by `tools/orbit-pilot.py`'s rules (40 GRACE-FO C, 34 Swarm A, 40 Swarm B, 35 Swarm C). An arc enters when the field's scored rows hold at least 9 in its fit span `[t_e − 24 h, t_e)` and at least 27 in `[t_e, t_e + 72 h]`, with no gap above 6 h; GRACE-FO C, Swarm A and Swarm C of 2020-01-01 have their fit span in 2019, before the field's cut, and leave, so 146 are read. **Propagated error `s`:** `along_m` of `sdtm`, mode `observed`, 72 h, in `results.tsv` (predicted minus true, positive ahead). The observed mode, because the harness residuals read the measured indices as it does; the forecast mode adds the held indices' error, which `J` cannot see. **`J`:** `r` the residual of `default/frozen-2020.npz`, the field the pilot propagated; `ε = eʳ − 1`; `ε̃ = ε − ε̄`, `ε̄` the mean of `ε` over the fit-span rows, the level a fitted drag scale absorbs; `ȧ₀ = −B ρ_measured √(μ a)` with `B` = 0.004 m²/kg (the pilot's nominal `C_d A/m`), `a` = 6 378 137 m plus the row's altitude, `μ` = 3.986004418e14 m³/s² (WGS 84); `n = √(μ/ā³)`, `ā` the mean `a` over the prediction rows; `J = −(3/2) n Σᵢ (T − τᵢ) ȧ₀,ᵢ ε̃ᵢ wᵢ` over the prediction rows, `T` = 72 h, `wᵢ` the length of the part of `[0, T]` nearer to `τᵢ` than to any other row. **Statistic:** Spearman's rank correlation of `J` with `s` over the arcs; 95 % percentile interval from 4 000 draws of epochs, the arcs of one epoch drawn together (§10.57's cluster), seed 20261205 | `J` tracks the propagated arcs when the interval's lower end is above **0.5**. Why 0.5 and the lower end: the ledger decides on the far end of a 95 % cluster interval, never on a point (rule 13: a sampled estimate never accepts); and `J` is to stand in for the propagation as a printed row of Ф30.P's rule, so a correlation merely clear of zero would not let it rank arcs as the propagation does. 0.5 is the conventional edge of a large association (Cohen's `r` = 0.5). If it holds, `J` at 72 h is computed on the family folds' residuals (`default`) for every satellite and year, on arcs at 00:00 UTC every 14 days from 2000-01-01 under the same row rule, and printed as the median `\|J\|` by satellite and year with its interval over epochs. If it fails, `J` scores nothing and the row says so. Description only, deciding nothing: `\|J\|` against `\|s\|`, the forecast mode, each satellite, Pearson's `r` | Ф23.AH, `docs/verification.md` |
+| R3 | Ф30.P, for Ф23.AA | Ф23.AA's batch holds a form that is better than the frozen baseline on held-out data. The rule chooses among the batch's m candidates: it is a selection, not a test. The folds chose the winner, so its numbers stay validation numbers; its confirmation is a blind row (`docs/sdtm1-blind-protocol.md` A5), not a fold | The printed numbers that "The batch rule" below names, and no other: `tools/cluster-intervals.py`'s paired differences on two fold sets at two levels; the peak ratio at first-peak `ap` ≥ 300; the `C_d` each sphere arm needs. `tools/batch-rule.py` reads them | Clauses B1–B7 of "The batch rule" below | Ф23.AA, `docs/verification.md` |
+
+## The batch rule (Ф30.P)
+
+Row R3 registers this rule on 2026-12-05, before any joint fit of Ф23.AA's batch (rule 24). It reads printed
+numbers only. `tools/batch-rule.py` runs it; that code enters in a later commit than this text.
+
+- **B1. The batch and m.** Each candidate is a key of `tools/evaluate-sdtm.py`'s `FIELDS` and has a row in
+  "Every form the harness has read" above. The candidates, and for each the candidates it nests, are fixed
+  before the batch's first number is read. The baseline is the frozen field, `default`. m is the number of
+  candidates whose numbers are read, winners and losers. A candidate added after a read joins the batch and
+  m; m never falls. m is printed beside every number of the selected form.
+- **B2. The paired difference.** For a candidate c against a form b, the rule reads
+  `tools/cluster-intervals.py --field c --against b --kind K` for K = `family` (the five family folds) and
+  K = `storm` (the eleven storm-out folds). In the group "all rows", it reads the lines of level `family` and
+  of level `storm`, and in them the cell `c - b`: c's held-out MAPE minus b's, in percentage points, paired
+  on the same rows and the same draws, with its 95 % percentile interval. That gives four cells: two fold sets
+  by two levels.
+- **B3. Clause (1).** c passes (1) against b when the upper end of each of the four cells, as printed, is
+  below zero. A printed upper end of `-0.00` is zero, so it does not pass: two printed decimals then round
+  toward refusal and never toward entry (rule 13). A cell that is not printed does not pass.
+- **B4. Clause (2).** The rule reads two quantities. For the baseline it reads each with its own 95 %
+  interval `[lo, hi]`; for c it reads the printed value `x` of the same statistic.
+  - The peak ratio at first-peak `ap` ≥ 300: the model's peak enhancement over the measured one (rule 22),
+    on §10.33's storm protocol held out by family (§10.22), as Ф23.AA prints it. Its target is 1.
+  - The `C_d` each sphere arm needs (Ф30.O's `spheres` kind), for each arm of §10.43 that prints a
+    smooth-sphere value: GFZ-1, ODERACS, Starshine 3 and ANDE. Its target is that printed band
+    `[t_lo, t_hi]` (Moe & Bowman 2005).
+
+  The distance of a value `v` from its target is `d(v) = max(t_lo − v, 0, v − t_hi)`. For the peak ratio
+  this is `|v − 1|`, the peak error §10.47 prints. Let `D = max(d(lo), d(hi))`, the farthest from the target
+  that the baseline's interval reaches. c lies on the worse side of that interval when `d(x) > 0` and
+  `d(x) ≥ D`. On the interval's own side of the target this means at or beyond its far end. A tie counts as
+  the worse side because the numbers are rounded as printed (rule 13); at `D = 0` a value on the target is
+  not worse. c passes (2) when no quantity lies on the worse side. A quantity does not pass when the
+  baseline's interval or c's value is not printed. Today the harness prints neither interval: §10.22 prints
+  the peak ratio's median, and §10.43 says that no interval can be put on four launches. Ф23.AA registers how
+  each interval is drawn, as a ledger row of its own, before its first fit. Until then, clause (2) passes no
+  candidate.
+- **B5. Entry.** c enters when it passes (1) and (2) against the baseline.
+- **B6. Nesting.** c nests a smaller candidate s when c is s with terms added, so that s is a limit of c.
+  Then c enters only if it also passes (1) against s. Nesting is transitive: c is compared with every
+  candidate it nests, the smallest first. Whether s enters does not depend on c.
+- **B7. The selection.** The selected form is the one entrant that no other entrant nests. If no candidate
+  enters, nothing is selected, and R1 changes no form (D-39). If two or more entrants are nested in no other
+  entrant, this batch selects none of them. Their union is then a new candidate that nests each of them. It
+  is fitted and read by this rule in a second batch, and m counts both batches. Every candidate is printed,
+  entrant or not, with every number the rule read.

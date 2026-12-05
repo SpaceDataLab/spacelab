@@ -172,6 +172,8 @@ def test_the_cap_sets_change_only_what_r4_says() -> None:
 
 def test_every_candidate_is_a_field_of_the_harness() -> None:
     assert all(name in harness.FIELDS for name in BATCH)
+    # Each exports to the Rust worker (`examples/lifetime_campaign.rs --check-export`).
+    assert set(BATCH) <= set(harness.EXPORTS) <= set(harness.FIELDS)
     for name in ("storm_kelvin", "storm_kelvin_weimer"):
         assert (
             harness.FIELDS[name]["caps"] == "storm-kelvin"

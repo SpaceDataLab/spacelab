@@ -176,6 +176,26 @@ FIELDS: dict[str, dict[str, Any]] = {
     "goce_zero": {**FORM, **fit.RIVALS["goce_zero"]},
     "lyman_alpha": {**FORM, "euv": "lyman-alpha"},
 }
+# The fields `export` writes, which `examples/lifetime_campaign.rs` rebuilds: the shipped form and its solar-wind
+# one, the one-step forms two of the batch take in sub-steps, and Ф23.AA's batch (`docs/sdtm-selection-ledger.md`
+# R4), whose terms are `spacelab_propagation::sdtm_candidate`'s.
+EXPORTS = (
+    "default",
+    "solar_wind",
+    "nitric_flux_wang",
+    "flux_memory",
+    "nitric_flux_wang_k2",
+    "flux_memory_k2",
+    "nitric_wang_memory_k2",
+    "excess_two_scales",
+    "storm_kelvin",
+    "storm_kelvin_weimer",
+    "season_flux",
+    "sigma_flux",
+    "level_reference",
+    "goce_zero",
+    "lyman_alpha",
+)
 
 
 class LeakError(ValueError):
@@ -636,15 +656,22 @@ def command_export(args) -> int:
 
     The field file also holds each satellite's log scale against the fold's reference (`scale_<SAT>`),
     and for the solar-wind field the share and the coupling map the fold rebuilt from its training hours
-    (`share`, `knot_coupling`, `knot_ap60`). The second file has the columns of
-    `crates/spacelab-propagation/tests/fixtures/sdtm_reference.csv`: the field alone, with no satellite's
-    log scale, as `fit-sdtm-corpus.py`'s `emit` writes it.
+    (`share`, `knot_coupling`, `knot_ap60`). A candidate of Ф23.AA's batch adds its terms' keys, each only
+    where its form has the term (`substeps`, `nitric_flux_exponent`, `flux_memory_s`, `excess_window_days`,
+    `storm_kelvin`, `weimer_floor_k`, `sigma_flux_exponent`, `lyman_alpha`), and a form without a gain has
+    no `gain_exponent`.
+
+    The second file has the columns of `crates/spacelab-propagation/tests/fixtures/sdtm_reference.csv`, the
+    field alone with no satellite's log scale as `fit-sdtm-corpus.py`'s `emit` writes it, and two more: the
+    two-scale excess's slow part `M_W - M81` (0 without it) and the row's Unix time. Its `f107` is the flux
+    the field reads before the excess saturates it: the filtered one with the memory, `F10.7a L/Lbar81` on
+    the Lyman-alpha arm. `examples/lifetime_campaign.rs --check-export` holds the field to both files, and
+    the drivers it builds from the feed to the last five columns.
     """
     settings = FIELDS[args.field]
-    if args.field not in ("default", "solar_wind", "season_flux", "goce_zero"):
+    if args.field not in EXPORTS:
         sys.exit(
-            "export writes the forms the Rust field reads: the 3-hourly field, the solar-wind one, and "
-            "Ф23.AA's season_flux and goce_zero"
+            f"export writes the forms the Rust worker rebuilds: {', '.join(EXPORTS)}"
         )
     saved = np.load(OUT / args.field / f"{args.split}.npz")
     wind = settings["wind"] is not None
@@ -652,6 +679,9 @@ def command_export(args) -> int:
         STEP, trailing_mean=True, phase=PHASE, ap60=settings["ap60"], wind=wind
     )
     arg = g.fit_arguments(rows, drivers, 2)
+    lyman = settings.get("euv") == "lyman-alpha"
+    if lyman:
+        arg["f107"] = fit.lyman_alpha_flux(rows)
     split = next(s for s in read_splits() if s["name"] == args.split)
     sat = rows["sat"].to_numpy()
     # The fold's training satellites, as `command_run` read them; a fold saved before it kept them
@@ -681,6 +711,9 @@ def command_export(args) -> int:
     pk = model.pack
     kernel = model.kernel(p)
     heating, nitric, saturation = kernel[:3]
+    design = model.design_at(p)
+    storm = model.storm_rows
+    gain, memory, window = model.gain(p), model.memory(p), model.window(p)
     grid = np.zeros((g.DRIVERS, arg["k"]))
     for (d, k), c in zip(model.pairs, p[: pk.n_c], strict=True):
         grid[d, k] = c
@@ -693,7 +726,7 @@ def command_export(args) -> int:
         f"nitric_oxide_s {g.literal(nitric * 3600.0)}",
         f"saturation {g.literal(saturation)}",
         f"excess_scale {g.literal(model.excess(p))}",
-        f"gain_exponent {g.literal(model.gain(p))}",
+        *(() if gain is None else (f"gain_exponent {g.literal(gain)}",)),
         *(f"coefficients {' '.join(g.literal(c) for c in row)}" for row in grid),
         *(
             f"scale_{sat} {g.literal(s)}"
@@ -707,22 +740,32 @@ def command_export(args) -> int:
     share = model.share(kernel)
     if share is not None:
         lines += [f"share {g.literal(share)}", *wind_lines]
+    terms = {
+        "substeps": None if model.substeps == 1 else float(model.substeps),
+        "nitric_flux_exponent": model.kn(p),
+        "flux_memory_s": None if memory is None else memory * 3600.0,
+        "excess_window_days": window,
+        "weimer_floor_k": float(p[pk.i_eps]) if pk.weimer else None,
+        "sigma_flux_exponent": float(p[pk.i_p]) if pk.sigma_flux else None,
+        "lyman_alpha": 1.0 if lyman else None,
+    }
+    lines += [f"{key} {g.literal(v)}" for key, v in terms.items() if v is not None]
+    if pk.kelvin:
+        theta = p[pk.i_theta : pk.i_theta + 4]
+        lines.append(f"storm_kelvin {' '.join(g.literal(x) for x in theta)}")
     stem = OUT / args.field / args.split
     stem.with_suffix(".field").write_text("\n".join(lines) + "\n")
 
     test = saved["test"]
     index = test[np.linspace(0, test.size - 1, 64).astype(int)]
-    exponent = (
-        model.design(*kernel, excess=model.excess(p), gain=model.gain(p))[index]
-        @ p[: pk.n_c]
-    )
-    t_inf = g.BOUNDARY_TEMPERATURE + np.exp(exponent)
-    ln_rho, _ = g.profile(t_inf, model.shape(p), arg["zeta"][index])
-    storm = fit.cooling_grid(
-        model.drive(kernel), heating, nitric, saturation, arg["cadence"], model.first
-    )[arg["interval"]]
+    t_inf, _ = model.temperature(p, index, design)
+    ln_rho, _ = g.profile(t_inf, model.shape_rows(p, index), arg["zeta"][index])
+    f107 = model.field_flux(memory)
+    shift = np.zeros(sat.size) if window is None else model.window_shift(window)
+    unix = rows["t"].dt.epoch("us").to_numpy() / 1.0e6
     fixture = [
-        "# altitude_m,latitude_rad,local_solar_time_h,day_of_year,f107,f107a,storm_ap,t_inf_K,density_kg_m3"
+        "# altitude_m,latitude_rad,local_solar_time_h,day_of_year,f107,f107a,storm_ap,t_inf_K,density_kg_m3,"
+        "excess_shift_sfu,unix_s"
     ]
     for j, i in enumerate(index):
         fixture.append(
@@ -733,11 +776,13 @@ def command_export(args) -> int:
                     np.deg2rad(rows["latitude"][int(i)]),
                     rows["lst"][int(i)],
                     arg["doy"][i],
-                    arg["f107"][i],
+                    f107[i],
                     arg["f107a"][i],
                     storm[i],
                     t_inf[j],
                     np.exp(ln_rho[j] + boundary),
+                    shift[i],
+                    unix[i],
                 )
             )
         )
@@ -771,10 +816,21 @@ MODEL_NAMES = {"sdtm": "SDTM-1", "msis": "NRLMSISE-00"}
 
 
 def worker_field(args) -> tuple[str, ...]:
-    """The worker's arguments that read `--field-file`; none for the shipped field."""
+    """The worker's arguments that read `--field-file`; none for the shipped field. A field of the Lyman-alpha
+    arm (`lyman_alpha`) also gets the composite its flux reads."""
     if args.field_file is None:
         return ()
-    return ("--field", str(args.field_file.resolve()))
+    extra = ("--field", str(args.field_file.resolve()))
+    keys = {
+        line.split()[0]
+        for line in args.field_file.read_text().splitlines()
+        if line.strip()
+    }
+    if "lyman_alpha" in keys:
+        if not fit.LYMAN_ALPHA.exists():
+            sys.exit(f"no {fit.LYMAN_ALPHA}; run tools/solar_proxy_admissibility.py")
+        extra += ("--lyman-alpha", str(fit.LYMAN_ALPHA))
+    return extra
 
 
 def field_label(args) -> str:

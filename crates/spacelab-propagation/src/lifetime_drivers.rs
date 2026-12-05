@@ -50,6 +50,7 @@ use crate::nrlmsise00::{Nrlmsise00Flags, Nrlmsise00Input, gtd7d};
 use crate::sdtm::{
     BOUNDARY_ALTITUDE, Envelope, SdtmDrivers, SdtmPoint, StormResponse, Thermosphere,
 };
+use crate::sdtm_candidate::{self as candidate, CandidateForm, DailySeries};
 use crate::space_weather::{SpaceWeatherDay, THREE_HOURLY_CADENCE, days_from_civil};
 
 const SECONDS_PER_DAY: f64 = 86_400.0;
@@ -79,6 +80,11 @@ struct Day {
     f107a_centred: f64,
     ap: f64,
     ordinal: f64,
+    /// The flux the field reads for the day before: [`Self::f107_previous`] but for a candidate that
+    /// filters it or reads the Lyman-α arm.
+    f107_field: f64,
+    /// The two-scale excess's slow part, flux units; 0 for every other form.
+    excess_shift: f64,
 }
 
 /// The indices at one instant.
@@ -94,6 +100,28 @@ pub struct DriverState {
     pub ap: f64,
     /// SDTM-1's storm response.
     pub storm: f64,
+    /// The flux the field reads, [`Self::f107`] for every shipped form.
+    f107_field: f64,
+    /// A candidate's two-scale slow part, 0 for every shipped form.
+    excess_shift: f64,
+}
+
+impl DriverState {
+    /// What the SDTM field reads at this state: its drivers, with the flux a candidate reads in place
+    /// of [`Self::f107`], and the two-scale excess's slow part. Not public API: for the lifetime
+    /// worker's check of an exported candidate (`crate::sdtm_candidate`).
+    #[doc(hidden)]
+    #[must_use]
+    pub const fn sdtm_drivers(&self) -> (SdtmDrivers, f64) {
+        (
+            SdtmDrivers {
+                f107: self.f107_field,
+                f107a: self.f107a_trailing,
+                storm: self.storm,
+            },
+            self.excess_shift,
+        )
+    }
 }
 
 /// A contiguous daily index history with the storm state already run over it.
@@ -102,6 +130,8 @@ pub struct DriverHistory {
     first_day: f64,
     days: Vec<Day>,
     storm: Vec<f64>,
+    /// The candidate form whose drivers these are, or `None` for a shipped one.
+    candidate: Option<CandidateForm>,
 }
 
 impl DriverHistory {
@@ -119,7 +149,7 @@ impl DriverHistory {
         if days.windows(2).any(|w| number(&w[1]) != number(&w[0]) + 1) {
             return None;
         }
-        let skip = warmup.div_ceil(INTERVALS_PER_DAY).max(1);
+        let skip = warm_days(warmup);
         if days.len() <= skip {
             return None;
         }
@@ -133,6 +163,8 @@ impl DriverHistory {
                 f107a_centred: today.f107_center81,
                 ap: today.ap,
                 ordinal: small_integer(number(today) - days_from_civil(today.year, 1, 1) + 1),
+                f107_field: yesterday.f107_observed,
+                excess_shift: 0.0,
             })
             .collect();
         let first_interval = skip * INTERVALS_PER_DAY;
@@ -143,7 +175,83 @@ impl DriverHistory {
             first_day: small_integer(number(&days[skip])),
             days: table,
             storm: response,
+            candidate: None,
         })
+    }
+
+    /// [`Self::from_days`] for a field of Ф23.AA's batch: `form` runs the storm state and sets the flux
+    /// the field reads (`crate::sdtm_candidate`), and `lyman_alpha` is the composite its Lyman-α arm
+    /// reads. Not public API: the lifetime worker's, for an exported candidate.
+    ///
+    /// The storm state of a form that moves it runs once over the whole feed from its first interval,
+    /// each interval held at the 81-day flux of its day, as the generator's grid holds them, and
+    /// `warmup` sets only the table's first day. A form may hold its state far longer than the shipped
+    /// one (`kn` stretches the nitric oxide's time 2.5-fold at an 81-day flux of 70), so a window of
+    /// the shipped length would cut it short; the generator runs it from rest at least 120 days before
+    /// each row. The day before's flux is filtered over the whole feed from its first day, and the slow
+    /// part and the Lyman-α means are the generator's running-sum differences. At
+    /// [`CandidateForm::SHIPPED`] it is [`Self::from_days`].
+    ///
+    /// `None` where [`Self::from_days`] refuses, for a form that is not one, for a form that moves the
+    /// storm state of a response other than the nitric-oxide cooling, and for the Lyman-α arm without
+    /// its series. A table day that reads a day the feed or the series lacks holds `NaN` for that
+    /// flux: a field read on it is `NaN`, and a decay through it comes back unresolved, as a refused
+    /// NRLMSISE-00 does.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn for_candidate(
+        days: &[SpaceWeatherDay],
+        storm: &StormResponse,
+        form: &CandidateForm,
+        warmup: usize,
+        lyman_alpha: Option<&DailySeries>,
+    ) -> Option<Self> {
+        let mut history = Self::from_days(days, storm, warmup)?;
+        if !form.terms_usable() || (form.lyman_alpha && lyman_alpha.is_none()) {
+            return None;
+        }
+        let skip = warm_days(warmup);
+        if !form.shipped_state() {
+            let StormResponse::Cooling(cooling) = storm else {
+                return None;
+            };
+            let ap: Vec<f64> = days.iter().flat_map(|d| d.ap3h).collect();
+            let flux: Vec<f64> = days
+                .iter()
+                .flat_map(|d| [d.f107_last81; INTERVALS_PER_DAY])
+                .collect();
+            // The entry for interval `k` is the state after interval `k − 1`, as `from_days` holds it.
+            let states = form.storm_states(cooling, &ap, &flux, THREE_HOURLY_CADENCE);
+            history.storm = states[skip * INTERVALS_PER_DAY - 1..ap.len() - 1].to_vec();
+        }
+        if !form.shipped_flux() {
+            let daily: Vec<f64> = days.iter().map(|d| d.f107_observed).collect();
+            let sum = candidate::running_sum(&daily);
+            let memory = form
+                .flux_memory
+                .map(|tau| candidate::flux_memory(&daily, tau));
+            let lyman = lyman_alpha
+                .filter(|_| form.lyman_alpha)
+                .map(|series| (series, candidate::running_sum(&series.values)));
+            for (j, day) in (skip..).zip(history.days.iter_mut()) {
+                let today = &days[j];
+                day.f107_field = match (&lyman, &memory) {
+                    (Some((series, total)), _) => candidate::lyman_alpha_flux(
+                        series,
+                        total,
+                        days_from_civil(today.year, today.month, today.day),
+                        today.f107_last81,
+                    ),
+                    (None, Some(filtered)) => filtered[j - 1],
+                    (None, None) => daily[j - 1],
+                };
+                day.excess_shift = form.two_scale.map_or(0.0, |t| {
+                    candidate::window_shift(&sum, &daily, j, t.window_days)
+                });
+            }
+        }
+        history.candidate = Some(*form);
+        Some(history)
     }
 
     /// The indices at `unix_seconds`, holding the first or last value outside the table.
@@ -159,6 +267,8 @@ impl DriverHistory {
             f107a_centred: day.f107a_centred,
             ap: day.ap,
             storm: self.storm[clamp_index(interval, last)],
+            f107_field: day.f107_field,
+            excess_shift: day.excess_shift,
         }
     }
 
@@ -167,6 +277,13 @@ impl DriverHistory {
         let index = clamp_index(number - self.first_day, self.days.len() - 1);
         (self.days[index], unix_seconds - number * SECONDS_PER_DAY)
     }
+}
+
+/// The days before a table's first: enough for `warmup` intervals of storm history, and at least one,
+/// whose flux the first day reads as the day before's.
+const fn warm_days(warmup: usize) -> usize {
+    let days = warmup.div_ceil(INTERVALS_PER_DAY);
+    if days > 1 { days } else { 1 }
 }
 
 /// A day number or an ordinal: far below 2⁵³, so it converts exactly.
@@ -229,6 +346,8 @@ impl Scenario {
                     f107: past.f107 * factor,
                     f107a_trailing: past.f107a_trailing * factor,
                     f107a_centred: past.f107a_centred * factor,
+                    f107_field: past.f107_field * factor,
+                    excess_shift: past.excess_shift * factor,
                     ..past
                 }
             }
@@ -327,14 +446,13 @@ impl<const K: usize> DecayAtmosphere for ScenarioAtmosphere<'_, K> {
                 local_solar_time: local,
                 day_of_year: day.ordinal + second / SECONDS_PER_DAY,
             };
-            let drivers = SdtmDrivers {
-                f107: state.f107,
-                f107a: state.f107a_trailing,
-                storm: state.storm,
-            };
+            let (drivers, shift) = state.sdtm_drivers();
             if envelope.contains(&point, &drivers) {
                 let weight = field_weight(envelope, altitude);
-                let density = field.density(&point, &drivers);
+                let density = match &self.history.candidate {
+                    None => field.density(&point, &drivers),
+                    Some(form) => form.density(field, &point, &drivers, shift),
+                };
                 if weight >= 1.0 {
                     return density;
                 }
@@ -935,5 +1053,207 @@ mod tests {
         assert_eq!(conformal_radius(&scores, f64::NAN), None);
         assert_eq!(conformal_radius(&[1.0, f64::NAN], 0.5), None);
         assert_eq!(conformal_radius(&[], 0.5), None);
+    }
+
+    /// `count` contiguous days of 2001 from 1 January, with a flux and an index that move.
+    fn long_feed(count: usize) -> Vec<SpaceWeatherDay> {
+        let lengths = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+        let dates = lengths
+            .iter()
+            .enumerate()
+            .flat_map(|(m, &n)| (1..=n).map(move |d| (m as u32 + 1, d)));
+        dates
+            .take(count)
+            .enumerate()
+            .map(|(i, (month, day))| {
+                let x = i as f64;
+                SpaceWeatherDay {
+                    year: 2001,
+                    month,
+                    day,
+                    ap: 5.0 + (i % 7) as f64,
+                    ap3h: core::array::from_fn(|j| {
+                        let k = i * 8 + j;
+                        4.0 + (k % 5) as f64 + if k % 37 == 0 { 60.0 } else { 0.0 }
+                    }),
+                    kp3h: [0.0; 8],
+                    f107_observed: 90.0 + 60.0 * libm::sin(x / 11.0).abs(),
+                    f107_adjusted: 0.0,
+                    f107_center81: 120.0 + 0.1 * x,
+                    f107_last81: 110.0 + 0.2 * x,
+                    quality: crate::space_weather::FluxQuality::Observed,
+                }
+            })
+            .collect()
+    }
+
+    fn times(days: &[SpaceWeatherDay]) -> impl Iterator<Item = f64> + '_ {
+        days.iter().skip(2).flat_map(|d| {
+            let start = days_from_civil(d.year, d.month, d.day) as f64 * SECONDS_PER_DAY;
+            [1.0, 10_801.0, 50_000.0].map(|t| start + t)
+        })
+    }
+
+    #[test]
+    fn the_shipped_candidate_is_the_shipped_history() {
+        let days = long_feed(120);
+        let shipped = DriverHistory::from_days(&days, FIELD.storm(), 16).unwrap();
+        let candidate =
+            DriverHistory::for_candidate(&days, FIELD.storm(), &CandidateForm::SHIPPED, 16, None)
+                .unwrap();
+        for t in times(&days) {
+            assert_eq!(candidate.state(t), shipped.state(t));
+            let (drivers, shift) = candidate.state(t).sdtm_drivers();
+            assert_eq!((drivers.f107, shift), (shipped.state(t).f107, 0.0));
+        }
+    }
+
+    #[test]
+    fn a_candidate_s_state_and_flux_are_its_forms() {
+        let days = long_feed(200);
+        let StormResponse::Cooling(cooling) = FIELD.storm() else {
+            panic!("the shipped field cools");
+        };
+        let form = CandidateForm {
+            substeps: 2,
+            nitric_flux_exponent: Some(1.19),
+            flux_memory: Some(30.0 * 3600.0),
+            two_scale: Some(candidate::TwoScaleExcess {
+                window_days: 7.5,
+                scale: 0.5,
+            }),
+            ..CandidateForm::SHIPPED
+        };
+        let h = DriverHistory::for_candidate(&days, FIELD.storm(), &form, 16, None).unwrap();
+        let ap: Vec<f64> = days.iter().flat_map(|d| d.ap3h).collect();
+        let flux: Vec<f64> = days.iter().flat_map(|d| [d.f107_last81; 8]).collect();
+        let daily: Vec<f64> = days.iter().map(|d| d.f107_observed).collect();
+        let filtered = candidate::flux_memory(&daily, 30.0 * 3600.0);
+        let sum = candidate::running_sum(&daily);
+        for j in [40_usize, 90, 199] {
+            let d = &days[j];
+            let unix = days_from_civil(d.year, d.month, d.day) as f64 * SECONDS_PER_DAY + 10_801.0;
+            let state = h.state(unix);
+            let k = j * 8 + 1;
+            let want = form.storm_state(cooling, &ap[..k], &flux[..k], 10_800.0);
+            assert_eq!(state.storm, want, "{j}");
+            assert_ne!(
+                state.storm,
+                FIELD.storm().response(&ap[k - 16..k], 10_800.0)
+            );
+            let (drivers, shift) = state.sdtm_drivers();
+            assert_eq!(drivers.f107, filtered[j - 1]);
+            assert_eq!(state.f107, daily[j - 1]);
+            let slow = candidate::window_shift(&sum, &daily, j, 7.5);
+            assert_eq!(shift.to_bits(), slow.to_bits(), "{j}");
+            assert_eq!(slow.is_nan(), j < 80);
+        }
+    }
+
+    #[test]
+    fn the_lyman_alpha_arm_reads_its_series() {
+        let days = long_feed(150);
+        let form = CandidateForm {
+            lyman_alpha: true,
+            ..CandidateForm::SHIPPED
+        };
+        assert!(DriverHistory::for_candidate(&days, FIELD.storm(), &form, 16, None).is_none());
+        let first = days_from_civil(2000, 12, 1);
+        let series = DailySeries {
+            epoch: (2000, 11, 1),
+            first: 30,
+            values: (0..200)
+                .map(|i| 6.0e-3 + 1.0e-5 * f64::from(i % 13))
+                .collect(),
+        };
+        let h =
+            DriverHistory::for_candidate(&days, FIELD.storm(), &form, 16, Some(&series)).unwrap();
+        let sum = candidate::running_sum(&series.values);
+        for j in [10_usize, 60, 149] {
+            let d = &days[j];
+            let number = days_from_civil(d.year, d.month, d.day);
+            let (drivers, _) = h
+                .state(number as f64 * SECONDS_PER_DAY + 7.0)
+                .sdtm_drivers();
+            let want = candidate::lyman_alpha_flux(&series, &sum, number, d.f107_last81);
+            assert_eq!(drivers.f107.to_bits(), want.to_bits(), "{j}");
+            assert_eq!(want.is_nan(), (number - first) < 80, "{j}");
+        }
+    }
+
+    #[test]
+    fn a_form_a_history_cannot_run_is_refused() {
+        let days = long_feed(60);
+        let kernel = StormResponse::Kernel(crate::sdtm::StormKernel {
+            onset: 3.0 * 3600.0,
+            recovery: 18.0 * 3600.0,
+        });
+        let steps = CandidateForm {
+            substeps: 2,
+            ..CandidateForm::SHIPPED
+        };
+        assert!(DriverHistory::for_candidate(&days, &kernel, &steps, 16, None).is_none());
+        assert!(DriverHistory::for_candidate(&days, FIELD.storm(), &steps, 16, None).is_some());
+        let none = CandidateForm {
+            substeps: 0,
+            ..CandidateForm::SHIPPED
+        };
+        assert!(DriverHistory::for_candidate(&days, FIELD.storm(), &none, 16, None).is_none());
+    }
+
+    #[test]
+    fn the_atmosphere_reads_a_candidate_through_its_form() {
+        static ENV: Envelope = ENVELOPE;
+        let days = long_feed(120);
+        let form = CandidateForm {
+            sigma_flux_exponent: Some(0.8),
+            kelvin: Some([1.0, 0.1, 0.0, 0.0]),
+            ..CandidateForm::SHIPPED
+        };
+        let history = DriverHistory::for_candidate(&days, FIELD.storm(), &form, 16, None).unwrap();
+        let epoch = days_from_civil(2001, 3, 3) as f64 * SECONDS_PER_DAY + 3_600.0;
+        let a = ScenarioAtmosphere {
+            history: &history,
+            scenario: Scenario::Observed,
+            epoch,
+            field: Some((&FIELD, &ENV)),
+            tolerance: SCENARIO_TOLERANCE,
+        };
+        let inside = [6.75e6, 1.0e5, 2.0e5];
+        let (point, state) = sample(&a, inside);
+        let (drivers, shift) = state.sdtm_drivers();
+        let got = a.density(0.0, inside);
+        assert_eq!(got, form.density(&FIELD, &point, &drivers, shift));
+        assert_ne!(got, FIELD.density(&point, &drivers));
+    }
+
+    #[test]
+    fn an_analog_scales_the_candidate_s_flux_too() {
+        let days = long_feed(200);
+        let form = CandidateForm {
+            flux_memory: Some(20.0 * 3600.0),
+            two_scale: Some(candidate::TwoScaleExcess {
+                window_days: 5.0,
+                scale: 0.5,
+            }),
+            ..CandidateForm::SHIPPED
+        };
+        let h = DriverHistory::for_candidate(&days, FIELD.storm(), &form, 16, None).unwrap();
+        let epoch = days_from_civil(2001, 6, 1) as f64 * SECONDS_PER_DAY;
+        let scenario = Scenario::Analog {
+            shift_days: 5.0,
+            ratio: 1.5,
+            tau: 2.0e5,
+        };
+        let (got, slow) = scenario.state(&h, epoch, 0.0).sdtm_drivers();
+        let (past, past_slow) = h.state(epoch - 5.0 * SECONDS_PER_DAY).sdtm_drivers();
+        assert_eq!(got.f107, past.f107 * 1.5);
+        assert_eq!(slow, past_slow * 1.5);
+        assert!(slow != 0.0);
+        let held = Scenario::Persistence(h.state(epoch));
+        assert_eq!(
+            held.state(&h, epoch, 4.0e6).sdtm_drivers(),
+            h.state(epoch).sdtm_drivers()
+        );
     }
 }

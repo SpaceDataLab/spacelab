@@ -90,6 +90,19 @@ const LIFT_STEP: f64 = 10_000.0;
 
 type Field = Thermosphere<HARMONICS>;
 
+/// The keys a candidate of Ф23.AA's batch adds to a field file (`examples/lifetime_campaign.rs` reads
+/// them). This worker builds the frozen form only, so it refuses them rather than read past them.
+const CANDIDATE_KEYS: [&str; 8] = [
+    "substeps",
+    "nitric_flux_exponent",
+    "flux_memory_s",
+    "excess_window_days",
+    "storm_kelvin",
+    "weimer_floor_k",
+    "sigma_flux_exponent",
+    "lyman_alpha",
+];
+
 fn read_field(path: &str) -> Field {
     let text = std::fs::read_to_string(path).expect("the field file");
     let mut value = std::collections::HashMap::new();
@@ -101,6 +114,10 @@ fn read_field(path: &str) -> Field {
     {
         let mut cells = line.split_whitespace();
         let key = cells.next().expect("a key");
+        assert!(
+            !CANDIDATE_KEYS.contains(&key),
+            "{path}: {key} is a candidate's key, and this worker builds the frozen form only"
+        );
         let numbers: Vec<f64> = cells.map(|c| c.parse().expect("a number")).collect();
         if key == "coefficients" {
             coefficients[row].copy_from_slice(&numbers);

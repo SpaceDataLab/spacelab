@@ -99,6 +99,10 @@ pub mod rk4;
 pub mod rkn1210;
 pub(crate) mod rkn1210_consts;
 pub mod sdtm;
+// Not public API: Ф23.AA's candidate forms, read only by the lifetime worker's field files.
+#[cfg(feature = "std")]
+#[doc(hidden)]
+pub mod sdtm_candidate;
 pub mod shadow;
 pub mod solid_tide;
 pub mod space_weather;

@@ -405,10 +405,10 @@ the round-off legs of Ф28.K–M.
 **`pow`.** It gets a domain check, not a constant. libm 0.2.16's `pow` is FreeBSD's. When
 2³¹ + 2¹¹ ≤ |y| < 2⁶⁴ + 2⁴⁴ and |x| is in [1 − 2⁻²¹, 1 + 2⁻²⁰), it approximates log x by a short
 series, and there it is 635 ulp off at a published input. `derivations/libm_pow_sites.tsv` reads all
-136 calls of `libm::pow` in `crates/` and writes down the range of each base and exponent: 80 in
-library code, 52 in tests and 4 in examples. 122 cannot reach that region, because the exponent is
+142 calls of `libm::pow` in `crates/` and writes down the range of each base and exponent: 83 in
+library code, 55 in tests and 4 in examples. 126 cannot reach that region, because the exponent is
 bounded far below 2³¹ or the base is far from 1. No caller in the tree passes an exponent anywhere
-near 2³¹. 14 calls take the exponent from their caller and do not refuse one above 2³¹, with a base
+near 2³¹. 16 calls take the exponent from their caller and do not refuse one above 2³¹, with a base
 that can be next to 1. They are open:
 
 - the five generic forwarders, `Scalar::powf` for f64, `Dual::powf`, `HyperDual::powf`,
@@ -417,7 +417,8 @@ that can be next to 1. They are open:
   well; `CoronaSeries::new` checks only that k is positive and finite.
 - `mie.rs` (the gamma size distribution's (1 − 3v)/v, v not held in (0, 1/3)), `richardson.rs`
   (three calls, α unchecked), `harris_priester` (n − 2, a public field), `lightcurve` (the Phong
-  exponent, a public field) and `sdtm`'s storm gain (checked only for finiteness);
+  exponent, a public field), `sdtm`'s storm gain and the two exponents of Ф23.AA's candidate forms
+  in `sdtm_candidate`, the nitric oxide's `kn` and the shape's `p` (each checked only for finiteness);
 - `dtm2020` and `nrlmsise00`'s diffusive profile, (T₁₂₀/T)^(1 + α + γ): as the temperature gradient
   vanishes, γ grows without bound and the base goes to 1 at the same time.
 
@@ -12099,8 +12100,9 @@ score any exported field there. They read no corpus row.
 
 - `examples/lifetime_campaign.rs --field FIELD` reads a field in the format that `evaluate-sdtm.py export`
   writes, as `blind_rows.rs` and `orbit_prediction.rs` do. It builds the field through the same checked
-  constructors. It refuses a duplicate key and any key the 3-hourly field does not have, so the solar-wind
-  export (`share`, the coupling knots) is refused; the satellite scales (`scale_*`) are ignored. All else is
+  constructors. It refuses a duplicate key and any key that neither the 3-hourly field nor a candidate
+  form of Ф23.AA (§10.62) has, so the solar-wind export (`share`, the coupling knots) is refused; the
+  satellite scales (`scale_*`) are ignored. All else is
   the shipped worker's: 120 three-hourly intervals of storm history, the decay envelope (120–545 km) and
   NRLMSISE-00 outside it. `--write-field` writes the shipped field in that format. `--check-field`, in
   `just harness`, reads it back bit for bit and checks that the field written to six digits does not read
@@ -12542,8 +12544,70 @@ it reduces to, and fails on each defect planted in the code:
 | driver 4 left in the kelvin caps | the caps change only what R4 says | FAIL |
 
 The storm table gains a `peak` column, each comparison's peak M/O, which B4's first quantity reads (R5).
-The Rust field reads none of the new terms: only `season_flux` and `goce_zero` export to it, so only they
-have a spheres arm.
+
+**In the Rust worker.** Every candidate exports, and the lifetime worker rebuilds it, so each can have a
+spheres arm. The frozen field does not change: the terms live in `spacelab_propagation::sdtm_candidate`, a
+doc-hidden module outside `sdtm/`, whose code `docs/sdtm1-baseline.json` freezes by its digest. The module
+uses `Thermosphere`'s public calls and a copy of the private Bates profile; a test holds the copy to
+`Thermosphere::density` bit for bit. `CandidateForm::SHIPPED` sends every call to the frozen code.
+`DriverHistory::for_candidate` builds a candidate's drivers. A form that moves the storm state (sub-steps,
+`kn`, Weimer's loss) runs it once over the whole feed: `kn` stretches the nitric oxide's time 2.5-fold at an
+81-day flux of 70, and at the shipped 120-interval window the Swarm fold of `nitric_flux_wang` errs by
+5 % of its state. The generator runs its state from rest at least 120 days before each row.
+`DriverState` carries the candidate's flux and slow part in two private fields.
+
+`evaluate-sdtm.py export` writes `default`, `solar_wind`, the one-step `nitric_flux_wang` and `flux_memory`,
+and the eleven candidates. A field file gains a key for each term its form has: `substeps`,
+`nitric_flux_exponent`, `flux_memory_s`, `excess_window_days`, `storm_kelvin` (four numbers, and then no
+`gain_exponent`), `weimer_floor_k`, `sigma_flux_exponent` and `lyman_alpha`. `level_reference` reuses
+`default`'s parameters, so its field file holds `default`'s numbers and no key of its own. The fixture
+gains two columns, the two-scale slow part and the row's Unix time, and its `f107` is the flux the field
+reads. `orbit_prediction --check-field` refuses a candidate key, because it builds the frozen form only.
+The refactor of `CorpusModel.score` into `temperature` and `shape_rows` is bit for bit: on each of the
+twelve smoke folds below, the residuals and the factors equal those of the code before it.
+
+`lifetime_campaign --check-export FIELD FIXTURE SW-All.csv [--lyman-alpha PATH]` holds an export to the
+generator at its 64 rows. It checks the field alone on the generator's drivers, and the field on the
+drivers the worker builds from the feed. The tolerances are relative: `T∞` 1e-12 and `ρ` 1e-11, as
+`tests/sdtm_reference.rs` holds the frozen field, and 1e-12 for the storm state, the flux and the slow
+part. Python and Rust do the same operations in a different order (hours against seconds, `np.exp`
+against `libm::exp`), so the values agree to rounding but not bit for bit. The flux agrees bit for bit
+on every export.
+
+The exports checked are three real folds, copied read-only into a scratch directory, and twelve smoke
+folds. The real folds are `default` frozen-2020, `nitric_flux_wang` family-Swarm and `flux_memory`
+family-Swarm. The smoke folds are `default` and the eleven candidates, fitted on frozen-2020 at every
+3000th corpus row; they test the export only and score nothing. All fifteen pass:
+
+| quantity | worst over the 15 exports | tolerance |
+|---|---|---|
+| `T∞`, field alone | 2.9e-15 | 1e-12 |
+| `ρ`, field alone | 1.4e-14 | 1e-11 |
+| storm state from the feed, of max(\|D\|, 1 ap) | 4.4e-15 | 1e-12 |
+| flux, slow part | 0 | 1e-12 |
+| `T∞`, `ρ` from the feed | 2.9e-15, 1.4e-14 | 1e-12, 1e-11 |
+
+The first run of the Lyman-α export failed: the reader padded the composite with `NaN` from 1947-01-01,
+and the running sum carried that `NaN` to every day. The series now starts at the file's first day, as
+the generator's does.
+
+On each export the check also refuses a defect planted in each of the form's terms: the field written to
+six digits, one step for two, `kn` negated, the memory's time doubled, the window a day off, the kelvins'
+signs flipped, Weimer's floor 50 K higher, the shape's exponent negated, and F10.7 for the Lyman-α arm.
+Each of the 30 is refused by at least 1.9e-6 (the six digits); of the terms, the least is one step for two,
+1.2e-3 of the storm state.
+
+Seventeen defects planted in the code fail the unit tests of `sdtm_candidate` and `lifetime_drivers`
+(rule 16). They are: the sub-steps dropped; the sign of `kn`, of Weimer's offset and of `p`; Weimer's
+steady start without its offset; `Y₁₁ˢ` dropped from the kelvins; the kelvin floor removed; the profile
+without thermal diffusion; the memory's state taken from its input; the slow part not added back; the
+window's partial day a day late; Lyman-α on the row's day; and, in the history, the memory on the row's
+day, the state one interval late, the flux grid of the daily F10.7, an analog that does not scale the
+candidate's flux, and an atmosphere that ignores the form.
+
+A form whose storm state is the shipped one keeps the shipped worker's 120-interval window. On the
+exports above, its error is up to 2.8e-3 of max(|D|, 1 ap) (`sigma_flux`, smoke). On the real `default`
+fold it is 4.9e-4. A form that moves the state has no window, and its error is at rounding.
 
 ---
 
@@ -12711,7 +12775,7 @@ not** — 139 physics, 22 parsers, 6 generated tables, 51 infrastructure. The nu
 verdict on the modules — most of the 139 are covered by tests and by the oracle rows of §1–§5; what they lack is a re-runnable identity
 named where the formula lives. The CI step fails when a module joins this list silently or when an
 entry goes stale, so the list can only shrink deliberately, one named derivation at a time
-(`plans/16` Ф17.B orders them). **Today, in the public tree: 345 modules, 260 name a check, 85 do
+(`plans/16` Ф17.B orders them). **Today, in the public tree: 346 modules, 261 name a check, 85 do
 not** — no physics module, 26 parsers, 4 generated and 55 infrastructure. Ф17.B batches 4 and 5 (2026-10-27) took out
 the last 42 — GNSS, SLR, the NeQuick ionosphere, earthvision, signal, vision, sensors and
 astrometry (`earthvision/sfm.rs` and `cloud.rs` hold no formula of their own and moved to

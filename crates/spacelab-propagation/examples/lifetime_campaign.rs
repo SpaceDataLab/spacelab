@@ -1,7 +1,8 @@
 //! One worker of `tools/lifetime-campaign.py`: fits a ballistic coefficient to an observed decay, then
 //! runs each driver scenario of an object through [`spacelab_propagation::lifetime::lifetime`].
 //!
-//! Usage: `lifetime_campaign SW-All.csv [tolerance] [--field FIELD] < jobs`. A job is one tab-separated line:
+//! Usage: `lifetime_campaign SW-All.csv [tolerance] [--field FIELD] [--lyman-alpha PATH] < jobs`. A job is one
+//! tab-separated line:
 //!
 //! ```text
 //! id  model  t_h  a e i raan argp M  t0  a e i raan argp M  horizon_s  members
@@ -19,10 +20,21 @@
 //!
 //! **Another field.** `--field FIELD` reads the `sdtm` model's field from a file as
 //! `tools/evaluate-sdtm.py export` writes it, through the checked constructors, in place of the
-//! shipped [`FIELD`]; its storm state runs over the shipped `HISTORY`, and it is read inside the shipped
-//! envelope, so that two fields switch to NRLMSISE-00 at the same place. `lifetime_campaign --write-field`
+//! shipped [`FIELD`]; its storm state runs over the shipped `HISTORY` (a candidate's over the whole
+//! feed, `DriverHistory::for_candidate`), and it is read inside the shipped envelope, so that two fields switch to NRLMSISE-00 at the same place. `lifetime_campaign --write-field`
 //! prints the shipped field in that format, so the baseline enters a comparison by the same reader as any
 //! rival, and `--check-field` reads that text back and asserts it is the shipped field, bit for bit.
+//!
+//! **A candidate of Ф23.AA's batch.** A field file may add the keys of a candidate form
+//! (`spacelab_propagation::sdtm_candidate`, `docs/sdtm-selection-ledger.md` R4): `substeps`,
+//! `nitric_flux_exponent`, `flux_memory_s`, `excess_window_days`, `storm_kelvin` (four numbers, and then
+//! no `gain_exponent`), `weimer_floor_k`, `sigma_flux_exponent` and `lyman_alpha`. The worker then runs the
+//! form's storm state and flux over the same history; `--lyman-alpha PATH` is LISIRD's composite
+//! (`composite_lyman_alpha.csv`), which the last key reads.
+//! `lifetime_campaign --check-export FIELD FIXTURE SW-All.csv [--lyman-alpha PATH]` holds such a field to
+//! the generator's own values at the 64 rows `tools/evaluate-sdtm.py export` wrote beside it: the field
+//! alone on the generator's drivers, and the field on the drivers this worker builds from the feed.
+//! It shows, on the same rows, that a defect planted in each of the form's terms is refused.
 
 #![allow(clippy::expect_used)]
 
@@ -42,9 +54,13 @@ use spacelab_propagation::lifetime_drivers::{
 };
 use spacelab_propagation::sdtm::coefficients::{ENVELOPE, FIELD, HARMONICS, HISTORY};
 use spacelab_propagation::sdtm::{
-    DRIVERS, Envelope, FluxExcess, NitricOxideCooling, StormGain, StormResponse, Thermosphere,
+    DRIVERS, Envelope, FluxExcess, NitricOxideCooling, SdtmDrivers, SdtmPoint, StormGain,
+    StormResponse, Thermosphere,
 };
-use spacelab_propagation::space_weather::parse_space_weather;
+use spacelab_propagation::sdtm_candidate::{
+    CandidateForm, DailySeries, TwoScaleExcess, WeimerLoss,
+};
+use spacelab_propagation::space_weather::{SpaceWeatherDay, parse_space_weather};
 
 /// EGM2008, tide-free: `earth_gravity_constant`, `radius` and the fully normalised `C̄ₙ₀` of degrees
 /// 2–6 from its `egm2008.dat` header and table, as printed.
@@ -79,17 +95,41 @@ const FIELD_KEYS: [&str; 7] = [
     "excess_scale",
     "gain_exponent",
 ];
+/// The one-number keys a candidate of Ф23.AA's batch adds (`sdtm_candidate::CandidateForm`).
+const CANDIDATE_KEYS: [&str; 7] = [
+    "substeps",
+    "nitric_flux_exponent",
+    "flux_memory_s",
+    "excess_window_days",
+    "weimer_floor_k",
+    "sigma_flux_exponent",
+    "lyman_alpha",
+];
+/// The storm-state warm-up of `--check-export` for the shipped form, 3-hourly intervals: the 120 days the
+/// fit runs its state from (`tools/fit-sdtm-corpus.py`, `CorpusModel.first`), as `blind_rows` runs it. A
+/// candidate's state runs over the whole feed, so for it this sets only the table's first day.
+const CHECK_WARMUP: usize = 120 * 8;
+/// The rows `--check-export` needs at the least of the 64 the export writes.
+const CHECK_ROWS: usize = 32;
+/// `--check-export`'s tolerances, relative: `T∞` and `ρ` as `orbit_prediction --check-field` and
+/// `tests/sdtm_reference.rs` hold the frozen field, and the drivers.
+const TOLERANCE_T: f64 = 1e-12;
+const TOLERANCE_RHO: f64 = 1e-11;
+const TOLERANCE_DRIVER: f64 = 1e-12;
 
-/// A field file's text as `tools/evaluate-sdtm.py export` writes it, through the checked constructors;
-/// `path` names it in a refusal.
+/// A field file's text as `tools/evaluate-sdtm.py export` writes it, through the checked constructors,
+/// and the candidate form its keys name; `path` names it in a refusal.
 ///
 /// The satellites' log scales (`scale_*`) are read past: a lifetime reads a field at its own level, as
 /// it reads the shipped one. Any other key is refused. A solar-wind field's `share` and knots would
 /// need the hourly drive, which this worker does not run, and an unknown key would be a form this
 /// reader does not build: either would otherwise be scored as another field than the file holds.
-fn parse_field(text: &str, path: &str) -> Thermosphere<HARMONICS> {
+/// `gain_exponent` is there exactly when `storm_kelvin` is not, and a kelvin field holds no storm
+/// coefficient, since its storm is out of the exponent.
+fn parse_field(text: &str, path: &str) -> (Thermosphere<HARMONICS>, CandidateForm) {
     let mut value = HashMap::new();
     let mut rows = Vec::new();
+    let mut kelvin = None;
     for line in text
         .lines()
         .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
@@ -104,7 +144,12 @@ fn parse_field(text: &str, path: &str) -> Thermosphere<HARMONICS> {
                 .try_into()
                 .unwrap_or_else(|_| panic!("{path}: a coefficient row is {HARMONICS} numbers"));
             rows.push(row);
-        } else if FIELD_KEYS.contains(&key) {
+        } else if key == "storm_kelvin" {
+            let theta: [f64; 4] = numbers
+                .try_into()
+                .unwrap_or_else(|_| panic!("{path}: storm_kelvin is four numbers"));
+            assert!(kelvin.replace(theta).is_none(), "{path}: {key} twice");
+        } else if FIELD_KEYS.contains(&key) || CANDIDATE_KEYS.contains(&key) {
             let [number] = numbers[..] else {
                 panic!("{path}: {key} is one number");
             };
@@ -117,7 +162,20 @@ fn parse_field(text: &str, path: &str) -> Thermosphere<HARMONICS> {
         .try_into()
         .unwrap_or_else(|_| panic!("{path}: one coefficient row per driver"));
     let get = |k: &str| *value.get(k).unwrap_or_else(|| panic!("{path}: no {k}"));
-    Thermosphere::from_coefficients(
+    let optional = |k: &str| value.get(k).copied();
+    let form = candidate_form(&optional, &coefficients, kelvin, get("excess_scale"), path);
+    let gain = optional("gain_exponent");
+    assert!(
+        gain.is_some() != form.kelvin.is_some(),
+        "{path}: gain_exponent is there exactly when storm_kelvin is not"
+    );
+    if form.kelvin.is_some() {
+        assert!(
+            coefficients[4..8].iter().flatten().all(|&c| c == 0.0),
+            "{path}: a kelvin field holds no storm coefficient"
+        );
+    }
+    let field = Thermosphere::from_coefficients(
         coefficients,
         get("sigma"),
         get("boundary_scale"),
@@ -127,17 +185,73 @@ fn parse_field(text: &str, path: &str) -> Thermosphere<HARMONICS> {
             saturation: get("saturation"),
         }),
     )
+    // The two-scale form saturates the fast part itself, so its field's own excess stays linear.
     .and_then(|f| {
-        f.with_flux_excess(FluxExcess::Saturated {
-            scale: get("excess_scale"),
-        })
+        if form.two_scale.is_some() {
+            Some(f)
+        } else {
+            f.with_flux_excess(FluxExcess::Saturated {
+                scale: get("excess_scale"),
+            })
+        }
     })
-    .and_then(|f| {
-        f.with_storm_gain(StormGain::FluxPower {
-            exponent: get("gain_exponent"),
-        })
+    .and_then(|f| match gain {
+        Some(exponent) => f.with_storm_gain(StormGain::FluxPower { exponent }),
+        None => Some(f),
     })
-    .unwrap_or_else(|| panic!("{path}: not a usable field"))
+    .unwrap_or_else(|| panic!("{path}: not a usable field"));
+    (field, form)
+}
+
+/// The candidate form a field file's keys name, [`CandidateForm::SHIPPED`] for none.
+fn candidate_form(
+    optional: &dyn Fn(&str) -> Option<f64>,
+    coefficients: &[[f64; HARMONICS]; DRIVERS],
+    kelvin: Option<[f64; 4]>,
+    excess_scale: f64,
+    path: &str,
+) -> CandidateForm {
+    let substeps = optional("substeps").map_or(1, |k| {
+        assert!(
+            k.fract() == 0.0 && (1.0..=64.0).contains(&k),
+            "{path}: substeps is a whole number from 1 to 64"
+        );
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a whole number from 1 to 64, checked above"
+        )]
+        let k = k as u32;
+        k
+    });
+    let lyman_alpha = optional("lyman_alpha").is_some_and(|flag| {
+        assert!(
+            flag.to_bits() == 1.0_f64.to_bits(),
+            "{path}: lyman_alpha is 1"
+        );
+        true
+    });
+    let form = CandidateForm {
+        substeps,
+        nitric_flux_exponent: optional("nitric_flux_exponent"),
+        flux_memory: optional("flux_memory_s"),
+        two_scale: optional("excess_window_days").map(|window_days| TwoScaleExcess {
+            window_days,
+            scale: excess_scale,
+        }),
+        kelvin,
+        weimer: optional("weimer_floor_k").map(|floor| WeimerLoss {
+            quiet: [coefficients[0][0], coefficients[1][0], coefficients[2][0]],
+            floor,
+        }),
+        sigma_flux_exponent: optional("sigma_flux_exponent"),
+        lyman_alpha,
+    };
+    assert!(
+        form.usable::<HARMONICS>(),
+        "{path}: the candidate keys name no form"
+    );
+    form
 }
 
 /// `field` in [`parse_field`]'s format, every number as `write` writes it: [`shortest`] for a file.
@@ -328,13 +442,14 @@ fn conformal(alpha: f64) {
 
 fn check_field() {
     assert!(
-        parse_field(&field_text(&FIELD, shortest), "--write-field") == FIELD,
+        parse_field(&field_text(&FIELD, shortest), "--write-field")
+            == (FIELD, CandidateForm::SHIPPED),
         "the shipped field does not read back from its own text"
     );
     // The planted defect the check must see: the same field written to six digits.
     let rounded = field_text(&FIELD, |x| format!("{x:.5e}"));
     assert!(
-        parse_field(&rounded, "six digits") != FIELD,
+        parse_field(&rounded, "six digits").0 != FIELD,
         "the check does not tell the field from its text at six digits"
     );
     println!(
@@ -342,15 +457,356 @@ fn check_field() {
     );
 }
 
-/// The field `--field PATH` names, taken out of `args`, or the shipped one.
-fn field_argument(args: &mut Vec<String>) -> Thermosphere<HARMONICS> {
-    let Some(k) = args.iter().position(|a| a == "--field") else {
-        return FIELD;
+/// The field `--field PATH` names and its candidate form, taken out of `args`, or the shipped one.
+fn field_argument(args: &mut Vec<String>) -> (Thermosphere<HARMONICS>, CandidateForm) {
+    let Some(path) = take_option(args, "--field") else {
+        return (FIELD, CandidateForm::SHIPPED);
     };
-    let path = args.get(k + 1).expect("a field file after --field").clone();
-    args.drain(k..=k + 1);
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
     parse_field(&text, &path)
+}
+
+/// The value after `flag`, both taken out of `args`.
+fn take_option(args: &mut Vec<String>, flag: &str) -> Option<String> {
+    let k = args.iter().position(|a| a == flag)?;
+    let value = args
+        .get(k + 1)
+        .unwrap_or_else(|| panic!("a value after {flag}"))
+        .clone();
+    args.drain(k..=k + 1);
+    Some(value)
+}
+
+/// LISIRD's composite Lyman-α (`composite_lyman_alpha.csv`): its first column days since
+/// 1947-01-01T12:00, whole by the noon, and its second the irradiance. The series starts at the file's
+/// first day, as the generator's does (`fit-sdtm-corpus.py`, `lyman_alpha_flux`); a later day it lacks
+/// is `NaN`.
+fn read_lyman_alpha(path: &str) -> DailySeries {
+    let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let cells = text.lines().skip(1).map(|line| {
+        let mut row = line.split(',');
+        let mut number = || -> f64 {
+            row.next()
+                .and_then(|c| c.trim().parse().ok())
+                .unwrap_or_else(|| panic!("{path}: {line:?}"))
+        };
+        let since = number();
+        assert!(
+            since.fract() == 0.0,
+            "{path}: a day not at noon in {line:?}"
+        );
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a whole number of days since 1947, checked above and below"
+        )]
+        let at = since as usize;
+        assert!(since >= 0.0, "{path}: a day before 1947 in {line:?}");
+        (at, number())
+    });
+    let mut first = None;
+    let mut values = Vec::new();
+    for (at, value) in cells {
+        let start = *first.get_or_insert(at);
+        assert!(at >= start + values.len(), "{path}: days in order");
+        values.resize(at - start, f64::NAN);
+        values.push(value);
+    }
+    DailySeries {
+        epoch: (1947, 1, 1),
+        first: first.map_or(0, |at| i64::try_from(at).expect("a day number")),
+        values,
+    }
+}
+
+/// The history the worker reads `field` over: the shipped one's, or its candidate's.
+fn field_history(
+    days: &[SpaceWeatherDay],
+    field: &Thermosphere<HARMONICS>,
+    form: &CandidateForm,
+    warmup: usize,
+    lyman: Option<&DailySeries>,
+) -> DriverHistory {
+    if *form == CandidateForm::SHIPPED {
+        DriverHistory::from_days(days, field.storm(), warmup).expect("a contiguous feed")
+    } else {
+        assert!(
+            !form.lyman_alpha || lyman.is_some(),
+            "the Lyman-α arm needs --lyman-alpha"
+        );
+        DriverHistory::for_candidate(days, field.storm(), form, warmup, lyman)
+            .expect("a contiguous feed, and a cooling field for a form that moves its storm state")
+    }
+}
+
+/// One row of an export's fixture: the point, the generator's drivers and two-scale slow part, its
+/// `T∞` and `ρ`, and the row's Unix time.
+struct ExportRow {
+    point: SdtmPoint,
+    drivers: SdtmDrivers,
+    shift: f64,
+    t_inf: f64,
+    rho: f64,
+    unix: f64,
+}
+
+fn read_fixture(path: &str) -> Vec<ExportRow> {
+    let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    text.lines()
+        .filter(|l| !l.starts_with('#'))
+        .map(|line| {
+            let f: Vec<f64> = line
+                .split(',')
+                .map(|v| v.parse().unwrap_or_else(|_| panic!("{path}: {line:?}")))
+                .collect();
+            let [
+                altitude,
+                latitude,
+                local_solar_time,
+                day_of_year,
+                f107,
+                f107a,
+                storm,
+                t_inf,
+                rho,
+                shift,
+                unix,
+            ] = f[..]
+            else {
+                panic!("{path}: eleven columns, as tools/evaluate-sdtm.py export writes them");
+            };
+            ExportRow {
+                point: SdtmPoint {
+                    altitude,
+                    latitude,
+                    local_solar_time,
+                    day_of_year,
+                },
+                drivers: SdtmDrivers { f107, f107a, storm },
+                shift,
+                t_inf,
+                rho,
+                unix,
+            }
+        })
+        .collect()
+}
+
+/// The worst relative errors over `rows`: `T∞` and `ρ` of the field alone on the generator's drivers,
+/// then the storm state, the flux it reads, the slow part (against the 81-day flux) and `T∞` and `ρ`
+/// on the drivers `history` builds.
+fn worst_errors(
+    rows: &[ExportRow],
+    field: &Thermosphere<HARMONICS>,
+    form: &CandidateForm,
+    history: &DriverHistory,
+) -> [f64; 7] {
+    let relative = |a: f64, b: f64| ((a - b) / b).abs();
+    let mut worst = [0.0_f64; 7];
+    for row in rows {
+        let (drivers, shift) = history.state(row.unix).sdtm_drivers();
+        let storm_scale = row.drivers.storm.abs().max(1.0);
+        let errors = [
+            relative(
+                form.exospheric_temperature(field, &row.point, &row.drivers, row.shift),
+                row.t_inf,
+            ),
+            relative(
+                form.density(field, &row.point, &row.drivers, row.shift),
+                row.rho,
+            ),
+            (drivers.storm - row.drivers.storm).abs() / storm_scale,
+            // Either flux `NaN` is the error: `max` would drop it.
+            [
+                relative(drivers.f107, row.drivers.f107),
+                relative(drivers.f107a, row.drivers.f107a),
+            ]
+            .into_iter()
+            .fold(0.0, |w, e| if e.is_nan() { e } else { w.max(e) }),
+            (shift - row.shift).abs() / row.drivers.f107a,
+            relative(
+                form.exospheric_temperature(field, &row.point, &drivers, shift),
+                row.t_inf,
+            ),
+            relative(form.density(field, &row.point, &drivers, shift), row.rho),
+        ];
+        for (w, e) in worst.iter_mut().zip(errors) {
+            // A NaN error is the largest: `max` would drop it.
+            *w = if e.is_nan() { f64::INFINITY } else { w.max(e) };
+        }
+    }
+    worst
+}
+
+fn reproduces(worst: &[f64; 7]) -> bool {
+    worst[0] < TOLERANCE_T
+        && worst[1] < TOLERANCE_RHO
+        && worst[2..5].iter().all(|&e| e < TOLERANCE_DRIVER)
+        && worst[5] < TOLERANCE_T
+        && worst[6] < TOLERANCE_RHO
+}
+
+/// Each term of `form` with a defect planted in it, by name: a sign, a constant or the term dropped.
+fn planted(form: &CandidateForm) -> Vec<(&'static str, CandidateForm)> {
+    let mut out = Vec::new();
+    if form.substeps > 1 {
+        out.push((
+            "one step for the sub-steps",
+            CandidateForm {
+                substeps: 1,
+                ..*form
+            },
+        ));
+    }
+    if let Some(kn) = form.nitric_flux_exponent {
+        out.push((
+            "the nitric oxide's exponent negated",
+            CandidateForm {
+                nitric_flux_exponent: Some(-kn),
+                ..*form
+            },
+        ));
+    }
+    if let Some(tau) = form.flux_memory {
+        out.push((
+            "the memory's time doubled",
+            CandidateForm {
+                flux_memory: Some(2.0 * tau),
+                ..*form
+            },
+        ));
+    }
+    if let Some(t) = form.two_scale {
+        let window_days = if t.window_days > 2.0 {
+            t.window_days - 1.0
+        } else {
+            t.window_days + 1.0
+        };
+        out.push((
+            "the window a day off",
+            CandidateForm {
+                two_scale: Some(TwoScaleExcess { window_days, ..t }),
+                ..*form
+            },
+        ));
+    }
+    if let Some(theta) = form.kelvin {
+        out.push((
+            "the kelvins' signs flipped",
+            CandidateForm {
+                kelvin: Some(theta.map(|x| -x)),
+                weimer: None,
+                ..*form
+            },
+        ));
+    }
+    if let Some(w) = form.weimer {
+        out.push((
+            "Weimer's floor 50 K higher",
+            CandidateForm {
+                weimer: Some(WeimerLoss {
+                    floor: w.floor + 50.0,
+                    ..w
+                }),
+                ..*form
+            },
+        ));
+    }
+    if let Some(p) = form.sigma_flux_exponent {
+        out.push((
+            "the shape's exponent negated",
+            CandidateForm {
+                sigma_flux_exponent: Some(-p),
+                ..*form
+            },
+        ));
+    }
+    if form.lyman_alpha {
+        out.push((
+            "F10.7 for the Lyman-α arm",
+            CandidateForm {
+                lyman_alpha: false,
+                ..*form
+            },
+        ));
+    }
+    out
+}
+
+/// `--check-export FIELD FIXTURE SW-All.csv`: the exported field and the history this worker builds for
+/// it reproduce the generator at the fixture's rows, and a defect planted in each of its terms, or in
+/// its numbers at six digits, does not.
+fn check_export(args: &mut Vec<String>) {
+    let lyman = take_option(args, "--lyman-alpha").map(|path| read_lyman_alpha(&path));
+    let [field_path, fixture_path, feed_path] = &args[..] else {
+        panic!(
+            "usage: lifetime_campaign --check-export FIELD FIXTURE SW-All.csv [--lyman-alpha PATH]"
+        );
+    };
+    let text = std::fs::read_to_string(field_path).unwrap_or_else(|e| panic!("{field_path}: {e}"));
+    let (field, form) = parse_field(&text, field_path);
+    let rows = read_fixture(fixture_path);
+    let feed = std::fs::read_to_string(feed_path).unwrap_or_else(|e| panic!("{feed_path}: {e}"));
+    let days = parse_space_weather(&feed);
+    let history =
+        |form: &CandidateForm| field_history(&days, &field, form, CHECK_WARMUP, lyman.as_ref());
+    let show = |w: &[f64; 7]| {
+        format!(
+            "field alone: T_inf {:.1e}, rho {:.1e}; from the feed: storm {:.1e}, flux {:.1e}, slow part {:.1e}, \
+             T_inf {:.1e}, rho {:.1e}",
+            w[0], w[1], w[2], w[3], w[4], w[5], w[6]
+        )
+    };
+    let worst = worst_errors(&rows, &field, &form, &history(&form));
+    println!("{field_path}: {form:?}");
+    println!("{} rows: {}", rows.len(), show(&worst));
+    let at_worker = worst_errors(
+        &rows,
+        &field,
+        &form,
+        &field_history(&days, &field, &form, HISTORY, lyman.as_ref()),
+    );
+    println!(
+        "at the worker's own warm-up of {HISTORY} intervals, the storm state errs by up to {:.1e} of max(|storm|, 1 ap)",
+        at_worker[2]
+    );
+    assert!(
+        rows.len() >= CHECK_ROWS && reproduces(&worst),
+        "the exported field does not reproduce the generator"
+    );
+    let rounded = parse_field(
+        &text
+            .lines()
+            .map(|line| {
+                let mut cells = line.split_whitespace();
+                let key = cells.next().unwrap_or_default();
+                if line.starts_with('#') || key.starts_with("scale_") {
+                    return line.to_string();
+                }
+                let numbers: Vec<String> = cells
+                    .map(|c| {
+                        c.parse::<f64>()
+                            .map_or(c.to_string(), |x| format!("{x:.5e}"))
+                    })
+                    .collect();
+                format!("{key} {}", numbers.join(" "))
+            })
+            .collect::<Vec<_>>()
+            .join("\n"),
+        "six digits",
+    );
+    let mut plants = vec![("its numbers at six digits", rounded.1, Some(rounded.0))];
+    plants.extend(planted(&form).into_iter().map(|(name, f)| (name, f, None)));
+    for (name, defect, other) in plants {
+        let defect_field = other.unwrap_or(field);
+        let w = worst_errors(&rows, &defect_field, &defect, &history(&defect));
+        assert!(
+            !reproduces(&w),
+            "the check does not see {name}: {}",
+            show(&w)
+        );
+        println!("planted, {name}: refused, {}", show(&w));
+    }
 }
 
 fn main() {
@@ -369,12 +825,17 @@ fn main() {
             check_field();
             return;
         }
+        Some("--check-export") => {
+            check_export(&mut args.split_off(1));
+            return;
+        }
         _ => {}
     }
-    let field = field_argument(&mut args);
-    let path = args
-        .first()
-        .expect("usage: lifetime_campaign SW-All.csv [tolerance] [--field FIELD]");
+    let (field, form) = field_argument(&mut args);
+    let lyman = take_option(&mut args, "--lyman-alpha").map(|path| read_lyman_alpha(&path));
+    let path = args.first().expect(
+        "usage: lifetime_campaign SW-All.csv [tolerance] [--field FIELD] [--lyman-alpha PATH]",
+    );
     // A second argument tightens the tolerance, for the convergence check.
     let tolerance = args.get(1).map_or(SCENARIO_TOLERANCE, |text| {
         let value = text.parse().expect("a tolerance");
@@ -382,8 +843,7 @@ fn main() {
     });
     let text = std::fs::read_to_string(path).expect("the space-weather file");
     let days = parse_space_weather(&text);
-    let history =
-        DriverHistory::from_days(&days, field.storm(), HISTORY).expect("a contiguous feed");
+    let history = field_history(&days, &field, &form, HISTORY, lyman.as_ref());
     let j: Vec<f64> = (2..)
         .zip(C_BAR)
         .map(|(n, c): (u32, f64)| -f64::from(2 * n + 1).sqrt() * c)

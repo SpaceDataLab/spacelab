@@ -133,6 +133,12 @@ crates/spacelab-propagation/src/sdtm/solar_wind.rs	49	1	coupling	src	libm::fabs(
 crates/spacelab-propagation/src/sdtm/solar_wind.rs	269	1	the_coupling_agrees_with_its_half_angle_form_in_every_quadrant	test	speed	test speeds {300, 550, 900}, field {2, 9, 40}, half-angle term in [0, 1]	4.0 / 3.0	{4/3} literal	out	|y| < 2
 crates/spacelab-propagation/src/sdtm/solar_wind.rs	270	1	the_coupling_agrees_with_its_half_angle_form_in_every_quadrant	test	libm::hypot(by, bz)	test speeds {300, 550, 900}, field {2, 9, 40}, half-angle term in [0, 1]	2.0 / 3.0	{2/3} literal	out	|y| < 2
 crates/spacelab-propagation/src/sdtm/solar_wind.rs	271	1	the_coupling_agrees_with_its_half_angle_form_in_every_quadrant	test	half	test speeds {300, 550, 900}, field {2, 9, 40}, half-angle term in [0, 1]	4.0 / 3.0	{4/3} literal	out	|y| < 2
+crates/spacelab-propagation/src/sdtm_candidate.rs	199	1	nitric_time	src	f107a / REFERENCE_F107	f107a/150, f107a the 81-day flux of each interval, from the feed (lifetime_drivers.rs DriverHistory::for_candidate) or a caller of the pub storm_state; = 1 at f107a = 150	-kn	-CandidateForm.nitric_flux_exponent, a pub field of a doc-hidden module, checked only is_finite (sdtm_candidate.rs terms_usable); in-workspace Wang's 1.1933 read from a field file (spacelab-propagation/examples/lifetime_campaign.rs parse_field), tests 0, 1.1933; public API: also any external caller	open	finite but unbounded exponent; f107a within ~1.4e-4 sfu of 150 puts the base in the |x| band, as sdtm/mod.rs:438
+crates/spacelab-propagation/src/sdtm_candidate.rs	328	1	sigma	src	f107a / REFERENCE_F107	f107a/150, f107a the caller's 81-day flux (SdtmDrivers.f107a); = 1 at f107a = 150	p	CandidateForm.sigma_flux_exponent, a pub field of a doc-hidden module, checked only is_finite (sdtm_candidate.rs terms_usable); in-workspace read from a field file (examples/lifetime_campaign.rs parse_field), tests -2, 0, 0.7, 0.4 +- 1e-5; public API: also any external caller	open	finite but unbounded exponent; f107a within ~1.4e-4 sfu of 150 puts the base in the |x| band, as sdtm/mod.rs:438
+crates/spacelab-propagation/src/sdtm_candidate.rs	369	1	profile_density	src	ratio	T0/T(z) temperature ratio, as sdtm/mod.rs:855	1.0 + s.thermal_diffusion	{1.0, 0.62}: 1 + thermal_diffusion over the immutable pub static BOUNDARY (sdtm/mod.rs:131-157: 0.0 x4, -0.38)	out	|y| <= 1
+crates/spacelab-propagation/src/sdtm_candidate.rs	587	1	the_flux_dependent_shape_is_its_derivation	test	f107a / 150.0	{95/150} literal	p	{0.4} literal	out	|y| = 0.4
+crates/spacelab-propagation/src/sdtm_candidate.rs	711	1	the_nitric_oxide_time_by_the_flux_is_its_derivation	test	80.0 / 150.0	{80/150} literal	-kn	{-1.1933} literal	out	|y| < 2
+crates/spacelab-propagation/src/sdtm_candidate.rs	805	1	the_flux_memory_is_its_derivation	test	a	exp(-1 day/30 h) ~ 0.449 (sdtm_candidate.rs:795-796)	f64::from(n + 1)	[1, 10]: n in 0..10 (sdtm_candidate.rs:804)	out	|y| <= 10
 crates/spacelab-propagation/src/solid_tide.rs	253	1	delta_cs	src	self.re_earth / r	re_earth/r, Moon/Sun distance ratio	(n + 1) as f64	{3, 4}: n + 1, n in 2..=3 (solid_tide.rs:252)	out	|y| <= 4
 crates/spacelab-propagation/src/symplectic.rs	157	1	triple_jump	src	2.0	{2.0} literal	1.0 / f64::from(order + 1)	{1/5, 1/7}: 1/(order + 1), order in {4, 6} (symplectic.rs:182, :198-199, :245-246); (0, 1] for any u32 order	out	|y| <= 1; base 2 also outside the |x| band
 crates/spacelab-propagation/src/taylor.rs	194	1	powf	src	self.c[0]	self.c[0], the jet's value, any f64	p	p forwarded from Scalar for Jet (taylor.rs:156, :191): in-workspace taylor tests p = 1.7 (taylor.rs:574), +-1.5 (:628-629), ScalarSystem evals -1.5 (taylor.rs:722, tests/stm.rs:26, ...); public API (pub struct Jet taylor.rs:60): also any external caller, including generic radiometric.rs:761/:951 instantiated at Jet	open	p unchecked; no in-workspace call exceeds |p| = 1.7, so only external callers reach R
@@ -225,7 +231,7 @@ crates/spacelab-autodiff/tests/derivatives.rs	267	HyperDual<1>::powi -> hyperdua
 crates/spacelab-autodiff/tests/derivatives.rs	267	HyperDual<1>::powi -> hyperdual.rs:129-131	3	n = 3 -> {3, 2, 1}	out	|y| <= 3
 crates/spacelab-autodiff/tests/derivatives.rs	273	HyperDual<1>::powi -> hyperdual.rs:129-131	2	n = 2 -> {2, 1, 0}	out	|y| <= 2
 crates/spacelab-autodiff/tests/derivatives.rs	273	HyperDual<1>::powi -> hyperdual.rs:129-131	2	n = 2 -> {2, 1, 0}	out	|y| <= 2
-# gpu-bare-pow (not in the 136)
+# gpu-bare-pow (not in the 142)
 # path	line	context	exponent	verdict	justification
 crates/spacelab-gpu/src/lib.rs	455	WGSL source inside const LAMBERT_SHADER: &str = r"..." (lib.rs:424-517), fn tof_err	1.5 literal	out	WGSL builtin pow(f32) run by the GPU driver via wgpu/naga; not Rust, not libm
 crates/spacelab-gpu/src/lib.rs	572	WGSL source inside const SGP4_SHADER: &str = r"..." (lib.rs:529-638), fn main	3.0 literal	out	WGSL builtin pow(f32); not libm
@@ -272,18 +278,19 @@ crates/spacelab-gpu/src/lib.rs	591	WGSL source inside SGP4_SHADER (lib.rs:529-63
 #   crates/spacelab-propagation/src/rkn1210.rs	3
 #   crates/spacelab-propagation/src/sdtm/mod.rs	2
 #   crates/spacelab-propagation/src/sdtm/solar_wind.rs	6
+#   crates/spacelab-propagation/src/sdtm_candidate.rs	6
 #   crates/spacelab-propagation/src/solid_tide.rs	1
 #   crates/spacelab-propagation/src/symplectic.rs	1
 #   crates/spacelab-propagation/src/taylor.rs	1
 #   crates/spacelab-propagation/tests/lightcurve.rs	2
-#   TOTAL	136
-# direct verdicts: out 122, open 14; kinds: src 80, test 52, example 4
+#   TOTAL	142
+# direct verdicts: out 126, open 16; kinds: src 83, test 55, example 4
 # largest |exponent| bounds:
 #   finite bound, any base: 2^31 = 2147483648 at dual.rs:85-86 and hyperdual.rs:129-131 (i32 type); hi(2^31) = 0x41e00000 is not > 0x41e00000, so still out
 #   next finite bound: 1023 (double_double.rs:381, base 2); largest finite bound on a site whose base is not pinned away from 1: 36 (dsst/gaussian_short_period.rs:762, base -b in [-1, -0.5])
 #   unbounded exponent but base excluded from the |x| band: photometry.rs:108, :127, :156, :180, :185, :240, :334 (base 10); radiometric.rs:848 (base 6.96e8)
 #   unbounded exponent with a base that reaches the band: every open row below
-# open direct rows (14):
+# open direct rows (16):
 #   crates/spacelab-autodiff/src/double_double.rs:316 occ 1 (powf)
 #   crates/spacelab-autodiff/src/dual.rs:94 occ 1 (powf)
 #   crates/spacelab-autodiff/src/hyperdual.rs:120 occ 1 (powf)
@@ -296,6 +303,8 @@ crates/spacelab-gpu/src/lib.rs	591	WGSL source inside SGP4_SHADER (lib.rs:529-63
 #   crates/spacelab-propagation/src/lightcurve.rs:227 occ 1 (radiant_intensity)
 #   crates/spacelab-propagation/src/nrlmsise00/mod.rs:733 occ 1 (densu)
 #   crates/spacelab-propagation/src/sdtm/mod.rs:438 occ 1 (gain)
+#   crates/spacelab-propagation/src/sdtm_candidate.rs:199 occ 1 (nitric_time)
+#   crates/spacelab-propagation/src/sdtm_candidate.rs:328 occ 1 (sigma)
 #   crates/spacelab-propagation/src/taylor.rs:194 occ 1 (powf)
 # open indirect rows (2): crates/spacelab-estimation/src/radiometric.rs:761 (electron_density, -k), crates/spacelab-estimation/src/radiometric.rs:951 (tanh-sinh cos^(k-2)); :951 is reachable from spacelab-python solar_corona_delay(series=...) and spacelab-capi sl_solar_corona_delay
 # out rows that rest on something weaker than a value check: dsst/coefficients.rs:186 (resource bound: >= 2^31-entry c_n0 slice, ~64 GiB, ~2^60 loop iterations first); dtm2020/mod.rs:1086 (fixed test inputs, gamma bound estimated from TP[1], not computed)

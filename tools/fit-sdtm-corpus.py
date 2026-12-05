@@ -1267,9 +1267,7 @@ class CorpusModel:
             )
         storm = grid[self.a["interval"]]
         self.storm_rows = storm
-        f107, f107a = self.a["f107"], self.a["f107a"]
-        if memory is not None:
-            f107 = flux_memory(self.a["f107_daily"], memory)[self.a["f107_index"]]
+        f107, f107a = self.field_flux(memory), self.a["f107a"]
         if excess is not None and window is not None:
             span = g.F107_SCALE * excess
             shift = self.window_shift(window)
@@ -1312,26 +1310,46 @@ class CorpusModel:
         )
         return (quiet - eps) / theta0
 
-    def score(self, p: np.ndarray, index: np.ndarray, design: np.ndarray | None = None):
-        """`(ln(model/measured), d/d coefficients factor)` on `index`."""
-        if design is None:
-            design = self.design_at(p)
+    def field_flux(self, memory: float | None) -> np.ndarray:
+        """The day before's flux `T_inf` reads before the excess saturates it: `arg["f107"]`, or with the
+        memory the daily F10.7 through `flux_memory`'s filter at `memory` hours."""
+        if memory is None:
+            return self.a["f107"]
+        return flux_memory(self.a["f107_daily"], memory)[self.a["f107_index"]]
+
+    def temperature(
+        self, p: np.ndarray, index: np.ndarray, design: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """`(T_inf, T_inf - T0 of the exponent alone)` on `index`, `design` at `p`: the second is what
+        the coefficients move. The kelvin form reads `storm_rows`, which `design` set."""
         exponent = design[index] @ p[: self.pack.n_c]
         t_inf = g.BOUNDARY_TEMPERATURE + np.exp(np.clip(exponent, -50.0, 50.0))
+        quiet = t_inf - g.BOUNDARY_TEMPERATURE
         if self.pack.kelvin:
             # `T0 + exp(E_q) + D Theta`, `Theta` at degree <= 1 (`derivations/sdtm_storm_kelvin.mac`); kept a
             # kelvin above the boundary, where a negative `Theta` term would end the profile.
-            quiet = t_inf - g.BOUNDARY_TEMPERATURE
             i = self.pack.i_theta
             theta = self.a["harmonics"][index, :4] @ p[i : i + 4]
             t_inf = np.maximum(
                 t_inf + self.storm_rows[index] * theta, g.BOUNDARY_TEMPERATURE + 1.0
             )
+        return t_inf, quiet
+
+    def shape_rows(self, p: np.ndarray, index: np.ndarray) -> float | np.ndarray:
+        """The Bates shape on `index`: `shape(p)`, or `sigma0 (F10.7a/150)^p` with the flux-dependent one."""
         sigma = self.shape(p)
         if self.pack.sigma_flux:
             sigma = (
                 sigma * (self.a["f107a"][index] / g.REFERENCE_F107) ** p[self.pack.i_p]
             )
+        return sigma
+
+    def score(self, p: np.ndarray, index: np.ndarray, design: np.ndarray | None = None):
+        """`(ln(model/measured), d/d coefficients factor)` on `index`."""
+        if design is None:
+            design = self.design_at(p)
+        t_inf, quiet = self.temperature(p, index, design)
+        sigma = self.shape_rows(p, index)
         ln_rho, d_ln = g.profile(
             t_inf, sigma, self.a["zeta"][index], self.oxygen(p, index)
         )

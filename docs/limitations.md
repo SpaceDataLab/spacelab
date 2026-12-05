@@ -492,6 +492,15 @@ scope:
   which the Sæmundsson and Bennett fits disagree, measured in the same test, not an approximation in
   the shift. **What remains** is that the geometric mask is still the default when a caller passes a
   bare number, because changing that would silently move every existing caller's answer.
+- **GPT3 jumps at ±87.5° and gives each pole 72 values.** On the outer rows of its 5° grid and
+  poleward of them no cell surrounds the site, and `spacelab_gnss::gpt3` reads the nearest node, as
+  TU Wien's `gpt3_5_fast.m` does: the row at ±87.5° and the node of the site's 5° longitude cell,
+  the eastern one on a cell edge. Equatorward of 87.5° the value is bilinear, so the model is not
+  continuous across that latitude: at 16.37° E on day 1 at 0 m the step is 0.046 K and 0.0033 hPa.
+  At a pole every longitude names the same place, and the model gives one value per column: at 0 m
+  in the north they spread over 2.0 K and 2.5 hPa in January; at Amundsen–Scott's 2 835 m over
+  2.5 K and 4.0 hPa in January and 17.2 K and 8.8 hPa in July. `derivations/gpt3_evaluation.mac`
+  prints these sizes. A caller at a pole chooses the value by the longitude it passes.
 
 ## What release 0.3.0 still carries
 
@@ -512,6 +521,10 @@ the first, and the corrections reach a user with the next release.
   of three of the rewrites.
 - **An SGP4-XP element set (ephemeris type 4) was propagated with SGP4.** Every entry point now
   refuses it (`docs/verification.md` §3).
+- **GPT3 continued its last full cell linearly beyond ±87.5°** (Orekit's choice), where TU Wien's
+  routine reads the nearest node. The repository now reads the nearest node (Ф24.S): at 89.9° N,
+  16.37° E on day 1 at 0 m the pressure moves from 1016.35 to 1014.94 hPa and the temperature from
+  245.78 to 248.76 K. Every site equatorward of 87.5° keeps its bits.
 
 ## What cannot ship, and why
 

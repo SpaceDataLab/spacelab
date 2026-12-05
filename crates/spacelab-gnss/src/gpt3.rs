@@ -25,10 +25,11 @@
 //!
 //! `derivations/gpt3_evaluation.mac` evaluates the whole model in Maxima from the grid, which
 //! `verify.sh` holds against TU Wien's `gpt3_5.grd`, and `tests/gpt3_maxima.rs` holds this function
-//! to it at ten sites. North of 87.5° and south of −87.5° no cell surrounds the site, and the last
-//! full cell is continued linearly (Orekit's choice, continuous across 87.5°). TU Wien's
-//! `gpt3_5_fast.m` takes the nearest node there; at the South Pole the two differ by as much as
-//! 3.6 hPa and 5 K over four longitudes in January and July.
+//! to it at thirty sites. On the rows at ±87.5° and poleward of them no cell surrounds the site,
+//! and the publisher's `gpt3_5_fast.m` reads the nearest node there, reduced to the site's height:
+//! the outer row, and the column whose 5° cell holds the longitude, the eastern one on a cell edge.
+//! This function takes the same rule (Ф24.S, D-37). The model therefore jumps at ±87.5° and gives
+//! each pole 72 values, one per column; `docs/limitations.md` states both.
 
 // Grid-index/key arithmetic uses f64<->i64 casts on values that are always small and exact; the grid
 // geometry uses standard short names (lat/lon, si/wi, t/u) and the oracle literals stay byte-exact.
@@ -180,9 +181,10 @@ struct GridEntry {
     ge_w: SeasonalModel,
 }
 
-/// A single grid node evaluated at a date and height-reduced to the requested altitude. Pressure,
-/// temperature and water-vapour pressure are already reduced (Orekit `EvaluatedGridEntry`); the
-/// remaining fields are the plain seasonal reconstructions (no height dependence).
+/// A single grid node evaluated at a date and height-reduced to the requested altitude, or the
+/// bilinear blend of four. Pressure, temperature and water-vapour pressure are already reduced
+/// (Orekit `EvaluatedGridEntry`); the remaining fields are the plain seasonal reconstructions (no
+/// height dependence). Units are the grid's until [`CornerEval::into_result`].
 #[derive(Clone, Copy)]
 struct CornerEval {
     ah: f64,
@@ -196,6 +198,25 @@ struct CornerEval {
     ge_h: f64,
     gn_w: f64,
     ge_w: f64,
+}
+
+impl CornerEval {
+    /// The public units: `a_h`/`a_w` from 1e-3, pressures from hPa, the gradients from 1e-5.
+    fn into_result(self) -> Gpt3Result {
+        Gpt3Result {
+            ah: self.ah * 0.001,
+            aw: self.aw * 0.001,
+            pressure: self.pressure * HECTO_PASCAL_TO_PASCAL,
+            temperature: self.temperature,
+            water_vapor_pressure: self.water_vapor * HECTO_PASCAL_TO_PASCAL,
+            tm: self.tm,
+            lambda: self.lambda,
+            gnh: self.gn_h * 0.00001,
+            geh: self.ge_h * 0.00001,
+            gnw: self.gn_w * 0.00001,
+            gew: self.ge_w * 0.00001,
+        }
+    }
 }
 
 impl GridEntry {
@@ -264,6 +285,17 @@ impl Gpt3Grid {
         count.saturating_sub(1).min(self.entries[0].len() - 2)
     }
 
+    /// The column whose 5° cell holds the longitude: `ilon = floor((plon + 5)/5)` in
+    /// `gpt3_5_fast.m`, so a longitude on a cell edge takes the eastern node. The longitude is
+    /// snapped to a milli-arcsecond key first, as the cell search snaps it. `norm_lon` lies in
+    /// `[lon0, lon0 + 2π]`, so the column is 0 to 72, the wrap column serving the last half cell.
+    fn nearest_column(&self, norm_lon: f64) -> usize {
+        let lon_key = (norm_lon.to_degrees() * DEG_TO_MAS).round() as i64;
+        let width = self.lon_keys[1] - self.lon_keys[0];
+        let west_edge = self.lon_keys[0] - width / 2;
+        (lon_key - west_edge).div_euclid(width) as usize
+    }
+
     /// Normalize longitude into `[lon0, lon0 + 2π)`, matching Orekit's
     /// `MathUtils.normalizeAngle(longitude, lon0 + π)` (`lon0` is the westmost column of the
     /// shipped `gpt3_5.grd`, −177.5°).
@@ -275,6 +307,20 @@ impl Gpt3Grid {
     fn evaluate(&self, latitude: f64, longitude: f64, day_of_year: f64, height: f64) -> Gpt3Result {
         let h = Harmonics::from_day_of_year(day_of_year);
         let norm_lon = self.normalize_longitude(longitude);
+
+        // gpt3_5_fast.m interpolates only where 2.5° < ppod < 177.5°, ppod being the polar distance;
+        // on the outer rows and beyond them it reads the nearest node. A NaN latitude or longitude
+        // stays on the bilinear path, whose weights carry the NaN to every field.
+        let (south_row, north_row) = (&self.entries[0], &self.entries[self.entries.len() - 1]);
+        if (latitude >= north_row[0].latitude || latitude <= south_row[0].latitude)
+            && !norm_lon.is_nan()
+        {
+            let row = if latitude > 0.0 { north_row } else { south_row };
+            return row[self.nearest_column(norm_lon)]
+                .evaluate(h, height)
+                .into_result();
+        }
+
         let si = self.south_index(latitude);
         let wi = self.west_index(norm_lon);
 
@@ -300,30 +346,30 @@ impl Gpt3Grid {
                 + t * u * f_ne
         };
 
-        Gpt3Result {
-            ah: bilinear(sw.ah, se.ah, nw.ah, ne.ah) * 0.001,
-            aw: bilinear(sw.aw, se.aw, nw.aw, ne.aw) * 0.001,
-            pressure: bilinear(sw.pressure, se.pressure, nw.pressure, ne.pressure)
-                * HECTO_PASCAL_TO_PASCAL,
+        CornerEval {
+            ah: bilinear(sw.ah, se.ah, nw.ah, ne.ah),
+            aw: bilinear(sw.aw, se.aw, nw.aw, ne.aw),
+            pressure: bilinear(sw.pressure, se.pressure, nw.pressure, ne.pressure),
             temperature: bilinear(
                 sw.temperature,
                 se.temperature,
                 nw.temperature,
                 ne.temperature,
             ),
-            water_vapor_pressure: bilinear(
+            water_vapor: bilinear(
                 sw.water_vapor,
                 se.water_vapor,
                 nw.water_vapor,
                 ne.water_vapor,
-            ) * HECTO_PASCAL_TO_PASCAL,
+            ),
             tm: bilinear(sw.tm, se.tm, nw.tm, ne.tm),
             lambda: bilinear(sw.lambda, se.lambda, nw.lambda, ne.lambda),
-            gnh: bilinear(sw.gn_h, se.gn_h, nw.gn_h, ne.gn_h) * 0.00001,
-            geh: bilinear(sw.ge_h, se.ge_h, nw.ge_h, ne.ge_h) * 0.00001,
-            gnw: bilinear(sw.gn_w, se.gn_w, nw.gn_w, ne.gn_w) * 0.00001,
-            gew: bilinear(sw.ge_w, se.ge_w, nw.ge_w, ne.ge_w) * 0.00001,
+            gn_h: bilinear(sw.gn_h, se.gn_h, nw.gn_h, ne.gn_h),
+            ge_h: bilinear(sw.ge_h, se.ge_h, nw.ge_h, ne.ge_h),
+            gn_w: bilinear(sw.gn_w, se.gn_w, nw.gn_w, ne.gn_w),
+            ge_w: bilinear(sw.ge_w, se.ge_w, nw.ge_w, ne.ge_w),
         }
+        .into_result()
     }
 }
 
@@ -646,29 +692,82 @@ mod tests {
         }
     }
 
-    /// Beyond the northmost row the cell index is clamped to the last *full* cell and the bilinear
-    /// weight extrapolates, rather than the index running off the end of the array.
-    ///
-    /// Both reference cases sit at 48.2°N and 77.5°N, well inside the grid, so the clamp at
-    /// `.min(lat_keys.len() - 2)` never bound and could be moved without any test noticing — even
-    /// though moving it upward indexes `entries[36]` on a 36-row grid. Asserting the linear
-    /// continuation pins which cell is chosen, not merely that the call survives.
+    /// The node `gpt3_5_fast.m` reads on an outer row: row 0 or 35, column `(lon + 180°)/5°`.
+    fn node(row: usize, lon_deg: f64, height: f64) -> Gpt3Result {
+        let g = grid();
+        let column = ((lon_deg + 180.0) / 5.0).floor() as usize;
+        let entry = &g.entries[row][column];
+        assert!(
+            (entry.longitude.to_degrees() - (5.0 * column as f64 - 177.5)).abs() < 1e-9,
+            "column {column} is not the node at {lon_deg}°"
+        );
+        entry
+            .evaluate(Harmonics::from_day_of_year(DOY_CASE1), height)
+            .into_result()
+    }
+
+    /// On the outer rows and poleward of them every site reads its nearest node, reduced to the
+    /// site's height and not interpolated: 87.5°, 88.3° and the pole at 16.37° all return the node
+    /// at (87.5°, 17.5°), bit for bit, and the south likewise at −100°, whose node is −97.5°.
     #[test]
-    fn north_of_the_last_grid_row_extrapolates_from_the_last_full_cell() {
-        let lon = 16.37_f64.to_radians();
-        let at = |lat_deg: f64| gpt3(lat_deg.to_radians(), lon, DOY_CASE1, 156.0);
-        let (south, north, beyond) = (at(82.5), at(87.5), at(89.0));
-        // u = (89 − 82.5)/5 = 1.3 in the same cell, so every field is the same linear continuation.
-        for (k, ((s, n), b)) in fields(&south)
+    fn on_and_beyond_the_outer_rows_every_site_reads_its_nearest_node() {
+        let at = |lat_deg: f64, lon_deg: f64| {
+            gpt3(lat_deg.to_radians(), lon_deg.to_radians(), DOY_CASE1, 156.0)
+        };
+        let north = node(35, 17.5, 156.0);
+        for lat in [87.5, 88.3, 90.0] {
+            assert_eq!(at(lat, 16.37), north, "{lat}°N, 16.37°E");
+        }
+        let south = node(0, -97.5, 156.0);
+        for lat in [-87.5, -89.1, -90.0] {
+            assert_eq!(at(lat, -100.0), south, "{lat}°, −100°E");
+        }
+    }
+
+    /// On a cell edge the eastern node is read (`ilon = floor((plon + 5)/5)`), and the cell of the
+    /// last half column is served by the wrap column, which is the westmost node.
+    #[test]
+    fn a_longitude_on_a_cell_edge_takes_the_eastern_node() {
+        let at = |lon_deg: f64| gpt3(89.0_f64.to_radians(), lon_deg.to_radians(), DOY_CASE1, 0.0);
+        assert_eq!(at(5.0), node(35, 7.5, 0.0));
+        assert_eq!(at(4.999), node(35, 2.5, 0.0));
+        assert_eq!(at(-180.0), node(35, -177.5, 0.0));
+        assert_eq!(at(181.0), node(35, -177.5, 0.0));
+        assert_eq!(at(179.999), node(35, 177.5, 0.0));
+    }
+
+    /// One ulp equatorward of 87.5° the site is still inside the last full cell: its key rounds to
+    /// the row's own, so only the clamp at `.min(lat_keys.len() - 2)` keeps the northern index in
+    /// range, and the value is the row interpolated in longitude, not the nearest node.
+    #[test]
+    fn just_equatorward_of_the_outer_row_the_cell_is_still_bilinear() {
+        let lat = 87.5_f64.to_radians().next_down();
+        let r = gpt3(lat, 16.37_f64.to_radians(), DOY_CASE1, 0.0);
+        let (west, east) = (node(35, 12.5, 0.0), node(35, 17.5, 0.0));
+        let t = (16.37 - 12.5) / 5.0;
+        for (k, ((got, w), e)) in fields(&r)
             .into_iter()
-            .zip(fields(&north))
-            .zip(fields(&beyond))
+            .zip(fields(&west))
+            .zip(fields(&east))
             .enumerate()
         {
-            let want = s + 1.3 * (n - s);
+            let want = (1.0 - t) * w + t * e;
             assert!(
-                (b - want).abs() <= 1e-12 * want.abs().max(1e-12),
-                "field {k}: {b} at 89°, linear continuation says {want}",
+                (got - want).abs() <= 1e-9 * want.abs().max(1e-12),
+                "field {k}: {got}, the row interpolated says {want}"
+            );
+        }
+        assert_ne!(r, east, "one ulp inside the grid read the nearest node");
+    }
+
+    /// A NaN coordinate is not a site: it reaches every field, on the polar rows too.
+    #[test]
+    fn a_nan_coordinate_gives_nan_in_every_field() {
+        for (lat, lon) in [(89.0_f64, f64::NAN), (f64::NAN, 16.37), (-90.0, f64::NAN)] {
+            let r = gpt3(lat.to_radians(), lon.to_radians(), DOY_CASE1, 0.0);
+            assert!(
+                fields(&r).iter().all(|v| v.is_nan()),
+                "({lat}, {lon}): {r:?}"
             );
         }
     }

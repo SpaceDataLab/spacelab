@@ -3941,7 +3941,7 @@ exclude_re = [
     # clamp is dead, and its doc comment says as much — "no clipping is needed against the eastern
     # edge". It is kept because it is what makes the invariant local to the one line that indexes
     # `wi + 1`, rather than a property of a sibling field.)
-    "gpt3\\.rs:264:59: replace - with \\+ in Gpt3Grid::west_index",
+    "gpt3\\.rs:285:59: replace - with \\+ in Gpt3Grid::west_index",
 
     # --- `gnss/rinex.rs`. Sakamoto's sum is never negative, so its wrap is never needed.
     #

@@ -11,12 +11,23 @@
    - each of the four nodes around the site is brought from its own height to the site's,
      Delta h = h - undu - Hs, by the lines `gpt3_reduction.mac` derives;
    - the four reduced values are weighted bilinearly in latitude and longitude, the cell being the
-     one whose corners the grid's own coordinate columns name.
+     one whose corners the grid's own coordinate columns name;
+   - on the rows at +-87.5 degrees and poleward of them no cell surrounds the site, and the nearest
+     node is read, reduced to the site's height. gpt3_5_fast.m (https://vmf.geo.tuwien.ac.at/codes/,
+     saved 2026-11-24, sha256 9d1ffe10...a166), lines 196-200:
+         % near the poles: nearest neighbour interpolation, otherwise: bilinear
+         bilinear = 0;
+         if ppod > 2.5 && ppod < 177.5
+                bilinear = 1;
+         end
+     with ppod the polar distance in degrees; the node is line (ipod - 1) 72 + ilon, ipod =
+     floor((ppod + 5)/5) held at 36 and ilon = floor((plon + 5)/5) wrapped into 1 .. 72, so a site
+     on a cell edge reads the eastern node. The model therefore jumps at 87.5 and gives each pole 72
+     values, one per column; both sizes are printed below (Ф24.S, D-37). Until Ф24.S this file and
+     gpt3() continued the last full cell linearly (Orekit's choice); gpt3_continued keeps that rule
+     only to show that it fails every polar row of the table.
 
-   Two conventions are ours, not TU Wien's, and are stated here rather than hidden:
-   - north of 87.5 and south of -87.5 degrees no cell surrounds the site; we continue the last
-     full cell linearly (Orekit's choice), which is continuous across 87.5. gpt3_5_fast.m takes the
-     nearest node there instead, which is not. The size of that difference is printed below.
+   One convention is ours, not TU Wien's, and is stated here rather than hidden:
    - the day of the year is the caller's continuous argument; gpt3_5_fast.m derives it from an MJD.
 
    Each node is looked up by TU Wien's own line arithmetic, line (row - 1) 72 + column with rows from
@@ -25,7 +36,7 @@
    crates/spacelab-gnss/tests/gpt3_maxima.rs, which holds every entry as this file's value rounded to
    the digits it shows; the Rust test holds gpt3() to the table.
 
-   Every check prints as `<name>: 0`, 13 of them.
+   Every check prints as `<name>: 0`, 34 of them.
 
    timeout 300 maxima --very-quiet -Q -b gpt3_evaluation.mac                                      */
 
@@ -83,10 +94,11 @@ corner(l, d, h) := block([dh, T0, Q, dT, p0, la, Tv, f, e0],
           seasonal(l, "Gn_h:a0", 1/100000, d), seasonal(l, "Ge_h:a0", 1/100000, d),
           seasonal(l, "Gn_w:a0", 1/100000, d), seasonal(l, "Ge_w:a0", 1/100000, d)])$
 
-/* The site: the cell whose south-west corner is the last node at or below the site, its row
-   clamped to the 35 full cells (the polar continuation), the longitude folded into
-   [-177.5, 182.5) so that 182.5 is the westmost column one turn east. */
-gpt3_at(lat, lon, d, h) := block([lo, la0, lo0, t, u, sw, se, nw, ne],
+/* The cell whose south-west corner is the last node at or below the site, its row clamped to the
+   35 full cells, the longitude folded into [-177.5, 182.5) so that 182.5 is the westmost column
+   one turn east. Inside the grid this is the model; on and beyond the outer rows it is the old
+   polar continuation, kept only for the check that the table refuses it. */
+gpt3_continued(lat, lon, d, h) := block([lo, la0, lo0, t, u, sw, se, nw, ne],
   lo : lon - 360*floor((lon + 355/2)/360),
   la0 : min(165/2, max(-175/2, 5*floor((lat - 5/2)/5) + 5/2)),
   lo0 : 5*floor((lo - 5/2)/5) + 5/2,
@@ -98,13 +110,18 @@ gpt3_at(lat, lon, d, h) := block([lo, la0, lo0, t, u, sw, se, nw, ne],
   ne : corner(node(la0 + 5, lo0 + 5), d, h),
   (1 - t)*(1 - u)*sw + (1 - t)*u*nw + t*(1 - u)*se + t*u*ne)$
 
-/* TU Wien's polar rule at |lat| >= 87.5: the nearest node, reduced to the site. */
+/* TU Wien's polar rule at |lat| >= 87.5: the nearest node by gpt3_5_fast.m's own indices, which
+   node() checks against the line's coordinate columns, reduced to the site. */
 gpt3_nearest(lat, lon, d, h) := block([plon : mod(lon, 360), ppod : 90 - lat, ipod, ilon],
   ipod : min(36, floor((ppod + 5)/5)),
   ilon : floor((plon + 5)/5),
   if ilon = 73 then ilon : 1,
   if ilon = 0 then ilon : 72,
-  corner(gridline[(ipod - 1)*72 + ilon - 1], d, h))$
+  corner(node(175/2 - 5*(ipod - 1), 5*ilon - 5/2), d, h))$
+
+/* The model: bilinear where 2.5 < ppod < 177.5, the nearest node elsewhere. */
+gpt3_at(lat, lon, d, h) :=
+  if lat > -175/2 and lat < 175/2 then gpt3_continued(lat, lon, d, h) else gpt3_nearest(lat, lon, d, h)$
 
 /* ---- the table the Rust test holds: lat, lon (degrees), day, height (m), then the 11 fields ---- */
 literals : rust_table(table_path, "GPT3_MAXIMA")$
@@ -121,7 +138,23 @@ for k : 0 thru rows - 1 do block(
 print("node_is_node:", if every(lambda([a, b], is(abs(a - b) < 10^-35)),
         bfloat(gpt3_at(155/2, 275/2, 92, 0)), bfloat(corner(node(155/2, 275/2), 92, 0))) then 0 else 1)$
 
-/* ---- the polar convention, priced: ours against TU Wien's nearest node -------------------------- */
-block([ours : bfloat(gpt3_at(899/10, 1637/100, 1, 0)), theirs : bfloat(gpt3_nearest(899/10, 1637/100, 1, 0))],
-  print("at (89.9, 16.37) day 1, ours - nearest node: p", ours[3] - theirs[3], "Pa, T",
-        ours[4] - theirs[4], "K, a_h", ours[1] - theirs[1]))$
+/* ---- rule 16: the old continuation fails every polar row of the table ----------------------------- */
+scale : [1/1000, 1/10000, 10^5, 10^2, 10, 10^2, 1, 10^-5, 10^-5, 10^-5, 10^-5]$
+polar : sublist(makelist(k, k, 0, rows - 1), lambda([k], abs(rust_decimal(literals[15*k + 1])) >= 175/2))$
+print("old_rule_fails_polar:", if length(polar) >= 20 and every(lambda([k], block(
+        [inp : map(rust_decimal, makelist(literals[15*k + j], j, 1, 4)), want, old],
+        want : map(rust_decimal, makelist(literals[15*k + j], j, 5, 15)),
+        old : bfloat(apply(gpt3_continued, inp)),
+        is(lmax(makelist(abs(old[j] - want[j])/max(abs(want[j]), scale[j]), j, 1, 11)) > 10^-10))),
+      polar) then 0 else 1)$
+
+/* ---- the sizes limitations.md states: the jump at 87.5 and the spread at each pole -------------- */
+block([inside : bfloat(gpt3_continued(175/2, 1637/100, 1, 0)), on : bfloat(gpt3_nearest(175/2, 1637/100, 1, 0))],
+  print("jump at 87.5 N, 16.37 E, day 1, 0 m (cell limit - nearest node): T", inside[4] - on[4], "K, p",
+        (inside[3] - on[3])/100, "hPa"))$
+/* Each pole at the height of a station there: 0 m in the north, 2835 m at Amundsen-Scott. */
+for site in [[90, 0], [-90, 2835]] do for d in [31/2, 393/2] do block(
+  [v : makelist(bfloat(gpt3_nearest(site[1], 5*k - 5/2, d, site[2])), k, 1, 72)],
+  print("pole", site[1], "day", float(d), site[2], "m, over its 72 values: T spread",
+        lmax(map(lambda([r], r[4]), v)) - lmin(map(lambda([r], r[4]), v)), "K, p spread",
+        (lmax(map(lambda([r], r[3]), v)) - lmin(map(lambda([r], r[3]), v)))/100, "hPa"))$

@@ -1524,7 +1524,7 @@ if have maxima; then
     mac_zeros gnss_cycle_slip.mac 13 "the slip predictor is the least-squares polynomial extrapolation"
     mac_zeros gnss_dop.mac 31 "DOP from the cofactor traces; closed forms for zenith-plus-ring geometries"
     mac_zeros h3_definition.mac 13 "the H3 grid by its definition: an icosahedron's faces, axes on the vertices, u = (3 - sqrt 5)/2, the aperture-7 turn, 2 + 120 7^r cells, 24 cell centres, exact and in Arb balls"
-    mac_zeros gpt3_evaluation.mac 13 "GPT3 from its definition: the grid's harmonics, height reduction and bilinear cell reproduce gpt3() at 10 sites"
+    mac_zeros gpt3_evaluation.mac 34 "GPT3 from its definition: the grid's harmonics, height reduction, bilinear cell and the publisher's nearest node at the poles reproduce gpt3() at 30 sites; the old polar continuation fails them"
     mac_zeros gps_broadcast_orbit.mac 8 "the IS-GPS-200 user algorithm, its velocity and the relativistic term"
     mac_zeros glonass_pz90_motion.mac 10 "the PZ-90 equations of motion as the J2 gradient plus rotating-frame terms"
     mac_zeros slr_two_way_range.mac 4 "the SLR legs as roots of the light-time equations"
@@ -1571,7 +1571,7 @@ if have maxima; then
     if have cc && pkg-config --exists flint 2>/dev/null; then
         tmp=$(mktemp -d)
         cert=""
-        literals=747
+        literals=967
         # shellcheck disable=SC2046 # pkg-config prints separate flags
         if cc -O2 arb_balls.c -o "$tmp/arb" $(pkg-config --cflags --libs flint) 2>"$tmp/cc.log" \
             && cert=$(timeout 300 "$tmp/arb" < "$ARB_IN" 2>&1) \

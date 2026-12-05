@@ -191,6 +191,39 @@ PEAK_AP_EDGES = (80.0, 100.0, 150.0, 200.0, 300.0)
 WANG_KN = math.log(3.5) / math.log(200.0 / 70.0)
 """`kn` for Wang et al.'s middle ratio, 3.5, of the nitric oxide's times between F10.7a 70 and 200
 (`derivations/sdtm_nitric_flux.mac` 5)."""
+WINDOW_START = 7.0
+"""The two-scale excess's trailing window starts at a week, idea I3 I3's first rival, inside [1, 81] days."""
+WEIMER_START = (1.0, 1000.0)
+"""`theta_0` in K per `ap` of storm state and `eps` in K where the kelvin forms start."""
+ZETA_300 = float(g.geopotential(np.array([300_000.0]))[0])
+"""300 km as the profile's geopotential height: the level reference's GOCE band lies below it."""
+LYMAN_ALPHA = (
+    pathlib.Path.home()
+    / ".cache"
+    / "spacelab"
+    / "space-weather"
+    / "composite_lyman_alpha.csv"
+)
+"""LISIRD's composite Lyman-alpha (CC0, register row `lisird-lyman-alpha`), as `tools/solar_proxy_admissibility.py`
+caches it."""
+RIVALS: dict[str, dict] = {
+    "nitric_flux_wang_k2": {"nitric_flux": WANG_KN, "substeps": 2},
+    "flux_memory_k2": {"flux_memory": "heating", "substeps": 2},
+    "nitric_wang_memory_k2": {
+        "nitric_flux": WANG_KN,
+        "flux_memory": "heating",
+        "substeps": 2,
+    },
+    "excess_two_scales": {"excess_window": "fit"},
+    "storm_kelvin": {"kelvin": True},
+    "storm_kelvin_weimer": {"kelvin": True, "weimer": True},
+    "sigma_flux": {"sigma_flux": True},
+    "level_reference": {"level": "mean-goce300"},
+    "goce_zero": {"zero_scales": ("GO",), "boundary_bound": 3.0},
+}
+"""Ф23.AA's candidates (`docs/sdtm-selection-ledger.md` R4) as `CorpusModel`'s keywords. `storm_kelvin` and
+`storm_kelvin_weimer` take the caps `storm-kelvin` and no gain, `season_flux` is only the caps
+`storm-log1-lin-season`, and `lyman_alpha` is `load_corpus`'s `euv`."""
 EPOCH_2000 = dt.datetime.fromisoformat("2000-01-01")
 OUT_RS = g.ROOT / "crates" / "spacelab-propagation" / "src" / "sdtm" / "coefficients.rs"
 OUT_FIXTURE = (
@@ -322,6 +355,31 @@ def load_corpus(
     ):
         sys.exit("SW-All.csv lacks a flux for some corpus day")
     return rows, drivers
+
+
+def lyman_alpha_flux(rows: pl.DataFrame) -> np.ndarray:
+    """Ф23.AA's measured-EUV arm (`lyman_alpha`, `derivations/sdtm_lyman_excess.mac`): each row's
+    `F10.7a L/Lbar81`, `L` LISIRD's composite Lyman-alpha on the day before and `Lbar81` its mean over the
+    81 days that end on the row's day, in place of the day before's F10.7. Refuses a row any of whose days
+    the composite lacks."""
+    if not LYMAN_ALPHA.exists():
+        sys.exit(f"no {LYMAN_ALPHA}; run tools/solar_proxy_admissibility.py")
+    table = pl.read_csv(LYMAN_ALPHA)
+    since = table["time (days since 1947-01-01T12:00)"].to_numpy()
+    if not np.array_equal(since, np.round(since)):
+        sys.exit(f"{LYMAN_ALPHA.name}: a day not at noon")
+    first = np.datetime64("1947-01-01", "D") + int(since[0])
+    daily = np.full(int(since[-1] - since[0]) + 1, np.nan)
+    daily[(since - since[0]).astype(int)] = table["irradiance (W/m^2)"].to_numpy()
+    day = (g.day_of(rows["t"].to_numpy()) - first).astype(int)
+    if day.min() < 81 or day.max() >= daily.size:
+        sys.exit(f"{LYMAN_ALPHA.name} does not span the rows' 81-day windows")
+    total = np.concatenate([[0.0], np.cumsum(daily)])
+    mean81 = (total[day + 1] - total[day - 80]) / 81.0
+    ratio = daily[day - 1] / mean81
+    if not (np.isfinite(ratio).all() and (ratio > 0.0).all()):
+        sys.exit(f"{LYMAN_ALPHA.name} lacks a day some row reads")
+    return rows["f107a"].to_numpy() * ratio
 
 
 def shipped_kernel() -> tuple[float, float, float]:
@@ -473,6 +531,17 @@ class Packing:
     boundary_latitude: bool = False
     """The boundary's `ln rho` carries `b20 Y20 + Y10 (b1c cos w + b1s sin w)`, `w` the annual phase
     (`plans/17` Ф23.V): a latitude structure below `T_inf`, three slots after every other."""
+    window: bool = False
+    """Ф23.AA's two-time-scale excess: `ln W`, `W` the trailing window in days, after the latitude slots
+    (`derivations/sdtm_two_scale_excess.mac`)."""
+    kelvin: bool = False
+    """Ф23.AA's storm term in kelvins, `T_inf = T0 + exp(E_q) + D Theta`: the four `theta_k` of `Theta` at
+    degree <= 1, after `ln W` (`derivations/sdtm_storm_kelvin.mac`)."""
+    weimer: bool = False
+    """With `kelvin`, Weimer's loss `delta = (T_g - eps)/theta_0`: `eps` in K, after the `theta_k`
+    (`derivations/sdtm_weimer_loss.mac`)."""
+    sigma_flux: bool = False
+    """Ф23.AA's profile shape `sigma0 (F10.7a/150)^p`: `p`, last (`derivations/sdtm_sigma_flux.mac`)."""
     limit: str | None = None
     """A rung of the ablation below the kernels (Ф30.F, `derivations/sdtm_ablation.mac`):
     `"first-order"`, the heating alone, `cooling_grid` at `H_s -> inf`, with its time in the onset slot;
@@ -603,12 +672,39 @@ class Packing:
     @property
     def tail_end(self) -> int:
         """One past the rivals' tail: where the boundary's latitude slots start."""
-        return self.size - self.n_latitude
+        return self.size - self.n_latitude - self.n_batch
+
+    @property
+    def n_batch(self) -> int:
+        """Ф23.AA's slots, after the latitude's: `ln W`, the four `theta_k`, `eps`, `p`."""
+        return (
+            int(self.window)
+            + 4 * int(self.kelvin)
+            + int(self.weimer)
+            + int(self.sigma_flux)
+        )
+
+    @property
+    def i_window(self) -> int:
+        return self.tail_end + self.n_latitude if self.window else -1
+
+    @property
+    def i_theta(self) -> int:
+        return self.tail_end + self.n_latitude + int(self.window) if self.kelvin else -1
+
+    @property
+    def i_eps(self) -> int:
+        return self.i_theta + 4 if self.weimer else -1
+
+    @property
+    def i_p(self) -> int:
+        return self.size - 1 if self.sigma_flux else -1
 
     @property
     def size(self) -> int:
         return (
-            self.n_latitude
+            self.n_batch
+            + self.n_latitude
             + self.i_scale
             + len(self.scaled)
             + int(self.free_sigma)
@@ -636,7 +732,8 @@ def cooling_grid(
     cadence: float,
     first: int,
     cap: float = np.inf,
-    delta: float = 0.0,
+    delta: float | np.ndarray = 0.0,
+    substeps: int = 1,
 ) -> np.ndarray:
     """Heating with nitric-oxide cooling, on the driver's grid (`derivations/sdtm_no_cooling.mac`).
 
@@ -657,12 +754,19 @@ def cooling_grid(
     (`derivations/sdtm_overcooling.mac` A). At 0 it is the shipped step bit for bit.
 
     `nitric` may be an array on the driver's grid, the time held over each interval
-    (`derivations/sdtm_nitric_flux.mac`); a constant array is the scalar bit for bit.
+    (`derivations/sdtm_nitric_flux.mac`); a constant array is the scalar bit for bit. So may `delta`,
+    held over each interval: Weimer's loss, whose offset moves with the flux (`derivations/sdtm_weimer_loss.mac`).
+
+    `substeps` = k takes each interval as k frozen steps of `h/k`, the drive held: the error of the peak
+    falls as `1/k^2`, to at most 0.40 % at k = 2 on the corpus's storms (`derivations/sdtm_no_step.mac`,
+    `docs/verification.md` §10.41). k = 1 is the shipped step bit for bit.
 
     The recursion starts at `first` from rest; entries before it are zero and are never read.
     """
-    h = cadence / 3600.0
+    h = cadence / 3600.0 / substeps
     times = np.broadcast_to(np.asarray(nitric, dtype=float), ap.shape)
+    offsets = None if np.ndim(delta) == 0 else np.broadcast_to(delta, ap.shape)
+    offset = float(delta) if offsets is None else 0.0
     decays = np.exp(-h / times)
     out = np.zeros(ap.size)
     d = n = 0.0
@@ -670,12 +774,15 @@ def cooling_grid(
     for i in range(first, ap.size):
         drive = ap[i]
         decay, mean_weight = decays[i], mean_weights[i]
-        n_mean = drive + (n - drive) * mean_weight
-        cooling = n_mean / saturation / (1.0 + n_mean / (cap * saturation))
-        rate = (1.0 + cooling) / heating
-        target = (drive - delta * cooling) / (heating * rate)
-        d = target + (d - target) * np.exp(-rate * h)
-        n = drive + (n - drive) * decay
+        if offsets is not None:
+            offset = offsets[i]
+        for _ in range(substeps):
+            n_mean = drive + (n - drive) * mean_weight
+            cooling = n_mean / saturation / (1.0 + n_mean / (cap * saturation))
+            rate = (1.0 + cooling) / heating
+            target = (drive - offset * cooling) / (heating * rate)
+            d = target + (d - target) * np.exp(-rate * h)
+            n = drive + (n - drive) * decay
         out[i] = d
     return out
 
@@ -799,6 +906,14 @@ class CorpusModel:
         nitric_flux: float | str | None = None,
         flux_memory: str | None = None,
         boundary_latitude: bool = False,
+        substeps: int = 1,
+        excess_window: str | None = None,
+        kelvin: bool = False,
+        weimer: bool = False,
+        sigma_flux: bool = False,
+        level: str | None = None,
+        zero_scales: tuple[str, ...] = (),
+        boundary_bound: float = 0.7,
     ):
         """`penalty_rows` are the rows whose scale sets the ridge, every row when `None`; a harness
         that holds rows out passes the training rows, so that nothing of a test row reaches the fit
@@ -824,7 +939,15 @@ class CorpusModel:
         the day's own flux, `"heating"` filters it with the fitted heating time, so with cooling and no
         parameter added, and `"fit"` with a time of its own. `boundary_latitude` adds `Packing`'s
         latitude structure of the boundary's `ln rho` (`plans/17` Ф23.V), from `arg["harmonics"]`'s `Y10`
-        and `Y20`, so at degree 2 or more."""
+        and `Y20`, so at degree 2 or more.
+
+        Ф23.AA's batch (`docs/sdtm-selection-ledger.md` R4): `substeps` takes the plain cooling's step in that
+        many frozen sub-steps; `excess_window="fit"` splits the saturated excess at a fitted trailing window
+        of `W` days; `kelvin` takes the storm out of the exponent and adds `D Theta` kelvins, so it needs caps
+        without drivers 4-7 and no gain; `weimer`, with `kelvin`, cools `D + delta`, `delta = (T_g - eps)/theta_0`;
+        `sigma_flux` makes the shape `sigma0 (F10.7a/150)^p`; `level="mean-goce300"` sets the level of a row
+        whose satellite has no scale; `zero_scales` holds those satellites' scales at 0, as the reference's,
+        and `boundary_bound` bounds the boundary's log scale."""
         if limit is not None and (cooling or mix or fast or wind):
             raise ValueError(f"the {limit} rung has no cooling, mix, fast mode or wind")
         rivals = int(delta) + int(linear) + int(nitric_flux is not None)
@@ -848,6 +971,28 @@ class CorpusModel:
             raise ValueError(
                 "the boundary's latitude structure needs degree-2 harmonics"
             )
+        plain = cooling is True and not (mix or fast or wind or delta or linear)
+        if substeps != 1 and not plain:
+            raise ValueError("sub-steps are the plain cooling's step")
+        if excess_window not in (None, "fit"):
+            raise ValueError(f"excess_window is None or 'fit', not {excess_window!r}")
+        if excess_window and (excess is None or arg.get("f107_daily") is None):
+            raise ValueError(
+                "the two-scale excess splits a saturated excess, on the daily F10.7"
+            )
+        mask = g.harmonic_mask(caps, arg["k"]).reshape(g.DRIVERS, arg["k"])
+        if kelvin and (not plain or gain is not None or mask[STORM_COLUMNS].any()):
+            raise ValueError(
+                "the storm in kelvins needs the plain cooling, no gain and no storm driver in the exponent"
+            )
+        if weimer and not (kelvin and arg.get("flux_grid") is not None):
+            raise ValueError(
+                "Weimer's loss acts on the kelvin form, on the 3-hourly flux grid"
+            )
+        if sigma_flux and sigma is not None:
+            raise ValueError("the flux-dependent shape scales a fitted sigma0")
+        if level not in (None, "mean-goce300"):
+            raise ValueError(f"level is None or 'mean-goce300', not {level!r}")
         self.a = arg
         self.sat = sat
         self.sigma = sigma
@@ -857,12 +1002,28 @@ class CorpusModel:
         self.wind_share = wind if isinstance(wind, float) else None
         self.held_kn = nitric_flux if isinstance(nitric_flux, float) else None
         self.memory_form = flux_memory
-        self.pairs = np.argwhere(
-            g.harmonic_mask(caps, arg["k"]).reshape(g.DRIVERS, arg["k"])
-        )
+        self.substeps = substeps
+        self.trained = train
+        self.level = level
+        self.boundary_bound = boundary_bound
+        self.pairs = np.argwhere(mask)
+        # The Y00 coefficients of drivers 0-2 (1, f, f^2): Weimer's loss reads the field's global quiet
+        # temperature from them.
+        self.quiet_global = [
+            int(np.flatnonzero((self.pairs[:, 0] == d) & (self.pairs[:, 1] == 0))[0])
+            for d in (0, 1, 2)
+            if weimer
+        ]
+        if excess_window:
+            # The daily F10.7's running sum, for the trailing means of `window_shift`; a row's own day is
+            # the day after the `f107_index` it reads.
+            self.daily_sum = np.concatenate([[0.0], np.cumsum(arg["f107_daily"])])
+            self.row_day = arg["f107_index"] + 1
         self.pack = Packing(
             n_c=len(self.pairs),
-            scaled=train[1:] if scales else (),
+            scaled=tuple(s for s in train[1:] if s not in zero_scales)
+            if scales
+            else (),
             free_sigma=sigma is None,
             cooling=bool(cooling),
             capped=cooling == "capped",
@@ -878,6 +1039,10 @@ class CorpusModel:
             flux_memory=flux_memory == "fit",
             composition=composition,
             boundary_latitude=boundary_latitude,
+            window=excess_window == "fit",
+            kelvin=kelvin,
+            weimer=weimer,
+            sigma_flux=sigma_flux,
             limit=limit,
         )
         self.gain_form = gain
@@ -922,6 +1087,8 @@ class CorpusModel:
             delta=10.0 if delta else None,
             kn=0.0 if nitric_flux == "fit" else self.held_kn,
             memory={"heating": 6.0, "fit": 24.0}.get(flux_memory or ""),
+            window=WINDOW_START if excess_window else None,
+            loss=(np.log(700.0), 0.0, 0.0, *WEIMER_START) if weimer else None,
         )
         if penalty_rows is not None:
             reference = reference[penalty_rows]
@@ -984,6 +1151,56 @@ class CorpusModel:
         """`mu` of `exp(mu + kappa f)`, or `None` where the knee is held at `ln(1 + storm/15)`'s."""
         return float(p[self.pack.i_knee]) if self.pack.free_knee else None
 
+    def window(self, p: np.ndarray) -> float | None:
+        """The two-scale excess's trailing window in days, or `None` with the shipped excess."""
+        return float(np.exp(p[self.pack.i_window])) if self.pack.window else None
+
+    def loss(self, p: np.ndarray) -> tuple[float, ...] | None:
+        """What Weimer's loss reads: the `Y00` coefficients of drivers 0-2, `theta_0` and `eps`; or `None`."""
+        if not self.pack.weimer:
+            return None
+        return (
+            *(float(p[j]) for j in self.quiet_global),
+            float(p[self.pack.i_theta]),
+            float(p[self.pack.i_eps]),
+        )
+
+    def design_at(self, p: np.ndarray) -> np.ndarray:
+        """`design` at the nonlinear parameters `p` holds."""
+        return self.design(
+            *self.kernel(p),
+            excess=self.excess(p),
+            gain=self.gain(p),
+            knee=self.knee(p),
+            delta=self.delta(p),
+            kn=self.kn(p),
+            memory=self.memory(p),
+            window=self.window(p),
+            loss=self.loss(p),
+        )
+
+    def window_shift(self, window: float) -> np.ndarray:
+        """`M_W - M81` on each row: the slow part of the two-scale excess, in sfu
+        (`derivations/sdtm_two_scale_excess.mac`). `M_W` is the mean of the daily F10.7 held over the `W` days
+        that end on the row's day, the oldest weighted `W - floor(W)`; at `W` = 81 it is 0 bit for bit."""
+        c, j = self.daily_sum, self.row_day
+        n = int(np.floor(window))
+        whole = c[j + 1] - c[j + 1 - n]
+        part = (window - n) * self.a["f107_daily"][j - n] if window > n else 0.0
+        return (whole + part) / window - (c[j + 1] - c[j - 80]) / 81.0
+
+    def level_offset(self, p: np.ndarray, index: np.ndarray) -> np.ndarray:
+        """`level="mean-goce300"`: on rows whose satellite did not train, the mean of the training satellites'
+        log scales, the reference's 0 among them, and GOCE's below 300 km where GOCE trained; 0 elsewhere."""
+        pk = self.pack
+        values = p[pk.i_scale : pk.i_scale + len(pk.scaled)]
+        offset = np.full(index.size, values.sum() / len(self.trained))
+        if "GO" in pk.scaled:
+            below = self.a["zeta"][index] < ZETA_300
+            offset[below] = values[pk.scaled.index("GO")]
+        offset[np.isin(self.sat[index], self.trained)] = 0.0
+        return offset
+
     def share(self, kernel: tuple[float, ...]) -> float | None:
         """The solar wind's share of the drive, or `None` without it."""
         return kernel[3] if self.pack.wind else self.wind_share
@@ -1004,8 +1221,10 @@ class CorpusModel:
         delta: float | None = None,
         kn: float | None = None,
         memory: float | None = None,
+        window: float | None = None,
+        loss: tuple[float, ...] | None = None,
     ) -> np.ndarray:
-        key = (*kernel, excess, gain, knee, delta, kn, memory)
+        key = (*kernel, excess, gain, knee, delta, kn, memory, window, loss)
         if self._design_key == key and self._design is not None:
             return self._design
         drive = self.drive(kernel)
@@ -1036,7 +1255,8 @@ class CorpusModel:
                 self.a["cadence"],
                 self.first,
                 cap=kernel[3] if self.pack.capped else np.inf,
-                delta=delta or 0.0,
+                delta=delta or 0.0 if loss is None else self.weimer_delta(loss),
+                substeps=self.substeps,
             )
         else:
             grid = g.storm_grid(self.a["ap"], *kernel, self.a["cadence"])
@@ -1046,10 +1266,15 @@ class CorpusModel:
                 self.a["ap"], fast, self.a["cadence"], self.first
             )
         storm = grid[self.a["interval"]]
+        self.storm_rows = storm
         f107, f107a = self.a["f107"], self.a["f107a"]
         if memory is not None:
             f107 = flux_memory(self.a["f107_daily"], memory)[self.a["f107_index"]]
-        if excess is not None:
+        if excess is not None and window is not None:
+            span = g.F107_SCALE * excess
+            shift = self.window_shift(window)
+            f107 = f107a + span * np.tanh((f107 - f107a - shift) / span) + shift
+        elif excess is not None:
             span = g.F107_SCALE * excess
             f107 = f107a + span * np.tanh((f107 - f107a) / span)
         scale = (
@@ -1077,22 +1302,38 @@ class CorpusModel:
         self._design_key, self._design = key, out
         return out
 
+    def weimer_delta(self, loss: tuple[float, ...]) -> np.ndarray:
+        """`delta = (T_g - eps)/theta_0` on the driver's grid, held over each interval: `T_g` the field's
+        global quiet temperature at its `Y00` coefficients of 1, f and f^2 (`derivations/sdtm_weimer_loss.mac`)."""
+        c0, c1, c2, theta0, eps = loss
+        f = (self.a["flux_grid"] - g.REFERENCE_F107) / g.F107_SCALE
+        quiet = g.BOUNDARY_TEMPERATURE + np.exp(
+            np.clip(c0 + c1 * f + c2 * f * f, -50.0, 50.0)
+        )
+        return (quiet - eps) / theta0
+
     def score(self, p: np.ndarray, index: np.ndarray, design: np.ndarray | None = None):
         """`(ln(model/measured), d/d coefficients factor)` on `index`."""
         if design is None:
-            design = self.design(
-                *self.kernel(p),
-                excess=self.excess(p),
-                gain=self.gain(p),
-                knee=self.knee(p),
-                delta=self.delta(p),
-                kn=self.kn(p),
-                memory=self.memory(p),
-            )
+            design = self.design_at(p)
         exponent = design[index] @ p[: self.pack.n_c]
         t_inf = g.BOUNDARY_TEMPERATURE + np.exp(np.clip(exponent, -50.0, 50.0))
+        if self.pack.kelvin:
+            # `T0 + exp(E_q) + D Theta`, `Theta` at degree <= 1 (`derivations/sdtm_storm_kelvin.mac`); kept a
+            # kelvin above the boundary, where a negative `Theta` term would end the profile.
+            quiet = t_inf - g.BOUNDARY_TEMPERATURE
+            i = self.pack.i_theta
+            theta = self.a["harmonics"][index, :4] @ p[i : i + 4]
+            t_inf = np.maximum(
+                t_inf + self.storm_rows[index] * theta, g.BOUNDARY_TEMPERATURE + 1.0
+            )
+        sigma = self.shape(p)
+        if self.pack.sigma_flux:
+            sigma = (
+                sigma * (self.a["f107a"][index] / g.REFERENCE_F107) ** p[self.pack.i_p]
+            )
         ln_rho, d_ln = g.profile(
-            t_inf, self.shape(p), self.a["zeta"][index], self.oxygen(p, index)
+            t_inf, sigma, self.a["zeta"][index], self.oxygen(p, index)
         )
         scales = (
             self.indicator[index]
@@ -1101,7 +1342,11 @@ class CorpusModel:
         if self.pack.boundary_latitude:
             i = self.pack.i_latitude
             scales = scales + self.latitude_terms[index] @ p[i : i + 3]
+        if self.level is not None:
+            scales = scales + self.level_offset(p, index)
         residual = ln_rho + p[self.pack.i_boundary] + scales - self.a["ln_rho"][index]
+        if self.pack.kelvin:
+            return residual, d_ln * quiet
         return residual, d_ln * (t_inf - g.BOUNDARY_TEMPERATURE)
 
     def oxygen(self, p: np.ndarray, index: np.ndarray) -> np.ndarray | None:
@@ -1130,15 +1375,7 @@ class CorpusModel:
     def jacobian(self, p: np.ndarray, index: np.ndarray) -> np.ndarray:
         n, pk = index.size, self.pack
         out = np.zeros((n + pk.n_c, pk.size))
-        design = self.design(
-            *self.kernel(p),
-            excess=self.excess(p),
-            gain=self.gain(p),
-            knee=self.knee(p),
-            delta=self.delta(p),
-            kn=self.kn(p),
-            memory=self.memory(p),
-        )
+        design = self.design_at(p)
         base, chain = self.score(p, index, design)
         out[:n, : pk.n_c] = design[index] * chain[:, None]
         out[:n, pk.i_boundary] = 1.0
@@ -1161,6 +1398,11 @@ class CorpusModel:
         slots += (pk.i_delta,) if pk.delta else ()
         slots += (pk.i_kn,) if pk.nitric_flux else ()
         slots += (pk.i_memory,) if pk.flux_memory else ()
+        slots += (pk.i_window,) if pk.window else ()
+        slots += tuple(range(pk.i_theta, pk.i_theta + 4)) if pk.kelvin else ()
+        # Weimer's loss reads three quiet coefficients, so their columns carry the state's path too.
+        slots += (pk.i_eps, *self.quiet_global) if pk.weimer else ()
+        slots += (pk.i_p,) if pk.sigma_flux else ()
         for j in slots:
             shifted = p.copy()
             shifted[j] += step
@@ -1168,15 +1410,7 @@ class CorpusModel:
         if self.root_weight is not None:
             out[:n] *= self.root_weight[index][:, None]
         # restore the cache to the unshifted kernel
-        self.design(
-            *self.kernel(p),
-            excess=self.excess(p),
-            gain=self.gain(p),
-            knee=self.knee(p),
-            delta=self.delta(p),
-            kn=self.kn(p),
-            memory=self.memory(p),
-        )
+        self.design_at(p)
         out[n:, : pk.n_c] = np.diag(np.sqrt(n) * self.penalty)
         return out
 
@@ -1225,7 +1459,24 @@ class CorpusModel:
             start[pk.i_fast], start[pk.i_fast + 1] = np.log(2.0), np.log(0.1)
             lower[pk.i_fast], upper[pk.i_fast] = np.log(0.25), np.log(12.0)
             lower[pk.i_fast + 1], upper[pk.i_fast + 1] = np.log(1.0e-3), np.log(0.5)
-        lower[pk.i_boundary], upper[pk.i_boundary] = -0.7, 0.7
+        lower[pk.i_boundary] = -self.boundary_bound
+        upper[pk.i_boundary] = self.boundary_bound
+        if pk.window:
+            # From a day to the shipped 81, which is the form without the slow part.
+            start[pk.i_window] = np.log(WINDOW_START)
+            lower[pk.i_window], upper[pk.i_window] = 0.0, np.log(81.0)
+        if pk.kelvin:
+            # Kelvins per ap of storm state: the global part positive, the degree-1 parts either way.
+            i = pk.i_theta
+            start[i] = WEIMER_START[0]
+            lower[i : i + 4] = 1.0e-3, -50.0, -50.0, -50.0
+            upper[i : i + 4] = 50.0
+        if pk.weimer:
+            # From the boundary's temperature to well above any quiet one.
+            start[pk.i_eps] = WEIMER_START[1]
+            lower[pk.i_eps], upper[pk.i_eps] = g.BOUNDARY_TEMPERATURE, 2000.0
+        if pk.sigma_flux:
+            lower[pk.i_p], upper[pk.i_p] = -3.0, 3.0
         # The accelerometer-to-accelerometer and accelerometer-to-POD scales, bounded as
         # `gen_sdtm_coefficients.fit` bounds its one mission scale and for the same reason.
         scales = slice(pk.i_scale, pk.i_scale + len(pk.scaled))
@@ -1816,7 +2067,14 @@ def rival_option(argument: argparse.Namespace) -> dict[str, bool | str | float |
         **rivals,
         "nitric_flux": held.get(argument.rival),
         "flux_memory": memory.get(argument.rival),
+        **RIVALS.get(argument.rival, {}),
     }
+
+
+def euv_option(argument: argparse.Namespace, rows: pl.DataFrame, arg: dict) -> None:
+    """`--rival lyman_alpha`: the day before's flux in `arg` from the Lyman-alpha composite."""
+    if argument.rival == "lyman_alpha":
+        arg["f107"] = lyman_alpha_flux(rows)
 
 
 def mix_option(argument: argparse.Namespace) -> float | str | None:
@@ -1882,9 +2140,13 @@ def main() -> None:
             "nitric_flux_wang",
             "flux_memory",
             "flux_memory_fit",
+            *RIVALS,
+            "lyman_alpha",
         ),
-        help="with --cooling, one of `plans/17` Ф23.J's rivals for the post-storm drop or Ф23.L's memory "
-        "arm in every fold (tools/evaluate-sdtm.py's fields of those names); never emitted",
+        help="with --cooling, one of `plans/17` Ф23.J's rivals for the post-storm drop, Ф23.L's memory "
+        "arm, or `plans/18` Ф23.AA's batch in every fold (tools/evaluate-sdtm.py's fields of those names; "
+        "storm_kelvin and storm_kelvin_weimer with --caps storm-kelvin, season_flux is --caps "
+        "storm-log1-lin-season); never emitted",
     )
     parser.add_argument(
         "--emit",
@@ -1964,6 +2226,12 @@ def main() -> None:
         sys.exit("--storm-weight is a fold experiment: --emit fits every row alike")
     if argument.rival and (argument.emit or not argument.cooling):
         sys.exit("--rival is a fold experiment on --cooling: --emit does not write it")
+    if RIVALS.get(argument.rival, {}).get("kelvin") and (
+        argument.caps != "storm-kelvin" or argument.storm_gain is not None
+    ):
+        sys.exit(
+            f"--rival {argument.rival} takes --caps storm-kelvin and no --storm-gain"
+        )
     if argument.cooling_cap:
         if not argument.cooling or argument.emit:
             sys.exit("--cooling-cap bounds --cooling, and --emit does not write it yet")
@@ -2054,6 +2322,7 @@ def main() -> None:
     arg = g.fit_arguments(rows, drivers, argument.degree)
     arg["wind"] = drivers.wind
     arg["wind_map"] = drivers.wind_map
+    euv_option(argument, rows, arg)
     excess = excess_option(argument)
     mix = mix_option(argument)
     fast = fast_option(argument)
@@ -2329,6 +2598,7 @@ def held_out(
     wind = wind_option(argument)
     arg = g.fit_arguments(window_rows, window_drivers, argument.degree)
     arg["wind"] = window_drivers.wind
+    euv_option(argument, window_rows, arg)
     sat = window_rows["sat"].to_numpy()
     family = window_rows["family"].to_numpy()
     caps = g.CAPS[argument.caps]

@@ -151,6 +151,30 @@ FIELDS: dict[str, dict[str, Any]] = {
     # The shipped form on GRACE-FO C's v02 densities where v02 exists, v02c elsewhere, the rows unchanged
     # (`tools/corpus-variant.py`; Ф30.G-2, F72).
     "gc_v02": {**FORM, "corpus": "corpus-gc-v02"},
+    # `plans/18` Ф23.AA's batch, registered before its first fit (`docs/sdtm-selection-ledger.md` R4, its
+    # numbers 1-11). The two forms in kelvins take the storm out of the exponent and have no gain.
+    "nitric_flux_wang_k2": {**FORM, **fit.RIVALS["nitric_flux_wang_k2"]},
+    "flux_memory_k2": {**FORM, **fit.RIVALS["flux_memory_k2"]},
+    "nitric_wang_memory_k2": {**FORM, **fit.RIVALS["nitric_wang_memory_k2"]},
+    "excess_two_scales": {**FORM, **fit.RIVALS["excess_two_scales"]},
+    "storm_kelvin": {
+        **FORM,
+        **fit.RIVALS["storm_kelvin"],
+        "caps": "storm-kelvin",
+        "gain": None,
+    },
+    "storm_kelvin_weimer": {
+        **FORM,
+        **fit.RIVALS["storm_kelvin_weimer"],
+        "caps": "storm-kelvin",
+        "gain": None,
+    },
+    "season_flux": {**FORM, "caps": "storm-log1-lin-season"},
+    "sigma_flux": {**FORM, **fit.RIVALS["sigma_flux"]},
+    # Fits nothing: `default`'s fold, scored with the held-out satellites' level set from the training ones.
+    "level_reference": {**FORM, **fit.RIVALS["level_reference"], "reuse": "default"},
+    "goce_zero": {**FORM, **fit.RIVALS["goce_zero"]},
+    "lyman_alpha": {**FORM, "euv": "lyman-alpha"},
 }
 
 
@@ -448,6 +472,14 @@ def fold_model(
         nitric_flux=settings.get("nitric_flux"),
         flux_memory=settings.get("flux_memory"),
         boundary_latitude=settings.get("boundary_latitude", False),
+        substeps=settings.get("substeps", 1),
+        excess_window=settings.get("excess_window"),
+        kelvin=settings.get("kelvin", False),
+        weimer=settings.get("weimer", False),
+        sigma_flux=settings.get("sigma_flux", False),
+        level=settings.get("level"),
+        zero_scales=settings.get("zero_scales", ()),
+        boundary_bound=settings.get("boundary_bound", 0.7),
     )
 
 
@@ -465,6 +497,8 @@ def command_run(args) -> int:
     arg = g.fit_arguments(rows, drivers, settings.get("degree", 2))
     arg["wind"] = drivers.wind
     arg["wind_map"] = drivers.wind_map
+    if settings.get("euv") == "lyman-alpha":
+        arg["f107"] = fit.lyman_alpha_flux(rows)
     sat = rows["sat"].to_numpy()
     family = rows["family"].to_numpy()
     t = rows["t"].to_numpy()
@@ -511,7 +545,9 @@ def command_run(args) -> int:
             settings,
             None if args.legacy_penalty else train,
         )
-        p = model.fit(train)
+        p = reused(settings, split, train_sats, model)
+        if p is None:
+            p = model.fit(train)
         residual, _ = model.score(p, test)
         np.savez_compressed(
             target,
@@ -530,6 +566,29 @@ def command_run(args) -> int:
             flush=True,
         )
     return 0
+
+
+def reused(
+    settings: dict[str, Any],
+    split: dict[str, Any],
+    train_sats: tuple[str, ...],
+    model,
+) -> np.ndarray | None:
+    """A field that fits nothing (`"reuse"`): the named field's parameters on this split, refused unless that
+    fold trained on the same satellites and has this form's size."""
+    source = settings.get("reuse")
+    if source is None:
+        return None
+    path = OUT / source / f"{split['name']}.npz"
+    if not path.exists():
+        sys.exit(f"{split['name']}: run --field {source} first")
+    saved = np.load(path)
+    if (
+        tuple(saved["train_sats"]) != train_sats
+        or saved["parameters"].size != model.pack.size
+    ):
+        sys.exit(f"{split['name']}: {source}'s fold is not this form's")
+    return saved["parameters"]
 
 
 def command_summary(args) -> int:
@@ -582,9 +641,10 @@ def command_export(args) -> int:
     log scale, as `fit-sdtm-corpus.py`'s `emit` writes it.
     """
     settings = FIELDS[args.field]
-    if args.field not in ("default", "solar_wind"):
+    if args.field not in ("default", "solar_wind", "season_flux", "goce_zero"):
         sys.exit(
-            "export writes the shipped forms only: the 3-hourly field and the solar-wind one"
+            "export writes the forms the Rust field reads: the 3-hourly field, the solar-wind one, and "
+            "Ф23.AA's season_flux and goce_zero"
         )
     saved = np.load(OUT / args.field / f"{args.split}.npz")
     wind = settings["wind"] is not None

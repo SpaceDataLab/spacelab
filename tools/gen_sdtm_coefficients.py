@@ -262,6 +262,11 @@ CAPS: dict[str, tuple[int, ...]] = {
     # `storm-log1-lin` with the 81-day flux's response at degree 2, so the pole-to-equator gradient of
     # `T_inf` can change with the flux (`plans/17` Ф23.V, read after §10.49's split by flux).
     "storm-log1-lin-f2": (9, 2, 0, 0, 0, -1, 1, -1, 1, 1, 1, 1, -1, -1, -1, -1),
+    # Ф23.AA's batch (`docs/sdtm-selection-ledger.md` R4). `storm-log1-lin` with the storm out of the
+    # exponent, for the form that adds it in kelvins (`derivations/sdtm_storm_kelvin.mac`); and with the
+    # flux-by-season drivers 12-15 at degree 0 (Ф23.AE step 2).
+    "storm-kelvin": (9, 1, 0, 0, -1, -1, -1, -1, 1, 1, 1, 1, -1, -1, -1, -1),
+    "storm-log1-lin-season": (9, 1, 0, 0, 0, -1, 1, -1, 1, 1, 1, 1, 0, 0, 0, 0),
     # The ablation's two lowest rungs (Ф30.F): `storm-log1-lin` with its storm terms taken out, and that
     # with the geography and the season taken out too, the Bates profile on the flux alone.
     "harmonics": (9, 1, 0, 0, -1, -1, -1, -1, 1, 1, 1, 1, -1, -1, -1, -1),
@@ -882,11 +887,14 @@ PHASE_RECORD = {
     "scatter": pl.Float64,
     "R": pl.Float64,
     "log_level": pl.Float64,
+    "peak": pl.Float64,
 }
 """One comparison's statistics in one scored phase, as `storm_assessment` returns them. `log_mean` is
 `ln<O/C>`, the mean debiased `ln(measured/model)`; `log_level` is the comparison's pre-storm level, the
 mean `ln(model/measured)` over phase 1 that the debiasing removes, so the phase's mean
-`ln(model/measured)` is `log_level - log_mean` on the same pairs."""
+`ln(model/measured)` is `log_level - log_mean` on the same pairs. `peak` is the comparison's peak M/O, the
+modelled over the measured enhancement at each one's orbit-averaged maximum, the same on each of its
+phases (Ф23.AA's B4, `docs/sdtm-selection-ledger.md` R5)."""
 
 
 def storm_onsets(ap: np.ndarray, epoch: dt.datetime) -> list[dict]:
@@ -1097,20 +1105,6 @@ def storm_assessment(
                 k: storm_statistics(observed[m], log_ratio[m])
                 for k, m in in_phase.items()
             }
-            records.extend(
-                (
-                    storm["t0"],
-                    storm["peak_ap"],
-                    storm["multiple_peak"],
-                    mission,
-                    k,
-                    int(m.sum()),
-                    *per_phase[k],
-                    shift,
-                )
-                for k, m in in_phase.items()
-                if m.sum() >= 2
-            )
             # Timing, on the orbit-averaged series. The pre-storm phase is binned too, because the
             # quiet level it fixes is what the enhancement below is measured against.
             window = (phases[0] | phases[1] | phases[2]) & keep
@@ -1135,6 +1129,21 @@ def storm_assessment(
                 delta_tau = recovery_half_time(
                     t, c, quiet[1], i_modelled
                 ) - recovery_half_time(t, o, quiet[0], i_measured)
+            records.extend(
+                (
+                    storm["t0"],
+                    storm["peak_ap"],
+                    storm["multiple_peak"],
+                    mission,
+                    k,
+                    int(m.sum()),
+                    *per_phase[k],
+                    shift,
+                    peak_ratio,
+                )
+                for k, m in in_phase.items()
+                if m.sum() >= 2
+            )
             for key, value in (
                 ("mean_ratio", mean_ratio),
                 ("scatter", scatter),

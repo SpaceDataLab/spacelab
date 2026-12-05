@@ -54,13 +54,14 @@ are the harness's log of forms: a form scored on the harness's folds is a key in
 row with no key, or a count in the next line that differs from the rows makes it red. Where the run
 directories are on disk, each one must name a key.
 
-**31 forms in the harness's registries, 23 of them read since 2026-11-11.** Before 2026-11-11 the harness read
+**42 forms in the harness's registries, 34 of them read since 2026-11-11.** Before 2026-11-11 the harness read
 eight forms. Six are rows 3–7 above or their limits, read again by §10.36. `centred` is §10.36's window of the
 flux, which row 9 also rejects, and `bins6` is the shipped uncertainty. Since then it has read 20 fields of the
 density and 3 rival uncertainties. Two ablation rungs, `two_constant` and `nitric`, restate the two sides of row 3.
 The harness read them on the eleven storm-out folds as well, which row 3 never had, so they count again here. The
 table adds to rows 1–8's "at least 25", and so the paper's statement of the forks is at least 25 + 23 = 48 forms
-read on the same five families.
+read on the same five families. Eleven of the 34 are Ф23.AA's batch (R4), not read yet: their date is the day they
+entered `FIELDS`, ahead of any fold, and their first read replaces it. The 48 stands until then.
 
 | form | registry | first read | where | read on | what it chose |
 |---|---|---|---|---|---|
@@ -95,6 +96,17 @@ read on the same five families.
 | `continuous` | `uncertainty-scores.py` | 2026-11-12 | §10.50, `9c77a80` | family | The better forecast by log score and CRPS, short of the target; Ф30.Q ships it opt-in (D-36), so it is chosen on these folds |
 | `conformal_bins` | `uncertainty-scores.py` | 2026-11-12 | §10.50, `9c77a80` | family | Nothing: buys nothing |
 | `conformal_continuous` | `uncertainty-scores.py` | 2026-11-12 | §10.50, `9c77a80` | family | Nothing: buys nothing |
+| `nitric_flux_wang_k2` | `evaluate-sdtm.py` | 2026-12-05 | §10.62, registered, not read | — | Not read: R4 1 |
+| `flux_memory_k2` | `evaluate-sdtm.py` | 2026-12-05 | §10.62, registered, not read | — | Not read: R4 2 |
+| `nitric_wang_memory_k2` | `evaluate-sdtm.py` | 2026-12-05 | §10.62, registered, not read | — | Not read: R4 3 |
+| `excess_two_scales` | `evaluate-sdtm.py` | 2026-12-05 | §10.62, registered, not read | — | Not read: R4 4 |
+| `storm_kelvin` | `evaluate-sdtm.py` | 2026-12-05 | §10.62, registered, not read | — | Not read: R4 5 |
+| `storm_kelvin_weimer` | `evaluate-sdtm.py` | 2026-12-05 | §10.62, registered, not read | — | Not read: R4 6 |
+| `season_flux` | `evaluate-sdtm.py` | 2026-12-05 | §10.62, registered, not read | — | Not read: R4 7 |
+| `sigma_flux` | `evaluate-sdtm.py` | 2026-12-05 | §10.62, registered, not read | — | Not read: R4 8 |
+| `level_reference` | `evaluate-sdtm.py` | 2026-12-05 | §10.62, registered, not read | — | Not read: R4 9; fits nothing, reads `default`'s folds |
+| `goce_zero` | `evaluate-sdtm.py` | 2026-12-05 | §10.62, registered, not read | — | Not read: R4 10 |
+| `lyman_alpha` | `evaluate-sdtm.py` | 2026-12-05 | §10.62, registered, not read | — | Not read: R4 11 |
 
 **Read on the folds, but not a form.** `default-legacy` is the shipped form under the fit tool's penalty, a
 reproduction of rows 1–8 (§10.36). §10.47's thinnings fit the shipped form on every 5th and every 15th row; the

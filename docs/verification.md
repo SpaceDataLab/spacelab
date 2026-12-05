@@ -12503,6 +12503,28 @@ Run:
       timeout 300 gp -q -f derivations/$f.gp </dev/null
     done
 
+**In the harness.** The eleven candidates are `tools/evaluate-sdtm.py`'s `FIELDS` of R4's names, through
+`tools/fit-sdtm-corpus.py`'s `CorpusModel`; `fit-sdtm-corpus.py --rival` takes the same names for the storm
+protocol. Each form's parameter count is R4's m column: built on a thinned corpus, the sizes are 49 for
+`default`, the three two-sub-step forms, `level_reference` and `lyman_alpha`, 50 for `excess_two_scales` and
+`sigma_flux`, 47 for `storm_kelvin`, 48 for `storm_kelvin_weimer` and `goce_zero`, and 53 for `season_flux`.
+`tools/test_batch_forms.py` (in `just harness`) holds each new term to its derivation or to the shipped form
+it reduces to, and fails on each defect planted in the code:
+
+| defect | test | result |
+|---|---|---|
+| sub-steps of the whole interval | the frozen step taken `k` times (`no-step-accuracy.py`) | FAIL |
+| the per-interval `δ` ignored | a constant `δ` array is the scalar | FAIL |
+| the partial day a day late | the held mean, at `W` = 7.5 | FAIL |
+| `δ` times `θ₀` | R1's `δ` = 225 / 659 / 947 | FAIL |
+| the level's mean without the reference's 0 | the training mean, GOCE's below 300 km | FAIL |
+| Lyman-α on the row's day | a proportional proxy gives back `F` | FAIL |
+| driver 4 left in the kelvin caps | the caps change only what R4 says | FAIL |
+
+The storm table gains a `peak` column, each comparison's peak M/O, which B4's first quantity reads (R5).
+The Rust field reads none of the new terms: only `season_flux` and `goce_zero` export to it, so only they
+have a spheres arm.
+
 ---
 
 ## 11 · Published errata as a second opinion

@@ -23,6 +23,7 @@ gates:
         "constants       uv run --no-project python -I tools/check-constants.py --check"
         "mutants-ledger  uv run --no-project python -I tools/mutants-ledger.py --since HEAD"
         "sdtm-freeze     uv run --no-project python -I tools/check-sdtm-freeze.py"
+        "sdtm-ledger     uv run --no-project python -I tools/check-sdtm-ledger.py --check"
         "set-numbers     uv run --no-project python -I tools/check-set-numbers.py --check"
         "classes         uv run --no-project python -I tools/check-classes.py --check"
         "readme          uv run --no-project python -I tools/gen-readme.py --check"
@@ -67,6 +68,7 @@ checker-tests:
     uv run --no-project python -I tools/test_check_constants.py
     uv run --no-project python -I tools/test_mutants_ledger.py
     uv run --no-project python -I tools/test_check_sdtm_freeze.py
+    uv run --no-project python -I tools/test_check_sdtm_ledger.py
     uv run --no-project python -I tools/test_check_set_numbers.py
     uv run --no-project python -I tools/test_check_classes.py
     uv run --no-project python -I tools/test_check_claims.py

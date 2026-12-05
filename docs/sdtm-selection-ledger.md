@@ -43,6 +43,68 @@ baseline. It names the harness split that decided it, and that split is then no 
 |---|---|---|---|---|---|
 | 9 | In a decay, SDTM-1 is read from its 120 km boundary up to its fitted upper limit (`lifetime_drivers::decay_envelope`), NRLMSISE-00 outside; the density at a point keeps row 8 | the Ф23.F commit, `docs/verification.md` §10.37 | The lifetime campaign's calibration part: the earlier 60 % of launches, 165 objects at leads of 7–90 days and 53 at 365–1095 days, paired by launch. **The hypothesis was formed on a pre-fetch `score` whose objects included some of the later test part.** No harness split is involved: the density field is unchanged | NRLMSISE-00 below 225 km, the shipped recommendation (mean \|ln T/T_true\| +0.022 [+0.010, +0.035] worse); the field read up to 3 000 km (no gain at ≤ 90 days, +0.015 [−0.006, +0.037] at 365–1095); no flux limit (+0.004 [0.000, +0.009]); the centred flux mean (+0.006 [−0.002, +0.015], and it needs 40 days of the future) | §10.37's test part, opened once after this row |
 
+## Every form the harness has read
+
+The harness reads a form only by its name. `tools/evaluate-sdtm.py run --field` takes a key of its `FIELDS`
+and nothing else, and `tools/uncertainty-scores.py` scores the methods of its `METHODS`. These two registries
+are the harness's log of forms: a form scored on the harness's folds is a key in one of them. No key has left
+`FIELDS` since the harness began on 2026-11-01 (its git history, read 2026-12-05). The run directories under
+`data/validation/sdtm-eval/` hold one directory per key that was run; they are not committed.
+`tools/check-sdtm-ledger.py` (in `just gates`) holds the table below to the registries. A key with no row, a
+row with no key, or a count in the next line that differs from the rows makes it red. Where the run
+directories are on disk, each one must name a key.
+
+**31 forms in the harness's registries, 23 of them read since 2026-11-11.** Before 2026-11-11 the harness read
+eight forms. Six are rows 3–7 above or their limits, read again by §10.36. `centred` is §10.36's window of the
+flux, which row 9 also rejects, and `bins6` is the shipped uncertainty. Since then it has read 20 fields of the
+density and 3 rival uncertainties. Two ablation rungs, `two_constant` and `nitric`, restate the two sides of row 3.
+The harness read them on the eleven storm-out folds as well, which row 3 never had, so they count again here. The
+table adds to rows 1–8's "at least 25", and so the paper's statement of the forks is at least 25 + 23 = 48 forms
+read on the same five families.
+
+| form | registry | first read | where | read on | what it chose |
+|---|---|---|---|---|---|
+| `default` | `evaluate-sdtm.py` | 2026-11-01 | §10.36, `8ffefba` | every kind | The baseline (rows 1–8) |
+| `solar_wind` | `evaluate-sdtm.py` | 2026-11-01 | §10.36, §10.44, `8ffefba` | family, frozen, storm | Row 7: opt-in, not the default |
+| `ap60` | `evaluate-sdtm.py` | 2026-11-01 | §10.36, §10.52, `a79939e` | family | Row 6: measured, not shipped |
+| `no_gain` | `evaluate-sdtm.py` | 2026-11-01 | §10.36, §10.44, `a79939e` | family, storm | Nothing: the shipped form without row 5's gain |
+| `no_saturation` | `evaluate-sdtm.py` | 2026-11-01 | §10.36, `a79939e` | family | Nothing: without row 4's saturation |
+| `no_cooling` | `evaluate-sdtm.py` | 2026-11-01 | §10.36, `a79939e` | family | Nothing: without row 3's cooling |
+| `centred` | `evaluate-sdtm.py` | 2026-11-03 | §10.36, `fc4a9ab` | family, origin | Nothing: the trailing mean stays, as the centred one needs 40 days of the future |
+| `bins6` | `uncertainty-scores.py` | 2026-09-14 | §10.32, §10.50, `5e3d333` | family | The shipped six cells |
+| `bates` | `evaluate-sdtm.py` | 2026-11-11 | §10.44, `19e9a1f` | family, storm | Nothing: an ablation rung, the shipped form in a limit |
+| `harmonics` | `evaluate-sdtm.py` | 2026-11-11 | §10.44, `19e9a1f` | family, storm | Nothing: an ablation rung |
+| `instant` | `evaluate-sdtm.py` | 2026-11-11 | §10.44, `19e9a1f` | family, storm | Nothing: an ablation rung |
+| `first_order` | `evaluate-sdtm.py` | 2026-11-11 | §10.44, `19e9a1f` | family, storm | Nothing: an ablation rung |
+| `two_constant` | `evaluate-sdtm.py` | 2026-11-11 | §10.44, `19e9a1f` | family, storm | Confirms row 3: the kernel's second constant buys nothing |
+| `nitric` | `evaluate-sdtm.py` | 2026-11-11 | §10.44, `19e9a1f` | family, storm | Confirms row 3: cooling gains in every column |
+| `no_scales` | `evaluate-sdtm.py` | 2026-11-11 | §10.45, `17a2c06` | family | The satellite scales stay |
+| `gc_v02` | `evaluate-sdtm.py` | 2026-11-11 | §10.45, `e360d2a` | family | GRACE-FO C stays on v02c |
+| `composition` | `evaluate-sdtm.py` | 2026-11-11 | §10.46, `17a2c06` | family, storm, storm protocol | Out: unstable, biases the large storms |
+| `delta` | `evaluate-sdtm.py` | 2026-11-11 | §10.46, `17a2c06` | family | Out: δ fits to 0 |
+| `linear` | `evaluate-sdtm.py` | 2026-11-11 | §10.46, `17a2c06` | family | Out: +3.07 in main and recovery |
+| `nitric_flux` | `evaluate-sdtm.py` | 2026-11-11 | §10.46, `e04f328` | family, storm, storm protocol | Out: `kn` at its bound |
+| `nitric_flux_wang` | `evaluate-sdtm.py` | 2026-11-11 | §10.46, `e1a9ef4` | family, storm, storm protocol | A candidate of Ф23.AA's batch (D-35) |
+| `flux_memory` | `evaluate-sdtm.py` | 2026-11-11 | §10.48, `04ad815` | family, storm | A candidate of Ф23.AA's batch |
+| `flux_memory_fit` | `evaluate-sdtm.py` | 2026-11-11 | §10.48, `04ad815` | family, storm | Nothing: its interval spans 0 |
+| `degree3` | `evaluate-sdtm.py` | 2026-11-12 | §10.49, `0b3ffac` | family | Fails the contrast rule written before its folds ran |
+| `boundary_latitude` | `evaluate-sdtm.py` | 2026-11-12 | §10.49, `0b3ffac` | family | Fails the contrast rule written before its folds ran |
+| `flux_latitude` | `evaluate-sdtm.py` | 2026-11-12 | §10.49, `0b3ffac` | family | Nothing: read after the data, descriptive |
+| `flux_boundary_latitude` | `evaluate-sdtm.py` | 2026-11-12 | §10.49, `0b3ffac` | family, storm | Read after the data: it goes to the blind test as B5, and becomes a choice here only if B5 holds |
+| `no_swarm` | `evaluate-sdtm.py` | 2026-11-12 | §10.49, `0b3ffac` | family | Read after the data: Swarm stays in training |
+| `continuous` | `uncertainty-scores.py` | 2026-11-12 | §10.50, `9c77a80` | family | The better forecast by log score and CRPS, short of the target; Ф30.Q ships it opt-in (D-36), so it is chosen on these folds |
+| `conformal_bins` | `uncertainty-scores.py` | 2026-11-12 | §10.50, `9c77a80` | family | Nothing: buys nothing |
+| `conformal_continuous` | `uncertainty-scores.py` | 2026-11-12 | §10.50, `9c77a80` | family | Nothing: buys nothing |
+
+**Read on the folds, but not a form.** `default-legacy` is the shipped form under the fit tool's penalty, a
+reproduction of rows 1–8 (§10.36). §10.47's thinnings fit the shipped form on every 5th and every 15th row; the
+training grid changes and the form does not, and the 2 h grid stays. §10.51 scores `default` on another
+benchmark's cases; §10.52 reads `ap60` again; §10.53 reruns `frozen-2020`. §10.54 compares two Jacobians of an
+orbit fit, by a rule fixed before its run, on no harness fold. §10.55–§10.58 score the shipped field or
+`frozen-2020`. §10.59, §10.60 and §10.61 read `default`'s and `frozen-2020`'s held-out residuals and choose
+nothing; §10.61 is read by row R2. They have been seen, though. Ф23.AE's season rival and Ф23.AB's profile
+rivals were designed on §10.59 and §10.60, so the folds that judge them are not a test for them.
+
 ## Registered before the read
 
 Rule 24 of `plans/18`: a rule that decides between rival forms, or decides what a statistic may be used for,

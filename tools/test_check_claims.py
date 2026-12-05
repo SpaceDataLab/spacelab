@@ -94,6 +94,15 @@ def test_a_stale_sentence_on_a_private_line_is_not_read() -> None:
     assert planted({"README.md": raw("README.md") + private}) == []
 
 
+def test_a_literal_degree_limit_in_a_refusal_is_refused() -> None:
+    text = (
+        raw(tool.PYTHON)
+        + '\nconst M: &str = "degree 71 exceeds the embedded model (max 70)";\n'
+    )
+    found = planted({tool.PYTHON: text})
+    assert any(p.startswith(f"embedded-degree: {tool.PYTHON}:") for p in found), found
+
+
 def test_a_badge_needs_a_workflow_that_a_push_starts() -> None:
     badge = (
         f"\n[![ci](https://{tool.REPOSITORY}actions/workflows/ci.yml/badge.svg)](x)\n"

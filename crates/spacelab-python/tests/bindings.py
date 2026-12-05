@@ -2950,6 +2950,37 @@ def test_every_export_is_named_by_a_test():
     assert not unnamed, f"{len(unnamed)} exports no test names: {unnamed}"
 
 
+def test_the_embedded_degree_limit_is_the_model_s_own():
+    # Six entry points truncate the embedded XGM2019e. Each takes the model's top degree, 120, and a
+    # refusal of 121 names 120: the message said 70, a literal left behind when the model grew.
+    r = [7.0e6, 0.0, 0.0]
+    v = [0.0, 7.5e3, 0.0]
+    assert all(math.isfinite(a) for a in sl.geopotential_acceleration(120, r))
+    calls = {
+        "geopotential_acceleration": lambda d: sl.geopotential_acceleration(d, r),
+        "propagate_geopotential_dense": lambda d: sl.propagate_geopotential_dense(r, v, 60.0, d),
+        "propagate_geopotential_itrf_dense": lambda d: sl.propagate_geopotential_itrf_dense(
+            r, v, 60.0, d, 0, 0, 0.0, 0.0, 0.0, 0.0, 0.0, 1e-9
+        ),
+        "propagate_geopotential_tide_dense": lambda d: sl.propagate_geopotential_tide_dense(
+            r, v, 60.0, d, 0, 0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.327e20, 4.903e12, 1e-9
+        ),
+        "propagate_drag_dense": lambda d: sl.propagate_drag_dense(
+            r, v, 60.0, d, 0.01, 1e-12, 400e3, 60e3, 6378137.0, 0.0, 1e-9
+        ),
+        "propagate_luni_solar_dense": lambda d: sl.propagate_luni_solar_dense(
+            r, v, 60.0, d, 0.0, 0.0, 0.0, 1e-9
+        ),
+    }
+    for name, call in calls.items():
+        try:
+            call(121)
+        except ValueError as error:
+            assert "degree 121" in str(error) and "max 120" in str(error), (name, str(error))
+        else:
+            raise AssertionError(f"{name} accepted degree 121")
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_"):

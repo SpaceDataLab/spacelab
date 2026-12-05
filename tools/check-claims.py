@@ -252,6 +252,10 @@ def geopotential_rows(v: View) -> tuple[int, int]:
     return (degree, len(re.findall(r"^\s*\(\d+, \d+, ", body, re.M)))
 
 
+def model_max_degree(v: View) -> tuple[int]:
+    return (geopotential_rows(v)[0],)
+
+
 NUT = "crates/spacelab-fa/src/nut_tables.rs"
 
 
@@ -481,6 +485,12 @@ CLAIMS = (
         LEDGER,
         r"`geopotential_coeffs\.rs` — XGM2019e to degree (\d+), ([\d ]+) rows",
         geopotential_rows,
+    ),
+    Claim(
+        "embedded-degree",
+        PYTHON,
+        r"(?:exceeds the embedded model \(max |\(≤ (?=\d+\), at body-fixed position))(\d+)",
+        model_max_degree,
     ),
     Claim(
         "fes2014-waves",

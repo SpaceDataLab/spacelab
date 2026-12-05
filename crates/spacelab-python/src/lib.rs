@@ -298,13 +298,23 @@ fn richardson_halo(li: usize, az: f64, northern: bool, mu: f64) -> PyResult<[f64
         .ok_or_else(|| PyValueError::new_err("invalid libration point index or amplitude"))
 }
 
+/// The embedded field truncated to `degree`, or a `ValueError` that names the model's own limit, read
+/// from `MODEL_MAX_DEGREE` so that the message cannot fall behind the model.
+fn embedded_field(degree: usize) -> PyResult<GeoPotential> {
+    GeoPotential::embedded(degree).ok_or_else(|| {
+        PyValueError::new_err(format!(
+            "degree {degree} exceeds the embedded model (max {})",
+            spacelab_propagation::geopotential_coeffs::MODEL_MAX_DEGREE
+        ))
+    })
+}
+
 /// Tesseral geopotential acceleration from the embedded model (XGM2019e) truncated to `degree`
-/// (≤ 70), at body-fixed position `r` (metres). Returns `[ax, ay, az]` in m/s². Raises `ValueError`
+/// (≤ 120), at body-fixed position `r` (metres). Returns `[ax, ay, az]` in m/s². Raises `ValueError`
 /// if `degree` exceeds the embedded table.
 #[pyfunction]
 fn geopotential_acceleration(degree: usize, r: [f64; 3]) -> PyResult<[f64; 3]> {
-    let g = GeoPotential::embedded(degree)
-        .ok_or_else(|| PyValueError::new_err("degree exceeds the embedded model (max 70)"))?;
+    let g = embedded_field(degree)?;
     Ok(g.acceleration(0.0, &r, &[0.0; 3]))
 }
 
@@ -1123,8 +1133,7 @@ fn propagate_geopotential_dense(
     theta0: f64,
     tol: f64,
 ) -> PyResult<DenseEphemeris> {
-    let geo = GeoPotential::embedded(degree)
-        .ok_or_else(|| PyValueError::new_err("degree exceeds the embedded model (max 70)"))?;
+    let geo = embedded_field(degree)?;
     let sys = Plain(Newtonian(EarthFixed {
         inner: geo,
         omega: EARTH_ROTATION_RATE,
@@ -1225,8 +1234,7 @@ fn propagate_geopotential_itrf_dense(
     lod_seconds: f64,
     tol: f64,
 ) -> PyResult<DenseEphemeris> {
-    let geo = GeoPotential::embedded(degree)
-        .ok_or_else(|| PyValueError::new_err("degree exceeds the embedded model (max 70)"))?;
+    let geo = embedded_field(degree)?;
     let _ = lod_seconds; // the CIO rotation is independent of LOD (it only scales the discarded ω).
     let cio = cio_fast(
         epoch_tt_ns,
@@ -1451,8 +1459,7 @@ fn propagate_geopotential_tide_dense(
     mu_moon: f64,
     tol: f64,
 ) -> PyResult<DenseEphemeris> {
-    let geo = GeoPotential::embedded(degree)
-        .ok_or_else(|| PyValueError::new_err("degree exceeds the embedded model (max 70)"))?;
+    let geo = embedded_field(degree)?;
     let _ = lod_seconds; // the CIO rotation is independent of LOD (it only scales the discarded ω).
     // The tide force needs the frame twice (the geopotential's `BodyOriented` and the tide's own
     // `rotate`), so share one grid via `Arc` — cheap-clone, and `Send`/`Sync` so `sys` still crosses
@@ -2203,8 +2210,7 @@ fn propagate_drag_dense(
     theta0: f64,
     tol: f64,
 ) -> PyResult<DenseEphemeris> {
-    let geo = GeoPotential::embedded(degree)
-        .ok_or_else(|| PyValueError::new_err("degree exceeds the embedded model (max 70)"))?;
+    let geo = embedded_field(degree)?;
     let gravity = EarthFixed {
         inner: geo,
         omega: EARTH_ROTATION_RATE,
@@ -2271,8 +2277,7 @@ fn propagate_luni_solar_dense(
     const MU_MOON: f64 = 4.902_800_066e12;
     const ASTRONOMICAL_UNIT: f64 = 1.495_978_707e11;
 
-    let geo = GeoPotential::embedded(degree)
-        .ok_or_else(|| PyValueError::new_err("degree exceeds the embedded model (max 70)"))?;
+    let geo = embedded_field(degree)?;
     let gravity = EarthFixed {
         inner: geo,
         omega: EARTH_ROTATION_RATE,

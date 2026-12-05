@@ -57,6 +57,7 @@ Run under `uv run --project tools --locked python -I`, after
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import functools
 import hashlib
 import importlib.util
@@ -68,7 +69,7 @@ import sys
 from collections.abc import Callable
 
 import numpy as np
-import pandas as pd
+import polars as pl
 from scipy import optimize, stats
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -167,27 +168,30 @@ def feeds(g) -> list[pathlib.Path]:
     ]
 
 
-def evaluate(rows: pd.DataFrame, g, fields: list[pathlib.Path]) -> np.ndarray:
+def evaluate(rows: pl.DataFrame, g, fields: list[pathlib.Path]) -> np.ndarray:
     """`ln(model / measured)` of each `BLIND_ROWS` model: one column each, in that order."""
     if not EXAMPLE.exists():
         sys.exit(
             f"no {EXAMPLE}; run cargo build -p spacelab-propagation --release --example blind_rows"
         )
-    t = rows.t
-    dates = np.column_stack([t.dt.year, t.dt.month, t.dt.day])
+    t = rows["t"]
+    dates = np.column_stack(
+        [t.dt.year().to_numpy(), t.dt.month().to_numpy(), t.dt.day().to_numpy()]
+    )
+    instant = t.to_numpy()
     values = np.column_stack(
         [
-            (t - t.dt.normalize()).dt.total_seconds(),
-            rows.altitude,
-            rows.latitude,
-            rows.longitude,
-            rows.lst,
+            (instant - g.day_of(instant)) / np.timedelta64(1, "s"),
+            rows["altitude"].to_numpy(),
+            rows["latitude"].to_numpy(),
+            rows["longitude"].to_numpy(),
+            rows["lst"].to_numpy(),
         ]
     )
     # `repr` is the shortest string that round-trips, so the evaluator sees the corpus's own doubles.
     text = "".join(
         f"{s} {d[0]} {d[1]} {d[2]} " + " ".join(repr(float(x)) for x in v) + "\n"
-        for s, d, v in zip(rows.sat, dates, values, strict=True)
+        for s, d, v in zip(rows["sat"].to_list(), dates, values, strict=True)
     )
     done = subprocess.run(
         [str(EXAMPLE), *map(str, feeds(g)), *map(str, fields)],
@@ -202,28 +206,31 @@ def evaluate(rows: pd.DataFrame, g, fields: list[pathlib.Path]) -> np.ndarray:
     if out.shape[0] != len(rows):
         sys.exit(f"blind_rows answered {out.shape[0]} rows of {len(rows)}")
     with np.errstate(invalid="ignore", divide="ignore"):
-        return np.log(out) - np.log(rows.rho.to_numpy())[:, None]
+        return np.log(out) - np.log(rows["rho"].to_numpy())[:, None]
 
 
-def storm_windows(rows: pd.DataFrame, g) -> list[tuple[np.datetime64, np.datetime64]]:
+def storm_windows(
+    rows: pl.DataFrame, drivers, g
+) -> list[tuple[np.datetime64, np.datetime64]]:
     """The storm windows of `tools/cluster-intervals.py`, from the 3-hourly `ap` of the rows' span."""
-    ap, epoch = rows.attrs["ap"], rows.attrs["ap_epoch"]
-    start_index = (rows.t.min().normalize() - epoch).days * 8
+    ap, epoch = drivers.ap, drivers.ap_epoch
+    start_index = (rows["t"].min().date() - epoch.date()).days * 8
     found = g.storm_onsets(
-        ap[start_index:], epoch + np.timedelta64(start_index // 8, "D")
+        ap[start_index:], epoch + dt.timedelta(days=start_index // 8)
     )
     return [
         (
-            np.datetime64(s["t0"] + np.timedelta64(int(g.PHASES[0][0]), "h")),
-            np.datetime64(s["t0"] + np.timedelta64(int(s["phase3_end"]), "h")),
+            np.datetime64(s["t0"] + dt.timedelta(hours=int(g.PHASES[0][0])), "us"),
+            np.datetime64(s["t0"] + dt.timedelta(hours=int(s["phase3_end"])), "us"),
         )
         for s in found
     ]
 
 
-def daily_ap(rows: pd.DataFrame) -> np.ndarray:
-    day_ap = rows.attrs["ap"].reshape(-1, 8).mean(axis=1)
-    return day_ap[(rows.t.dt.normalize() - rows.attrs["ap_epoch"]).dt.days.to_numpy()]
+def daily_ap(rows: pl.DataFrame, drivers, g) -> np.ndarray:
+    day_ap = drivers.ap.reshape(-1, 8).mean(axis=1)
+    day = g.day_of(rows["t"].to_numpy())
+    return day_ap[(day - np.datetime64(drivers.ap_epoch, "D")).astype(int)]
 
 
 def paired(
@@ -498,7 +505,8 @@ def look_table(
 
 
 def score(
-    rows: pd.DataFrame,
+    rows: pl.DataFrame,
+    drivers,
     series: dict[str, np.ndarray],
     g,
     fit,
@@ -511,9 +519,9 @@ def score(
     A level of fewer than `MIN_CLUSTERS` prints its count and no interval (§4), unless `every_interval`:
     §10.38 printed its seven years, and the cut reproduces them."""
     every = np.logical_and.reduce([np.isfinite(v) for v in series.values()])
-    storm = daily_ap(rows) >= STORM_AP
-    sat = rows.sat.to_numpy()
-    t = rows.t.to_numpy()
+    storm = daily_ap(rows, drivers, g) >= STORM_AP
+    sat = rows["sat"].to_numpy()
+    t = rows["t"].to_numpy()
     print(
         f"\n{every.sum()} of {len(rows)} rows answered by every model, {(every & storm).sum()} of them at "
         f"daily Ap >= {STORM_AP:.0f}; {t[every].min()} to {t[every].max()}"
@@ -542,8 +550,8 @@ def score(
 
     clusters = intervals.levels(
         t[every],
-        rows.family.to_numpy()[every],
-        intervals.storm_numbers(t[every], storm_windows(rows, g)),
+        rows["family"].to_numpy()[every],
+        intervals.storm_numbers(t[every], storm_windows(rows, drivers, g)),
     )
     names = list(series)
     sdtm = series["SDTM-1"][every]
@@ -595,24 +603,30 @@ def score(
 
 
 def onset_dayside(
-    rows: pd.DataFrame, sdtm: np.ndarray, every: np.ndarray, g, intervals, final: bool
+    rows: pl.DataFrame,
+    drivers,
+    sdtm: np.ndarray,
+    every: np.ndarray,
+    g,
+    intervals,
+    final: bool,
 ) -> str:
     """B4: SDTM-1 in the onset phase, on the dayside at high magnetic latitude, and the onset contrast by
     family, each with `tools/residual-maps.py`'s interval over whole storms. Its word is read at the first
     read with `B4_STORMS` storms with onset rows (§9 A1); with fewer, it is not read yet, or, once the
     rows complete the last look (`final`), not resolved."""
     maps = load("residual_maps", "residual-maps.py")
-    t = rows.t.to_numpy()
-    doy = rows.t.dt.day_of_year.to_numpy()
-    year = rows.t.dt.year.to_numpy() + (doy - 0.5) / 365.25
-    latitude = np.radians(rows.latitude.to_numpy())
-    longitude = np.radians(rows.longitude.to_numpy())
+    t = rows["t"].to_numpy()
+    doy = rows["t"].dt.ordinal_day().to_numpy()
+    year = rows["t"].dt.year().to_numpy() + (doy - 0.5) / 365.25
+    latitude = np.radians(rows["latitude"].to_numpy())
+    longitude = np.radians(rows["longitude"].to_numpy())
     axis = maps.dipole_axis(year)
     mlat = np.abs(np.degrees(maps.magnetic(axis, latitude, longitude)[0]))
     mlt = maps.magnetic_local_time(
-        axis, latitude, longitude, rows.lst.to_numpy(), maps.declination(doy)
+        axis, latitude, longitude, rows["lst"].to_numpy(), maps.declination(doy)
     )
-    phase, storm, _ = maps.storm_phases(rows, g, t)
+    phase, storm, _ = maps.storm_phases(rows, drivers, g, t)
     onset = every & (phase == ONSET)
     storms = np.unique(storm[onset]).size
     rng = np.random.default_rng(intervals.SEED)
@@ -627,9 +641,10 @@ def onset_dayside(
                 *maps.mean_interval(values, dayside, storm, DRAWS, rng),
             )
         )
-    families = sorted(set(rows.family.to_numpy()[onset]))
+    family = rows["family"].to_numpy()
+    families = sorted(set(family[onset]))
     for f in families:
-        here = onset & (rows.family.to_numpy() == f)
+        here = onset & (family == f)
         high, low = here & (mlat >= HIGH_MLAT), here & (mlat < LOW_MLAT)
         if high.any() and low.any():
             cells.append(
@@ -676,7 +691,7 @@ def storm_folds(harness) -> str:
     )
 
 
-def rival_residual(harness, rows: pd.DataFrame) -> np.ndarray:
+def rival_residual(harness, rows: pl.DataFrame, drivers) -> np.ndarray:
     """B5's rival on `rows`, with the parameters `rival` fitted."""
     path = harness.OUT / RIVAL / "blind-rival.npz"
     if not path.exists():
@@ -685,8 +700,8 @@ def rival_residual(harness, rows: pd.DataFrame) -> np.ndarray:
     settings = harness.FIELDS[RIVAL]
     every = np.arange(len(rows))
     model = harness.fold_model(
-        harness.g.fit_arguments(rows, settings.get("degree", 2)),
-        rows.sat.to_numpy(),
+        harness.g.fit_arguments(rows, drivers, settings.get("degree", 2)),
+        rows["sat"].to_numpy(),
         tuple(z["train_sats"]),
         settings,
         every,
@@ -696,7 +711,8 @@ def rival_residual(harness, rows: pd.DataFrame) -> np.ndarray:
 
 
 def read_verdicts(
-    rows: pd.DataFrame,
+    rows: pl.DataFrame,
+    drivers,
     series: dict[str, np.ndarray],
     every: np.ndarray,
     found: dict,
@@ -706,9 +722,9 @@ def read_verdicts(
 ) -> None:
     """§5 as amended (§9): B1 and B3 once there are `VERDICT_DAYS` days of blind rows, B4 at
     `B4_STORMS` storms with onset rows, B2 and B5 at each complete look of the group-sequential rule."""
-    t = rows.t.to_numpy()
+    t = rows["t"].to_numpy()
     days = np.unique(t[every].astype("datetime64[D]")).size
-    looks = complete_looks(t[every], rows.sat.to_numpy()[every])
+    looks = complete_looks(t[every], rows["sat"].to_numpy()[every])
     sdtm = series["SDTM-1"]
     if days < VERDICT_DAYS:
         print(
@@ -730,7 +746,9 @@ def read_verdicts(
         )
     print("B4, SDTM-1 at storm onset, x 100, storms resampled:")
     final = looks == len(LOOK_ENDS)
-    print(f"B4: {onset_dayside(rows, sdtm, every, harness.g, intervals, final)}")
+    print(
+        f"B4: {onset_dayside(rows, drivers, sdtm, every, harness.g, intervals, final)}"
+    )
     print(
         f"\nB2 and B5 by the group-sequential rule (§9 A2): {looks} of {len(LOOK_ENDS)} looks complete"
     )
@@ -749,7 +767,7 @@ def read_verdicts(
         )
     else:
         print(f"B2, SDTM-1 against the {JB2008}: {JB2008_SKIP}")
-    rival = rival_residual(harness, rows)
+    rival = rival_residual(harness, rows, drivers)
     both = every & np.isfinite(rival)
     look_table(
         f"B5, {RIVAL} minus SDTM-1, MAPE, all rows",
@@ -777,19 +795,18 @@ def cut_rows(harness):
     test = saved["default"]["test"]
     if not np.array_equal(test, saved["solar_wind"]["test"]):
         sys.exit("the two fields' folds scored different rows")
-    corpus = fit.load_corpus(harness.STEP, phase=harness.PHASE)
-    rows = corpus.iloc[test].reset_index(drop=True)
-    rows.attrs = corpus.attrs
+    corpus, drivers = fit.load_corpus(harness.STEP, phase=harness.PHASE)
+    rows = corpus[test]
     rust = evaluate(rows, g, fields)
-    msis = fit.nrlmsise00(rows) - np.log(rows.rho.to_numpy())
-    return fields, saved, rows, rust, msis
+    msis = fit.nrlmsise00(rows) - np.log(rows["rho"].to_numpy())
+    return fields, saved, rows, drivers, rust, msis
 
 
 def command_cut(_args) -> int:
     harness = load("evaluate_sdtm", "evaluate-sdtm.py")
     fit, g = harness.fit, harness.g
     intervals = load("cluster_intervals", "cluster-intervals.py")
-    fields, saved, rows, rust, msis = cut_rows(harness)
+    fields, saved, rows, drivers, rust, msis = cut_rows(harness)
     print(f"{SPLIT}: {len(rows)} rows, the fields {', '.join(str(p) for p in fields)}")
     for path in [*fields, *feeds(g)]:
         print(f"  sha256 {sha256(path)}  {path.name}")
@@ -810,7 +827,7 @@ def command_cut(_args) -> int:
         "SDTM-1 with the solar wind": rust[:, 1],
         "NRLMSISE-00": msis,
     }
-    score(rows, series, g, fit, intervals, every_interval=True)
+    score(rows, drivers, series, g, fit, intervals, every_interval=True)
     return 0
 
 
@@ -818,12 +835,12 @@ def command_rival(_args) -> int:
     harness = load("evaluate_sdtm", "evaluate-sdtm.py")
     fit, g = harness.fit, harness.g
     settings = harness.FIELDS[RIVAL]
-    rows = fit.load_corpus(harness.STEP, phase=harness.PHASE)
-    sat = rows.sat.to_numpy()
+    rows, drivers = fit.load_corpus(harness.STEP, phase=harness.PHASE)
+    sat = rows["sat"].to_numpy()
     every = np.arange(len(rows))
     train_sats = tuple(s for s in fit.SATELLITES if s in set(sat))
     model = harness.fold_model(
-        g.fit_arguments(rows, settings.get("degree", 2)),
+        g.fit_arguments(rows, drivers, settings.get("degree", 2)),
         sat,
         train_sats,
         settings,
@@ -879,8 +896,8 @@ def command_shape(_args) -> int:
     read."""
     harness = load("evaluate_sdtm", "evaluate-sdtm.py")
     intervals = load("cluster_intervals", "cluster-intervals.py")
-    _, saved, rows, rust, msis = cut_rows(harness)
-    t = rows.t.to_numpy()
+    _, saved, rows, drivers, rust, msis = cut_rows(harness)
+    t = rows["t"].to_numpy()
     if (t >= FROZEN_END).any():
         sys.exit(f"the cut holds rows at or after {FROZEN_END}")
     path = harness.OUT / RIVAL / f"{SPLIT}.npz"
@@ -896,8 +913,8 @@ def command_shape(_args) -> int:
     every = np.logical_and.reduce([np.isfinite(v) for v in series.values()])
     clusters = intervals.levels(
         t[every],
-        rows.family.to_numpy()[every],
-        intervals.storm_numbers(t[every], storm_windows(rows, harness.g)),
+        rows["family"].to_numpy()[every],
+        intervals.storm_numbers(t[every], storm_windows(rows, drivers, harness.g)),
     )
     percent = intervals.absolute_percent
     sdtm = series["SDTM-1"][every]
@@ -1247,7 +1264,7 @@ def read_rows(
     refusal: Callable[[np.ndarray, np.ndarray], str | None],
     harness,
     title: str,
-) -> tuple[pd.DataFrame, dict[str, np.ndarray]]:
+) -> tuple[pl.DataFrame, object, dict[str, np.ndarray]]:
     """The rows of `directory` under the shipped fields, refused unless the frozen baseline passes and
     `refusal` finds nothing; prints the runner's commit, every input's sha256 and the months."""
     fit, g = harness.fit, harness.g
@@ -1269,14 +1286,14 @@ def read_rows(
     present = tuple(s for s in satellites if s in named)
     if not present:
         sys.exit(f"no corpus_<SAT>.npz in {directory}")
-    rows = fit.load_corpus(
+    rows, drivers = fit.load_corpus(
         harness.STEP, phase=harness.PHASE, corpus=directory, satellites=present
     )
-    refused = refusal(rows.t.to_numpy(), rows.sat.to_numpy())
+    refused = refusal(rows["t"].to_numpy(), rows["sat"].to_numpy())
     if refused:
         sys.exit(f"{directory}: {refused}")
     rust = evaluate(rows, g, [])
-    msis = fit.nrlmsise00(rows) - np.log(rows.rho.to_numpy())
+    msis = fit.nrlmsise00(rows) - np.log(rows["rho"].to_numpy())
     head = subprocess.run(
         ["git", "-C", str(ROOT), "rev-parse", "HEAD"],
         capture_output=True,
@@ -1297,26 +1314,36 @@ def read_rows(
         print(f"  sha256 {sha256(path)}  {path.name}")
     for path in feeds(g):
         print(f"  sha256 {sha256(path)}  {path.name}")
-    months = rows.groupby("sat").month.agg(["min", "max", "nunique"])
+    months = (
+        rows.group_by("sat")
+        .agg(
+            pl.col("month").min().alias("first"),
+            pl.col("month").max().alias("last"),
+            pl.col("month").n_unique().alias("months"),
+        )
+        .sort("sat")
+    )
     print("months by satellite: satellite | first | last | months")
-    for s, m in months.iterrows():
-        print(f"  {s} | {m['min']} | {m['max']} | {m['nunique']}")
+    for s, first, last, n in months.iter_rows():
+        print(f"  {s} | {first} | {last} | {n}")
     series = {
         "SDTM-1": rust[:, 0],
         "SDTM-1 with the solar wind": rust[:, 1],
         "NRLMSISE-00": msis,
     }
-    return rows, series
+    return rows, drivers, series
 
 
 def command_blind(args) -> int:
     harness = load("evaluate_sdtm", "evaluate-sdtm.py")
     intervals = load("cluster_intervals", "cluster-intervals.py")
-    rows, series = read_rows(
+    rows, drivers, series = read_rows(
         args.directory, harness.fit.SATELLITES, blind_refusal, harness, "blind rows"
     )
-    every, found, clusters = score(rows, series, harness.g, harness.fit, intervals)
-    read_verdicts(rows, series, every, found, clusters, harness, intervals)
+    every, found, clusters = score(
+        rows, drivers, series, harness.g, harness.fit, intervals
+    )
+    read_verdicts(rows, drivers, series, every, found, clusters, harness, intervals)
     return 0
 
 
@@ -1325,14 +1352,14 @@ def command_gap(args) -> int:
     pooled with the blind months; no hypothesis is read on it."""
     harness = load("evaluate_sdtm", "evaluate-sdtm.py")
     intervals = load("cluster_intervals", "cluster-intervals.py")
-    rows, series = read_rows(
+    rows, drivers, series = read_rows(
         args.directory, GAP_SATELLITES, gap_refusal, harness, f"Swarm {GAP_MONTH}"
     )
     print(
         f"Swarm {GAP_MONTH}: before FROZEN_END and in no fit; its own row, not pooled with the blind "
         "months, no hypothesis (§9 A4)"
     )
-    score(rows, series, harness.g, harness.fit, intervals)
+    score(rows, drivers, series, harness.g, harness.fit, intervals)
     return 0
 
 

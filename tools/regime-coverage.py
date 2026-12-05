@@ -96,8 +96,8 @@ def print_split(
     storms: list[dict],
 ) -> None:
     """`high`'s rows by storm window and satellite, then each miss, with the level split (Ф23.Z)."""
-    t = rows.t.to_numpy().astype("datetime64[us]")
-    sat = rows.sat.to_numpy()
+    t = rows["t"].to_numpy().astype("datetime64[us]")
+    sat = rows["sat"].to_numpy()
     owner, level = storm_split(t, sat, held, high, storms)
     covered = np.abs(held) <= band
     print(
@@ -132,7 +132,9 @@ def print_split(
         "measured/debiased model, inside the band without the level"
     )
     for i in np.where(miss)[0]:
-        head = f"    {rows.t.iat[i]:%Y-%m-%d %H:%M} {sat[i]:<3}{np.exp(held[i]):7.3f}"
+        head = (
+            f"    {rows['t'][int(i)]:%Y-%m-%d %H:%M} {sat[i]:<3}{np.exp(held[i]):7.3f}"
+        )
         if owner[i] < 0 or not np.isfinite(level[i]):
             print(head + "  outside every storm window or no pre-storm row: no split")
             continue
@@ -155,8 +157,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--fields", nargs="+", default=["default", "flux_memory"])
     args = parser.parse_args()
-    rows = fit.load_corpus(STEP, phase=PHASE)
-    arg = g.fit_arguments(rows, 2)
+    rows, drivers = fit.load_corpus(STEP, phase=PHASE)
+    arg = g.fit_arguments(rows, drivers, 2)
     heating, nitric, saturation = fit.shipped_kernel()
     per_day = round(86_400.0 / arg["cadence"])
     first = max(int(arg["interval"].min()) - 120 * per_day, 0)
@@ -164,11 +166,11 @@ def main() -> int:
         arg["ap"], heating, nitric, saturation, arg["cadence"], first
     )[arg["interval"]]
     cells = g.regime(arg["f107a"], storm)
-    storms = g.storm_onsets(rows.attrs["ap"], rows.attrs["ap_epoch"])
-    family = rows.family.to_numpy()
-    campaign = (
-        rows.sat.isin(CAMPAIGN_SATS).to_numpy()
-        & rows.month.isin(CAMPAIGN_MONTHS).to_numpy()
+    storms = g.storm_onsets(drivers.ap, drivers.ap_epoch)
+    family = rows["family"].to_numpy()
+    month_of = rows["month"].to_numpy()
+    campaign = np.isin(rows["sat"].to_numpy(), CAMPAIGN_SATS) & np.isin(
+        month_of, CAMPAIGN_MONTHS
     )
     n_cells = (len(g.UNCERTAINTY_FLUX) + 1) * (len(g.UNCERTAINTY_STORM) + 1)
     print(f"rows per regime: {np.bincount(cells, minlength=n_cells).tolist()}")
@@ -201,7 +203,7 @@ def main() -> int:
             )
         high = campaign & (cells == len(by_regime) - 1)
         for month in CAMPAIGN_MONTHS:
-            here = high & (rows.month.to_numpy() == month)
+            here = high & (month_of == month)
             if here.any():
                 print(
                     f"  {field}, campaign regime {len(by_regime) - 1}, {month}: {here.sum()} rows, "

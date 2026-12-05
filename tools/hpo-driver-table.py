@@ -68,10 +68,10 @@ def main() -> int:
     for key in ("test", "ap_daily"):
         if not np.array_equal(hourly[key], three[key]):
             raise ValueError(f"the two fields were scored on different rows ({key})")
-    rows = fit.load_corpus(harness.STEP, phase=harness.PHASE)
-    t = rows.t.to_numpy()[three["test"]]
-    family = rows.family.to_numpy()[three["test"]]
-    _, _, found = maps.storm_phases(rows, g, t)
+    rows, drivers = fit.load_corpus(harness.STEP, phase=harness.PHASE)
+    t = rows["t"].to_numpy()[three["test"]]
+    family = rows["family"].to_numpy()[three["test"]]
+    _, _, found = maps.storm_phases(rows, drivers, g, t)
     windows = [
         (
             np.datetime64(s["t0"]) + np.timedelta64(int(g.PHASES[0][0]), "h"),

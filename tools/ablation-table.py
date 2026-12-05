@@ -107,9 +107,9 @@ def main() -> int:
     intervals = load("cluster_intervals", "cluster-intervals.py")
     maps = load("residual_maps", "residual-maps.py")
     fit, g = harness.fit, harness.g
-    rows = fit.load_corpus(harness.STEP, phase=harness.PHASE)
-    t_all = rows.t.to_numpy()
-    family_all = rows.family.to_numpy()
+    rows, drivers = fit.load_corpus(harness.STEP, phase=harness.PHASE)
+    t_all = rows["t"].to_numpy()
+    family_all = rows["family"].to_numpy()
     read = {(f, k): folds(harness, f, k) for _, f, _ in RUNGS + RIVALS for k in KINDS}
     missing = [f"{f}/{k}" for (f, k), z in read.items() if z is None]
     if missing:
@@ -123,7 +123,7 @@ def main() -> int:
             raise ValueError(f"the {kind} folds were scored on different rows")
         t, family = t_all[tests[0]], family_all[tests[0]]
         families[kind] = family
-        phase, _, found = maps.storm_phases(rows, g, t)
+        phase, _, found = maps.storm_phases(rows, drivers, g, t)
         windows = [
             (
                 np.datetime64(s["t0"]) + np.timedelta64(int(g.PHASES[0][0]), "h"),

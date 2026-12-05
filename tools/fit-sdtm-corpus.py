@@ -55,6 +55,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import datetime as dt
 import itertools
 import math
 import pathlib
@@ -65,7 +66,7 @@ import time
 from typing import Literal
 
 import numpy as np
-import pandas as pd
+import polars as pl
 from scipy import signal
 from scipy.optimize import least_squares
 
@@ -95,16 +96,16 @@ NAME = {
     "SC": "Swarm C",
 }
 WANG_2026 = (
-    pd.Timestamp("2001-01-01"),
-    pd.Timestamp("2024-01-01"),
+    dt.datetime.fromisoformat("2001-01-01"),
+    dt.datetime.fromisoformat("2024-01-01"),
     ("CH", "GA", "GO", "GC", "SA"),
 )
 """Wang et al. (2026)'s storms and satellites: `t0` in 2001-2023, and CHAMP, GRACE, GOCE, GRACE-FO and
 Swarm A. Of the GRACE pair only A: the two fly one orbit 220 km apart, so both would count GRACE twice."""
 NAMED_STORMS = {
-    pd.Timestamp("2003-10-29 07:30"): "Halloween 2003",
-    pd.Timestamp("2024-05-10 19:30"): "May 2024 (Gannon)",
-    pd.Timestamp("2024-10-10 22:30"): "October 2024",
+    dt.datetime.fromisoformat("2003-10-29 07:30"): "Halloween 2003",
+    dt.datetime.fromisoformat("2024-05-10 19:30"): "May 2024 (Gannon)",
+    dt.datetime.fromisoformat("2024-10-10 22:30"): "October 2024",
 }
 """The storms the gate names (Ф23.D), by the `t0` that `g.storm_onsets` finds for them. The protocol
 joins the Halloween storms of 29 and 30 October 2003 into one multiple-peak storm."""
@@ -129,8 +130,8 @@ class Case:
     """
 
     name: str
-    reference: tuple[pd.Timestamp, pd.Timestamp]
-    window: tuple[pd.Timestamp, pd.Timestamp]
+    reference: tuple[dt.datetime, dt.datetime]
+    window: tuple[dt.datetime, dt.datetime]
     effect: Literal["depletion", "enhancement"]
     regions: dict[str, Region] | None = None
     """By satellite; `None` reads every satellite in whole orbits."""
@@ -139,20 +140,38 @@ class Case:
 CASES = (
     Case(
         "Halloween 2003 recovery (Lei et al. 2012; Licata et al. 2022)",
-        (pd.Timestamp("2003-10-28 01:30"), pd.Timestamp("2003-10-28 13:30")),
-        (pd.Timestamp("2003-11-02"), pd.Timestamp("2003-11-04")),
+        (
+            dt.datetime.fromisoformat("2003-10-28 01:30"),
+            dt.datetime.fromisoformat("2003-10-28 13:30"),
+        ),
+        (
+            dt.datetime.fromisoformat("2003-11-02"),
+            dt.datetime.fromisoformat("2003-11-04"),
+        ),
         "depletion",
     ),
     Case(
         "February 2022 Starlink loss (Berger et al. 2023)",
-        (pd.Timestamp("2022-01-25"), pd.Timestamp("2022-02-03")),
-        (pd.Timestamp("2022-02-03"), pd.Timestamp("2022-02-06")),
+        (
+            dt.datetime.fromisoformat("2022-01-25"),
+            dt.datetime.fromisoformat("2022-02-03"),
+        ),
+        (
+            dt.datetime.fromisoformat("2022-02-03"),
+            dt.datetime.fromisoformat("2022-02-06"),
+        ),
         "enhancement",
     ),
     Case(
         "May 2024 overcooling (Ranjan et al. 2024)",
-        (pd.Timestamp("2024-05-09"), pd.Timestamp("2024-05-10")),
-        (pd.Timestamp("2024-05-12"), pd.Timestamp("2024-05-13")),
+        (
+            dt.datetime.fromisoformat("2024-05-09"),
+            dt.datetime.fromisoformat("2024-05-10"),
+        ),
+        (
+            dt.datetime.fromisoformat("2024-05-12"),
+            dt.datetime.fromisoformat("2024-05-13"),
+        ),
         "depletion",
         {
             "SA": Region(45.0, (7.0, 9.0)),
@@ -165,14 +184,14 @@ CASES = (
 the nine days before the launch. Lei et al. do not say which quiet time they compare with, so the
 Halloween reference is the storm's own pre-storm phase, `t0` - 30 h to `t0` - 18 h, and its window the
 recovery days over which Licata et al. find NRLMSIS 2.0 high."""
-PASS_GAP = pd.Timedelta(minutes=30)
+PASS_GAP = dt.timedelta(minutes=30)
 """A gap that ends one pass through a case's region: the region is crossed once an orbit."""
 PEAK_AP_EDGES = (80.0, 100.0, 150.0, 200.0, 300.0)
 """Lower edges of `by_storm_size`'s bins in a storm's peak `ap`; the last bin is open."""
 WANG_KN = math.log(3.5) / math.log(200.0 / 70.0)
 """`kn` for Wang et al.'s middle ratio, 3.5, of the nitric oxide's times between F10.7a 70 and 200
 (`derivations/sdtm_nitric_flux.mac` 5)."""
-EPOCH_2000 = pd.Timestamp("2000-01-01")
+EPOCH_2000 = dt.datetime.fromisoformat("2000-01-01")
 OUT_RS = g.ROOT / "crates" / "spacelab-propagation" / "src" / "sdtm" / "coefficients.rs"
 OUT_FIXTURE = (
     g.ROOT
@@ -193,13 +212,13 @@ hundredth of the index's own resolution."""
 def load_corpus(
     step: int,
     trailing_mean: bool = True,
-    windows: list[tuple[pd.Timestamp, pd.Timestamp]] | None = None,
+    windows: list[tuple[dt.datetime, dt.datetime]] | None = None,
     phase: int = 0,
     ap60: bool = False,
     wind: bool = False,
     corpus: pathlib.Path = CORPUS,
     satellites: tuple[str, ...] = SATELLITES,
-) -> pd.DataFrame:
+) -> tuple[pl.DataFrame, g.Drivers]:
     """Every `step`-th corpus row of each satellite, with `gen_sdtm_coefficients.load`'s drivers.
 
     `windows`, when given, keeps only the rows inside one of those `[start, end)` spans, before any
@@ -207,8 +226,8 @@ def load_corpus(
     `ap60` drives the storm state by GFZ's hourly series, as `gen_sdtm_coefficients.load` does; the
     storms are still found on the 3-hourly `ap`, so the same storms are scored. Measured and not
     shipped: better peak timing and a fifth of the large-storm gap (`docs/verification.md` §10.30).
-    `wind`, with `ap60`, adds `newell_driver`'s series on the same hourly grid as `attrs["wind"]`,
-    and the map that put it on `ap60`'s scale as `attrs["wind_map"]`. `corpus` is the directory read: a
+    `wind`, with `ap60`, adds `newell_driver`'s series on the same hourly grid as the drivers' `wind`,
+    and the map that put it on `ap60`'s scale as their `wind_map`. `corpus` is the directory read: a
     variant from `tools/corpus-variant.py` has the same rows. `satellites` are the files it must hold: a
     directory of blind months holds only the missions still flying (`plans/17` Ф30.J).
     """
@@ -224,80 +243,85 @@ def load_corpus(
             inside = np.zeros(pick.size, dtype=bool)
             for start, end in windows:
                 lo, hi = (
-                    (x - EPOCH_2000) // pd.Timedelta(milliseconds=1)
+                    (x - EPOCH_2000) // dt.timedelta(milliseconds=1)
                     for x in (start, end)
                 )
                 inside[np.searchsorted(t_ms, lo) : np.searchsorted(t_ms, hi)] = True
             pick = pick[inside]
         frames.append(
-            pd.DataFrame(
+            pl.DataFrame(
                 {
-                    "t": EPOCH_2000 + pd.to_timedelta(z["t_ms"][pick], unit="ms"),
+                    "t": (
+                        np.datetime64(EPOCH_2000, "ms")
+                        + z["t_ms"][pick].astype("timedelta64[ms]")
+                    ).astype("datetime64[us]"),
                     "altitude": z["altitude_m"][pick],
                     "latitude": z["latitude"][pick],
                     "longitude": z["longitude"][pick],
                     "lst": z["lst"][pick],
                     "rho": z["rho"][pick],
-                    "sat": sat,
                 }
-            )
+            ).with_columns(sat=pl.lit(sat))
         )
-    rows = pd.concat(frames, ignore_index=True)
-    rows["family"] = rows.sat.map(FAMILY)
-    rows["month"] = rows.t.dt.strftime("%Y-%m")
-    # Unused by this script's model, which carries its own per-satellite scales; `fit_arguments`
-    # reads the column, so it is present and constant.
-    rows["mission"] = "corpus"
+    rows = pl.concat(frames).with_columns(
+        family=pl.col("sat").replace_strict(FAMILY),
+        month=pl.col("t").dt.strftime("%Y-%m"),
+        # Unused by this script's model, which carries its own per-satellite scales; `fit_arguments`
+        # reads the column, so it is present and constant.
+        mission=pl.lit("corpus"),
+    )
 
     # The drivers exactly as `gen_sdtm_coefficients.load` joins them.
     mean_column = "F10.7_OBS_LAST81" if trailing_mean else "F10.7_OBS_CENTER81"
-    flux = pd.read_csv(
-        g.DENSITY / "SW-All.csv",
-        usecols=["DATE", "F10.7_OBS", mean_column] + [f"AP{i}" for i in range(1, 9)],
+    flux = g.load_flux(mean_column)
+    t = rows["t"].to_numpy()
+    day = g.day_of(t)
+    before = day - np.timedelta64(1, "D")
+    rows = rows.with_columns(
+        pl.Series("f107", g.read_days(flux, before, "F10.7_OBS")),
+        pl.Series("f107a", g.read_days(flux, day, mean_column)),
+        # The day before's place in the daily series, for the flux's memory (`plans/17` Ф23.L).
+        pl.Series("f107_index", g.on_days(flux["DATE"].to_numpy(), before)),
     )
-    flux["DATE"] = pd.to_datetime(flux.DATE)
-    flux = flux.set_index("DATE").sort_index()
-    day = rows.t.dt.normalize()
-    rows["f107"] = flux.loc[day - pd.Timedelta(days=1), "F10.7_OBS"].to_numpy()
-    rows["f107a"] = flux.loc[day, mean_column].to_numpy()
-    # The day before's place in the daily series, for the flux's memory (`plans/17` Ф23.L).
-    rows["f107_index"] = flux.index.get_indexer(day - pd.Timedelta(days=1))
-    ap = flux[[f"AP{i}" for i in range(1, 9)]].to_numpy().reshape(-1).astype(float)
-    ap = np.where(np.isfinite(ap), ap, 0.0)
-    offset = (
-        day - flux.index[0]
-    ).dt.days.to_numpy() * 8 + rows.t.dt.hour.to_numpy() // 3
-    rows["interval"] = np.maximum(offset - 1, 0)
-    rows.attrs.update(
+    ap = g.ap_series(flux)
+    first = flux["DATE"][0]
+    epoch = dt.datetime.combine(first, dt.time())
+    offset = (day - np.datetime64(first, "D")).astype(int) * 8 + rows[
+        "t"
+    ].dt.hour().to_numpy() // 3
+    rows = rows.with_columns(pl.Series("interval", np.maximum(offset - 1, 0)))
+    drivers = g.Drivers(
         ap=ap,
-        ap_epoch=flux.index[0],
+        ap_epoch=epoch,
         driver=ap,
-        driver_epoch=flux.index[0],
+        driver_epoch=epoch,
         driver_cadence=g.AP_CADENCE,
         # The 81-day flux on the 3-hourly grid, each day's eight intervals alike; the hourly driver has none.
-        flux_grid=np.repeat(flux[mean_column].to_numpy(dtype=float), 8),
-        f107_daily=flux["F10.7_OBS"].to_numpy(dtype=float),
+        flux_grid=np.repeat(flux[mean_column].to_numpy(), 8),
+        f107_daily=flux["F10.7_OBS"].to_numpy(),
     )
     if ap60:
         hourly, hourly_epoch = g.load_ap60()
-        elapsed = (rows.t - hourly_epoch).dt.total_seconds().to_numpy()
+        elapsed = (t - np.datetime64(hourly_epoch, "us")) / np.timedelta64(1, "s")
         offset = np.floor(elapsed / g.AP60_CADENCE).astype(int)
         if offset.min() < 1 or offset.max() >= hourly.size:
             sys.exit("the ap60 series does not span the corpus")
-        rows["interval"] = offset - 1
-        rows.attrs.update(
+        rows = rows.with_columns(pl.Series("interval", offset - 1))
+        drivers = dataclasses.replace(
+            drivers,
             driver=hourly,
             driver_epoch=hourly_epoch,
             driver_cadence=g.AP60_CADENCE,
             flux_grid=None,
         )
         if wind:
-            rows.attrs["wind"], rows.attrs["wind_map"] = newell_driver(
-                hourly, hourly_epoch
-            )
-    if not (np.isfinite(rows.f107).all() and np.isfinite(rows.f107a).all()):
+            drivers.wind, drivers.wind_map = newell_driver(hourly, hourly_epoch)
+    if not (
+        np.isfinite(rows["f107"].to_numpy()).all()
+        and np.isfinite(rows["f107a"].to_numpy()).all()
+    ):
         sys.exit("SW-All.csv lacks a flux for some corpus day")
-    return rows
+    return rows, drivers
 
 
 def shipped_kernel() -> tuple[float, float, float]:
@@ -327,8 +351,8 @@ class CouplingMap:
     ap60: np.ndarray
     """The knots' `ap60`: one class of the series each."""
     hours: int
-    first: pd.Timestamp
-    last: pd.Timestamp
+    first: dt.datetime
+    last: dt.datetime
 
     def __call__(self, coupling: np.ndarray) -> np.ndarray:
         """Linear between the knots and held at the end values outside them, as `np.interp` and
@@ -350,31 +374,23 @@ def coupling_map(
     knots = np.quantile(coupling, (np.cumsum(counts) - 0.5 * counts) / counts.sum())
     if not (np.diff(knots) > 0.0).all():
         sys.exit("the coupling's quantiles at ap60's classes do not strictly increase")
-    return CouplingMap(knots, values, hours.size, hours.min(), hours.max())
+    return CouplingMap(
+        knots, values, hours.size, hours.min().item(), hours.max().item()
+    )
 
 
-def coupling_on_grid(hourly: np.ndarray, epoch: pd.Timestamp) -> np.ndarray:
+def coupling_on_grid(hourly: np.ndarray, epoch: dt.datetime) -> np.ndarray:
     """`newell_coupling` on `ap60`'s hourly grid, NaN where the solar wind is missing."""
     path = g.DENSITY / "omni2_sw_hourly.txt"
     if not path.exists():
         sys.exit(f"no {path.name}; run tools/fetch-omni.sh")
-    frame = pd.read_csv(
-        path,
-        sep=r"\s+",
-        comment="#",
-        header=None,
-        usecols=[0, 5, 6, 9],
-        names=["hour", "by", "bz", "v"],
-        na_values=["null"],
-        engine="c",
-    )
-    start = pd.to_datetime(frame.hour, format="%Y-%m-%dT%H")
-    step = start.diff().iloc[1:].unique()
-    if step.size != 1 or step[0] != pd.Timedelta(hours=1):
-        sys.exit(f"{path.name} is not a contiguous hourly grid: steps {step}")
+    fields = g.text_fields(path, {0: "hour", 5: "by", 6: "bz", 9: "v"})
+    start = (fields["hour"] + ":00").str.to_datetime("%Y-%m-%dT%H:%M", time_unit="us")
+    first = g.hourly_grid(start, path)
+    frame = g.numbers(fields.select("by", "bz", "v"), pl.Float64, null="null")
     by, bz, v = (frame[c].to_numpy() for c in ("by", "bz", "v"))
     coupling = newell_coupling(v, by, bz)
-    lead = int((start.iloc[0] - epoch) / pd.Timedelta(hours=1))
+    lead = int((first - epoch) / dt.timedelta(hours=1))
     if lead < 0:
         sys.exit(f"{path.name} starts before the ap60 series")
     on_grid = np.full(hourly.size, np.nan)
@@ -384,7 +400,7 @@ def coupling_on_grid(hourly: np.ndarray, epoch: pd.Timestamp) -> np.ndarray:
 
 
 def newell_driver(
-    hourly: np.ndarray, epoch: pd.Timestamp
+    hourly: np.ndarray, epoch: dt.datetime
 ) -> tuple[np.ndarray, CouplingMap]:
     """`newell_coupling` on `ap60`'s grid and scale, and the map that put it there.
 
@@ -397,7 +413,9 @@ def newell_driver(
     """
     on_grid = coupling_on_grid(hourly, epoch)
     present = np.isfinite(on_grid)
-    hours = epoch + pd.to_timedelta(np.flatnonzero(present), unit="h")
+    hours = np.datetime64(epoch, "us") + np.flatnonzero(present).astype(
+        "timedelta64[h]"
+    )
     wind_map = coupling_map(on_grid[present], hourly[present], hours)
     out = hourly.copy()
     out[present] = wind_map(on_grid[present])
@@ -1446,7 +1464,7 @@ def emit_hours(model: CorpusModel, kernel: tuple[float, ...], history: int) -> N
 def emit(
     model: CorpusModel,
     p: np.ndarray,
-    rows: pd.DataFrame,
+    rows: pl.DataFrame,
     argument: argparse.Namespace,
     held: np.ndarray,
 ) -> None:
@@ -1472,7 +1490,7 @@ def emit(
     if not (count > 0).all():
         sys.exit(f"an uncertainty cell has no held-out rows: {count}")
     cells = g.regime(f107a, storm)
-    family = rows.family.to_numpy()
+    family = rows["family"].to_numpy()
     coverage = {}
     covered = np.zeros(len(held), dtype=bool)
     for fam in sorted(set(family)):
@@ -1498,10 +1516,10 @@ def emit(
     boundary = p[pk.i_boundary]
     at_bound = " (on its bound)" if abs(abs(boundary) - 0.7) < 1e-9 else ""
     note = [
-        f"Fitted {pd.Timestamp.today():%Y-%m-%d} by `tools/fit-sdtm-corpus.py` on {len(rows)} rows,",
+        f"Fitted {dt.date.today():%Y-%m-%d} by `tools/fit-sdtm-corpus.py` on {len(rows)} rows,",
         f"every {argument.step}th of the TU Delft v02 corpus (`docs/verification.md` §10.20):",
         "CHAMP, GRACE A/B, GOCE, GRACE-FO C and Swarm A/B/C, "
-        f"{rows.t.min():%Y-%m} to {rows.t.max():%Y-%m}, from TU Delft,",
+        f"{rows['t'].min():%Y-%m} to {rows['t'].max():%Y-%m}, from TU Delft,",
         "Siemes et al. (2023), CC BY 4.0 -- which is the attribution that licence asks of adapted",
         "material, and `docs/provenance.md` (`sdtm-reference`) is the rest of it.",
         "",
@@ -1605,8 +1623,8 @@ def emit(
             + "/// Where [`FIELD`] was fitted: the lowest and the highest geodetic altitude, m, and 81-day mean\n"
             "/// F10.7 among its rows.\n"
             "pub const ENVELOPE: Envelope = Envelope {\n"
-            f"    altitude: {g.literal(rows.altitude.min())}..={g.literal(rows.altitude.max())},\n"
-            f"    f107a: {g.literal(rows.f107a.min())}..={g.literal(rows.f107a.max())},\n"
+            f"    altitude: {g.literal(rows['altitude'].min())}..={g.literal(rows['altitude'].max())},\n"
+            f"    f107a: {g.literal(rows['f107a'].min())}..={g.literal(rows['f107a'].max())},\n"
             "};\n\n"
             + (
                 "/// Number of 3-hourly `ap` intervals the storm state is to be run over: the shortest whole\n"
@@ -1658,9 +1676,9 @@ def emit(
     ]
     for j, i in enumerate(index):
         field = [
-            rows.altitude.iat[i],
-            np.deg2rad(rows.latitude.iat[i]),
-            rows.lst.iat[i],
+            rows["altitude"][int(i)],
+            np.deg2rad(rows["latitude"][int(i)]),
+            rows["lst"][int(i)],
             arg["doy"][i],
             arg["f107"][i],
             f107a[i],
@@ -1684,7 +1702,7 @@ def debias(residual: np.ndarray, sat: np.ndarray) -> np.ndarray:
     return out
 
 
-def nrlmsise00(rows: pd.DataFrame) -> np.ndarray:
+def nrlmsise00(rows: pl.DataFrame) -> np.ndarray:
     """`ln rho` of NRLMSISE-00 with the storm-time `ap[]`, from the Rust evaluator (§10.2's drivers)."""
     program = g.ROOT / "target" / "release" / "examples" / "nrlmsise00_rows"
     if not program.exists():
@@ -1692,15 +1710,18 @@ def nrlmsise00(rows: pd.DataFrame) -> np.ndarray:
             "no NRLMSISE-00 evaluator; run cargo build -p spacelab-propagation --release "
             "--example nrlmsise00_rows"
         )
-    t = rows.t
-    dates = np.column_stack([t.dt.year, t.dt.month, t.dt.day])
+    t = rows["t"]
+    dates = np.column_stack(
+        [t.dt.year().to_numpy(), t.dt.month().to_numpy(), t.dt.day().to_numpy()]
+    )
+    instant = t.to_numpy()
     values = np.column_stack(
         [
-            (t - t.dt.normalize()).dt.total_seconds(),
-            rows.altitude / 1000.0,
-            rows.latitude,
-            rows.longitude,
-            rows.lst,
+            (instant - g.day_of(instant)) / np.timedelta64(1, "s"),
+            rows["altitude"].to_numpy() / 1000.0,
+            rows["latitude"].to_numpy(),
+            rows["longitude"].to_numpy(),
+            rows["lst"].to_numpy(),
         ]
     )
     # `repr` is the shortest string that round-trips, so the evaluator sees the corpus's own doubles.
@@ -1722,9 +1743,9 @@ def nrlmsise00(rows: pd.DataFrame) -> np.ndarray:
 
 
 def report(
-    rows: pd.DataFrame, ap_daily: np.ndarray, columns: dict[str, np.ndarray]
+    rows: pl.DataFrame, ap_daily: np.ndarray, columns: dict[str, np.ndarray]
 ) -> None:
-    f107a = rows.f107a.to_numpy()
+    f107a = rows["f107a"].to_numpy()
     bins = {
         "all": np.ones(len(rows), dtype=bool),
         "F10.7a < 100": f107a < 100,
@@ -1736,7 +1757,7 @@ def report(
     }
     # The daily excess enters `T∞` linearly (`driver_matrix`'s `d`); these bins are where that
     # linearity is tested (Ф23.G), so they also print the median O/C, which says which way it errs.
-    excess = (rows.f107.to_numpy() - f107a) / g.F107_SCALE
+    excess = (rows["f107"].to_numpy() - f107a) / g.F107_SCALE
     excess_bins = {
         "d < 0": excess < 0.0,
         "0 <= d < 0.3": (excess >= 0.0) & (excess < 0.3),
@@ -1744,8 +1765,9 @@ def report(
         "d >= 0.7": excess >= 0.7,
     }
     bins.update(excess_bins)
-    for fam in sorted(set(rows.family)):
-        bins[fam] = rows.family.to_numpy() == fam
+    family = rows["family"].to_numpy()
+    for fam in sorted(set(family)):
+        bins[fam] = family == fam
     print("== held out by mission family, MAPE")
     print(f"{'bin':<14} {'n':>8}" + "".join(f" {name:>16}" for name in columns))
     for name, mask in bins.items():
@@ -1926,10 +1948,7 @@ def main() -> None:
     )
     argument = parser.parse_args()
     if argument.scorecard:
-        table = pd.concat(
-            (pd.read_csv(path, parse_dates=["t0"]) for path in argument.scorecard),
-            ignore_index=True,
-        )
+        table = pl.concat(read_storm_table(path) for path in argument.scorecard)
         scorecards(table)
         named_storms(table)
         by_storm_size(table)
@@ -2016,35 +2035,37 @@ def main() -> None:
     sigma = None if argument.fit_sigma else argument.sigma
 
     began = time.time()
-    rows = load_corpus(
+    rows, drivers = load_corpus(
         argument.step,
         phase=argument.phase,
         ap60=argument.ap60,
         wind=argument.solar_wind is not None,
     )
-    day_ap = rows.attrs["ap"].reshape(-1, 8).mean(axis=1)
+    day_ap = drivers.ap.reshape(-1, 8).mean(axis=1)
     ap_daily = day_ap[
-        (rows.t.dt.normalize() - rows.attrs["ap_epoch"]).dt.days.to_numpy()
+        (g.day_of(rows["t"].to_numpy()) - np.datetime64(drivers.ap_epoch, "D")).astype(
+            int
+        )
     ]
     print(
-        f"{len(rows)} rows, {rows.sat.nunique()} satellites, {time.time() - began:.0f}s",
+        f"{len(rows)} rows, {rows['sat'].n_unique()} satellites, {time.time() - began:.0f}s",
         flush=True,
     )
-    arg = g.fit_arguments(rows, argument.degree)
-    arg["wind"] = rows.attrs.get("wind")
-    arg["wind_map"] = rows.attrs.get("wind_map")
+    arg = g.fit_arguments(rows, drivers, argument.degree)
+    arg["wind"] = drivers.wind
+    arg["wind_map"] = drivers.wind_map
     excess = excess_option(argument)
     mix = mix_option(argument)
     fast = fast_option(argument)
     wind = wind_option(argument)
-    sat = rows.sat.to_numpy()
+    sat = rows["sat"].to_numpy()
     caps = g.CAPS[argument.caps]
 
     families = argument.folds or sorted(set(FAMILY.values()))
     held = np.full(len(rows), np.nan)
     fitted: dict[str, tuple[tuple[str, ...], np.ndarray]] = {}
     for fam in families:
-        test = rows.family.to_numpy() == fam
+        test = rows["family"].to_numpy() == fam
         train_sats = tuple(s for s in SATELLITES if s in set(sat[~test]))
         model = CorpusModel(
             arg,
@@ -2130,18 +2151,20 @@ def main() -> None:
         )
     msis = np.full(len(rows), np.nan)
     scored = np.isfinite(held)
-    msis[scored] = nrlmsise00(rows[scored]) - arg["ln_rho"][scored]
+    msis[scored] = nrlmsise00(rows.filter(scored)) - arg["ln_rho"][scored]
     # Both models are scored on the same rows. NRLMSISE-00 has no answer where the feed lacks a day
     # it reads, or where it has no temperature profile: on 2005-09-10 the previous day's F10.7 is the
     # 707.6 sfu of the 2005-09-09 X-class flare, T_inf falls below T_lb, and the evaluator refuses
     # every row above 123.435 km (`Nrlmsise00Error`; `derivations/nrlmsise00_flux_domain.mac`).
     done = scored & np.isfinite(msis)
-    for day, n in rows[scored & ~done].t.dt.date.value_counts().sort_index().items():
+    for day, n in (
+        rows.filter(scored & ~done)["t"].dt.date().value_counts().sort("t").iter_rows()
+    ):
         print(
             f"NRLMSISE-00 has no answer on {n} rows of {day}; dropped from both models"
         )
     report(
-        rows[done].reset_index(drop=True),
+        rows.filter(done),
         ap_daily[done],
         {
             "SDTM-1 raw": held[done],
@@ -2151,10 +2174,10 @@ def main() -> None:
         },
     )
     if argument.score_step:
-        index = (
-            argument.phase + argument.step * rows.groupby("sat", sort=False).cumcount()
+        index = argument.phase + argument.step * (
+            rows.select(pl.int_range(pl.len()).over("sat")).to_series().to_numpy()
         )
-        common = done & (index.to_numpy() % argument.score_step == 0)
+        common = done & (index % argument.score_step == 0)
         storm = ap_daily >= 50.0
         print(
             f"\non the rows of --step {argument.score_step}: {common.sum()} rows, SDTM-1 held out "
@@ -2194,12 +2217,13 @@ def main() -> None:
         )
         emit(model, p, rows, argument, held)
     if argument.storms:
-        storms(rows, fitted, argument, sigma)
+        storms(rows, drivers, fitted, argument, sigma)
         cases(fitted, argument, sigma)
 
 
 def storms(
-    rows: pd.DataFrame,
+    rows: pl.DataFrame,
+    drivers: g.Drivers,
     fitted: dict[str, tuple[tuple[str, ...], np.ndarray]],
     argument: argparse.Namespace,
     sigma: float | None,
@@ -2210,60 +2234,89 @@ def storms(
     its full 120 s inside the storm windows only. Storms are found on the 3-hourly `ap` from the
     corpus's first day, so `storm_onsets` does not scan sixty years the corpus does not cover.
     """
-    ap, epoch = rows.attrs["ap"], rows.attrs["ap_epoch"]
-    first = (rows.t.min().normalize() - epoch).days * 8
-    found = g.storm_onsets(ap[first:], epoch + pd.Timedelta(days=first // 8))
+    ap, epoch = drivers.ap, drivers.ap_epoch
+    first = (rows["t"].min().date() - epoch.date()).days * 8
+    found = g.storm_onsets(ap[first:], epoch + dt.timedelta(days=first // 8))
     windows = [
         (
-            s["t0"] + pd.Timedelta(hours=g.PHASES[0][0]),
-            s["t0"] + pd.Timedelta(hours=s["phase3_end"] + 12.0),
+            s["t0"] + dt.timedelta(hours=g.PHASES[0][0]),
+            s["t0"] + dt.timedelta(hours=s["phase3_end"] + 12.0),
         )
         for s in found
     ]
-    window_rows = load_corpus(
+    window_rows, window_drivers = load_corpus(
         1, windows=windows, ap60=argument.ap60, wind=argument.solar_wind is not None
     )
-    window_rows = window_rows[window_rows.family.isin(fitted)].reset_index(drop=True)
-    window_rows["mission"] = window_rows.sat
+    window_rows = window_rows.filter(pl.col("family").is_in(list(fitted))).with_columns(
+        mission=pl.col("sat")
+    )
     print(
-        f"\n{len(found)} storms with ap >= {g.STORM_AP:g} since {rows.t.min():%Y-%m}, "
+        f"\n{len(found)} storms with ap >= {g.STORM_AP:g} since {rows['t'].min():%Y-%m}, "
         f"{sum(WANG_2026[0] <= s['t0'] < WANG_2026[1] for s in found)} with t0 in 2001-2023; "
         f"{len(window_rows)} rows at 120 s inside their windows",
         flush=True,
     )
-    held, msis = held_out(window_rows, fitted, argument, sigma)
+    held, msis = held_out(window_rows, window_drivers, fitted, argument, sigma)
     done = np.isfinite(held) & np.isfinite(msis)
     print(
         f"{int((~done).sum())} window rows without an NRLMSISE-00 answer; dropped from both"
     )
-    scored = window_rows[done].reset_index(drop=True)
-    scored.attrs = {
-        **rows.attrs,
-        "ap": ap[first:],
-        "ap_epoch": epoch + pd.Timedelta(days=first // 8),
-    }
-    present = tuple(s for s in SATELLITES if s in set(scored.sat))
-    table = pd.concat(
+    scored = window_rows.filter(done)
+    scored_drivers = dataclasses.replace(
+        drivers, ap=ap[first:], ap_epoch=epoch + dt.timedelta(days=first // 8)
+    )
+    present = tuple(s for s in SATELLITES if s in set(scored["sat"]))
+    table = pl.concat(
         [
-            g.storm_assessment(scored, residual, model, present).assign(model=model)
+            g.storm_assessment(
+                scored, scored_drivers, residual, model, present
+            ).with_columns(model=pl.lit(model))
             for model, residual in (
                 ("SDTM-1 held-out-mission", held[done]),
                 ("NRLMSISE-00 ap[]", msis[done]),
             )
-        ],
-        ignore_index=True,
+        ]
     )
     scorecards(table)
     named_storms(table)
     by_storm_size(table)
     level_split(table)
     if argument.storm_table:
-        table.to_csv(argument.storm_table, index=False)
+        write_storm_table(table, argument.storm_table)
         print(f"wrote {len(table)} per-phase rows to {argument.storm_table}")
 
 
+def write_storm_table(table: pl.DataFrame, path: str) -> None:
+    """`--storm-table`'s file, which `read_storm_table` reads back."""
+    g.write_table(path, table.columns, table.iter_rows())
+
+
+def read_storm_table(path: str) -> pl.DataFrame:
+    """A `--storm-table` file, as `write_storm_table` writes it: an empty number is NaN. A table
+    written before the pre-storm level was recorded has no `log_level`."""
+    table = pl.read_csv(path, infer_schema=False)
+    columns = {**g.PHASE_RECORD, "model": pl.String}
+    unknown = set(table.columns) - set(columns)
+    if unknown:
+        sys.exit(f"{path}: columns {sorted(unknown)} are not a storm table's")
+    return table.select(
+        (
+            pl.col(name).str.to_datetime("%Y-%m-%d %H:%M:%S", time_unit="us")
+            if dtype == pl.Datetime("us")
+            else pl.col(name).replace_strict({"True": True, "False": False})
+            if dtype == pl.Boolean
+            else pl.col(name).cast(dtype).fill_null(float("nan"))
+            if dtype == pl.Float64
+            else pl.col(name).cast(dtype)
+        ).alias(name)
+        for name, dtype in columns.items()
+        if name in table.columns
+    )
+
+
 def held_out(
-    window_rows: pd.DataFrame,
+    window_rows: pl.DataFrame,
+    window_drivers: g.Drivers,
     fitted: dict[str, tuple[tuple[str, ...], np.ndarray]],
     argument: argparse.Namespace,
     sigma: float | None,
@@ -2274,9 +2327,10 @@ def held_out(
     mix = mix_option(argument)
     fast = fast_option(argument)
     wind = wind_option(argument)
-    arg = g.fit_arguments(window_rows, argument.degree)
-    arg["wind"] = window_rows.attrs.get("wind")
-    sat = window_rows.sat.to_numpy()
+    arg = g.fit_arguments(window_rows, window_drivers, argument.degree)
+    arg["wind"] = window_drivers.wind
+    sat = window_rows["sat"].to_numpy()
+    family = window_rows["family"].to_numpy()
     caps = g.CAPS[argument.caps]
     held = np.full(len(window_rows), np.nan)
     for fam, (train_sats, p) in fitted.items():
@@ -2295,24 +2349,36 @@ def held_out(
             wind,
             **rival_option(argument),
         )
-        here = np.where(window_rows.family.to_numpy() == fam)[0]
+        here = np.where(family == fam)[0]
         held[here] = model.score(p, here)[0]
     return held, nrlmsise00(window_rows) - arg["ln_rho"]
 
 
-def orbit_means(frame: pd.DataFrame, by_pass: bool) -> pd.DataFrame:
-    """Every density column's mean per orbit, indexed by the orbit's mean time.
+def orbit_means(frame: pl.DataFrame, by_pass: bool) -> pl.DataFrame:
+    """Every density column's mean per orbit, with the orbit's mean time `t`, in time order.
 
     An orbit is one pass through a case's region (`PASS_GAP`) or, with `by_pass` false, a 90 min bin
     from midnight. Partial ones go, against half the median count, as `g.orbit_bins` drops them.
     """
     if by_pass:
-        key = (frame.t.diff() > PASS_GAP).cumsum()
+        key = (pl.col("t").diff() > PASS_GAP).fill_null(False).cum_sum()
     else:
-        key = (frame.t - frame.t.dt.normalize().min()) // pd.Timedelta(minutes=90)
-    groups = frame.drop(columns="sat").groupby(key.to_numpy())
-    counts = groups.size()
-    return groups.mean()[counts >= counts.median() / 2.0].set_index("t")
+        key = (
+            pl.col("t") - pl.col("t").dt.truncate("1d").min()
+        ).dt.total_microseconds() // (90 * 60 * 1_000_000)
+    groups = (
+        frame.drop("sat")
+        .group_by(key.alias("orbit"))
+        .agg(
+            pl.len().alias("count"),
+            pl.col(pl.Float64).fill_nan(None).mean(),
+            pl.exclude(pl.Float64).mean(),
+        )
+        .sort("orbit")
+    )
+    return groups.filter(pl.col("count") >= pl.col("count").median() / 2.0).drop(
+        "orbit", "count"
+    )
 
 
 def cases(
@@ -2321,69 +2387,77 @@ def cases(
     sigma: float | None,
 ) -> None:
     """Ф23.D: every named case on each satellite of a held-out family that flew it."""
-    day = pd.Timedelta(days=1)
-    every = load_corpus(
+    day = dt.timedelta(days=1)
+    every, every_drivers = load_corpus(
         1,
         windows=[span for c in CASES for span in (c.reference, c.window)],
         ap60=argument.ap60,
         wind=argument.solar_wind is not None,
     )
-    window_rows = every[every.family.isin(fitted)].reset_index(drop=True)
-    if window_rows.empty:
+    window_rows = every.filter(pl.col("family").is_in(list(fitted)))
+    if window_rows.is_empty():
         print("\n== named cases (Ф23.D): no held-out family flew one ==")
         return
-    held, msis = held_out(window_rows, fitted, argument, sigma)
+    held, msis = held_out(window_rows, every_drivers, fitted, argument, sigma)
     done = np.isfinite(held) & np.isfinite(msis)
     print(
         f"\n== named cases (Ф23.D): {len(window_rows)} rows at 120 s, "
         f"{int((~done).sum())} without an NRLMSISE-00 answer dropped from both models =="
     )
-    rows = window_rows[done].reset_index(drop=True)
-    density = pd.DataFrame(
+    rows = window_rows.filter(done)
+    rho = rows["rho"].to_numpy()
+    density = pl.DataFrame(
         {
-            "t": rows.t,
-            "sat": rows.sat,
-            "measured": rows.rho,
-            "SDTM-1": rows.rho * np.exp(held[done]),
-            "NRLMSISE-00": rows.rho * np.exp(msis[done]),
+            "t": rows["t"],
+            "sat": rows["sat"],
+            "measured": rho,
+            "SDTM-1": rho * np.exp(held[done]),
+            "NRLMSISE-00": rho * np.exp(msis[done]),
         }
     )
-    ap, epoch = every.attrs["ap"], every.attrs["ap_epoch"]
-    interval = pd.Timedelta(seconds=g.AP_CADENCE)
+    ap, epoch = every_drivers.ap, every_drivers.ap_epoch
+    interval = dt.timedelta(seconds=g.AP_CADENCE)
+    every_t = every["t"].to_numpy()
+    every_f107, every_f107a = every["f107"].to_numpy(), every["f107a"].to_numpy()
 
-    def drivers(start: pd.Timestamp, end: pd.Timestamp) -> str:
+    def drivers(start: dt.datetime, end: dt.datetime) -> str:
         """The span's mean F10.7 and F10.7a as the models read them, over every satellite's rows,
         and the mean of the `ap` intervals it overlaps."""
-        inside = (every.t >= start) & (every.t < end)
+        inside = (every_t >= np.datetime64(start)) & (every_t < np.datetime64(end))
         mean_ap = ap[(start - epoch) // interval : -((epoch - end) // interval)].mean()
-        return f"{every.f107[inside].mean():.1f}/{every.f107a[inside].mean():.1f}/{mean_ap:.0f}"
+        return f"{every_f107[inside].mean():.1f}/{every_f107a[inside].mean():.1f}/{mean_ap:.0f}"
 
+    t = rows["t"].to_numpy()
+    sat_of = rows["sat"].to_numpy()
+    latitude, lst = rows["latitude"].to_numpy(), rows["lst"].to_numpy()
+    altitude = rows["altitude"].to_numpy()
     for case in CASES:
-        reference = (
-            (rows.t >= case.reference[0]) & (rows.t < case.reference[1])
-        ).to_numpy()
-        window = ((rows.t >= case.window[0]) & (rows.t < case.window[1])).to_numpy()
+        reference = (t >= np.datetime64(case.reference[0])) & (
+            t < np.datetime64(case.reference[1])
+        )
+        window = (t >= np.datetime64(case.window[0])) & (
+            t < np.datetime64(case.window[1])
+        )
         lines = []
         for sat in SATELLITES:
-            here = rows.sat.to_numpy() == sat
+            here = sat_of == sat
             if case.regions is not None:
                 if sat not in case.regions:
                     continue
                 region = case.regions[sat]
-                here &= (rows.latitude > region.latitude).to_numpy()
-                here &= rows.lst.between(*region.lst, inclusive="neither").to_numpy()
+                here &= latitude > region.latitude
+                here &= (lst > region.lst[0]) & (lst < region.lst[1])
             if not (here & reference).any() or not (here & window).any():
                 continue
             change, at, orbits = case_change(
                 density, here & reference, here & window, case
             )
             lines.append(
-                f"{sat:<4}{rows.altitude[here & reference].mean() / 1e3:6.1f}/"
-                f"{rows.altitude[here & window].mean() / 1e3:5.1f}"
+                f"{sat:<4}{altitude[here & reference].mean() / 1e3:6.1f}/"
+                f"{altitude[here & window].mean() / 1e3:5.1f}"
                 f"{int((here & reference).sum()):14d}{orbits:8d}    "
                 + "".join(
-                    f"{100.0 * change[c]:+9.1f}% {at[c]:%m-%d %H:%M}"
-                    for c in change.index
+                    f"{100.0 * change[c]:+9.1f}% {at[c]:%m-%d %H:%M}" for c in change
                 )
             )
         print(
@@ -2394,11 +2468,12 @@ def cases(
         if not lines:
             print("no satellite of the held-out families flew it")
             continue
+        days = math.ceil((case.window[1] - case.window[0]) / day)
         print(
             f"F10.7 / F10.7a the models read / mean ap: reference {drivers(*case.reference)}"
             + "".join(
                 f", {d:%m-%d} {drivers(d, d + day)}"
-                for d in pd.date_range(*case.window, inclusive="left")
+                for d in (case.window[0] + k * day for k in range(days))
             )
         )
         print(
@@ -2409,20 +2484,22 @@ def cases(
 
 
 def case_change(
-    density: pd.DataFrame, reference: np.ndarray, window: np.ndarray, case: Case
-) -> tuple[pd.Series, pd.Series, int]:
+    density: pl.DataFrame, reference: np.ndarray, window: np.ndarray, case: Case
+) -> tuple[dict[str, float], dict[str, dt.datetime], int]:
     """`Case`'s reduction on one satellite's samples: each density column's change from the mean over
     `reference` to the extreme orbit mean over `window`, that orbit's time, and the window's orbits."""
-    quiet = density[reference].drop(columns=["t", "sat"]).mean()
-    means = orbit_means(density[window], case.regions is not None)
-    if case.effect == "depletion":
-        return means.min() / quiet - 1.0, means.idxmin(), len(means)
-    return means.max() / quiet - 1.0, means.idxmax(), len(means)
+    columns = [c for c in density.columns if c not in ("t", "sat")]
+    quiet = {c: g.nan_mean(density[c].to_numpy()[reference]) for c in columns}
+    means = orbit_means(density.filter(window), case.regions is not None)
+    pick = "arg_min" if case.effect == "depletion" else "arg_max"
+    place = {c: getattr(means[c], pick)() for c in columns}
+    change = {c: means[c][place[c]] / quiet[c] - 1.0 for c in columns}
+    return change, {c: means["t"][place[c]] for c in columns}, len(means)
 
 
-def named_storms(table: pd.DataFrame) -> None:
+def named_storms(table: pl.DataFrame) -> None:
     """The per-phase records of `NAMED_STORMS`, the models side by side (Ф23.D)."""
-    models = list(table.model.unique())
+    models = table["model"].unique(maintain_order=True).to_list()
     print(
         "\n== named storms (Ф23.D): n, <O/C>, StD % and R by phase; "
         + " | ".join(models)
@@ -2430,33 +2507,33 @@ def named_storms(table: pd.DataFrame) -> None:
     )
     print(g.OC_LEGEND)
     for t0, name in NAMED_STORMS.items():
-        here = table[table.t0 == t0]
-        if here.empty:
+        here = table.filter(pl.col("t0") == t0)
+        if here.is_empty():
             print(f"{name}, t0 {t0:%Y-%m-%d %H:%M}: no comparison in this run")
             continue
         print(
-            f"{name}, t0 {t0:%Y-%m-%d %H:%M}: peak ap {here.peak_ap.iloc[0]:.0f}, "
-            f"{'multiple' if here.multiple_peak.iloc[0] else 'single'} peak"
+            f"{name}, t0 {t0:%Y-%m-%d %H:%M}: peak ap {here['peak_ap'][0]:.0f}, "
+            f"{'multiple' if here['multiple_peak'][0] else 'single'} peak"
         )
-        for mission in (s for s in SATELLITES if s in set(here.mission)):
+        for mission in (s for s in SATELLITES if s in set(here["mission"])):
             for phase, label in g.SCORED_PHASES.items():
                 cells = []
                 for model in models:
-                    r = here[
-                        (here.model == model)
-                        & (here.mission == mission)
-                        & (here.phase == phase)
-                    ]
+                    r = here.filter(
+                        (pl.col("model") == model)
+                        & (pl.col("mission") == mission)
+                        & (pl.col("phase") == phase)
+                    )
                     cells.append(
-                        f"{r.n.iloc[0]:5d}{np.exp(r.log_mean.iloc[0]):7.3f}"
-                        f"{r.scatter.iloc[0]:6.1f}{r.R.iloc[0]:7.3f}"
+                        f"{r['n'][0]:5d}{np.exp(r['log_mean'][0]):7.3f}"
+                        f"{r['scatter'][0]:6.1f}{r['R'][0]:7.3f}"
                         if len(r)
                         else f"{'-':>25}"
                     )
                 print(f"  {mission:<4}{label:<18}" + " | ".join(cells))
 
 
-def by_storm_size(table: pd.DataFrame) -> None:
+def by_storm_size(table: pl.DataFrame) -> None:
     """Each model's per-phase `<O/C>` by the storm's peak `ap`, over every comparison (Ф23.D).
 
     Overcooling would make the post-storm value fall as the storms grow: more nitric oxide, more
@@ -2472,17 +2549,19 @@ def by_storm_size(table: pd.DataFrame) -> None:
             for lo, hi in bins
         )
     )
-    for model in table.model.unique():
+    for model in table["model"].unique(maintain_order=True):
         for phase, name in g.SCORED_PHASES.items():
-            here = table[(table.model == model) & (table.phase == phase)]
+            here = table.filter((pl.col("model") == model) & (pl.col("phase") == phase))
             cells = []
             for lo, hi in bins:
-                part = here[(here.peak_ap >= lo) & (here.peak_ap < hi)]
-                cells.append(f"{np.exp(part.log_mean.mean()):9.3f} ({len(part):3d})")
+                part = here.filter((pl.col("peak_ap") >= lo) & (pl.col("peak_ap") < hi))
+                cells.append(
+                    f"{np.exp(g.nan_mean(part['log_mean'].to_numpy())):9.3f} ({len(part):3d})"
+                )
             print(f"{model:<24}{name:<18}" + "".join(cells))
 
 
-def level_split(table: pd.DataFrame) -> None:
+def level_split(table: pl.DataFrame) -> None:
     """The two parts of each phase's mean `ln(model/measured)` at the largest storms (`plans/18` Ф23.Z).
 
     `<O/C>` is measured over the model divided by its pre-storm level, so `ln(model/measured) =
@@ -2496,16 +2575,33 @@ def level_split(table: pd.DataFrame) -> None:
         )
         return
     edge = PEAK_AP_EDGES[-1]
-    for model in table.model.unique():
-        here = table[(table.model == model) & (table.peak_ap >= edge)]
-        if here.empty:
+    for model in table["model"].unique(maintain_order=True):
+        here = table.filter((pl.col("model") == model) & (pl.col("peak_ap") >= edge))
+        if here.is_empty():
             print(f"\n== {model}: no comparison at peak ap >= {edge:g} to split ==")
             continue
-        wide = here.pivot_table(
-            index=["t0", "mission", "peak_ap"],
-            columns="phase",
-            values=["log_mean", "log_level"],
-        ).sort_index()
+        # One row a comparison, one column a scored phase; a phase no comparison kept has none. The
+        # means skip NaN, and a phase whose two means are both NaN is no entry.
+        key = ["t0", "mission", "peak_ap"]
+        wide = (
+            here.group_by(*key, "phase")
+            .agg(
+                pl.col("log_mean", "log_level")
+                .fill_nan(None)
+                .mean()
+                .fill_null(float("nan"))
+            )
+            .filter(~(pl.col("log_mean").is_nan() & pl.col("log_level").is_nan()))
+            .pivot(on="phase", index=key, values=["log_mean", "log_level"])
+            .sort(key)
+        )
+        phases = list(g.SCORED_PHASES)
+        log_mean = {
+            k: wide[f"log_mean_{k}"].fill_null(float("nan")).to_numpy() for k in phases
+        }
+        log_level = np.column_stack(
+            [wide[f"log_level_{k}"].fill_null(float("nan")).to_numpy() for k in phases]
+        )
         print(
             f"\n== {model}: the split at peak ap >= {edge:g} (Ф23.Z), "
             f"{len(wide)} comparisons; ln(model/measured) = ln(level) - ln<O/C> =="
@@ -2518,36 +2614,40 @@ def level_split(table: pd.DataFrame) -> None:
                 for name in g.SCORED_PHASES.values()
             )
         )
-        level = wide["log_level"].mean(axis=1)
-        for (t0, mission, peak), row in wide.iterrows():
+        level = np.array([g.nan_mean(row) for row in log_level])
+        for i, (t0, mission, peak) in enumerate(wide.select(key).iter_rows()):
             cells = "".join(
-                f" {np.exp(row['log_mean', k]):26.3f}"
-                f" {np.exp(row['log_level', k] - row['log_mean', k]):15.3f}"
-                if np.isfinite(row["log_mean", k])
+                f" {np.exp(log_mean[k][i]):26.3f}"
+                f" {np.exp(log_level[i, j] - log_mean[k][i]):15.3f}"
+                if np.isfinite(log_mean[k][i])
                 else f" {'-':>26} {'-':>15}"
-                for k in g.SCORED_PHASES
+                for j, k in enumerate(phases)
             )
             print(
-                f"{t0:%Y-%m-%d %H:%M} {mission:<3} {peak:7.0f}"
-                f" {np.exp(row['log_level'].mean()):7.3f}" + cells
+                f"{t0:%Y-%m-%d %H:%M} {mission:<3} {peak:7.0f} {np.exp(level[i]):7.3f}"
+                + cells
             )
         cells = "".join(
-            f" {np.exp(wide['log_mean', k].mean()):20.3f} ({wide['log_mean', k].count():2d})"
-            f" {np.exp((wide['log_level', k] - wide['log_mean', k]).mean()):15.3f}"
-            for k in g.SCORED_PHASES
+            f" {np.exp(g.nan_mean(log_mean[k])):20.3f} ({int((~np.isnan(log_mean[k])).sum()):2d})"
+            f" {np.exp(g.nan_mean(log_level[:, j] - log_mean[k])):15.3f}"
+            for j, k in enumerate(phases)
         )
-        print(f"{'geometric mean':<29} {np.exp(level.mean()):7.3f}" + cells)
+        print(f"{'geometric mean':<29} {np.exp(g.nan_mean(level)):7.3f}" + cells)
 
 
-def scorecards(table: pd.DataFrame) -> None:
+def scorecards(table: pl.DataFrame) -> None:
     """Each model's per-phase scorecard over every comparison, then over Wang et al. (2026)'s scope."""
     start, end, satellites = WANG_2026
-    scope = (table.t0 >= start) & (table.t0 < end) & table.mission.isin(satellites)
-    for model in table.model.unique():
-        mine = table.model == model
-        g.phase_scorecard(table[mine], f"{model}, every comparison")
+    scope = (
+        (pl.col("t0") >= start)
+        & (pl.col("t0") < end)
+        & pl.col("mission").is_in(list(satellites))
+    )
+    for model in table["model"].unique(maintain_order=True):
+        mine = pl.col("model") == model
+        g.phase_scorecard(table.filter(mine), f"{model}, every comparison")
         g.phase_scorecard(
-            table[mine & scope],
+            table.filter(mine & scope),
             f"{model}, Wang et al. (2026)'s scope: 2001-2023, {' '.join(satellites)}",
         )
 

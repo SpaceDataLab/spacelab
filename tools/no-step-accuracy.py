@@ -16,13 +16,14 @@ knowing the state.
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import importlib.util
 import json
 import pathlib
 import sys
 
 import numpy as np
-import pandas as pd
+import polars as pl
 
 HERE = pathlib.Path(__file__).resolve().parent
 NODES = 32
@@ -138,18 +139,23 @@ def main() -> int:
     parser.parse_args()
     harness = load("evaluate_sdtm", "evaluate-sdtm.py")
     fit, g = harness.fit, harness.g
-    flux = pd.read_csv(
-        g.DENSITY / "SW-All.csv", usecols=["DATE"] + [f"AP{i}" for i in range(1, 9)]
+    columns = [f"AP{i}" for i in range(1, 9)]
+    flux = pl.read_csv(
+        g.DENSITY / "SW-All.csv",
+        columns=["DATE", *columns],
+        schema_overrides=dict.fromkeys(columns, pl.Float64),
     )
-    epoch = pd.Timestamp(flux.DATE.iloc[0])
-    ap = flux[[f"AP{i}" for i in range(1, 9)]].to_numpy().reshape(-1).astype(float)
+    epoch = dt.datetime.fromisoformat(flux["DATE"][0])
+    ap = flux.select(columns).to_numpy().reshape(-1).astype(float)
     ap = np.where(np.isfinite(ap), ap, 0.0)
     manifest = json.loads(
         (HERE.parent / "data/validation/tudelft-v02/corpus/manifest.json").read_text()
     )
-    corpus_start = pd.Timestamp(min(m["month"] for m in manifest["months"]) + "-01")
+    corpus_start = dt.datetime.fromisoformat(
+        min(m["month"] for m in manifest["months"]) + "-01"
+    )
     start = (corpus_start - epoch).days * 8
-    storms = g.storm_onsets(ap[start:], epoch + pd.Timedelta(days=start // 8))
+    storms = g.storm_onsets(ap[start:], epoch + dt.timedelta(days=start // 8))
     cadence = g.AP_CADENCE
     # From rest 120 days before the first storm, as the fit warms its state up.
     first = start - 120 * 8
@@ -170,7 +176,7 @@ def main() -> int:
     folds = [exact_grid(ap, *k, cadence, first) for k in fold_kernels(harness)]
     rows = []
     for s in storms:
-        t0 = (pd.Timestamp(s["t0"]) - epoch) // pd.Timedelta(hours=3)
+        t0 = (s["t0"] - epoch) // dt.timedelta(hours=3)
         lo = t0 + int(g.PHASES[0][0] // 3)
         hi = t0 + int(np.ceil((s["phase3_end"] + 12.0) / 3.0)) + 1
         window = slice(lo, hi)
@@ -184,7 +190,7 @@ def main() -> int:
         peaks = np.array([f[window].max() for f in folds])
         row["fold spread"] = 100.0 * (peaks.max() - peaks.min()) / np.median(peaks)
         rows.append(row)
-    table = pd.DataFrame(rows)
+    table = pl.DataFrame(rows)
     print("\nper storm, % of the exact peak: median / 90th percentile / largest")
     print(
         "storms | first-peak ap | "
@@ -192,11 +198,11 @@ def main() -> int:
         + " | window x1 | fold spread"
     )
     for low, high in ((80.0, np.inf), *PEAK_CLASSES):
-        part = table[(table.ap >= low) & (table.ap < high)]
-        if part.empty:
+        part = table.filter((pl.col("ap") >= low) & (pl.col("ap") < high))
+        if part.is_empty():
             continue
 
-        def cell(column: str, part: pd.DataFrame = part) -> str:
+        def cell(column: str, part: pl.DataFrame = part) -> str:
             v = part[column].to_numpy()
             return f"{np.median(v):+.2f} / {np.percentile(v, 90):+.2f} / {v[np.argmax(np.abs(v))]:+.2f}"
 
@@ -206,10 +212,10 @@ def main() -> int:
             + " | ".join(cell(f"peak x{k}") for k in SUBSTEPS)
             + f" | {cell('window x1')} | {cell('fold spread')}"
         )
-    ratio = table["peak x1"].abs() / table["fold spread"]
+    ratio = np.abs(table["peak x1"].to_numpy()) / table["fold spread"].to_numpy()
     print(
-        f"\nthe shipped step's peak error over the folds' spread: median {ratio.median():.3f}, "
-        f"largest {ratio.max():.3f}; storms where it exceeds a tenth of the spread: {(ratio > 0.1).sum()}"
+        f"\nthe shipped step's peak error over the folds' spread: median {np.nanmedian(ratio):.3f}, "
+        f"largest {np.nanmax(ratio):.3f}; storms where it exceeds a tenth of the spread: {(ratio > 0.1).sum()}"
     )
     return 0
 

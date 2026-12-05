@@ -10,12 +10,12 @@ not reach the fold's own.
 
 from __future__ import annotations
 
+import datetime as dt
 import importlib.util
 import pathlib
 import sys
 
 import numpy as np
-import pandas as pd
 
 HERE = pathlib.Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location(
@@ -26,7 +26,7 @@ harness = importlib.util.module_from_spec(spec)
 sys.modules["evaluate_sdtm"] = harness
 spec.loader.exec_module(harness)
 
-T = np.array(pd.date_range("2010-01-01", periods=240, freq="D"), dtype="datetime64[ns]")
+T = np.datetime64("2010-01-01", "us") + np.arange(240).astype("timedelta64[D]")
 FAMILY = np.array(["CHAMP", "GRACE", "Swarm"] * 80)
 ORIGIN = {"name": "o", "kind": "origin", "cut": "2010-05-01", "until": "2010-07-01"}
 FROZEN = {**ORIGIN, "name": "z", "kind": "frozen", "until": "2011-01-01"}
@@ -186,14 +186,12 @@ def test_a_map_on_a_test_hour_is_refused() -> None:
 
 
 def test_an_extreme_test_hour_moves_a_leaked_map_and_not_the_folds_own() -> None:
-    epoch = pd.Timestamp("2010-01-01")
+    epoch = dt.datetime(2010, 1, 1)
     n = 24 * 180
     rng = np.random.default_rng(1)
     hourly = rng.choice(np.array([0.0, 2.0, 4.0, 7.0, 15.0, 27.0, 48.0, 80.0]), size=n)
     coupling = 100.0 * (hourly + rng.uniform(0.0, 1.0, n))
-    hours = np.asarray(
-        epoch + pd.to_timedelta(np.arange(n), unit="h"), dtype="datetime64[ns]"
-    )
+    hours = np.datetime64(epoch, "us") + np.arange(n).astype("timedelta64[h]")
     cut = harness.stamp(ORIGIN["cut"])
     test_hours = hours >= cut
     assert test_hours.any()
@@ -206,7 +204,7 @@ def test_an_extreme_test_hour_moves_a_leaked_map_and_not_the_folds_own() -> None
     assert np.array_equal(own_before[~test_hours], own_after[~test_hours])
 
     def leaked(values: np.ndarray) -> np.ndarray:
-        return harness.fit.coupling_map(values, hourly, pd.DatetimeIndex(hours))(values)
+        return harness.fit.coupling_map(values, hourly, hours)(values)
 
     assert not np.array_equal(
         leaked(coupling)[~test_hours], leaked(changed)[~test_hours]

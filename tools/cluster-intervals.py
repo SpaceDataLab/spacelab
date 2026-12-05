@@ -21,6 +21,7 @@ Run under `uv run --project tools --locked python -I`; `summary` of
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import importlib.util
 import itertools
 import pathlib
@@ -211,20 +212,28 @@ def phase_draws(
 def phase_report(paths: list[str], draws: int) -> None:
     """§10.33's `<O/C>` and spread by phase, on what both models scored, the storm as the cluster."""
     # Here and not at the top: the laws' tests need only numpy.
-    import pandas as pd
+    import polars as pl
 
     harness = load_harness()
     fit, g = harness.fit, harness.g
-    table = pd.concat(
-        (pd.read_csv(path, parse_dates=["t0"]) for path in paths), ignore_index=True
+    table = pl.concat(fit.read_storm_table(path) for path in paths)
+    mine = table.filter(pl.col("model").str.starts_with("SDTM-1"))
+    other = table.filter(pl.col("model").str.starts_with("NRLMSISE-00"))
+    paired = mine.join(
+        other,
+        on=["t0", "mission", "phase"],
+        how="inner",
+        suffix="_other",
+        maintain_order="left",
     )
-    mine = table[table.model.str.startswith("SDTM-1")]
-    other = table[table.model.str.startswith("NRLMSISE-00")]
-    paired = mine.merge(other, on=["t0", "mission", "phase"], suffixes=("", "_other"))
     start, end, satellites = fit.WANG_2026
-    scope = (paired.t0 >= start) & (paired.t0 < end) & paired.mission.isin(satellites)
+    scope = (
+        (pl.col("t0") >= start)
+        & (pl.col("t0") < end)
+        & pl.col("mission").is_in(list(satellites))
+    )
     for label, part in (
-        ("Wang et al.'s scope", paired[scope]),
+        ("Wang et al.'s scope", paired.filter(scope)),
         ("every comparison", paired),
     ):
         print(
@@ -232,9 +241,9 @@ def phase_report(paths: list[str], draws: int) -> None:
             "|ln| difference | SDTM-1 spread | NRLMSISE-00 spread | spread difference"
         )
         for phase, name in g.SCORED_PHASES.items():
-            here = part[part.phase == phase]
-            storms = dense_ids(here.t0.to_numpy())
-            a, b = here.log_mean.to_numpy(), here.log_mean_other.to_numpy()
+            here = part.filter(pl.col("phase") == phase)
+            storms = dense_ids(here["t0"].to_numpy())
+            a, b = here["log_mean"].to_numpy(), here["log_mean_other"].to_numpy()
             result = phase_draws(a, b, storms, draws)
             point = (
                 np.exp(a.mean()),
@@ -284,7 +293,7 @@ def main() -> int:
         return 0
     harness = load_harness()
     fit, g = harness.fit, harness.g
-    rows = fit.load_corpus(harness.STEP, phase=harness.PHASE)
+    rows, drivers = fit.load_corpus(harness.STEP, phase=harness.PHASE)
     parts = []
     for split in harness.read_splits():
         path = harness.OUT / args.field / f"{split['name']}.npz"
@@ -310,19 +319,18 @@ def main() -> int:
     debiased = np.concatenate([fit.debias(p["residual"], p["sat"]) for p in parts])
     ap_daily = np.concatenate([p["ap_daily"] for p in parts])
     done = np.isfinite(msis)
-    t = rows.t.to_numpy()[test]
-    family = rows.family.to_numpy()[test]
-    excess = (rows.f107.to_numpy()[test] - rows.f107a.to_numpy()[test]) / 100.0
-    ap, epoch = rows.attrs["ap"], rows.attrs["ap_epoch"]
-    first = rows.t.min().normalize()
-    start_index = (first - epoch).days * 8
+    t = rows["t"].to_numpy()[test]
+    family = rows["family"].to_numpy()[test]
+    excess = (rows["f107"].to_numpy()[test] - rows["f107a"].to_numpy()[test]) / 100.0
+    ap, epoch = drivers.ap, drivers.ap_epoch
+    start_index = (rows["t"].min().date() - epoch.date()).days * 8
     found = g.storm_onsets(
-        ap[start_index:], epoch + np.timedelta64(start_index // 8, "D")
+        ap[start_index:], epoch + dt.timedelta(days=start_index // 8)
     )
     windows = [
         (
-            np.datetime64(s["t0"] + np.timedelta64(int(g.PHASES[0][0]), "h")),
-            np.datetime64(s["t0"] + np.timedelta64(int(s["phase3_end"]), "h")),
+            np.datetime64(s["t0"] + dt.timedelta(hours=int(g.PHASES[0][0])), "us"),
+            np.datetime64(s["t0"] + dt.timedelta(hours=int(s["phase3_end"])), "us"),
         )
         for s in found
     ]

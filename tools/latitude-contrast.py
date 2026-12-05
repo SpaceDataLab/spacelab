@@ -69,8 +69,10 @@ def smoothing_shift(rows, fit, minutes: float) -> np.ndarray:
     half = round(minutes / 4.0)
     width = 2 * half + 1
     out = np.full(len(rows), np.nan)
-    sat = rows.sat.to_numpy()
-    t_row = ((rows.t - fit.EPOCH_2000) // np.timedelta64(1, "ms")).to_numpy()
+    sat = rows["sat"].to_numpy()
+    t_row = (
+        rows["t"].to_numpy() - np.datetime64(fit.EPOCH_2000, "us")
+    ) // np.timedelta64(1, "ms")
     for code in np.unique(sat):
         z = np.load(fit.CORPUS / f"corpus_{code}.npz")
         t, rho = z["t_ms"], z["rho"]
@@ -104,7 +106,7 @@ def main() -> int:
     harness = load("evaluate_sdtm", "evaluate-sdtm.py")
     maps = load("residual_maps", "residual-maps.py")
     intervals = load("cluster_intervals", "cluster-intervals.py")
-    rows = harness.fit.load_corpus(harness.STEP, phase=harness.PHASE)
+    rows, _ = harness.fit.load_corpus(harness.STEP, phase=harness.PHASE)
     series: dict[str, np.ndarray] = {}
     ap_daily = np.full(len(rows), np.nan)
     for field in args.fields:
@@ -120,11 +122,12 @@ def main() -> int:
     done = np.isfinite(series["NRLMSISE-00"]) & (ap_daily < QUIET_AP)
     for values in series.values():
         done &= np.isfinite(values)
-    latitude = rows.latitude.to_numpy()
-    month = rows.t.dt.month.to_numpy()
-    altitude = rows.altitude.to_numpy() / 1000.0
-    family = rows.family.to_numpy()
-    days = (rows.t - rows.t.min()).dt.days.to_numpy()
+    latitude = rows["latitude"].to_numpy()
+    month = rows["t"].dt.month().to_numpy()
+    altitude = rows["altitude"].to_numpy() / 1000.0
+    family = rows["family"].to_numpy()
+    t = rows["t"].to_numpy()
+    days = (t - t.min()) // np.timedelta64(1, "D")
     block = days // 27
     high, low = np.abs(latitude) >= HIGH, np.abs(latitude) < LOW
     north_summer = np.isin(month, SUMMER_NORTH)
@@ -176,7 +179,7 @@ def main() -> int:
             cells.append(f"{c[0]:+.1f} [{c[1]:+.1f}, {c[2]:+.1f}]")
         top = "" if hi >= 1000.0 else f"{hi:g}"
         print(f"{lo:g}-{top} | {a_.sum()} / {b_.sum()} | " + " | ".join(cells))
-    f107a = rows.f107a.to_numpy()
+    f107a = rows["f107a"].to_numpy()
     shifts = {
         f"boxcar {smoothing_width(m):g} min": -smoothing_shift(rows, harness.fit, m)
         for m in args.smoothing

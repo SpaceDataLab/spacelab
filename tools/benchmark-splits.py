@@ -32,6 +32,8 @@ stay under `data/`, which is never committed; the manifests name cases, not dens
 from __future__ import annotations
 
 import argparse
+import dataclasses
+import datetime as dt
 import hashlib
 import importlib.util
 import io
@@ -42,7 +44,7 @@ import sys
 import zipfile
 
 import numpy as np
-import pandas as pd
+import polars as pl
 
 HERE = pathlib.Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location(
@@ -58,8 +60,8 @@ ROOT = HERE.parent
 TRUTH = ROOT / "data" / "validation" / "storm-ai" / "truth.npz"
 SPLIT = {s["name"]: s for s in harness.BENCHMARKS}
 STORM_AI_DOI = "doi:10.7910/DVN/U6K6MJ"
-HORIZON = pd.Timedelta(hours=72)
-TICK = pd.Timedelta(minutes=10)
+HORIZON = dt.timedelta(hours=72)
+TICK = dt.timedelta(minutes=10)
 # STORM-AI's mission folders, as the corpus names the satellites. GRACE-FO 1 is GRACE-C.
 MISSION = {
     "CHAMP": "CH",
@@ -154,14 +156,14 @@ def command_storm_ai_manifest(args) -> int:
     # Twenty cases, ten CHAMP and ten GRACE-B in October 2003, are in Phase 1.1 and the private set both, at
     # the same instant and with the same target. The private set gives the GRACE-B ten other elements, 12 km
     # lower in semi-major axis; the first list's, which are the mission archive's own, set the period.
-    subset: dict[int, tuple[list[str], pd.Timestamp, float]] = {}
+    subset: dict[int, tuple[list[str], dt.datetime, float]] = {}
     moved = 0
     with zipfile.ZipFile(states) as z:
         for member, name in SUBSETS.items():
-            table = pd.read_csv(io.BytesIO(z.read(f"initial_states/{member}")))
+            table = pl.read_csv(io.BytesIO(z.read(f"initial_states/{member}")))
             for file_id, t0, sma in zip(
                 table["File ID"],
-                pd.to_datetime(table["Timestamp"]),
+                table["Timestamp"].str.to_datetime(time_unit="us"),
                 table["Semi-major Axis (km)"],
                 strict=True,
             ):
@@ -190,11 +192,12 @@ def command_storm_ai_manifest(args) -> int:
                 folder = re.sub(r"^\d{4}(-\d{4})? ", "", found.group(1))
                 file_id = int(found.group(2))
                 names, t0, sma = subset[file_id]
-                frame = pd.read_csv(io.BytesIO(z.read(member)))
-                stamps = pd.to_datetime(frame["Timestamp"])
-                values = frame["Orbit Mean Density (kg/m^3)"].to_numpy(
-                    dtype=float, copy=True
+                frame = pl.read_csv(
+                    io.BytesIO(z.read(member)),
+                    schema_overrides={"Orbit Mean Density (kg/m^3)": pl.Float64},
                 )
+                stamps = frame["Timestamp"].str.to_datetime(time_unit="us")
+                values = frame["Orbit Mean Density (kg/m^3)"].to_numpy().copy()
                 values[(values <= 0.0) | (values > 1.0e30)] = np.nan
                 cases.append(
                     {
@@ -202,7 +205,7 @@ def command_storm_ai_manifest(args) -> int:
                         "sat": MISSION[folder],
                         "start": str(min(t0, stamps.min())),
                         "end": str(
-                            max(t0 + HORIZON, stamps.max() + pd.Timedelta(seconds=1))
+                            max(t0 + HORIZON, stamps.max() + dt.timedelta(seconds=1))
                         ),
                         "subsets": names,
                     }
@@ -210,11 +213,7 @@ def command_storm_ai_manifest(args) -> int:
                 lead.append((stamps.min() - t0).total_seconds())
                 ids.append(file_id)
                 period.append(2.0 * np.pi * np.sqrt(sma**3 / MU_KM3_S2))
-                ticks.append(
-                    (
-                        (stamps - fit.EPOCH_2000) // pd.Timedelta(milliseconds=1)
-                    ).to_numpy()
-                )
+                ticks.append(milliseconds(stamps.to_numpy()))
                 rho.append(values)
                 offsets.append(offsets[-1] + len(values))
     order = np.argsort(ids, kind="stable")
@@ -264,7 +263,7 @@ def command_aether_manifest(_args) -> int:
             "id": i + 1,
             "sat": sat,
             "start": f"{first} 00:00:00",
-            "end": str(pd.Timestamp(last) + pd.Timedelta(days=1)),
+            "end": str(dt.datetime.fromisoformat(last) + dt.timedelta(days=1)),
             "subset": label,
         }
         for i, (sat, first, last, label) in enumerate(AETHER_CASES)
@@ -282,11 +281,18 @@ def command_aether_manifest(_args) -> int:
     return 0
 
 
-def manifest_cases(split: dict) -> pd.DataFrame:
+def milliseconds(t: np.ndarray) -> np.ndarray:
+    """Whole milliseconds since `fit.EPOCH_2000` of the `datetime64` instants `t`, as the corpus counts."""
+    return (t - np.datetime64(fit.EPOCH_2000, "us")) // np.timedelta64(1, "ms")
+
+
+def manifest_cases(split: dict) -> pl.DataFrame:
     manifest = json.loads((ROOT / split["manifest"]).read_text(encoding="utf-8"))
-    cases = pd.DataFrame(manifest["cases"], columns=manifest["columns"])
-    cases["start"], cases["end"] = (pd.to_datetime(cases[k]) for k in ("start", "end"))
-    return cases
+    cases = pl.DataFrame(manifest["cases"], schema=manifest["columns"], orient="row")
+    return cases.with_columns(
+        pl.col(k).str.to_datetime("%Y-%m-%d %H:%M:%S%.f", time_unit="us")
+        for k in ("start", "end")
+    )
 
 
 def fold(field: str, name: str) -> tuple[dict, np.ndarray, tuple[str, ...]]:
@@ -307,49 +313,52 @@ def fold(field: str, name: str) -> tuple[dict, np.ndarray, tuple[str, ...]]:
     return settings, z["parameters"], tuple(str(s) for s in z["train_sats"])
 
 
-def satellite_rows(cases: pd.DataFrame, sat: str, pad: pd.Timedelta) -> pd.DataFrame:
-    spans = [(s - pad, e + pad) for s, e in zip(cases.start, cases.end, strict=True)]
-    rows = fit.load_corpus(1, windows=spans)
-    keep = (rows.sat == sat).to_numpy()
-    out = rows[keep].reset_index(drop=True)
-    out.attrs = dict(rows.attrs)
-    return out
+def satellite_rows(
+    cases: pl.DataFrame, sat: str, pad: dt.timedelta
+) -> tuple[pl.DataFrame, g.Drivers]:
+    spans = [
+        (s - pad, e + pad) for s, e in zip(cases["start"], cases["end"], strict=True)
+    ]
+    rows, drivers = fit.load_corpus(1, windows=spans)
+    return rows.filter(pl.col("sat") == sat), drivers
 
 
 def sliced(
-    rows: pd.DataFrame, start: pd.Timestamp, end: pd.Timestamp
-) -> tuple[pd.DataFrame, int]:
+    rows: pl.DataFrame, start: dt.datetime, end: dt.datetime
+) -> tuple[pl.DataFrame, int]:
     """The rows in `[start, end)` and where they begin in `rows`, which are one satellite's, in time."""
-    t = rows.t.to_numpy()
+    t = rows["t"].to_numpy()
     a, b = (
-        np.searchsorted(t, np.datetime64(start)),
-        np.searchsorted(t, np.datetime64(end)),
+        np.searchsorted(t, np.datetime64(start, "us")),
+        np.searchsorted(t, np.datetime64(end, "us")),
     )
-    out = rows.iloc[a:b].reset_index(drop=True)
-    out.attrs = dict(rows.attrs)
-    return out, int(a)
+    return rows.slice(a, b - a), int(a)
 
 
-def persisted(rows: pd.DataFrame, t0: pd.Timestamp, flux: pd.DataFrame) -> pd.DataFrame:
-    """`rows` with every index after `t0` held at what was known at `t0`: `ap` of the last whole 3 h
-    interval, F10.7 and its trailing 81-day mean of the day before."""
-    out = rows.copy()
-    out.attrs = dict(rows.attrs)
-    epoch = rows.attrs["driver_epoch"]
-    last = (t0.normalize() - epoch).days * 8 + t0.hour // 3 - 1
-    drive = rows.attrs["driver"].copy()
+def persisted(
+    rows: pl.DataFrame, drivers: g.Drivers, t0: dt.datetime, flux: pl.DataFrame
+) -> tuple[pl.DataFrame, g.Drivers]:
+    """`rows` and `drivers` with every index after `t0` held at what was known at `t0`: `ap` of the last
+    whole 3 h interval, F10.7 and its trailing 81-day mean of the day before."""
+    midnight = dt.datetime.combine(t0.date(), dt.time())
+    last = (midnight - drivers.driver_epoch).days * 8 + t0.hour // 3 - 1
+    drive = drivers.driver.copy()
     drive[last + 1 :] = drive[last]
-    out.attrs["driver"] = drive
-    known = flux.loc[t0.normalize() - pd.Timedelta(days=1)]
-    after = (out.t >= t0).to_numpy()
-    out.loc[after, "f107"] = known["F10.7_OBS"]
-    out.loc[after, "f107a"] = known["F10.7_OBS_LAST81"]
-    return out
+    before = np.array([midnight - dt.timedelta(days=1)], dtype="datetime64[D]")
+    after = pl.col("t") >= t0
+    out = rows.with_columns(
+        pl.when(after)
+        .then(pl.lit(g.read_days(flux, before, column)[0]))
+        .otherwise(pl.col(name))
+        .alias(name)
+        for name, column in (("f107", "F10.7_OBS"), ("f107a", "F10.7_OBS_LAST81"))
+    )
+    return out, dataclasses.replace(drivers, driver=drive)
 
 
-def model_ln_rho(rows, p, train_sats, settings) -> np.ndarray:
-    arg = g.fit_arguments(rows, settings.get("degree", 2))
-    model = harness.fold_model(arg, rows.sat.to_numpy(), train_sats, settings, None)
+def model_ln_rho(rows, drivers, p, train_sats, settings) -> np.ndarray:
+    arg = g.fit_arguments(rows, drivers, settings.get("degree", 2))
+    model = harness.fold_model(arg, rows["sat"].to_numpy(), train_sats, settings, None)
     residual, _ = model.score(p, np.arange(len(rows)))
     return residual + arg["ln_rho"]
 
@@ -369,7 +378,7 @@ def centred_means(
     return np.where(full[:, None], means, np.nan)
 
 
-def comparator_columns(rows: pd.DataFrame) -> dict[str, np.ndarray]:
+def comparator_columns(rows: pl.DataFrame) -> dict[str, np.ndarray]:
     """`ln rho` of each comparator on `rows`, from the measured indices."""
     columns = {"NRLMSISE-00": fit.nrlmsise00(rows)}
     return columns
@@ -382,31 +391,31 @@ def score_storm_ai(field: str) -> int:
     truth = dict(np.load(TRUTH))
     if not np.array_equal(truth["id"], cases["id"].to_numpy()):
         sys.exit(f"{TRUTH} does not hold the manifest's cases; rerun storm-ai-manifest")
-    flux = pd.read_csv(
-        g.DENSITY / "SW-All.csv", usecols=["DATE", "F10.7_OBS", "F10.7_OBS_LAST81"]
-    )
-    flux = flux.set_index(pd.to_datetime(flux.DATE)).sort_index()
-    pad = pd.Timedelta(hours=split["pad_hours"])
+    flux = g.load_flux("F10.7_OBS_LAST81")
+    pad = dt.timedelta(hours=split["pad_hours"])
     names = ["measured", "SDTM-1 persistence", "SDTM-1 reconstruction"]
     out: dict[str, list[np.ndarray]] = {"case": [], "tick": [], "target": []}
-    for sat in sorted(cases.sat.unique()):
-        mine = cases[cases.sat == sat]
-        rows = satellite_rows(mine, sat, pad)
+    cases = cases.with_row_index("i")
+    for sat in sorted(cases["sat"].unique()):
+        mine = cases.filter(pl.col("sat") == sat)
+        rows, drivers = satellite_rows(mine, sat, pad)
         comparators = comparator_columns(rows)
         print(f"{sat}: {len(mine)} cases, {len(rows)} rows", flush=True)
-        for i, case in mine.iterrows():
-            here, first = sliced(rows, case.start - pad, case.end + pad)
+        for case in mine.iter_rows(named=True):
+            i = case["i"]
+            here, first = sliced(rows, case["start"] - pad, case["end"] + pad)
             if len(here) == 0:
                 continue
-            t_ms = (
-                (here.t - fit.EPOCH_2000) // pd.Timedelta(milliseconds=1)
-            ).to_numpy()
+            t_ms = milliseconds(here["t"].to_numpy())
             columns = [
-                np.log(here.rho.to_numpy()),
+                np.log(here["rho"].to_numpy()),
                 model_ln_rho(
-                    persisted(here, case.start, flux), p, train_sats, settings
+                    *persisted(here, drivers, case["start"], flux),
+                    p,
+                    train_sats,
+                    settings,
                 ),
-                model_ln_rho(here, p, train_sats, settings),
+                model_ln_rho(here, drivers, p, train_sats, settings),
             ] + [c[first : first + len(here)] for c in comparators.values()]
             lo, hi = truth["offset"][i], truth["offset"][i + 1]
             ticks = truth["t_ms"][lo:hi]
@@ -429,14 +438,15 @@ def score_aether(field: str) -> int:
     settings, p, train_sats = fold(field, "aether-p3")
     cases = manifest_cases(split)
     rows_by_sat = {
-        sat: satellite_rows(cases[cases.sat == sat], sat, pd.Timedelta(0))
-        for sat in sorted(cases.sat.unique())
+        sat: satellite_rows(cases.filter(pl.col("sat") == sat), sat, dt.timedelta(0))
+        for sat in sorted(cases["sat"].unique())
     }
     out: dict[str, list[float]] = {"rows": []}
-    for _, case in cases.iterrows():
-        here, _ = sliced(rows_by_sat[case.sat], case.start, case.end)
-        measured = np.log(here.rho.to_numpy())
-        columns = {"SDTM-1": model_ln_rho(here, p, train_sats, settings)}
+    for case in cases.iter_rows(named=True):
+        rows, drivers = rows_by_sat[case["sat"]]
+        here, _ = sliced(rows, case["start"], case["end"])
+        measured = np.log(here["rho"].to_numpy())
+        columns = {"SDTM-1": model_ln_rho(here, drivers, p, train_sats, settings)}
         columns.update(comparator_columns(here))
         out["rows"].append(len(here))
         for name, ln_model in columns.items():
@@ -460,11 +470,16 @@ def weighted_skill(
 ) -> float:
     """STORM-AI's propagation score with `reference` in its MSIS's place: per tick, `1 - RMSE/RMSE_ref`
     over the cases, weighted by `exp(-ln(1/eps) tick/last)`."""
-    frame = pd.DataFrame({"tick": ticks, "e": error**2, "r": reference**2})
-    rmse = np.sqrt(frame.groupby("tick").mean())
-    skill = 1.0 - rmse.e / rmse.r
-    span = max(rmse.index.max() - rmse.index.min(), 1)
-    weights = np.exp(-np.log(1.0 / EPSILON) * (rmse.index - rmse.index.min()) / span)
+    frame = (
+        pl.DataFrame({"tick": ticks, "e": error**2, "r": reference**2})
+        .group_by("tick")
+        .mean()
+        .sort("tick")
+    )
+    tick = frame["tick"].to_numpy()
+    skill = 1.0 - np.sqrt(frame["e"].to_numpy()) / np.sqrt(frame["r"].to_numpy())
+    span = max(tick.max() - tick.min(), 1)
+    weights = np.exp(-np.log(1.0 / EPSILON) * (tick - tick.min()) / span)
     return float(np.average(skill, weights=weights))
 
 
@@ -480,9 +495,9 @@ def table_storm_ai(field: str) -> int:
         f"orbit-mean operator against the target: {every.sum()} ticks, median |ratio - 1| "
         f"{np.median(np.abs(gap)):.2e}, 99th percentile {np.percentile(np.abs(gap), 99):.2e}"
     )
-    sat = cases.sat.to_numpy()[z["case"]]
+    sat = cases["sat"].to_numpy()[z["case"]]
     member = {
-        s: cases.subsets.map(lambda names, s=s: s in names).to_numpy()[z["case"]]
+        s: cases["subsets"].list.contains(s).to_numpy()[z["case"]]
         for s in SUBSETS.values()
     }
     groups = [("all", every)] + [(s, every & m) for s, m in member.items()]

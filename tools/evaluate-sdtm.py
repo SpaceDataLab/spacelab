@@ -48,6 +48,8 @@ Run under `uv run --project tools --locked python -I`. Results stay under
 from __future__ import annotations
 
 import argparse
+import collections
+import datetime as dt
 import importlib.util
 import itertools
 import json
@@ -57,7 +59,7 @@ import time
 from typing import Any
 
 import numpy as np
-import pandas as pd
+import polars as pl
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -157,11 +159,11 @@ class LeakError(ValueError):
 
 
 def stamp(text: str) -> np.datetime64:
-    return np.datetime64(pd.Timestamp(text))
+    return np.datetime64(dt.datetime.fromisoformat(text), "us")
 
 
 def declared_splits(
-    ap: np.ndarray, epoch: pd.Timestamp, first: pd.Timestamp, last: pd.Timestamp
+    ap: np.ndarray, epoch: dt.datetime, first: dt.datetime, last: dt.datetime
 ):
     """The splits, in a fixed order, from the 3-hourly `ap` and the corpus's span alone."""
     out: list[dict[str, str]] = [
@@ -186,15 +188,15 @@ def declared_splits(
             "until": f"{last.year + 1}-01-01",
         }
     )
-    start_index = (first.normalize() - epoch).days * 8
+    start_index = (first.date() - epoch.date()).days * 8
     found = g.storm_onsets(
-        ap[start_index:], epoch + pd.Timedelta(days=start_index // 8)
+        ap[start_index:], epoch + dt.timedelta(days=start_index // 8)
     )
     for s in found:
         if s["peak_ap"] < STORM_PEAK_AP:
             continue
-        start = s["t0"] + pd.Timedelta(hours=g.PHASES[0][0])
-        end = s["t0"] + pd.Timedelta(hours=s["phase3_end"] + RECOVERY_HOURS)
+        start = s["t0"] + dt.timedelta(hours=g.PHASES[0][0])
+        end = s["t0"] + dt.timedelta(hours=s["phase3_end"] + RECOVERY_HOURS)
         name = s["t0"].strftime("%Y-%m-%dT%H")
         window = {"start": str(start), "end": str(end)}
         out.append({"name": f"storm-{name}", "kind": "storm", **window})
@@ -364,25 +366,22 @@ def guard_map(hours_used: np.ndarray, split: dict[str, str]) -> None:
 
 
 def fold_map(
-    on_grid: np.ndarray, hourly: np.ndarray, epoch: pd.Timestamp, split: dict[str, str]
+    on_grid: np.ndarray, hourly: np.ndarray, epoch: dt.datetime, split: dict[str, str]
 ):
     """The coupling map rebuilt from the fold's training hours only."""
     present = np.isfinite(on_grid)
-    hours = np.asarray(
-        epoch + pd.to_timedelta(np.flatnonzero(present), unit="h"),
-        dtype="datetime64[ns]",
+    hours = np.datetime64(epoch, "us") + np.flatnonzero(present).astype(
+        "timedelta64[h]"
     )
     allowed = training_hours(hours, split)
     guard_map(hours[allowed], split)
     return fit.coupling_map(
-        on_grid[present][allowed],
-        hourly[present][allowed],
-        pd.DatetimeIndex(hours[allowed]),
+        on_grid[present][allowed], hourly[present][allowed], hours[allowed]
     )
 
 
 def fold_drive(
-    on_grid: np.ndarray, hourly: np.ndarray, epoch: pd.Timestamp, split: dict[str, str]
+    on_grid: np.ndarray, hourly: np.ndarray, epoch: dt.datetime, split: dict[str, str]
 ):
     """The solar-wind drive with the coupling map rebuilt from the fold's training hours only."""
     present = np.isfinite(on_grid)
@@ -396,9 +395,9 @@ def read_splits() -> list[dict[str, str]]:
 
 
 def command_splits(_args) -> int:
-    rows = fit.load_corpus(STEP, phase=PHASE)
+    rows, drivers = fit.load_corpus(STEP, phase=PHASE)
     splits = declared_splits(
-        rows.attrs["ap"], rows.attrs["ap_epoch"], rows.t.min(), rows.t.max()
+        drivers.ap, drivers.ap_epoch, rows["t"].min(), rows["t"].max()
     )
     SPLITS.write_text(
         json.dumps(
@@ -413,7 +412,7 @@ def command_splits(_args) -> int:
         + "\n",
         encoding="utf-8",
     )
-    kinds = pd.Series([s["kind"] for s in splits]).value_counts().to_dict()
+    kinds = dict(collections.Counter(s["kind"] for s in splits).most_common())
     print(f"{len(splits)} splits: {kinds}")
     return 0
 
@@ -455,7 +454,7 @@ def fold_model(
 def command_run(args) -> int:
     settings = FIELDS[args.field]
     variant = settings.get("corpus")
-    rows = fit.load_corpus(
+    rows, drivers = fit.load_corpus(
         STEP,
         trailing_mean=not settings.get("centred", False),
         phase=PHASE,
@@ -463,16 +462,14 @@ def command_run(args) -> int:
         wind=settings["wind"] is not None,
         corpus=fit.CORPUS if variant is None else fit.CORPUS.parent / variant,
     )
-    arg = g.fit_arguments(rows, settings.get("degree", 2))
-    arg["wind"] = rows.attrs.get("wind")
-    arg["wind_map"] = rows.attrs.get("wind_map")
-    sat = rows.sat.to_numpy()
-    family = rows.family.to_numpy()
-    t = rows.t.to_numpy()
-    day_ap = rows.attrs["ap"].reshape(-1, 8).mean(axis=1)
-    ap_daily = day_ap[
-        (rows.t.dt.normalize() - rows.attrs["ap_epoch"]).dt.days.to_numpy()
-    ]
+    arg = g.fit_arguments(rows, drivers, settings.get("degree", 2))
+    arg["wind"] = drivers.wind
+    arg["wind_map"] = drivers.wind_map
+    sat = rows["sat"].to_numpy()
+    family = rows["family"].to_numpy()
+    t = rows["t"].to_numpy()
+    day_ap = drivers.ap.reshape(-1, 8).mean(axis=1)
+    ap_daily = day_ap[(g.day_of(t) - np.datetime64(drivers.ap_epoch, "D")).astype(int)]
     suffix = "-legacy" if args.legacy_penalty else ""
     out_dir = OUT / f"{args.field}{suffix}"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -482,7 +479,7 @@ def command_run(args) -> int:
         np.save(msis_path, fit.nrlmsise00(rows) - arg["ln_rho"])
     msis = np.load(msis_path)
     if settings["wind"] is not None:
-        hourly, hourly_epoch = rows.attrs["driver"], rows.attrs["driver_epoch"]
+        hourly, hourly_epoch = drivers.driver, drivers.driver_epoch
         on_grid = fit.coupling_on_grid(hourly, hourly_epoch)
     for split in read_splits():
         if split["kind"] != args.kind or (args.only and split["name"] != args.only):
@@ -591,21 +588,21 @@ def command_export(args) -> int:
         )
     saved = np.load(OUT / args.field / f"{args.split}.npz")
     wind = settings["wind"] is not None
-    rows = fit.load_corpus(
+    rows, drivers = fit.load_corpus(
         STEP, trailing_mean=True, phase=PHASE, ap60=settings["ap60"], wind=wind
     )
-    arg = g.fit_arguments(rows, 2)
+    arg = g.fit_arguments(rows, drivers, 2)
     split = next(s for s in read_splits() if s["name"] == args.split)
-    sat = rows.sat.to_numpy()
+    sat = rows["sat"].to_numpy()
     # The fold's training satellites, as `command_run` read them; a fold saved before it kept them
     # has none to compare with.
-    train, _ = masks(rows.t.to_numpy(), rows.family.to_numpy(), split, sat)
+    train, _ = masks(rows["t"].to_numpy(), rows["family"].to_numpy(), split, sat)
     train_sats = tuple(s for s in fit.SATELLITES if s in set(sat[train]))
     if "train_sats" in saved.files and tuple(saved["train_sats"]) != train_sats:
         sys.exit(f"{args.split}: the fold trained on {tuple(saved['train_sats'])}")
     wind_lines = []
     if wind:
-        hourly, epoch = rows.attrs["driver"], rows.attrs["driver_epoch"]
+        hourly, epoch = drivers.driver, drivers.driver_epoch
         on_grid = fit.coupling_on_grid(hourly, epoch)
         wind_map = fold_map(on_grid, hourly, epoch, split)
         # As `command_run` scores the fold: the drive on the fold's own map, and no whole-span map.
@@ -672,9 +669,9 @@ def command_export(args) -> int:
             ",".join(
                 g.literal(x)
                 for x in (
-                    rows.altitude.iat[i],
-                    np.deg2rad(rows.latitude.iat[i]),
-                    rows.lst.iat[i],
+                    rows["altitude"][int(i)],
+                    np.deg2rad(rows["latitude"][int(i)]),
+                    rows["lst"][int(i)],
                     arg["doy"][i],
                     arg["f107"][i],
                     arg["f107a"][i],
@@ -797,7 +794,10 @@ def command_spheres(args) -> int:
     )
     print("\n".join(arm_lines(rows, models)))
     if args.out is not None:
-        pd.DataFrame(rows).to_csv(args.out, sep="\t", index=False)
+        columns = list(dict.fromkeys(k for r in rows for k in r))
+        g.write_table(
+            args.out, columns, ([r.get(k) for k in columns] for r in rows), "\t"
+        )
     return 0
 
 
@@ -837,13 +837,18 @@ def command_lifetimes(args) -> int:
     )
     print("\n".join(calibration_lines(lc, by, models)))
     if args.against is not None:
-        other = pd.read_csv(args.against, sep="\t", dtype=str, keep_default_na=False)
-        for r in other[other.model == "sdtm"].itertuples():
-            key = ("cal", int(r.lead), r.launch)
+        other = pl.read_csv(
+            args.against,
+            separator="\t",
+            infer_schema=False,
+            empty_string_is_null=False,
+        )
+        for r in other.filter(pl.col("model") == "sdtm").iter_rows(named=True):
+            key = ("cal", int(r["lead"]), r["launch"])
             if key in by:
                 by[key]["against"] = {
-                    "ln_observed": r.ln_observed,
-                    "ln_persistence": r.ln_persistence,
+                    "ln_observed": r["ln_observed"],
+                    "ln_persistence": r["ln_persistence"],
                 }
     msis = "NRLMSISE-00" if args.msis else "NRLMSISE-00 as §10.37's run recorded it"
     for second, label in (("msis", msis), ("against", str(args.against))):
@@ -855,14 +860,16 @@ def command_lifetimes(args) -> int:
             )
             print("\n".join(lines))
     if args.out is not None:
-        pd.DataFrame(
-            [
-                {"lead": lead, "launch": launch, "model": model, **row}
-                for (_, lead, launch), v in by.items()
-                for model, row in v.items()
-                if model in models
-            ]
-        ).to_csv(args.out, sep="\t", index=False)
+        table = [
+            {"lead": lead, "launch": launch, "model": model, **row}
+            for (_, lead, launch), v in by.items()
+            for model, row in v.items()
+            if model in models
+        ]
+        columns = list(dict.fromkeys(k for r in table for k in r))
+        g.write_table(
+            args.out, columns, ([r.get(k) for k in columns] for r in table), "\t"
+        )
     return 0
 
 

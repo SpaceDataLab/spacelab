@@ -22,6 +22,7 @@ Run under `uv run --project tools --locked python -I`.
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import importlib.util
 import pathlib
 import sys
@@ -131,12 +132,14 @@ def contrast(values, a, b, clusters, draws, rng) -> tuple[float, float, float]:
     return values[a].mean() - values[b].mean(), float(low), float(high)
 
 
-def storm_phases(rows, g, t: np.ndarray) -> tuple[np.ndarray, np.ndarray, list[dict]]:
+def storm_phases(
+    rows, drivers, g, t: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, list[dict]]:
     """Each time's phase (an index into `PHASE_NAMES`) and storm, -1 outside every storm, on the protocol's
     first-peak `t0`; and the storms. A time in two storms' phases goes to the first."""
-    ap, epoch = rows.attrs["ap"], rows.attrs["ap_epoch"]
-    start = (rows.t.min().normalize() - epoch).days * 8
-    found = g.storm_onsets(ap[start:], epoch + np.timedelta64(start // 8, "D"))
+    ap, epoch = drivers.ap, drivers.ap_epoch
+    start = (rows["t"].min().date() - epoch.date()).days * 8
+    found = g.storm_onsets(ap[start:], epoch + dt.timedelta(days=start // 8))
     phase = np.full(t.size, -1)
     storm = np.full(t.size, -1)
     for n, s in enumerate(found):
@@ -175,7 +178,7 @@ def main() -> int:
     harness = load("evaluate_sdtm", "evaluate-sdtm.py")
     intervals = load("cluster_intervals", "cluster-intervals.py")
     fit, g = harness.fit, harness.g
-    rows = fit.load_corpus(harness.STEP, phase=harness.PHASE)
+    rows, drivers = fit.load_corpus(harness.STEP, phase=harness.PHASE)
     parts = [
         np.load(harness.OUT / args.field / f"{s['name']}.npz")
         for s in harness.read_splits()
@@ -186,14 +189,15 @@ def main() -> int:
         "SDTM-1": np.concatenate([p["residual"] for p in parts]),
         "NRLMSISE-00": np.concatenate([p["msis"] for p in parts]),
     }
-    r = rows.iloc[test]
+    r = rows[test]
     done = np.isfinite(series["NRLMSISE-00"])
-    t = r.t.to_numpy()
-    family = r.family.to_numpy()
-    year = r.t.dt.year.to_numpy() + (r.t.dt.day_of_year.to_numpy() - 0.5) / 365.25
+    t = r["t"].to_numpy()
+    family = r["family"].to_numpy()
+    doy = r["t"].dt.ordinal_day().to_numpy()
+    year = r["t"].dt.year().to_numpy() + (doy - 0.5) / 365.25
     latitude, longitude = (
-        np.radians(r.latitude.to_numpy()),
-        np.radians(r.longitude.to_numpy()),
+        np.radians(r["latitude"].to_numpy()),
+        np.radians(r["longitude"].to_numpy()),
     )
     axis = dipole_axis(year)
     mlat = np.degrees(magnetic(axis, latitude, longitude)[0])
@@ -201,10 +205,10 @@ def main() -> int:
         axis,
         latitude,
         longitude,
-        r.lst.to_numpy(),
-        declination(r.t.dt.day_of_year.to_numpy()),
+        r["lst"].to_numpy(),
+        declination(doy),
     )
-    phase, storm, found = storm_phases(rows, g, t)
+    phase, storm, found = storm_phases(rows, drivers, g, t)
     print(
         f"{args.field}, family folds: {done.sum()} rows, {len(found)} storms; "
         f"rows in a phase: "
@@ -222,7 +226,7 @@ def main() -> int:
             if not here.any():
                 continue
             high_m, low_m = here & (np.abs(mlat) >= HIGH), here & (np.abs(mlat) < LOW)
-            geo = np.abs(r.latitude.to_numpy())
+            geo = np.abs(r["latitude"].to_numpy())
             high_g, low_g = here & (geo >= HIGH), here & (geo < LOW)
             if not (high_m.any() and low_m.any()):
                 continue

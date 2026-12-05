@@ -41,7 +41,7 @@ def main() -> int:
     parser.add_argument("--below", type=float, nargs="+", default=[80.0, 70.0])
     args = parser.parse_args()
     first, second = args.fields
-    f107a = fit.load_corpus(STEP, phase=PHASE).f107a.to_numpy()
+    f107a = fit.load_corpus(STEP, phase=PHASE)[0]["f107a"].to_numpy()
     for cut in args.below:
         print(f"F10.7a < {cut:g}")
         print(

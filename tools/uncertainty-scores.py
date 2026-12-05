@@ -108,9 +108,9 @@ def fit_log_sigma(x: np.ndarray, r: np.ndarray, iterations: int = 60) -> np.ndar
 def features(rows, f107a: np.ndarray, storm: np.ndarray, g) -> np.ndarray:
     f = (f107a - g.REFERENCE_F107) / g.F107_SCALE
     a = np.log1p(np.maximum(storm, 0.0) / g.REFERENCE_AP)
-    h = (rows.altitude.to_numpy() / 1000.0 - 400.0) / 100.0
-    s = np.sin(np.radians(rows.latitude.to_numpy()))
-    lst = 2.0 * np.pi * rows.lst.to_numpy() / 24.0
+    h = (rows["altitude"].to_numpy() / 1000.0 - 400.0) / 100.0
+    s = np.sin(np.radians(rows["latitude"].to_numpy()))
+    lst = 2.0 * np.pi * rows["lst"].to_numpy() / 24.0
     return np.column_stack(
         [
             np.ones_like(f),
@@ -196,8 +196,8 @@ def main() -> int:
     maps = load("residual_maps", "residual-maps.py")
     intervals = load("cluster_intervals", "cluster-intervals.py")
     fit, g = harness.fit, harness.g
-    rows = fit.load_corpus(harness.STEP, phase=harness.PHASE)
-    arg = g.fit_arguments(rows, 2)
+    rows, drivers = fit.load_corpus(harness.STEP, phase=harness.PHASE)
+    arg = g.fit_arguments(rows, drivers, 2)
     heating, nitric, saturation = fit.shipped_kernel()
     per_day = round(86_400.0 / arg["cadence"])
     first = max(int(arg["interval"].min()) - 120 * per_day, 0)
@@ -207,8 +207,8 @@ def main() -> int:
     f107a = arg["f107a"]
     cells = g.regime(f107a, storm)
     n_cells = int(cells.max()) + 1
-    family = rows.family.to_numpy()
-    sat = rows.sat.to_numpy()
+    family = rows["family"].to_numpy()
+    sat = rows["sat"].to_numpy()
     held = np.full(len(rows), np.nan)
     for fam in FAMILIES:
         z = np.load(harness.OUT / args.field / f"family-{fam}.npz")
@@ -247,13 +247,12 @@ def main() -> int:
     covered = {m: np.abs(held) <= half[m] for m in METHODS}
     scores = {m: normal_scores(held, sigma[m]) for m in METHODS}
 
-    t = rows.t.to_numpy()
-    block = ((rows.t - rows.t.min()).dt.days // 27).to_numpy()
-    phase, _, _ = maps.storm_phases(rows, g, t)
-    altitude = rows.altitude.to_numpy() / 1000.0
-    campaign = (
-        rows.sat.isin(CAMPAIGN_SATS).to_numpy()
-        & rows.month.isin(CAMPAIGN_MONTHS).to_numpy()
+    t = rows["t"].to_numpy()
+    block = (t - t.min()) // np.timedelta64(1, "D") // 27
+    phase, _, _ = maps.storm_phases(rows, drivers, g, t)
+    altitude = rows["altitude"].to_numpy() / 1000.0
+    campaign = np.isin(rows["sat"].to_numpy(), CAMPAIGN_SATS) & np.isin(
+        rows["month"].to_numpy(), CAMPAIGN_MONTHS
     )
     rng = np.random.default_rng(intervals.SEED)
     every = np.ones(len(rows), dtype=bool)

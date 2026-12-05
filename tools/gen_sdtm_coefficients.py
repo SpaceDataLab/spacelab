@@ -53,15 +53,18 @@ coefficients are the corpus fit's, written by `tools/fit-sdtm-corpus.py --emit`.
 from __future__ import annotations
 
 import argparse
+import csv
 import dataclasses
 import datetime as dt
 import glob
+import math
 import pathlib
 import sys
 import time
+from collections.abc import Iterable
 
 import numpy as np
-import pandas as pd
+import polars as pl
 from scipy import signal
 from scipy.optimize import least_squares
 
@@ -335,7 +338,60 @@ def storm_grid(
     return (recovery * smoothed[1] - onset * smoothed[0]) / (recovery - onset)
 
 
-def load_ap60() -> tuple[np.ndarray, pd.Timestamp]:
+@dataclasses.dataclass
+class Drivers:
+    """The driver series a loader reads beside its rows; each row's `interval` indexes `driver`.
+
+    `ap` is the 3-hourly series storms are found on, from `ap_epoch`; `driver` is the storm state's own
+    drive, from `driver_epoch` at `driver_cadence` seconds. `flux_grid`, `f107_daily`, `wind` and
+    `wind_map` are present where the loader gives them (`tools/fit-sdtm-corpus.py`'s `load_corpus`).
+    """
+
+    ap: np.ndarray
+    ap_epoch: dt.datetime
+    driver: np.ndarray
+    driver_epoch: dt.datetime
+    driver_cadence: float
+    flux_grid: np.ndarray | None = None
+    f107_daily: np.ndarray | None = None
+    wind: np.ndarray | None = None
+    wind_map: object | None = None
+
+
+def text_fields(path: pathlib.Path, names: dict[int, str]) -> pl.DataFrame:
+    """The whitespace-separated fields `names` (field index: column name) of a text table, as strings.
+
+    Text from `#` to the end of a line is a comment, and a line left empty is skipped. A line with
+    fewer fields than an index asked for is an error, not a null.
+    """
+    lines = (
+        pl.Series(path.read_text().splitlines(), dtype=pl.String)
+        .str.replace(r"#.*", "")
+        .str.strip_chars()
+    )
+    fields = lines.filter(lines != "").str.extract_all(r"\S+")
+    return pl.DataFrame({name: fields.list.get(i) for i, name in names.items()})
+
+
+def numbers(frame: pl.DataFrame, dtype: pl.DataType, null: str | None = None):
+    """Every column of `frame` parsed as `dtype`, the token `null` read as a missing value."""
+    return frame.select(
+        (pl.col(c) if null is None else pl.when(pl.col(c) != null).then(pl.col(c)))
+        .cast(dtype)
+        .alias(c)
+        for c in frame.columns
+    )
+
+
+def hourly_grid(start: pl.Series, path: pathlib.Path) -> dt.datetime:
+    """The first hour of an hourly series, which must step by exactly one hour throughout."""
+    step = start.diff().slice(1).unique()
+    if step.len() != 1 or step[0] != dt.timedelta(hours=1):
+        sys.exit(f"{path.name} is not a contiguous hourly grid: steps {step.to_list()}")
+    return start[0]
+
+
+def load_ap60() -> tuple[np.ndarray, dt.datetime]:
     """GFZ's hourly `ap60` series and its first interval's start.
 
     The file is a contiguous hourly grid from 1985-01-01 with no gaps and no missing values over this
@@ -344,27 +400,24 @@ def load_ap60() -> tuple[np.ndarray, pd.Timestamp]:
     path = DENSITY / "Hp60_ap60_complete_series.txt"
     if not path.exists():
         sys.exit(f"no {path.name}; run tools/fetch-density-data.sh")
-    frame = pd.read_csv(
-        path,
-        sep=r"\s+",
-        comment="#",
-        header=None,
-        usecols=[0, 1, 2, 3, 8],
-        engine="c",
-        names=["year", "month", "day", "hour", "ap60"],
+    date = numbers(text_fields(path, {0: "year", 1: "month", 2: "day"}), pl.Int64)
+    hour = numbers(text_fields(path, {3: "hour"}), pl.Float64)["hour"]
+    ap60 = numbers(text_fields(path, {8: "ap60"}), pl.Int64)["ap60"]
+    start = (
+        date.with_columns(microseconds=(hour * 3_600_000_000.0).cast(pl.Int64))
+        .select(
+            pl.datetime("year", "month", "day", time_unit="us")
+            + pl.duration(microseconds="microseconds", time_unit="us")
+        )
+        .to_series()
     )
-    start = pd.to_datetime(frame[["year", "month", "day"]]) + pd.to_timedelta(
-        frame.hour, unit="h"
-    )
-    step = start.diff().iloc[1:].unique()
-    if step.size != 1 or step[0] != pd.Timedelta(hours=1):
-        sys.exit(f"{path.name} is not a contiguous hourly grid: steps {step}")
-    if (frame.ap60 < 0).any():
+    epoch = hourly_grid(start, path)
+    if (ap60 < 0).any():
         sys.exit(f"{path.name} has missing ap60 (-1) inside the span")
-    return frame.ap60.to_numpy().astype(float), start.iloc[0]
+    return ap60.to_numpy().astype(float), epoch
 
 
-def load_dst() -> tuple[np.ndarray, pd.Timestamp]:
+def load_dst() -> tuple[np.ndarray, dt.datetime]:
     """The USGS hourly Dst4 depression `max(0, DST_QUIET - Dst4)`, screened, and its first hour.
 
     `tools/fetch-usgs-dst.sh` writes one row per hour, stamped at the hour's centre; the grid is
@@ -373,30 +426,79 @@ def load_dst() -> tuple[np.ndarray, pd.Timestamp]:
     path = DENSITY / "usgs_dst_hourly.txt"
     if not path.exists():
         sys.exit(f"no {path.name}; run tools/fetch-usgs-dst.sh")
-    frame = pd.read_csv(
-        path,
-        sep=r"\s+",
-        comment="#",
-        header=None,
-        names=["t", "dst4", "dst3"],
-        na_values=["null"],
-        engine="c",
+    fields = text_fields(path, {0: "t", 1: "dst4", 2: "dst3"})
+    start = (fields["t"].str.slice(0, 13) + ":00").str.to_datetime(
+        "%Y-%m-%dT%H:%M", time_unit="us"
     )
-    start = pd.to_datetime(frame.t.str.slice(0, 13) + ":00:00")
-    step = start.diff().iloc[1:].unique()
-    if step.size != 1 or step[0] != pd.Timedelta(hours=1):
-        sys.exit(f"{path.name} is not a contiguous hourly grid: steps {step}")
-    dst4, dst3 = frame.dst4.to_numpy(), frame.dst3.to_numpy()
+    epoch = hourly_grid(start, path)
+    value = numbers(fields.select("dst4", "dst3"), pl.Float64, null="null")
+    dst4, dst3 = (value[c].to_numpy() for c in ("dst4", "dst3"))
     keep = (dst4 > DST_BOUNDS[0]) & (dst4 < DST_BOUNDS[1])
     keep &= ~(np.abs(dst4 - dst3) > DST_AGREEMENT)
-    held = pd.Series(np.where(keep, dst4, np.nan)).ffill().fillna(DST_QUIET).to_numpy()
+    held = (
+        pl.Series(np.where(keep, dst4, np.nan))
+        .fill_nan(None)
+        .forward_fill()
+        .fill_null(DST_QUIET)
+        .to_numpy()
+    )
     print(
         f"{path.name}: {keep.sum()} of {keep.size} hours kept by the screen", flush=True
     )
-    return np.maximum(DST_QUIET - held, 0.0), start.iloc[0]
+    return np.maximum(DST_QUIET - held, 0.0), epoch
 
 
-def load(trailing_mean: bool = True, storm_driver: str = "ap") -> pd.DataFrame:
+def load_flux(mean_column: str) -> pl.DataFrame:
+    """CelesTrak's daily `SW-All.csv`: the date, F10.7, its 81-day mean `mean_column` and the eight
+    3-hourly `ap`, by date, which must be unique."""
+    flux = (
+        pl.read_csv(
+            DENSITY / "SW-All.csv",
+            columns=["DATE", "F10.7_OBS", mean_column]
+            + [f"AP{i}" for i in range(1, 9)],
+            schema_overrides={
+                "DATE": pl.String,
+                "F10.7_OBS": pl.Float64,
+                mean_column: pl.Float64,
+                **{f"AP{i}": pl.Float64 for i in range(1, 9)},
+            },
+        )
+        .with_columns(pl.col("DATE").str.to_date("%Y-%m-%d"))
+        .sort("DATE")
+    )
+    if not flux["DATE"].is_unique().all():
+        sys.exit("SW-All.csv holds a day twice")
+    return flux
+
+
+def on_days(dates: np.ndarray, day: np.ndarray) -> np.ndarray:
+    """Each `day`'s place in the sorted daily `dates` (both `datetime64[D]`), -1 where it has none."""
+    place = np.minimum(np.searchsorted(dates, day), dates.size - 1)
+    return np.where(dates[place] == day, place, -1)
+
+
+def read_days(flux: pl.DataFrame, day: np.ndarray, column: str) -> np.ndarray:
+    """`column` of `load_flux`'s table on each `day`; every day must be in it."""
+    place = on_days(flux["DATE"].to_numpy(), day)
+    if (place < 0).any():
+        sys.exit(f"SW-All.csv has no row for {day[place < 0][0]}")
+    return flux[column].to_numpy()[place]
+
+
+def ap_series(flux: pl.DataFrame) -> np.ndarray:
+    """The 3-hourly `ap` of `load_flux`'s table as one series, a missing interval read as 0."""
+    ap = flux.select(f"AP{i}" for i in range(1, 9)).to_numpy().reshape(-1)
+    return np.where(np.isfinite(ap), ap, 0.0)
+
+
+def day_of(t: np.ndarray) -> np.ndarray:
+    """Each instant's UTC day, `datetime64[D]`."""
+    return t.astype("datetime64[D]")
+
+
+def load(
+    trailing_mean: bool = True, storm_driver: str = "ap"
+) -> tuple[pl.DataFrame, Drivers]:
     files = sorted(glob.glob(f"{DENSITY}/GC_DNS_ACC_*_v02c.txt")) + sorted(
         glob.glob(f"{DENSITY}/SA_DNS_POD_*_v02.txt")
     )
@@ -405,92 +507,108 @@ def load(trailing_mean: bool = True, storm_driver: str = "ap") -> pd.DataFrame:
     frames = []
     for path in files:
         mission = "GRACE-FO-C" if "/GC_" in path else "SWARM-A"
-        frame = pd.read_csv(
-            path,
-            sep=r"\s+",
-            comment="#",
-            header=None,
-            usecols=range(9),
-            engine="c",
-            names=[
-                "date",
-                "time",
-                "tsys",
-                "altitude",
-                "longitude",
-                "latitude",
-                "lst",
-                "arglat",
-                "rho",
-            ],
+        fields = text_fields(
+            pathlib.Path(path),
+            dict(
+                enumerate(
+                    [
+                        "date",
+                        "time",
+                        "tsys",
+                        "altitude",
+                        "longitude",
+                        "latitude",
+                        "lst",
+                        "arglat",
+                        "rho",
+                    ]
+                )
+            ),
         )
-        frame = frame[frame.rho > 0]
-        frame = frame.iloc[:: 12 if mission.startswith("GRACE") else 4].copy()
-        frame["mission"] = mission
-        frame["month"] = path.split("_v0")[0][-7:]
-        frames.append(frame)
-    rows = pd.concat(frames, ignore_index=True)
-    rows["t"] = pd.to_datetime(rows.date + " " + rows.time)
+        frame = pl.concat(
+            [
+                fields.select("date", "time", "tsys"),
+                numbers(
+                    fields.select(
+                        "altitude", "longitude", "latitude", "lst", "arglat", "rho"
+                    ),
+                    pl.Float64,
+                ),
+            ],
+            how="horizontal",
+        )
+        frame = frame.filter(pl.col("rho") > 0).gather_every(
+            12 if mission.startswith("GRACE") else 4
+        )
+        frames.append(
+            frame.with_columns(
+                mission=pl.lit(mission), month=pl.lit(path.split("_v0")[0][-7:])
+            )
+        )
+    rows = pl.concat(frames)
+    rows = rows.with_columns(
+        t=(pl.col("date") + " " + pl.col("time")).str.to_datetime(
+            "%Y-%m-%d %H:%M:%S%.f", time_unit="us"
+        )
+    )
 
     mean_column = "F10.7_OBS_LAST81" if trailing_mean else "F10.7_OBS_CENTER81"
-    flux = pd.read_csv(
-        DENSITY / "SW-All.csv",
-        usecols=["DATE", "F10.7_OBS", mean_column] + [f"AP{i}" for i in range(1, 9)],
+    flux = load_flux(mean_column)
+    t = rows["t"].to_numpy()
+    day = day_of(t)
+    rows = rows.with_columns(
+        pl.Series("f107", read_days(flux, day - np.timedelta64(1, "D"), "F10.7_OBS")),
+        pl.Series("f107a", read_days(flux, day, mean_column)),
     )
-    flux["DATE"] = pd.to_datetime(flux.DATE)
-    flux = flux.set_index("DATE").sort_index()
-    day = rows.t.dt.normalize()
-    rows["f107"] = flux.loc[day - pd.Timedelta(days=1), "F10.7_OBS"].to_numpy()
-    rows["f107a"] = flux.loc[day, mean_column].to_numpy()
 
     # One 3-hourly ap series for the whole file. Storms are *detected* on this one whatever drives
     # the kernel, because Bruinsma & Laurens define a storm by the 3-hourly ap reaching 80 and moving
     # the detection grid would change which storms are found.
-    ap = flux[[f"AP{i}" for i in range(1, 9)]].to_numpy().reshape(-1).astype(float)
-    ap = np.where(np.isfinite(ap), ap, 0.0)
-    first = flux.index[0].date()
-    offset = (
-        np.array([(d.date() - first).days for d in day]) * 8
-        + rows.t.dt.hour.to_numpy() // 3
-    )
-    rows.attrs["ap"] = ap
-    rows.attrs["ap_epoch"] = flux.index[0]
+    ap = ap_series(flux)
+    first = flux["DATE"][0]
+    ap_epoch = dt.datetime.combine(first, dt.time())
+    offset = (day - np.datetime64(first, "D")).astype(int) * 8 + rows[
+        "t"
+    ].dt.hour().to_numpy() // 3
 
     # And the kernel's own driver, with each row's *previous* interval in it.
     if storm_driver in ("ap60", "dst"):
         driver, driver_epoch = load_ap60() if storm_driver == "ap60" else load_dst()
-        elapsed = (rows.t - driver_epoch).dt.total_seconds().to_numpy()
+        elapsed = (t - np.datetime64(driver_epoch, "us")) / np.timedelta64(1, "s")
         offset = np.floor(elapsed / AP60_CADENCE).astype(int)
         if offset.min() < 1 or offset.max() >= driver.size:
             sys.exit(f"the {storm_driver} series does not span the corpus")
-        rows.attrs["driver_cadence"] = AP60_CADENCE
+        cadence = AP60_CADENCE
     else:
-        driver, driver_epoch = ap, flux.index[0]
-        rows.attrs["driver_cadence"] = AP_CADENCE
-    rows["interval"] = np.maximum(offset - 1, 0)
-    rows.attrs["driver"] = driver
-    rows.attrs["driver_epoch"] = driver_epoch
-    return rows
+        driver, driver_epoch = ap, ap_epoch
+        cadence = AP_CADENCE
+    rows = rows.with_columns(pl.Series("interval", np.maximum(offset - 1, 0)))
+    return rows, Drivers(ap, ap_epoch, driver, driver_epoch, cadence)
 
 
-def fit_arguments(rows: pd.DataFrame, degree: int) -> dict:
-    harmonics = basis(np.deg2rad(rows.latitude.to_numpy()), rows.lst.to_numpy(), degree)
+def fit_arguments(rows: pl.DataFrame, drivers: Drivers, degree: int) -> dict:
+    harmonics = basis(
+        np.deg2rad(rows["latitude"].to_numpy()), rows["lst"].to_numpy(), degree
+    )
     return {
-        "zeta": geopotential(rows.altitude.to_numpy()),
+        "zeta": geopotential(rows["altitude"].to_numpy()),
         "harmonics": harmonics,
-        "f107": rows.f107.to_numpy(),
-        "f107a": rows.f107a.to_numpy(),
-        "doy": rows.t.dt.dayofyear.to_numpy() + rows.t.dt.hour.to_numpy() / 24.0,
-        "interval": rows.interval.to_numpy(),
-        "ap": rows.attrs["driver"],
-        "cadence": rows.attrs["driver_cadence"],
+        "f107": rows["f107"].to_numpy(),
+        "f107a": rows["f107a"].to_numpy(),
+        "doy": rows["t"].dt.ordinal_day().to_numpy()
+        + rows["t"].dt.hour().to_numpy() / 24.0,
+        "interval": rows["interval"].to_numpy(),
+        "ap": drivers.driver,
+        "cadence": drivers.driver_cadence,
         # The 81-day flux on the driver's grid where the loader gives it (`plans/17` Ф23.J), else `None`.
-        "flux_grid": rows.attrs.get("flux_grid"),
+        "flux_grid": drivers.flux_grid,
         # The daily F10.7 and each row's day before in it, where the loader gives them (`plans/17` Ф23.L).
-        "f107_daily": rows.attrs.get("f107_daily"),
-        "f107_index": rows["f107_index"].to_numpy() if "f107_index" in rows else None,
-        "mission": (rows.mission.to_numpy() == "SWARM-A").astype(float),
-        "ln_rho": np.log(rows.rho.to_numpy()),
+        "f107_daily": drivers.f107_daily,
+        "f107_index": rows["f107_index"].to_numpy()
+        if "f107_index" in rows.columns
+        else None,
+        "mission": (rows["mission"].to_numpy() == "SWARM-A").astype(float),
+        "ln_rho": np.log(rows["rho"].to_numpy()),
         "k": harmonics.shape[1],
     }
 
@@ -753,25 +871,25 @@ OC_LEGEND = (
 """What each printed storm ratio divides by what. `ln(model/measured) = ln(level) - ln<O/C>`, so `<O/C>`
 above 1 is a model *below* the measurement once its pre-storm level is removed."""
 
-PHASE_RECORD = (
-    "t0",
-    "peak_ap",
-    "multiple_peak",
-    "mission",
-    "phase",
-    "n",
-    "log_mean",
-    "scatter",
-    "R",
-    "log_level",
-)
+PHASE_RECORD = {
+    "t0": pl.Datetime("us"),
+    "peak_ap": pl.Float64,
+    "multiple_peak": pl.Boolean,
+    "mission": pl.String,
+    "phase": pl.Int64,
+    "n": pl.Int64,
+    "log_mean": pl.Float64,
+    "scatter": pl.Float64,
+    "R": pl.Float64,
+    "log_level": pl.Float64,
+}
 """One comparison's statistics in one scored phase, as `storm_assessment` returns them. `log_mean` is
 `ln<O/C>`, the mean debiased `ln(measured/model)`; `log_level` is the comparison's pre-storm level, the
 mean `ln(model/measured)` over phase 1 that the debiasing removes, so the phase's mean
 `ln(model/measured)` is `log_level - log_mean` on the same pairs."""
 
 
-def storm_onsets(ap: np.ndarray, epoch: pd.Timestamp) -> list[dict]:
+def storm_onsets(ap: np.ndarray, epoch: dt.datetime) -> list[dict]:
     """Every storm in a 3-hourly `ap` series, on the protocol of Bruinsma & Laurens (2024) 2.
 
     `t0` is the *first peak* of a contiguous run at or above `STORM_AP` -- not the first crossing,
@@ -800,7 +918,7 @@ def storm_onsets(ap: np.ndarray, epoch: pd.Timestamp) -> list[dict]:
             and (k + 1 == run.size or run[k] >= run[k + 1])
         )
         index = start + peak
-        t0 = epoch + pd.Timedelta(hours=3.0 * (index + 0.5))
+        t0 = epoch + dt.timedelta(hours=3.0 * (index + 0.5))
         later = [
             j
             for j in range(ap.size)
@@ -883,24 +1001,24 @@ def recovery_half_time(
     return float(hours[after[0]] - hours[peak]) if after.size else float("nan")
 
 
-def storm_window_rows(centred_mean: bool, storm_driver: str) -> pd.DataFrame | None:
+def storm_window_rows(
+    centred_mean: bool, storm_driver: str
+) -> tuple[pl.DataFrame, Drivers] | None:
     """The corpus at its own cadence, restricted to the storm windows.
 
     `load` thins the 10 s and 30 s products to 120 s, which is about 45 samples to an orbit -- enough
     to average one. The `--thin` of the fit is *not* applied: a fit needs decorrelated rows and an
     orbit average needs all of them, and those are different requirements on the same data.
     """
-    rows = load(trailing_mean=not centred_mean, storm_driver=storm_driver)
-    time = rows.t.to_numpy()
+    rows, drivers = load(trailing_mean=not centred_mean, storm_driver=storm_driver)
+    time = rows["t"].to_numpy()
     inside = np.zeros(len(rows), dtype=bool)
-    for storm in storm_onsets(rows.attrs["ap"], rows.attrs["ap_epoch"]):
+    for storm in storm_onsets(drivers.ap, drivers.ap_epoch):
         hours = (time - np.datetime64(storm["t0"])) / np.timedelta64(1, "h")
         inside |= (hours >= PHASES[0][0]) & (hours < storm["phase3_end"] + 12.0)
     if not inside.any():
         return None
-    out = rows[inside].reset_index(drop=True)
-    out.attrs = rows.attrs
-    return out
+    return rows.filter(inside), drivers
 
 
 def storm_statistics(
@@ -925,11 +1043,12 @@ def storm_statistics(
 
 
 def storm_assessment(
-    rows: pd.DataFrame,
+    rows: pl.DataFrame,
+    drivers: Drivers,
     residual: np.ndarray,
     label: str,
     missions: tuple[str, ...] = ("GRACE-FO-C", "SWARM-A"),
-) -> pd.DataFrame:
+) -> pl.DataFrame:
     """The storm statistics of Bruinsma & Laurens (2024) Eq. (1) on a *held-out* residual.
 
     `residual` is `ln(rho_model/rho_measured)`, so the paper's observed-to-computed ratio is
@@ -940,9 +1059,9 @@ def storm_assessment(
     Returns Eq. (1) per comparison and scored phase (`PHASE_RECORD`), where the phase kept two pairs
     or more, for `phase_scorecard`.
     """
-    storms = storm_onsets(rows.attrs["ap"], rows.attrs["ap_epoch"])
-    time = rows.t.to_numpy()
-    observed = rows.rho.to_numpy()
+    storms = storm_onsets(drivers.ap, drivers.ap_epoch)
+    time = rows["t"].to_numpy()
+    observed = rows["rho"].to_numpy()
     records: list[tuple] = []
     print(f"\n== storm assessment on the {label} residual ==")
     print(OC_LEGEND)
@@ -959,7 +1078,7 @@ def storm_assessment(
         hours = (time - np.datetime64(storm["t0"])) / np.timedelta64(1, "h")
         windows = storm_windows(storm)
         for mission in missions:
-            is_mission = rows.mission.to_numpy() == mission
+            is_mission = rows["mission"].to_numpy() == mission
             phases = [(hours >= a) & (hours < b) & is_mission for a, b in windows]
             if any(p.sum() == 0 for p in phases):
                 continue
@@ -997,8 +1116,8 @@ def storm_assessment(
             window = (phases[0] | phases[1] | phases[2]) & keep
             centre, measured, modelled = orbit_bins(
                 hours[window],
-                rows.rho.to_numpy()[window],
-                rows.rho.to_numpy()[window] * np.exp(residual[window] - shift),
+                observed[window],
+                observed[window] * np.exp(residual[window] - shift),
             )
             quiet_bins = centre < PHASES[0][1]
             storm_bins = centre >= PHASES[1][0]
@@ -1032,7 +1151,7 @@ def storm_assessment(
                 + "".join(f"{np.exp(x[0]):10.3f}" for x in per_phase.values())
                 + f"{onset:9.1f}{peak_ratio:10.3f}{delta_tau:10.1f}{np.exp(shift):8.3f}"
             )
-    table = pd.DataFrame.from_records(records, columns=PHASE_RECORD)
+    table = pl.DataFrame(records, schema=PHASE_RECORD, orient="row")
     if seen == 0:
         print("no storm in the corpus has all four phases covered by either mission")
         return table
@@ -1059,7 +1178,7 @@ def storm_assessment(
     return table
 
 
-def phase_scorecard(records: pd.DataFrame, label: str) -> None:
+def phase_scorecard(records: pl.DataFrame, label: str) -> None:
     """Eq. (1) per scored phase, averaged over comparisons the way Bruinsma & Laurens's tables are.
 
     Each comparison -- one storm seen by one satellite -- counts once, as in `storm_assessment`'s
@@ -1067,23 +1186,58 @@ def phase_scorecard(records: pd.DataFrame, label: str) -> None:
     spread in the log; the in-phase StD and R are plain means. Rows by satellite follow each phase.
     """
     print(
-        f"\n== per-phase scorecard, {label}: {records.t0.nunique()} storms, "
-        f"{len(records[['t0', 'mission']].drop_duplicates())} comparisons =="
+        f"\n== per-phase scorecard, {label}: {records['t0'].n_unique()} storms, "
+        f"{records.select('t0', 'mission').unique().height} comparisons =="
     )
     print(OC_LEGEND)
     print("phase              mission     n   <O/C>  StD<O/C> %  mean StD %  mean R")
     for phase, name in SCORED_PHASES.items():
-        here = records[records.phase == phase]
+        here = records.filter(pl.col("phase") == phase)
         parts = [("all", here)] + [
-            (mission, here[here.mission == mission])
-            for mission in sorted(set(here.mission))
+            (mission, here.filter(pl.col("mission") == mission))
+            for mission in sorted(set(here["mission"]))
         ]
         for mission, part in parts:
-            log_mean = part.log_mean.to_numpy()
+            log_mean = part["log_mean"].to_numpy()
             print(
                 f"{name:<18} {mission:<10}{len(part):5d}{np.exp(log_mean.mean()):8.3f}"
-                f"{100.0 * np.std(log_mean):12.1f}{part.scatter.mean():12.1f}{part.R.mean():8.3f}"
+                f"{100.0 * np.std(log_mean):12.1f}{nan_mean(part['scatter'].to_numpy()):12.1f}"
+                f"{nan_mean(part['R'].to_numpy()):8.3f}"
             )
+
+
+def write_table(
+    path: str | pathlib.Path,
+    columns: list[str],
+    rows: Iterable[Iterable[object]],
+    delimiter: str = ",",
+) -> None:
+    """A table as the tools' readers take it: a float as its shortest round-trip decimal, a NaN or a
+    missing value as an empty cell, an instant to the second, a boolean as `True` or `False`."""
+
+    def cell(value: object) -> str:
+        if value is None:
+            return ""
+        if isinstance(value, float):
+            return "" if math.isnan(value) else repr(float(value))
+        if isinstance(value, dt.datetime):
+            return f"{value:%Y-%m-%d %H:%M:%S}"
+        return str(value)
+
+    with open(path, "w", newline="") as out:
+        writer = csv.writer(out, delimiter=delimiter, lineterminator="\n")
+        writer.writerow(columns)
+        writer.writerows([cell(v) for v in row] for row in rows)
+
+
+def nan_mean(values: np.ndarray) -> float:
+    """The mean of the entries that are not NaN, NaN when there are none. The sum runs over every entry
+    with a NaN as 0, in numpy's order: the reduction the published storm tables were printed with."""
+    missing = np.isnan(values)
+    count = values.size - int(missing.sum())
+    return (
+        float(np.where(missing, 0.0, values).sum() / count) if count else float("nan")
+    )
 
 
 def mape(residual: np.ndarray) -> float:
@@ -1163,19 +1317,16 @@ def main() -> None:
     driver = "ap60" if argument.ap60 else "dst" if argument.dst else "ap"
 
     began = time.time()
-    rows = (
-        load(trailing_mean=not argument.centred_mean, storm_driver=driver)
-        .iloc[:: argument.thin]
-        .reset_index(drop=True)
-    )
-    counts = rows.groupby(["mission", "month"]).size()
+    rows, drivers = load(trailing_mean=not argument.centred_mean, storm_driver=driver)
+    rows = rows.gather_every(argument.thin)
+    counts = rows.select("mission", "month").unique()
     print(
         f"{len(rows)} rows from {len(counts)} satellite-months in {time.time() - began:.1f}s"
     )
-    arg = fit_arguments(rows, argument.degree)
-    arg["_altitude"] = rows.altitude.to_numpy()
-    arg["_latitude"] = np.deg2rad(rows.latitude.to_numpy())
-    arg["_lst"] = rows.lst.to_numpy()
+    arg = fit_arguments(rows, drivers, argument.degree)
+    arg["_altitude"] = rows["altitude"].to_numpy()
+    arg["_latitude"] = np.deg2rad(rows["latitude"].to_numpy())
+    arg["_lst"] = rows["lst"].to_numpy()
     sigma = None if argument.fit_sigma else 2.0e-5
     pinned = None
     if argument.pin_kernel:
@@ -1184,8 +1335,8 @@ def main() -> None:
             sys.exit("--pin-kernel wants ONSET_H,RECOVERY_H with 0 < onset < recovery")
         pinned = (hours[0] * 3600.0, hours[1] * 3600.0)
     everything = np.arange(len(rows))
-    key = (rows.mission + " " + rows.month).to_numpy()
-    month = rows.month.to_numpy()
+    key = (rows["mission"] + " " + rows["month"]).to_numpy()
+    month = rows["month"].to_numpy()
 
     def leave_out(
         model: Model,
@@ -1237,8 +1388,10 @@ def main() -> None:
                     calendar_month = leave_out(candidate, month, "")
                     across = [
                         candidate.score(
-                            fit(candidate, np.where(~(rows.mission == m))[0]),
-                            np.where(rows.mission == m)[0],
+                            fit(
+                                candidate, np.where(rows["mission"].to_numpy() != m)[0]
+                            ),
+                            np.where(rows["mission"].to_numpy() == m)[0],
                         )
                         for m in ("SWARM-A", "GRACE-FO-C")
                     ]
@@ -1276,8 +1429,10 @@ def main() -> None:
                     calendar_month = leave_out(candidate, month, "")
                     across = [
                         candidate.score(
-                            fit(candidate, np.where(~(rows.mission == m))[0]),
-                            np.where(rows.mission == m)[0],
+                            fit(
+                                candidate, np.where(rows["mission"].to_numpy() != m)[0]
+                            ),
+                            np.where(rows["mission"].to_numpy() == m)[0],
                         )
                         for m in ("SWARM-A", "GRACE-FO-C")
                     ]
@@ -1325,7 +1480,7 @@ def main() -> None:
     print(f"LOMO pooled MAPE {mape(lomo):.1f}%  rms ln {np.std(lomo):.3f}", flush=True)
 
     for train, test in (("GRACE-FO-C", "SWARM-A"), ("SWARM-A", "GRACE-FO-C")):
-        is_test = rows.mission.to_numpy() == test
+        is_test = rows["mission"].to_numpy() == test
         parameters = fit(model, np.where(~is_test)[0])
         residual = model.score(parameters, np.where(is_test)[0])
         print(
@@ -1377,7 +1532,7 @@ def main() -> None:
     lomo_sigma = table["LOMO "]
     mission_coverage: dict[str, float] = {}
     for test in ("SWARM-A", "GRACE-FO-C"):
-        is_test = rows.mission.to_numpy() == test
+        is_test = rows["mission"].to_numpy() == test
         across = model.score(fit(model, np.where(~is_test)[0]), np.where(is_test)[0])
         inside = np.abs(across) <= NORMAL_90 * lomo_sigma[cells[is_test]]
         mission_coverage[test] = 100.0 * float(inside.mean())
@@ -1391,9 +1546,10 @@ def main() -> None:
     # 64 minutes, which cannot average an orbit, and every timing number below is read off an orbit
     # average. The parameters are the ones already fitted -- the whole set for the in-sample pass, and
     # each calendar month's own leave-one-out fold for the held-out pass.
-    storm_rows = storm_window_rows(argument.centred_mean, driver)
-    if storm_rows is not None:
-        storm_arg = fit_arguments(storm_rows, argument.degree)
+    window = storm_window_rows(argument.centred_mean, driver)
+    if window is not None:
+        storm_rows, storm_drivers = window
+        storm_arg = fit_arguments(storm_rows, storm_drivers, argument.degree)
         storm_model = Model(
             storm_arg,
             ridge=argument.ridge,
@@ -1403,9 +1559,11 @@ def main() -> None:
             kernel=pinned,
         )
         whole = np.arange(len(storm_rows))
-        storm_assessment(storm_rows, storm_model.score(parameters, whole), "in-sample")
+        storm_assessment(
+            storm_rows, storm_drivers, storm_model.score(parameters, whole), "in-sample"
+        )
         held_out = np.zeros(len(storm_rows))
-        fine_month = storm_rows.month.to_numpy()
+        fine_month = storm_rows["month"].to_numpy()
         missing = sorted(set(fine_month) - set(by_month))
         for m, p_m in by_month.items():
             here = np.where(fine_month == m)[0]
@@ -1413,7 +1571,7 @@ def main() -> None:
                 held_out[here] = storm_model.score(p_m, here)
         if missing:
             print(f"no leave-one-out fold for {missing}; those rows are in sample")
-        storm_assessment(storm_rows, held_out, "calendar-month held-out")
+        storm_assessment(storm_rows, storm_drivers, held_out, "calendar-month held-out")
 
     for name, mask in (
         ("F10.7a < 100", arg["f107a"] < 100),

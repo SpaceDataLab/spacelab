@@ -23,6 +23,24 @@
 //! Gates: the tests below hold the sampling to `SdtmDrivers` and `gtd7d` bit for bit, the analog's
 //! flux to its closed form at `t = 0`, `t = τ` and `t ≫ τ`, the geodetic map to the forward ellipsoid
 //! formula, and the conformal radius to the exact exchangeable coverage `k/(n + 1)`.
+//!
+//! # Example
+//!
+//! The geodetic map's two limits: over the equator the height is `ρ − a` at latitude 0, over the
+//! pole it is `z − b` at latitude `π/2`, `a` and `b` the WGS 84 semi-axes.
+//!
+//! ```
+//! use core::f64::consts::FRAC_PI_2;
+//! use spacelab_propagation::lifetime_drivers::geodetic_latitude_altitude;
+//!
+//! let a = 6_378_137.0; // WGS 84 semi-major axis, m
+//! let b = a * (1.0 - 1.0 / 298.257_223_563); // WGS 84 inverse flattening
+//! let h = 400.0e3;
+//! let (lat, alt) = geodetic_latitude_altitude(a + h, 0.0);
+//! assert!(lat == 0.0 && (alt - h).abs() < 1e-6);
+//! let (lat, alt) = geodetic_latitude_altitude(0.0, b + h);
+//! assert!((lat - FRAC_PI_2).abs() < 1e-15 && (alt - h).abs() < 1e-6);
+//! ```
 
 use alloc::vec::Vec;
 

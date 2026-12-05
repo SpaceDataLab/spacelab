@@ -66,6 +66,28 @@
 //! integrate the same splitting.
 //!
 //! The perturbation and the encounter measure must be functions of position (as for IAS15).
+//!
+//! # Example
+//!
+//! The changeover is `½` at the middle of the band (`6/32 − 15/16 + 10/8 = ½`). With no
+//! perturbation only the Kepler drift acts, so an `e = 0.5` orbit (`μ = 1`, `a = 1`, period `2π`)
+//! closes after one period.
+//!
+//! ```
+//! use core::f64::consts::TAU;
+//! use spacelab_propagation::mercurius::{changeover, integrate_mercurius};
+//!
+//! assert_eq!(changeover(1.5, 1.0, 2.0), 0.5);
+//! let none = |_r: &[f64; 3]| [0.0; 3];
+//! let distance = |r: &[f64; 3]| (r[0] * r[0] + r[1] * r[1] + r[2] * r[2]).sqrt();
+//! let (r0, v0) = ([0.5, 0.0, 0.0], [0.0, 3.0_f64.sqrt(), 0.0]); // periapsis: v² = μ(1+e)/(a(1−e))
+//! let (r, v, _) = integrate_mercurius(
+//!     1.0, &none, &distance, 0.1, 0.2, &r0, &v0, 0.0, TAU, TAU / 50.0,
+//! )
+//! .unwrap();
+//! assert!((r[0] - r0[0]).abs() < 1e-12 && r[1].abs() < 1e-12);
+//! assert!(v[0].abs() < 1e-12 && (v[1] - v0[1]).abs() < 1e-12);
+//! ```
 
 #![allow(
     clippy::many_single_char_names,

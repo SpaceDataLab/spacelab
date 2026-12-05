@@ -20,6 +20,28 @@
 //! GBS shines on smooth, non-stiff problems where a very tight tolerance is wanted cheaply — its order
 //! rises to meet the accuracy demand, unlike a fixed-order Runge–Kutta pair. First-order ODEs via
 //! [`DynamicalSystem`]; SI units are the caller's.
+//!
+//! # Example
+//!
+//! The harmonic oscillator `x'' = −x` from `(1, 0)` has the closed form `(cos t, −sin t)` and
+//! returns to its start after `2π`.
+//!
+//! ```
+//! use core::f64::consts::TAU;
+//! use spacelab_propagation::driver::DEFAULT_MAX_STEPS;
+//! use spacelab_propagation::gbs::integrate_gbs;
+//! use spacelab_propagation::{DynamicalSystem, Tolerance};
+//!
+//! struct Oscillator;
+//! impl DynamicalSystem<2> for Oscillator {
+//!     fn derivative(&self, _t: f64, y: &[f64; 2], dydt: &mut [f64; 2]) {
+//!         *dydt = [y[1], -y[0]];
+//!     }
+//! }
+//! let tol = Tolerance::new(1e-12, 1e-12);
+//! let y = integrate_gbs(&Oscillator, 0.0, &[1.0, 0.0], TAU, 0.5, tol, DEFAULT_MAX_STEPS).unwrap();
+//! assert!((y[0] - 1.0).abs() < 1e-10 && y[1].abs() < 1e-10);
+//! ```
 
 #![allow(clippy::cast_precision_loss)] // substep/row counts are <= 16, exactly representable in f64
 

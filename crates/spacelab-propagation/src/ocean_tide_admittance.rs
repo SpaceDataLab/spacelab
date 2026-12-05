@@ -8,6 +8,25 @@
 //! per geopotential channel (C⁺,S⁺,C⁻,S⁻) at every (n,m). Weights fold the CNES aviso-fes
 //! admittance (Cartwright H_eq amplitudes, band frequencies, PMM95B diurnal Love factor) into
 //! constants; the runtime does no interpolation.
+//!
+//! # Example
+//!
+//! An admittance is smooth in frequency *within one tidal species* (the Doodson number's first
+//! digit), so every minor wave is inferred from majors of its own species that the FES2004 file
+//! carries, and no minor is itself one of those majors.
+//!
+//! ```
+//! use spacelab_propagation::ocean_tide_admittance::{ADMITTANCE_LINEAR, ADMITTANCE_SPLINE};
+//! use spacelab_propagation::ocean_tide_fes2004::FES2004_WAVES;
+//!
+//! let major = |d: u32| FES2004_WAVES.iter().any(|w| w.doodson == d);
+//! for minor in ADMITTANCE_SPLINE.iter().chain(ADMITTANCE_LINEAR) {
+//!     assert!(!major(minor.doodson));
+//!     for &(reference, _) in minor.refs {
+//!         assert!(major(reference) && reference / 100_000 == minor.doodson / 100_000);
+//!     }
+//! }
+//! ```
 
 // Generated real weights carry many significant digits; several share leading digits, and
 // the docs use IERS/FES notation (H_eq, PMM95B, C⁺nm) verbatim.

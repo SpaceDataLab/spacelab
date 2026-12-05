@@ -11,6 +11,26 @@
 //! driver → reduced-coordinate map by least squares. Everything is a plain linear-algebra regression,
 //! so it is exact and verifiable: a synthetic low-rank field round-trips through the POD to machine
 //! precision, and a known driver map is recovered by the dynamics fit.
+//!
+//! # Example
+//!
+//! Snapshots that are one mean field plus multiples `−2, 1, 1` of one unit mode `(1, 2, 2, 0)/3`
+//! have rank one about their mean: one mode carries all the energy, and projecting a snapshot and
+//! reconstructing it returns the snapshot.
+//!
+//! ```
+//! use spacelab_propagation::density_rom::DensityRom;
+//!
+//! let field = |a: f64| vec![-20.0 + a / 3.0, -21.0 + 2.0 * a / 3.0, -22.0 + 2.0 * a / 3.0, -23.0];
+//! let snapshots = [field(-2.0), field(1.0), field(1.0)];
+//! let rom = DensityRom::fit(&snapshots, 1).unwrap();
+//! assert!((rom.energy_fraction() - 1.0).abs() < 1e-12);
+//! for (got, want) in rom.mean().iter().zip(field(0.0)) {
+//!     assert!((got - want).abs() < 1e-13);
+//! }
+//! let back = rom.reconstruct(&rom.project(&snapshots[0]));
+//! assert!(back.iter().zip(&snapshots[0]).all(|(b, s)| (b - s).abs() < 1e-13));
+//! ```
 
 // Index-heavy linear algebra over dynamically-sized matrices; the maths is standard POD / normal
 // equations, so short index names and index loops are the clearest form.

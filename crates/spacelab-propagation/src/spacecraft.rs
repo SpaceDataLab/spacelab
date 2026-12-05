@@ -45,6 +45,22 @@
 //! the scalar [`crate::forces::Drag`] / [`crate::forces::SolarRadiationPressure`]. [`PanelDrag`] /
 //! [`PanelSrp`] wrap either behind the [`Acceleration`] trait, so a box-wing (or a cannonball) drops
 //! into a `Newtonian((…))` composition. The scalar cannonball forces remain the default.
+//!
+//! # Example
+//!
+//! A box meeting the flow head-on on its `+X` face, without lift: only that face is windward, and
+//! the drag is the projected-area closed form `½ ρ v² C_d A / m` along the wind.
+//!
+//! ```
+//! use spacelab_propagation::BoxWing;
+//!
+//! // 1 × 2 × 3 m, 500 kg, C_d = 2.2, no lift; the +X face is 2 × 3 m.
+//! let body = BoxWing::box6(1.0, 2.0, 3.0, 500.0, 2.2, 0.0, 0.0, 0.0);
+//! let (rho, speed) = (1e-12, 7600.0);
+//! let a = body.drag_acceleration(rho, &[-speed, 0.0, 0.0], &[0.0, 1.0, 0.0]);
+//! let expected = 0.5 * rho * speed * speed * 2.2 * 6.0 / 500.0;
+//! assert!((a[0] / expected + 1.0).abs() < 2e-15 && a[1] == 0.0 && a[2] == 0.0);
+//! ```
 
 // Panel geometry speaks in single letters — n̂ for the normal, d̂ for the flux direction, the
 // facet coefficients (C_a, C_s, C_d) — and the SRP/drag literature names its axes (x, y, z). These

@@ -108,6 +108,26 @@
 //! `derivations/wind_model_vsh.gp` evaluates the basis from Rodrigues at 100 digits. The module tests
 //! `the_basis_is_the_vector_harmonic_rodrigues_gives` (G1) and
 //! `the_fitted_field_is_the_stationary_point_of_its_ridge_objective` (G2) hold the code to them.
+//!
+//! # Example
+//!
+//! The basis by the field's definition: `Y₁₀ = √3 sin φ` does not depend on `λ`, so its spheroidal
+//! term is `(0, √3 cos φ)` and its toroidal one `(−√3 cos φ, 0)`; and every toroidal term is its
+//! spheroidal partner turned by 90°, `(u, v) → (−v, u)`.
+//!
+//! ```
+//! use spacelab_propagation::wind_model::{angular_basis, angular_terms};
+//!
+//! let lat = 0.3_f64;
+//! let basis = angular_basis(3, lat, 9.0);
+//! assert_eq!(basis.len(), angular_terms(3));
+//! let g = 3.0_f64.sqrt() * lat.cos();
+//! assert!(basis[0][0].abs() < 1e-15 && (basis[0][1] - g).abs() < 1e-15);
+//! for pair in basis.chunks(2) {
+//!     let (s, t) = (pair[0], pair[1]);
+//!     assert!((t[0] + s[1]).abs() < 1e-15 && (t[1] - s[0]).abs() < 1e-15);
+//! }
+//! ```
 
 // Spherical-harmonic index maths uses short symbols (n, m, x, s, p, q) and index-parallel loops over
 // the coefficient/basis vectors; degree indices are tiny in f64.

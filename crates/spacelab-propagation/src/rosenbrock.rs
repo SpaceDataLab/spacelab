@@ -37,6 +37,27 @@
 //! generic scalar — but it would report `∂f/∂t = 0` for every force whose clock runs through an
 //! `f64`-only subsystem, which is every force this term exists for. The difference quotient sees
 //! that dependence; a differentiated `t` would silently not.
+//!
+//! # Example
+//!
+//! The stiff decay `y' = −100 y`, `y(0) = 1`, has the closed form `e^{−100 t}`; thirty steps of
+//! `h = 0.001` reach `e^{−3}` at the method's fourth order.
+//!
+//! ```
+//! use spacelab_autodiff::Scalar;
+//! use spacelab_propagation::rosenbrock::integrate_rosenbrock4;
+//! use spacelab_propagation::variational::ScalarSystem;
+//!
+//! struct StiffDecay;
+//! impl ScalarSystem<1> for StiffDecay {
+//!     fn eval<S: Scalar>(&self, _t: S, y: &[S; 1]) -> [S; 1] {
+//!         [y[0] * S::from_f64(-100.0)]
+//!     }
+//! }
+//! let y = integrate_rosenbrock4(&StiffDecay, 0.0, &[1.0], 0.03, 0.001).unwrap();
+//! let exact = (-3.0_f64).exp();
+//! assert!((y[0] - exact).abs() / exact < 2e-6);
+//! ```
 
 // The tableau entries are full-precision literals from ros4.f; the step count is a small integer.
 #![allow(

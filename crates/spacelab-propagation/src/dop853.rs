@@ -13,6 +13,29 @@
 //! The step uses 12 stages; the FSAL 13th (`f(t+h, y_next)`) feeds the error estimate; three further
 //! stages build the interpolant. The error norm is `DOP853`'s own combination of a 5th- and a
 //! 3rd-order estimate (Hairer II.5.2), not a plain RMS — replicated from scipy.
+//!
+//! # Example
+//!
+//! The harmonic oscillator `x'' = −x` from `(x, v) = (1, 0)` has the closed form `(cos t, −sin t)`
+//! and returns to its start after `2π`. Sixteen fixed order-8 steps close the period.
+//!
+//! ```
+//! use core::f64::consts::TAU;
+//! use spacelab_propagation::{DynamicalSystem, Dop853};
+//!
+//! struct Oscillator;
+//! impl DynamicalSystem<2> for Oscillator {
+//!     fn derivative(&self, _t: f64, y: &[f64; 2], dydt: &mut [f64; 2]) {
+//!         *dydt = [y[1], -y[0]];
+//!     }
+//! }
+//! let (n, h) = (16, TAU / 16.0);
+//! let mut y = [1.0, 0.0];
+//! for k in 0..n {
+//!     y = Dop853.step_fixed(&Oscillator, h * f64::from(k), &y, h);
+//! }
+//! assert!((y[0] - 1.0).abs() < 1e-9 && y[1].abs() < 1e-9);
+//! ```
 
 #![allow(clippy::needless_range_loop)] // the stage loops index the 16×16 tableau; iterators would obscure them
 #![allow(clippy::cast_precision_loss)] // N is a small state dimension, exactly representable

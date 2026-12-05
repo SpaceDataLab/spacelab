@@ -5,6 +5,22 @@
 //! solves) need to solve dense linear systems. Separating factor from solve is what lets Rosenbrock
 //! pay for one `O(N³)` factorisation and four `O(N²)` back-substitutions per step — the whole reason
 //! a linearly-implicit method is cheaper than a Newton-iterated one.
+//!
+//! # Example
+//!
+//! A system whose first pivot is zero (so partial pivoting must swap rows), built from a known
+//! solution `x = (1, 2, 3)`; and a rank-1 matrix, which has no solution to return.
+//!
+//! ```
+//! use spacelab_propagation::linalg::lu_solve;
+//!
+//! let a = [[0.0, 2.0, 1.0], [1.0, 1.0, 0.0], [2.0, 0.0, 3.0]];
+//! let x = lu_solve(a, [7.0, 3.0, 11.0]).unwrap(); // b = A·(1, 2, 3)
+//! for (xi, exact) in x.iter().zip([1.0, 2.0, 3.0]) {
+//!     assert!((xi - exact).abs() < 1e-14);
+//! }
+//! assert!(lu_solve([[1.0, 2.0], [2.0, 4.0]], [1.0, 2.0]).is_none());
+//! ```
 
 // Indices here run over rows/columns of a dense matrix; range loops read more clearly than iterators.
 #![allow(clippy::needless_range_loop)]

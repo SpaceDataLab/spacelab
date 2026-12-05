@@ -33,6 +33,27 @@
 //! factor 3, the sign and `R⁻³` therefore come from the expansion, not from the textbook formula
 //! that the Wertz, Basilisk and NASA 42 comparisons all start from. It also checks the `sin 2θ` law
 //! and the pendulum the tests use.
+//!
+//! # Example
+//!
+//! The gravity gradient on principal moments `(I_x, I_y, I_z)` with the primary in the body
+//! `x–z` plane at angle `θ` from `x`: `R × IR = R²(I_x − I_z) sin θ cos θ ŷ`, so the torque is
+//! `(3μ/2R³)(I_x − I_z) sin 2θ` about `y`. A sphere feels none.
+//!
+//! ```
+//! use core::f64::consts::FRAC_PI_6;
+//! use spacelab_propagation::attitude::Inertia;
+//! use spacelab_propagation::torque::gravity_gradient;
+//!
+//! let inertia = Inertia::principal([300.0, 200.0, 100.0]).unwrap();
+//! let (mu, r) = (3.986e14, 7.0e6);
+//! let t = gravity_gradient(&inertia, [r * FRAC_PI_6.cos(), 0.0, r * FRAC_PI_6.sin()], mu);
+//! let expected = 1.5 * mu / (r * r * r) * 200.0 * (2.0 * FRAC_PI_6).sin();
+//! assert!((t[1] / expected - 1.0).abs() < 1e-14 && t[0] == 0.0 && t[2] == 0.0);
+//! let sphere = Inertia::principal([200.0; 3]).unwrap();
+//! let t = gravity_gradient(&sphere, [r, 2.0 * r, 3.0 * r], mu);
+//! assert!(t.iter().all(|x| x.abs() < 1e-25));
+//! ```
 
 use crate::attitude::{Inertia, Vec3, cross};
 use crate::spacecraft::BoxWing;

@@ -33,6 +33,26 @@
 //! `18 + 2κ` ulp of `A`, `κ = 4K/A` its condition number in `d`, derived from every rounding the code
 //! performs (`derivations/shadow_lens_budget.mac`, `shadow_lens_budget_arb.c`);
 //! `derivations/shadow_lens.mac` shows the segment form is the textbook area.
+//!
+//! # Example
+//!
+//! The plateaus and two lenses in closed form: a disc half the Sun's radius centred on it hides a
+//! quarter of its area, and two equal discs one radius apart share `2π/3 − √3/2`.
+//!
+//! ```
+//! use core::f64::consts::PI;
+//! use spacelab_propagation::shadow::{lighting_ratio, masking_ratio};
+//!
+//! assert_eq!(masking_ratio(3.0, 1.0, 1.0), 1.0); // discs apart: full Sun
+//! assert_eq!(masking_ratio(0.0, 2.0, 1.0), 0.0); // occulter covers the Sun: umbra
+//! assert!((masking_ratio(0.0, 0.5, 1.0) - 0.75).abs() < 1e-15);
+//! let lens = 2.0 * PI / 3.0 - 3.0_f64.sqrt() / 2.0;
+//! assert!((masking_ratio(1.0, 1.0, 1.0) - (1.0 - lens / PI)).abs() < 2e-15);
+//! // Behind the Earth on the anti-Sun line: umbra. On the Sun's side: lit.
+//! let sun = [1.496e11, 0.0, 0.0];
+//! assert_eq!(lighting_ratio([-7.0e6, 0.0, 0.0], sun, 6.378e6), 0.0);
+//! assert_eq!(lighting_ratio([7.0e6, 0.0, 0.0], sun, 6.378e6), 1.0);
+//! ```
 
 use libm::{asin, atan2, fabs, sin, sqrt};
 

@@ -26,6 +26,22 @@
 //!
 //! `derivations/decimal_year.mac` compares the epoch conversion's day count and year length with
 //! the Julian Day Number on every day from 1900 to 2100. The tests pin its Rust transcription.
+//!
+//! # Example
+//!
+//! At J2000.0 the conventional zonals are Table 6.2's values, and the drift is the rate times the
+//! elapsed years.
+//!
+//! ```
+//! use spacelab_propagation::{conventional_zonal_coefficients, secular_zonal_correction};
+//!
+//! // IERS Conventions 2010 Table 6.2: C̄₂₀ (zero tide), C̄₃₀, C̄₄₀ at J2000.0, and their rates per year.
+//! let table = [-0.484_169_48e-3, 0.957_161_2e-6, 0.539_965_9e-6];
+//! let rates = [11.6e-12, 4.9e-12, 4.7e-12];
+//! assert_eq!(conventional_zonal_coefficients(0.0), table);
+//! let decade = secular_zonal_correction(10.0);
+//! assert!((0..3).all(|k| (decade[k] - 10.0 * rates[k]).abs() < 1e-24));
+//! ```
 
 // The Stokes-coefficient symbols (C̄ₙ₀) and the IERS primary-source values are quoted as printed; the
 // ICGEM parser casts small in-range integers from the YYYYMMDD epoch.

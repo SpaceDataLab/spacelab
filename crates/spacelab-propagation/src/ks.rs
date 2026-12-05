@@ -20,6 +20,24 @@
 //!
 //! The KS matrix `L(u)` and the identities used here — `|r| = |u|²`, `L(u)ᵀL(u) = |u|² I`, and the
 //! bilinear relation — are checked in `derivations/ks_regularization.mac`.
+//!
+//! # Example
+//!
+//! An `e = 0.5` Kepler orbit with `μ = 1`, `a = 1` has energy `h = −μ/(2a) = −½`, so one revolution
+//! is `s = π/√(−h/2) = 2π` of fictitious time and `2π√(a³/μ) = 2π` of real time.
+//!
+//! ```
+//! use core::f64::consts::TAU;
+//! use spacelab_propagation::forces::PointMass;
+//! use spacelab_propagation::ks::integrate_ks;
+//!
+//! let none = PointMass { mu: 0.0 }; // a zero perturbation
+//! let (r0, v0) = ([0.5, 0.0, 0.0], [0.0, 3.0_f64.sqrt(), 0.0]); // periapsis: v² = μ(1+e)/(a(1−e))
+//! let (r, v, t) = integrate_ks(1.0, &none, &r0, &v0, TAU, 2000).unwrap();
+//! assert!((t - TAU).abs() < 1e-10);
+//! assert!((r[0] - r0[0]).abs() < 1e-10 && r[1].abs() < 1e-10);
+//! assert!(v[0].abs() < 1e-10 && (v[1] - v0[1]).abs() < 1e-10);
+//! ```
 
 // The state is indexed by component; the step count casts a small integer.
 #![allow(

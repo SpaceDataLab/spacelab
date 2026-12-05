@@ -18,6 +18,24 @@
 //! and `the_lunar_series_is_the_brown_series` (G2), `the_precession_is_the_identity_at_its_own_epoch`
 //! (G3) and `the_precession_is_an_isometry` (G4) hold the code to them; the ERFA columns are
 //! comparators.
+//!
+//! # Example
+//!
+//! At J2000 the series' frame is J2000 itself, and the Sun lies in the ecliptic: `z cos ε = y sin ε`
+//! with the Almanac's obliquity at `T = 0`. Its distance is the series'
+//! `1.00014 − 0.01671 cos M − 0.00014 cos 2M` AU at the mean anomaly `M = 357.528°`.
+//!
+//! ```
+//! use spacelab_propagation::ephemeris::{ASTRONOMICAL_UNIT, AnalyticSun, Ephemeris};
+//!
+//! let sun = AnalyticSun { epoch_j2000_seconds: 0.0 }.position(0.0);
+//! let r = (sun[0] * sun[0] + sun[1] * sun[1] + sun[2] * sun[2]).sqrt();
+//! let eps = 23.439_291_f64.to_radians(); // Astronomical Almanac low-precision Sun, ε at T = 0
+//! assert!((sun[2] * eps.cos() - sun[1] * eps.sin()).abs() < 1e-14 * r);
+//! let m = 357.528_f64.to_radians();
+//! let r_au = 1.000_14 - 0.016_71 * m.cos() - 0.000_14 * (2.0 * m).cos();
+//! assert!((r / (r_au * ASTRONOMICAL_UNIT) - 1.0).abs() < 1e-15);
+//! ```
 
 // Astronomy speaks in single letters — L (mean longitude), g (mean anomaly), λ (ecliptic
 // longitude), ε (obliquity), r, x, y, z. These are the sources' names. The lunar-series amplitudes

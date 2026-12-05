@@ -17,6 +17,27 @@
 //!
 //! Where it is present, the running orbit-mean density makes `ln(ρ / ρ_orbit_mean)` the
 //! diurnal/latitudinal density structure — a calibration signal needing no base model.
+//!
+//! # Example
+//!
+//! The first row of the CHAMP fixture (`tests/fixtures/champ_density_sample.txt`), and the same row
+//! cut to the nine columns of a Swarm file. 29 July of the leap year 2000 is day `182 + 29 = 211`.
+//!
+//! ```
+//! use spacelab_propagation::density_data::{TimeScale, orbit_mean_samples, parse_density};
+//!
+//! let row = "2000-07-29 01:00:00.000 GPS 471231.023    1.10893222   39.87860857  0.963  \
+//!            140.24567955  0.11632377E-11  0.19451640E-11  0.0  0.0";
+//! let text = format!("# CHAMP sample\n{row}\n");
+//! let obs = parse_density(&text);
+//! let o = obs[0];
+//! assert_eq!((o.day_of_year(), o.seconds_of_day, o.time_scale), (211, 3600.0, TimeScale::Gps));
+//! assert_eq!(o.latitude, 39.878_608_57_f64.to_radians()); // the row's degrees
+//! let ratio = orbit_mean_samples(&obs)[0].log_ratio;
+//! assert!((ratio - (0.116_323_77_f64 / 0.194_516_40).ln()).abs() < 1e-14); // ρ / ρ_mean
+//! let swarm = parse_density(&row.split_whitespace().take(9).collect::<Vec<_>>().join(" "));
+//! assert!(swarm[0].orbit_mean_density.is_none() && orbit_mean_samples(&swarm).is_empty());
+//! ```
 
 // Grid-cell indexing casts small counts/indices between usize and f64; `n_lat`/`n_lst` are the
 // natural grid-dimension names.

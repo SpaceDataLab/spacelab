@@ -64,6 +64,34 @@
 //! the port to the chapter: eq. (6.15) in complex form is the shipped arithmetic, the Doodson decode
 //! and Delaunay map are what Delaunay's arguments as mean longitudes give, and the FES2004 field and
 //! its gradient are evaluated at 40 digits for the tests. Orekit's `OceanTides` is a comparator.
+//!
+//! # Example
+//!
+//! Eq. 6.15 is linear in the table's coefficients, and the field's gradient is linear in `ΔC̄`,
+//! `ΔS̄`: doubling the table's scale doubles the tidal acceleration. The bound is a few roundings
+//! of the monopole the force subtracts (`~7 m/s²`), nine orders above the tide itself.
+//!
+//! ```
+//! use spacelab_propagation::OceanTide;
+//! use spacelab_propagation::forces::Acceleration;
+//! use spacelab_propagation::geopotential_coeffs::{MODEL_GM, MODEL_RE};
+//! use spacelab_propagation::ocean_tide_fes2004::{FES2004_WAVES, SCALE};
+//!
+//! let tide = |scale: f64| OceanTide {
+//!     mu_earth: MODEL_GM, re_earth: MODEL_RE, waves: FES2004_WAVES, scale,
+//!     max_degree: 6, admittance: &[],
+//!     rotate: |_t: f64| [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+//!     delaunay_gmst: |_t: f64| (1.0, [0.1, 0.2, 0.3, 0.4, 0.5]),
+//! };
+//! let r = [7.0e6, 1.0e6, 2.0e6];
+//! let a1 = tide(SCALE).acceleration(0.0, &r, &[0.0; 3]);
+//! let a2 = tide(2.0 * SCALE).acceleration(0.0, &r, &[0.0; 3]);
+//! let size = (a1[0] * a1[0] + a1[1] * a1[1] + a1[2] * a1[2]).sqrt();
+//! let monopole = MODEL_GM / (r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);
+//! let bound = 1e-14 * monopole;
+//! assert!(size > 1e4 * bound);
+//! assert!((0..3).all(|k| (a2[k] - 2.0 * a1[k]).abs() < bound));
+//! ```
 
 // Dense IERS/geodesy notation (ΔC̄_nm, C⁺nm, θ) and the domain's Doodson/Delaunay argument names
 // (cS/cPs, cL/cLPrime, cNPrime) — kept verbatim from Orekit, so they read alike by construction.

@@ -14,6 +14,22 @@
 //! against 60 `INT`, 45 `PRD` and 182 `PRM` in the 2026-08 snapshot, with every non-observation in
 //! the forward tail out to 2041. A caller propagating into next decade is entirely inside forecast
 //! territory, so [`SpaceWeatherDay::quality`] is part of the reading, not metadata about it.
+//!
+//! # Example
+//!
+//! The first row of `tests/fixtures/celestrak_sw_sample.csv`. `KP1` is published as `Kp × 10`, and
+//! the daily `Ap` is the mean of the eight 3-hourly `ap`, `166/8 = 20.75`, rounded to 21.
+//!
+//! ```
+//! use spacelab_propagation::space_weather::{FluxQuality, parse_space_weather};
+//!
+//! let csv = "1957-10-01,1700,19,43,40,30,20,37,23,43,37,273,32,27,15,7,22,9,32,22,21,1.1,5,334,\
+//!            269.3,269.8,OBS,266.6,230.9,266.8,235.5";
+//! let day = parse_space_weather(csv)[0];
+//! assert_eq!((day.year, day.month, day.day, day.kp3h[0]), (1957, 10, 1, 4.3));
+//! assert_eq!(day.ap, (day.ap3h.iter().sum::<f64>() / 8.0).round());
+//! assert_eq!((day.f107_observed, day.quality), (269.3, FluxQuality::Observed));
+//! ```
 
 // `d`/`day` and the product/agency names (CelesTrak, NOAA, SWPC, GFZ) are the domain vocabulary.
 #![allow(clippy::similar_names, clippy::doc_markdown)]

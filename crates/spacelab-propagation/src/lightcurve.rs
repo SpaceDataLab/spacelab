@@ -59,6 +59,29 @@
 //! Wade, IAC-14-A6.9.1; Earl, `MSc` thesis, RMC 2013) — is **not** done: the repository holds none
 //! of that photometry, and the papers' figures are theirs. The mathematics is free to implement
 //! with a citation; the data has to be obtained before the residual can be quoted.
+//!
+//! # Example
+//!
+//! A purely diffuse plate (`C_a = C_s = 0`, so `C_d = 1`) with the Sun and the observer on its
+//! normal sends `I = E·A/π` (the formula above with `θᵢ = θₒ = 0`); with the Sun 60° off the normal,
+//! `cos θᵢ = ½` halves it.
+//!
+//! ```
+//! use core::f64::consts::PI;
+//! use spacelab_propagation::lightcurve::{PhotometricBoxWing, SOLAR_IRRADIANCE, ViewGeometry};
+//! use spacelab_propagation::spacecraft::{BoxWing, Facet};
+//!
+//! let plate = Facet::fixed([0.0, 0.0, 1.0], 2.0, false, 2.2, 0.0, 0.0, 0.0);
+//! let body = PhotometricBoxWing {
+//!     shape: BoxWing { facets: [plate], mass: 1.0, drag_factor: 1.0, radiation_factor: 1.0 },
+//!     specular_exponent: [0.0],
+//! };
+//! let view = |sun: [f64; 3]| ViewGeometry::new(sun, [0.0, 0.0, 1.0], 1.0e6, 1.0).unwrap();
+//! let expected = SOLAR_IRRADIANCE * 2.0 / PI;
+//! assert!((body.radiant_intensity(&view([0.0, 0.0, 1.0])) / expected - 1.0).abs() < 1e-14);
+//! let oblique = view([3.0_f64.sqrt(), 0.0, 1.0]);
+//! assert!((body.radiant_intensity(&oblique) / expected - 0.5).abs() < 1e-14);
+//! ```
 
 use crate::attitude::{Vec3, cross};
 use crate::spacecraft::BoxWing;

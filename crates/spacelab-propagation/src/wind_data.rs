@@ -26,6 +26,26 @@
 //! of them. The zonal wind is what this data pins down; the meridional wind is weakly but genuinely
 //! observed, and mostly by GOCE. [`zonal_fraction`] measures that split on whatever was actually
 //! loaded rather than assuming it.
+//!
+//! # Example
+//!
+//! The first row of `tests/fixtures/gracefo_crosswind_20240501.txt`. 1 May of the leap year 2024 is
+//! day `31 + 29 + 31 + 30 + 1 = 122`. The measured vector `speed·d̂` satisfies the row's equation
+//! `w·d̂ = speed`, `d̂` being a unit vector to its printed digits; a row whose direction is not a
+//! unit vector is dropped.
+//!
+//! ```
+//! use spacelab_propagation::wind_data::parse_crosswind;
+//!
+//! let row = "2024-05-01 00:00:00.000 GPS 499936.602   83.693 -68.358  5.623 291.665   326.60  \
+//!            0.0155443312 -0.9997235722 -0.17639530338E-01  0.0";
+//! let o = parse_crosswind(row)[0];
+//! assert_eq!((o.day_of_year(), o.speed), (122, 326.60));
+//! let ((d, speed), w) = (o.projection(), o.velocity_ned());
+//! let along: f64 = (0..3).map(|k| w[k] * d[k]).sum();
+//! assert!((along - speed).abs() < 1e-6);
+//! assert!(parse_crosswind(&row.replace("0.9997", "1.9997")).is_empty());
+//! ```
 
 use alloc::vec::Vec;
 

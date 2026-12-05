@@ -42,6 +42,30 @@
 //! proves the Bates–Walker profile, the diffusive closed form and the turbopause blend against the
 //! equations they solve. The authors' 17 printed outputs and the 496-point sweep of the C are
 //! comparators (see the module tests).
+//!
+//! # Example
+//!
+//! At the reference test point of the FORTRAN's driver (day 172, 29 000 s UT, 60° N, 70° W,
+//! 16 h local time, F10.7 = F10.7A = 150, Ap = 4): the total mass density is, by its definition in
+//! `gtd7`, `1.66e-24 g × (4 n_He + 16 n_O + 28 n_N₂ + 32 n_O₂ + 40 n_Ar + n_H + 14 n_N)`; the
+//! temperature stays below `T∞`; and the density falls with altitude, every species being in
+//! diffusive equilibrium there.
+//!
+//! ```
+//! use spacelab_propagation::nrlmsise00::{Nrlmsise00Flags, Nrlmsise00Input, gtd7};
+//!
+//! let at = |alt| gtd7(&Nrlmsise00Input {
+//!     year: 0, doy: 172, sec: 29000.0, alt, g_lat: 60.0, g_long: -70.0, lst: 16.0,
+//!     f107a: 150.0, f107: 150.0, ap: 4.0, ap_array: None,
+//! }, &Nrlmsise00Flags::default());
+//! let (low, high) = (at(400.0)?, at(500.0)?);
+//! let d = low.d;
+//! let sum = 4.0 * d[0] + 16.0 * d[1] + 28.0 * d[2] + 32.0 * d[3] + 40.0 * d[4]
+//!     + d[6] + 14.0 * d[7];
+//! assert!((d[5] / (1.66e-24 * sum) - 1.0).abs() < 1e-14);
+//! assert!(low.t[1] < low.t[0] && high.d[5] < low.d[5]);
+//! # Ok::<(), spacelab_propagation::nrlmsise00::Nrlmsise00Error>(())
+//! ```
 
 #![allow(
     clippy::many_single_char_names,

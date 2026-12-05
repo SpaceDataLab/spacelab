@@ -30,6 +30,28 @@
 //! every law at 100 digits on 200 states. The module tests
 //! `every_law_is_an_orthonormal_right_handed_frame_to_rounding` (G1) and
 //! `the_spin_law_composes_as_a_one_parameter_group` (G4) hold the code to them.
+//!
+//! # Example
+//!
+//! The nadir (LVLH) law puts the position at `(0, 0, −|r|)` in body axes, and its matrix is
+//! orthonormal.
+//!
+//! ```
+//! use spacelab_propagation::{AttitudeProvider, LocalOrbitalFrame};
+//!
+//! let (r, v) = ([7.0e6, 1.0e6, 2.0e6], [-1.0e3, 7.0e3, 1.0e3]);
+//! let m = LocalOrbitalFrame::nadir().inertial_to_body(0.0, r, v, [0.0; 3]);
+//! let norm = (r[0] * r[0] + r[1] * r[1] + r[2] * r[2]).sqrt();
+//! let body: Vec<f64> = m.iter().map(|row| row[0] * r[0] + row[1] * r[1] + row[2] * r[2]).collect();
+//! assert!(body[0].abs() < 1e-14 * norm && body[1].abs() < 1e-14 * norm);
+//! assert!((body[2] + norm).abs() < 1e-14 * norm);
+//! for i in 0..3 {
+//!     for j in 0..3 {
+//!         let mmt: f64 = (0..3).map(|k| m[i][k] * m[j][k]).sum();
+//!         assert!((mmt - if i == j { 1.0 } else { 0.0 }).abs() < 1e-15);
+//!     }
+//! }
+//! ```
 
 // The single letters (r, v, h, x, y, z, s) are the notation of orbital-frame geometry.
 #![allow(clippy::many_single_char_names)]

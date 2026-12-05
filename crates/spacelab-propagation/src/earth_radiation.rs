@@ -64,6 +64,41 @@
 //! from the `f64` value (Orekit's field path does the same, reading `getNorm().getReal()`): the
 //! element count is a step function of position and the STM is not defined across a step, exactly as
 //! the [`crate::forces::SolarRadiationPressure`] shadow gate.
+//!
+//! # Example
+//!
+//! 500 km over the north pole with the Sun beneath the south pole: polar night, so only Knocke's
+//! IR emission reaches the satellite. Its exact flux is the closed-form integral of
+//! `derivations/knocke_lambert.mac` (4), and the grid holds it to `10⁻³ Δ²` (the module test
+//! `a_polar_night_cap_matches_its_closed_form`).
+//!
+//! ```
+//! use core::f64::consts::TAU;
+//! use spacelab_propagation::KnockeEarthRadiation;
+//! use spacelab_propagation::earth_radiation::{AngularResolution, JPL_SSD_ASTRONOMICAL_UNIT};
+//! use spacelab_propagation::ephemeris::Ephemeris;
+//! use spacelab_propagation::spacecraft::Cannonball;
+//!
+//! # struct SunBelowSouthPole;
+//! # impl Ephemeris for SunBelowSouthPole {
+//! #     fn position(&self, _t: f64) -> [f64; 3] {
+//! #         [0.0, 0.0, -JPL_SSD_ASTRONOMICAL_UNIT]
+//! #     }
+//! # }
+//! let re = 6_378_136.46; // Orekit's Earth radius, the R of the derivation
+//! let step = TAU / 72.0; // Δ = 5°
+//! let knocke = KnockeEarthRadiation {
+//!     model: Cannonball { mass: 1000.0, drag_coeff: 0.0, area: 10.0, cr: 1.5 },
+//!     sun: SunBelowSouthPole, equatorial_radius: re,
+//!     angular_resolution: AngularResolution::new(step).unwrap(),
+//!     reference_epoch_offset: 0.0,
+//!     attitude: |_t: f64| [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+//! };
+//! let r = re + 500.0e3;
+//! let flux = knocke.rediffused_flux(0.0, &[r * 1e-9, 0.0, r]);
+//! let exact = 4.249_574_206_054_696e-7; // derivations/knocke_lambert.mac (4), 30 digits
+//! assert!((flux[2] / exact - 1.0).abs() < 1e-3 * step * step);
+//! ```
 
 // The Knocke zonal model names its coefficients A0/A2/C0-2, E0/E2/K0-2 (the source's names) and the
 // geometry speaks in single letters (r, p, φ, α, θ). These are the domain's names, not terse locals.

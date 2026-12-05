@@ -32,6 +32,26 @@
 //! velocity dependence breaks the second-order form the summation assumes. The system is taken as a
 //! first-order `[r, v]` state whose derivative is `[v, a]`; the acceleration is read from the
 //! second half, so `N` must be even.
+//!
+//! # Example
+//!
+//! The harmonic oscillator `x'' = −x` from `(1, 0)` has the closed form `(cos t, −sin t)` and
+//! returns to its start after `2π`; 64 fixed order-8 steps close the period.
+//!
+//! ```
+//! use core::f64::consts::TAU;
+//! use spacelab_propagation::DynamicalSystem;
+//! use spacelab_propagation::gj::integrate_gj8;
+//!
+//! struct Oscillator;
+//! impl DynamicalSystem<2> for Oscillator {
+//!     fn derivative(&self, _t: f64, y: &[f64; 2], dydt: &mut [f64; 2]) {
+//!         *dydt = [y[1], -y[0]];
+//!     }
+//! }
+//! let y = integrate_gj8(&Oscillator, 0.0, &[1.0, 0.0], TAU, TAU / 64.0).unwrap();
+//! assert!((y[0] - 1.0).abs() < 1e-10 && y[1].abs() < 1e-10);
+//! ```
 
 // The Störmer/Cowell weights are full-precision literals; the step counts are small integers.
 #![allow(

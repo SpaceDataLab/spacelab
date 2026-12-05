@@ -15,6 +15,33 @@
 //! The coefficients are the exact rationals of the reference implementation (SUNDIALS/ARKODE), and
 //! `derivations/ark_order.mac` checks all eighteen order-4 conditions — the four shared, the four
 //! single-method conditions for each tableau, and the two coupling conditions — vanish to ~1e-27.
+//!
+//! # Example
+//!
+//! Prothero–Robinson, `y' = −λ(y − sin t) + cos t` with `y(0) = 0`, has the solution `sin t` for
+//! every `λ`. With `λ = 10⁶` the stiff part goes to the implicit side, and a step `10⁴` times past
+//! any explicit stability limit still tracks `sin t`.
+//!
+//! ```
+//! use spacelab_autodiff::Scalar;
+//! use spacelab_propagation::ark::integrate_ark;
+//! use spacelab_propagation::variational::ScalarSystem;
+//!
+//! struct Stiff;
+//! impl ScalarSystem<1> for Stiff {
+//!     fn eval<S: Scalar>(&self, t: S, y: &[S; 1]) -> [S; 1] {
+//!         [(y[0] - t.sin()) * S::from_f64(-1e6)]
+//!     }
+//! }
+//! struct Slow;
+//! impl ScalarSystem<1> for Slow {
+//!     fn eval<S: Scalar>(&self, t: S, _y: &[S; 1]) -> [S; 1] {
+//!         [t.cos()]
+//!     }
+//! }
+//! let y = integrate_ark(&Slow, &Stiff, 0.0, &[0.0], 1.0, 0.01).unwrap();
+//! assert!((y[0] - 1.0_f64.sin()).abs() < 1e-9);
+//! ```
 
 // The tableau entries are exact rationals written as divisions; the stage count is small.
 #![allow(

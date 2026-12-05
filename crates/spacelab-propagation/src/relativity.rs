@@ -23,6 +23,25 @@
 //! perigee advance, the Lense-Thirring node and perigee rates and the geodesic precession from them,
 //! recovers the chapter's 0.8, 180 and 19 mas/y, and evaluates the test goldens at 40 digits;
 //! `derivations/relativity.py`'s vectors are held to it there.
+//!
+//! # Example
+//!
+//! On a circular orbit (`r·v = 0`, `v² = μ/r`) the Schwarzschild term reduces to
+//! `μ/(c² r³)·(4μ/r − μ/r)·r`: radially outward, of size `3μ²/(c² r³)`.
+//!
+//! ```
+//! use spacelab_propagation::Schwarzschild;
+//! use spacelab_propagation::forces::Acceleration;
+//!
+//! let mu: f64 = 3.986_004_418e14; // GM⊕, IERS Conventions 2010 Table 1.1
+//! let c = 299_792_458.0; // m/s, exact in the SI
+//! let r = 7.0e6;
+//! let v = (mu / r).sqrt();
+//! let a = Schwarzschild { mu }.acceleration(0.0, &[r, 0.0, 0.0], &[0.0, v, 0.0]);
+//! let expected = 3.0 * mu * mu / (c * c * r * r * r);
+//! assert!((a[0] / expected - 1.0).abs() < 1e-14);
+//! assert!(a[1] == 0.0 && a[2] == 0.0);
+//! ```
 
 // Post-Newtonian vector algebra: single-letter physics names (r, v, J, u) and GM_S/GM_E doc notation.
 #![allow(

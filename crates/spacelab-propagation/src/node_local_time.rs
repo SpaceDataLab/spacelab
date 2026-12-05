@@ -51,6 +51,25 @@
 //! recomputes the numbers at 50 digits and solves the pendulum by quadrature of its energy
 //! integral, which shares nothing with the Jacobi functions; it writes the rows the tests hold the
 //! code to.
+//!
+//! # Example
+//!
+//! [`raan_for_local_time`] inverts [`local_time_of_node`]: the node it returns for 10:30 reads
+//! 10:30. A node under the mean Sun (`ψ = 0`) is at noon.
+//!
+//! ```
+//! use spacelab_propagation::ephemeris::AnalyticSun;
+//! use spacelab_propagation::node_local_time::{
+//!     local_time_from_angle, local_time_of_node, raan_for_local_time,
+//! };
+//!
+//! let sun = AnalyticSun { epoch_j2000_seconds: 26.0 * 365.25 * 86_400.0 }; // early 2026
+//! let inc = 98.19_f64.to_radians();
+//! let raan = raan_for_local_time(10.5, inc, sun, 0.0)?;
+//! assert!((local_time_of_node(raan, inc, sun, 0.0)? - 10.5).abs() < 1e-10);
+//! assert_eq!(local_time_from_angle(0.0), 12.0);
+//! # Ok::<(), spacelab_propagation::node_local_time::NodeTimeError>(())
+//! ```
 
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 

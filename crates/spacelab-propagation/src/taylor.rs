@@ -39,6 +39,27 @@
 //! `derivations/taylor_jet_recurrences.gp` re-checks the recurrences against PARI's power series and
 //! the two solutions by Picard iteration. The module test `the_solution_jets_are_the_exact_series`
 //! (G2) holds [`solution_jets`] to those exact rationals.
+//!
+//! # Example
+//!
+//! The harmonic oscillator `x'' = −x` from `(1, 0)` has the closed form `(cos t, −sin t)` and
+//! returns to its start after `2π`; an order-20 Taylor series holds `1e-14` per step.
+//!
+//! ```
+//! use core::f64::consts::TAU;
+//! use spacelab_autodiff::Scalar;
+//! use spacelab_propagation::taylor::integrate_taylor;
+//! use spacelab_propagation::variational::ScalarSystem;
+//!
+//! struct Oscillator;
+//! impl ScalarSystem<2> for Oscillator {
+//!     fn eval<S: Scalar>(&self, _t: S, y: &[S; 2]) -> [S; 2] {
+//!         [y[1], -y[0]]
+//!     }
+//! }
+//! let y = integrate_taylor::<2, 21>(&Oscillator, 0.0, &[1.0, 0.0], TAU, 1e-14).unwrap();
+//! assert!((y[0] - 1.0).abs() < 1e-12 && y[1].abs() < 1e-12);
+//! ```
 
 #![allow(
     clippy::needless_range_loop,

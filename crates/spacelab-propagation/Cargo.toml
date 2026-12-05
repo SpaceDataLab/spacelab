@@ -13,6 +13,9 @@ keywords = ["orbit-propagation", "ode", "runge-kutta", "dsst", "astrodynamics"]
 categories = ["aerospace", "aerospace::simulation", "science", "mathematics"]
 exclude.workspace = true
 
+[package.metadata.docs.rs]
+all-features = true
+
 [dependencies]
 libm = "0.2"
 # Portable, `no_std`, safe SIMD (SSE2 baseline, AVX2 with `target-feature`/`target-cpu=native`) for

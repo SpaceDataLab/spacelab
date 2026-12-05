@@ -12,6 +12,31 @@
 //!
 //! The unit tests read files this module's own test writer made, so they share its reading of the
 //! format; `tests/wam_ipe_product.rs` reads a file NOAA wrote and compares with SciPy's reader.
+//!
+//! # Example
+//!
+//! A CDF-1 file written by hand from the grammar of ESDS-RFC-011, as big-endian 32-bit words: one
+//! dimension `x` of length 3, no attributes, and one `NC_DOUBLE` (type 6) variable `v(x)` of 24
+//! bytes whose data begin at byte 80, right after the header.
+//!
+//! ```
+//! use spacelab_propagation::netcdf_classic::Dataset;
+//!
+//! let header: [u32; 20] = [
+//!     0x4344_4601, 0, // "CDF\x01", no records
+//!     0x0A, 1, 1, 0x7800_0000, 3, // NC_DIMENSION, one: name "x" (padded), length 3
+//!     0, 0, // no global attributes
+//!     0x0B, 1, 1, 0x7600_0000, 1, 0, // NC_VARIABLE, one: name "v", rank 1, dimension 0
+//!     0, 0, 6, 24, 80, // no attributes, NC_DOUBLE, vsize, begin
+//! ];
+//! let mut bytes: Vec<u8> = header.iter().flat_map(|w| w.to_be_bytes()).collect();
+//! bytes.extend([1.5_f64, -2.0, 3.25].iter().flat_map(|x| x.to_be_bytes()));
+//! let file = Dataset::parse(&bytes)?;
+//! let v = file.variable("v").unwrap();
+//! assert_eq!(file.shape(v), [3]);
+//! assert_eq!(file.values(v)?, [1.5, -2.0, 3.25]);
+//! # Ok::<(), spacelab_propagation::netcdf_classic::NetcdfError>(())
+//! ```
 
 // `NetCDF` is the format's name, not an identifier.
 #![allow(clippy::doc_markdown)]

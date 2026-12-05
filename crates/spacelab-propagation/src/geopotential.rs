@@ -37,6 +37,30 @@
 //! per-call zero-fill from the whole array to the rows actually computed. That leanness matters most for
 //! STM via AD, where each scratch element carries `N+1` dual partials. The precompute makes evaluation
 //! ~2× faster at high degree (≈8 ns/term).
+//!
+//! # Example
+//!
+//! Two closed forms: with only `C̄₀₀ = 1` the field is the point mass `−μ r/|r|³`; with
+//! `C̄₂₀ = −J₂/√5` (the degree-2 normalisation `N₂₀ = √5`) it is the point mass plus the closed-form
+//! [`J2`](crate::forces::J2) acceleration.
+//!
+//! ```
+//! use spacelab_propagation::GeoPotential;
+//! use spacelab_propagation::forces::{Acceleration, J2, PointMass};
+//!
+//! let (mu, re, j2) = (4.0e14, 6.4e6, 1.0e-3);
+//! let r = [4.0e6, -5.0e6, 3.0e6];
+//! let size = mu / 5.0e13; // |a| ≈ μ/|r|², |r|² = 5e13
+//! let point = GeoPotential::from_normalized(mu, re, 0, &[]).unwrap();
+//! let a = point.acceleration(0.0, &r, &[0.0; 3]);
+//! let b = PointMass { mu }.acceleration(0.0, &r, &[0.0; 3]);
+//! assert!((0..3).all(|k| (a[k] - b[k]).abs() < 1e-14 * size));
+//! let c20 = -j2 / 5.0_f64.sqrt();
+//! let oblate = GeoPotential::from_normalized(mu, re, 2, &[(2, 0, c20, 0.0)]).unwrap();
+//! let a = oblate.acceleration(0.0, &r, &[0.0; 3]);
+//! let b = (PointMass { mu }, J2 { mu, re, j2 }).acceleration(0.0, &r, &[0.0; 3]);
+//! assert!((0..3).all(|k| (a[k] - b[k]).abs() < 1e-14 * size));
+//! ```
 
 #![allow(
     clippy::needless_range_loop,

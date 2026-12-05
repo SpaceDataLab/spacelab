@@ -17,6 +17,28 @@
 //! The state is a fixed-size `[f64; N]`: `[rx, ry, rz, vx, vy, vz]` for an orbit, a quaternion plus
 //! body rate for attitude, `6·M` for `M` bodies. Const-generic `N` keeps it on the stack, `no_std`,
 //! and friendly to the autovectoriser.
+//!
+//! # Example
+//!
+//! ```
+//! use core::f64::consts::TAU;
+//! use spacelab_propagation::Tolerance;
+//! use spacelab_propagation::driver::{Controls, integrate_dop853};
+//! use spacelab_propagation::forces::{Newtonian, Plain, PointMass};
+//!
+//! // A circular orbit of radius 7000 km closes after one period, 2π√(r³/μ).
+//! let mu = 3.986_004_418e14; // m³/s², IERS Conventions 2010 Table 1.1
+//! let r: f64 = 7.0e6;
+//! let v = (mu / r).sqrt();
+//! let period = TAU * (r * r * r / mu).sqrt();
+//! let orbit = Plain(Newtonian(PointMass { mu }));
+//! let controls = Controls::new(Tolerance::new(1e-12, 1e-12), 1e-6);
+//! let start = [r, 0.0, 0.0, 0.0, v, 0.0];
+//! let trajectory = integrate_dop853(&orbit, 0.0, &start, period, 60.0, controls).unwrap();
+//! let end = trajectory.final_state();
+//! assert!((end[0] - r).abs() < 1e-8 * r && end[1].abs() < 1e-8 * r);
+//! assert!((end[4] - v).abs() < 1e-8 * v);
+//! ```
 
 #![cfg_attr(not(test), no_std)]
 
@@ -195,3 +217,8 @@ pub struct StepTrial<const N: usize, D> {
     /// The interpolant for `[t, t + h]`.
     pub dense: D,
 }
+
+// The README's example, run by `cargo test --doc` as crates.io shows it (tools/gen-readme.py).
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

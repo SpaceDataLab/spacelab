@@ -4,6 +4,26 @@
 //! (tide system: zero_tide, fully normalized). Do not edit by hand. `MODEL_GM`/`MODEL_RE` are the
 //! model's own defining constants; the coefficients are referenced to them, so use these, not
 //! WGS-84, when evaluating the field.
+//!
+//! # Example
+//!
+//! The constants and the first row against the source file, `XGM2019e.gfc` (ICGEM,
+//! doi:10.5880/ICGEM.2019.007), and the table's shape.
+//!
+//! ```
+//! use spacelab_propagation::geopotential_coeffs::{
+//!     MODEL_COEFFS, MODEL_GM, MODEL_MAX_DEGREE, MODEL_RE,
+//! };
+//!
+//! // Header: `earth_gravity_constant 3.986004415E+14`, `radius 6378136.3`.
+//! assert_eq!((MODEL_GM, MODEL_RE), (3.986_004_415e14, 6_378_136.3));
+//! // Row `gfc 2 0 -4.841694947475625E-04 0.000000000000000E+00`.
+//! assert_eq!(MODEL_COEFFS[0], (2, 0, -4.841_694_947_475_625e-4, 0.0));
+//! // One row per (n, m), 0 ≤ m ≤ n ≤ 120, in order; a zonal row has no S̄.
+//! assert_eq!(MODEL_COEFFS.len(), (2..=MODEL_MAX_DEGREE).map(|n| n + 1).sum::<usize>());
+//! assert!(MODEL_COEFFS.windows(2).all(|w| (w[0].0, w[0].1) < (w[1].0, w[1].1)));
+//! assert!(MODEL_COEFFS.iter().all(|&(n, m, _, s)| m <= n && (m > 0 || s == 0.0)));
+//! ```
 
 #![allow(clippy::unreadable_literal, clippy::doc_markdown)] // generated numeric data
 

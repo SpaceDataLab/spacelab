@@ -12,6 +12,28 @@
 //! `DOPRI5` is FSAL — the last stage `k7 = f(t+h, y_next)` is the first stage of the next step — so
 //! a driver can save one derivative evaluation per accepted step. This stepper computes all seven
 //! for a clean, stateless interface; the FSAL reuse is a driver-level optimisation.
+//!
+//! # Example
+//!
+//! Ten fixed steps of `h = 0.1` on `y' = −y`, `y(0) = 1`, against the closed form `e^{−1}`. On
+//! `y' = λy` a step multiplies by `R(hλ)`, and `R(z) − e^z = z⁶/3600 + O(z⁷)` (Maxima, from the
+//! tableau), so the ten steps miss by `≈ 10·h⁶/3600·e^{−1} ≈ 1.0e-9`.
+//!
+//! ```
+//! use spacelab_propagation::{DynamicalSystem, Dopri5};
+//!
+//! struct Decay;
+//! impl DynamicalSystem<1> for Decay {
+//!     fn derivative(&self, _t: f64, y: &[f64; 1], dydt: &mut [f64; 1]) {
+//!         dydt[0] = -y[0];
+//!     }
+//! }
+//! let mut y = [1.0];
+//! for k in 0..10 {
+//!     y = Dopri5.try_step(&Decay, 0.1 * f64::from(k), &y, 0.1).y_next;
+//! }
+//! assert!((y[0] - (-1.0_f64).exp()).abs() < 2e-9);
+//! ```
 
 #![allow(clippy::needless_range_loop)] // the stage loops index up to eight arrays; iterators would obscure them
 

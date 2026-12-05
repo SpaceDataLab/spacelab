@@ -383,6 +383,21 @@ pub const EXTENSION_TOLERANCE: f64 = 1e-4;
 ///
 /// `None` for fewer than five levels, for a value that is not finite, and for a column whose
 /// fourth differences are all within `tolerance`.
+///
+/// # Example
+///
+/// A fourth difference annihilates every cubic, so a cubic column has no start; a linear column
+/// whose curvature jumps at level 6, `+ 0.01·(z − 6)²₊`, starts at 6.
+///
+/// ```
+/// use spacelab_propagation::wam_ipe::{EXTENSION_TOLERANCE, extension_start_index};
+///
+/// let column = |f: fn(f64) -> f64| (0..13).map(|z| f(f64::from(z))).collect::<Vec<_>>();
+/// let cubic = column(|z| -20.0 - 0.2 * z + 1e-3 * z * z * z);
+/// assert_eq!(extension_start_index(&cubic, EXTENSION_TOLERANCE), None);
+/// let joined = column(|z| -20.0 - 0.2 * z + 0.01 * (z - 6.0).max(0.0).powi(2));
+/// assert_eq!(extension_start_index(&joined, EXTENSION_TOLERANCE), Some(6));
+/// ```
 #[must_use]
 pub fn extension_start_index(log_density: &[f64], tolerance: f64) -> Option<usize> {
     if !log_density.iter().all(|v| v.is_finite()) {

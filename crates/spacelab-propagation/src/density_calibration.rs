@@ -24,6 +24,24 @@
 //! `the_basis_is_the_fully_normalised_real_harmonic_at_that_sun_fixed_point` (G1),
 //! `the_ridge_fit_is_the_exact_solution_of_its_normal_equations` (G2) and
 //! `the_degree_zero_ridge_fit_is_the_shrunk_weighted_mean` (G3) hold the code to them.
+//!
+//! # Example
+//!
+//! At degree 0 the basis is `Y₀₀ = 1`, so the least-squares fit is the weighted mean of the log
+//! ratios — here `(1·0.1 + 3·0.3)/4 = 0.25` — and the correction is the scale factor `e^0.25`
+//! everywhere.
+//!
+//! ```
+//! use spacelab_propagation::density_calibration::{DensityCorrection, DensitySample};
+//!
+//! let sample = |latitude, local_solar_time, log_ratio, weight| {
+//!     DensitySample { latitude, local_solar_time, log_ratio, weight }
+//! };
+//! let samples = [sample(0.3, 2.0, 0.1, 1.0), sample(-0.8, 14.0, 0.3, 3.0)];
+//! let scale = DensityCorrection::<1>::fit(&samples).unwrap();
+//! assert!((scale.coefficients()[0] - 0.25).abs() < 1e-15);
+//! assert!((scale.factor(1.2, 20.0) - 0.25_f64.exp()).abs() < 1e-15);
+//! ```
 
 // Spherical-harmonic index maths uses short symbols (n, m, x, s) and index-parallel loops over the
 // coefficient/basis vectors; the WLS normal equations reuse the crate's const-generic LU solver, so

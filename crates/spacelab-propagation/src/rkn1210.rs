@@ -25,6 +25,23 @@
 //! order 13 and 11 fail; `derivations/rkn1210_order.gp` re-checks all of them. The module test
 //! `the_shipped_tableau_meets_the_nystrom_order_conditions` (G1) reads the same conditions off the
 //! shipped `step` through each tree's polynomial system, in `f64`.
+//!
+//! # Example
+//!
+//! The oscillator `r̈ = −r` from `(r, v) = (1, 0)` has the closed form `(cos t, −sin t)` and closes
+//! after `2π`; the adaptive order-12 run holds a `1e-12` tolerance.
+//!
+//! ```
+//! use core::f64::consts::TAU;
+//! use spacelab_propagation::Tolerance;
+//! use spacelab_propagation::driver::DEFAULT_MAX_STEPS;
+//! use spacelab_propagation::rkn1210::integrate;
+//!
+//! let accel = |_t: f64, r: &[f64; 1]| [-r[0]];
+//! let tol = Tolerance::new(1e-12, 1e-12);
+//! let (r, v) = integrate(&accel, 0.0, &[1.0], &[0.0], TAU, 0.5, tol, DEFAULT_MAX_STEPS).unwrap();
+//! assert!((r[0] - 1.0).abs() < 1e-12 && v[0].abs() < 1e-12);
+//! ```
 
 #![allow(
     clippy::needless_range_loop,

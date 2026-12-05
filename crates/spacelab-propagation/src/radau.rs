@@ -28,6 +28,28 @@
 //! explicitly (as [`crate::variational`] passes `M = N + N²`); a runtime assertion guards it.
 //!
 //! [automatic differentiation]: spacelab_autodiff
+//!
+//! # Example
+//!
+//! On `y' = λy` one Radau IIA step multiplies `y` by the method's stability function, the
+//! `(2, 3)` Padé approximant of `e^z`: `R(z) = (1 + 2z/5 + z²/20) / (1 − 3z/5 + 3z²/20 − z³/60)`.
+//! At `z = λh = −5` that is exactly `3/118` (Maxima) — a decay, where an explicit order-5 method
+//! would amplify.
+//!
+//! ```
+//! use spacelab_autodiff::Scalar;
+//! use spacelab_propagation::radau::integrate_radau5;
+//! use spacelab_propagation::variational::ScalarSystem;
+//!
+//! struct Decay;
+//! impl ScalarSystem<1> for Decay {
+//!     fn eval<S: Scalar>(&self, _t: S, y: &[S; 1]) -> [S; 1] {
+//!         [y[0] * S::from_f64(-5.0)]
+//!     }
+//! }
+//! let y = integrate_radau5::<1, 3>(&Decay, 0.0, &[1.0], 1.0, 1.0).unwrap();
+//! assert!((y[0] - 3.0 / 118.0).abs() < 1e-14);
+//! ```
 
 // The tableau entries are full-precision literals; the step count is a small integer.
 #![allow(

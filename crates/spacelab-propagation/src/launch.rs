@@ -78,6 +78,23 @@
 //! each pass, reach on a grid, the velocity over the ground from 3-vectors, the partials by
 //! numerical differentiation and the lifetime's by `intnum`; it writes the rows `tests/launch.rs`
 //! holds the code to. Every value is **under H-libm, not outward-rounded**.
+//!
+//! # Example
+//!
+//! The spherical triangle's identities for a launch from latitude 28.5° onto 51.6°: the azimuth has
+//! `sin Az = cos i / cos φ`, the site's argument of latitude has `sin u = sin φ / sin i`, and the
+//! lowest reachable inclination is the latitude itself.
+//!
+//! ```
+//! use spacelab_propagation::launch::{Pass, launch_geometry, reachable_inclinations};
+//!
+//! let (lat, inc) = (28.5_f64.to_radians(), 51.6_f64.to_radians());
+//! let g = launch_geometry(lat, inc, Pass::Ascending)?;
+//! assert!((g.azimuth.sin() * lat.cos() - inc.cos()).abs() < 1e-15);
+//! assert!((g.argument_of_latitude.sin() * inc.sin() - lat.sin()).abs() < 1e-15);
+//! assert_eq!(reachable_inclinations(lat)?[0], lat);
+//! # Ok::<(), spacelab_propagation::launch::LaunchError>(())
+//! ```
 
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 

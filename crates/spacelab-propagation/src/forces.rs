@@ -25,6 +25,27 @@
 //! as explicit parameters rather than baking in one Earth model. Which gravity field or atmosphere
 //! is used is a convention the caller states, never a silent default: the wrong constant is a wrong
 //! answer that looks plausible.
+//!
+//! # Example
+//!
+//! Two effects superposed and wrapped once in [`Newtonian`]. On the equator `J₂` adds
+//! `−(3/2) J₂ μ Rₑ²/r⁴` to the radial `−μ/r²` (the closed form above), and the field is symmetric
+//! about the polar axis.
+//!
+//! ```
+//! use spacelab_propagation::forces::{J2, Newtonian, PointMass};
+//! use spacelab_propagation::variational::ScalarSystem;
+//!
+//! let (mu, re, j2) = (1.0, 1.0, 1e-3);
+//! let dynamics = Newtonian((PointMass { mu }, J2 { mu, re, j2 }));
+//! let f = dynamics.eval(0.0, &[2.0, 0.0, 0.0, 0.0, 0.5, 0.0]);
+//! assert_eq!(f[..3], [0.0, 0.5, 0.0]); // ṙ = v
+//! let radial = -mu / 4.0 - 1.5 * j2 * mu * re * re / 16.0; // r = 2
+//! assert!((f[3] - radial).abs() < 1e-15 && f[4] == 0.0 && f[5] == 0.0);
+//! // The same point turned 90° about z sees the same field turned 90°.
+//! let g = dynamics.eval(0.0, &[0.0, 2.0, 0.0, 0.0, 0.0, 0.0]);
+//! assert!((g[4] - radial).abs() < 1e-15 && g[3] == 0.0 && g[5] == 0.0);
+//! ```
 
 // Forces speak in single letters: (t, r, v) for the arguments, (x, y, z) for components, and
 // (a, b, c, d) for the accelerations a tuple superposes. These are the domain's names, not terse

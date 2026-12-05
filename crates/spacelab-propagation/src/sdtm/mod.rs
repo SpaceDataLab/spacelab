@@ -84,6 +84,34 @@
 //! nowcasting. It reaches the largest storms' peaks better (`docs/verification.md` §10.31–§10.32),
 //! and it cannot forecast, because the solar wind is measured less than an hour before it arrives.
 //! Each field's storm driver is its own state: one field's driver is not the other's input.
+//!
+//! # Example
+//!
+//! A degree-0 field whose only coefficient is `ln 620` on the constant regressor has
+//! `T∞ = T₀ + e^{ln 620} = 1000 K` everywhere. The Bates profile starts at `T₀` on the boundary
+//! (`ζ = 0`), is within `620·e^{−σζ}` of `T∞` above it (`σζ ≈ 29` at 2000 km), and the density
+//! falls with height.
+//!
+//! ```
+//! use spacelab_propagation::sdtm::{
+//!     BOUNDARY_ALTITUDE, BOUNDARY_TEMPERATURE, DRIVERS, SdtmDrivers, SdtmPoint, StormKernel,
+//!     StormResponse, Thermosphere,
+//! };
+//!
+//! let mut coeffs = [[0.0; 1]; DRIVERS];
+//! coeffs[0][0] = 620.0_f64.ln();
+//! let storm = StormResponse::Kernel(StormKernel { onset: 3.0 * 3600.0, recovery: 18.0 * 3600.0 });
+//! let field = Thermosphere::<1>::from_coefficients(coeffs, 2.0e-5, 1.0, storm).unwrap();
+//! let drivers = SdtmDrivers { f107: 150.0, f107a: 150.0, storm: 0.0 };
+//! let at = |altitude| SdtmPoint {
+//!     altitude, latitude: 0.3, local_solar_time: 14.0, day_of_year: 100.0,
+//! };
+//! let t = |altitude| field.temperature(&at(altitude), &drivers);
+//! assert!((field.exospheric_temperature(&at(400.0e3), &drivers) - 1000.0).abs() < 1e-9);
+//! assert!((t(BOUNDARY_ALTITUDE) - BOUNDARY_TEMPERATURE).abs() < 1e-9);
+//! assert!((t(2000.0e3) - 1000.0).abs() < 1e-6);
+//! assert!(field.density(&at(500.0e3), &drivers) < field.density(&at(300.0e3), &drivers));
+//! ```
 
 use crate::density_calibration::DensityCorrection;
 

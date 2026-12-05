@@ -66,6 +66,28 @@
 //! of the textbook lens; it writes the rows `tests/eclipse.rs` holds the code to.
 //!
 //! This is design-time analysis (it allocates), so it lives behind the crate's `std` feature.
+//!
+//! # Example
+//!
+//! An orbit at twice the body's radius: `β* = asin(1/2) = π/6`, at `β = 0` the shadow takes
+//! `asin(1/2)/π = 1/6` of each revolution, below `β*` it is `acos(cos β*/cos β)/π`, and above `β*`
+//! nothing.
+//!
+//! ```
+//! use core::f64::consts::PI;
+//! use spacelab_propagation::eclipse::{beta_angle, critical_beta, eclipse_fraction};
+//!
+//! let (r, body) = (2.0, 1.0);
+//! assert!((critical_beta(r, body)? - PI / 6.0).abs() < 1e-15);
+//! assert!((eclipse_fraction(r, body, 0.0)? - 1.0 / 6.0).abs() < 1e-15);
+//! let beta = PI / 12.0;
+//! let f = ((PI / 6.0).cos() / beta.cos()).acos() / PI;
+//! assert!((eclipse_fraction(r, body, beta)? - f).abs() < 1e-15);
+//! assert_eq!(eclipse_fraction(r, body, PI / 4.0)?, 0.0);
+//! // A polar orbit with node 0 has normal −ŷ: the Sun there stands at β = π/2.
+//! assert!((beta_angle(0.0, PI / 2.0, [0.0, -1.0, 0.0])? - PI / 2.0).abs() < 1e-15);
+//! # Ok::<(), spacelab_propagation::eclipse::EclipseError>(())
+//! ```
 
 use core::cmp::Ordering;
 use core::f64::consts::{FRAC_PI_2, PI};

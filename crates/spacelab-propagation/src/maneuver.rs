@@ -53,6 +53,23 @@
 //! up to the trigger time, apply [`ImpulsiveManeuver::apply`], and integrate onward from the reset
 //! state — the state transform is the reusable unit, and the caller (or a future event-aware driver)
 //! sequences it. Orekit's `ImpulseManeuver` output is the transform's comparator.
+//!
+//! # Example
+//!
+//! The first Hohmann burn from a circular orbit `r₁ = 1` to `r₂ = 2` (`μ = 1`): a transverse
+//! `Δv = √(2r₂/(r₁ + r₂)) − 1` leaves the position alone and puts the state on the transfer ellipse,
+//! `a = (r₁ + r₂)/2`, whose vis-viva speed at `r₁` is `v² = μ(2/r₁ − 1/a) = 4/3`.
+//!
+//! ```
+//! use spacelab_propagation::maneuver::{Frame, ImpulsiveManeuver};
+//!
+//! let delta_v = [0.0, (4.0_f64 / 3.0).sqrt() - 1.0, 0.0];
+//! let burn = ImpulsiveManeuver { delta_v, frame: Frame::Rtn };
+//! let s = burn.apply(&[1.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
+//! assert_eq!(s[..3], [1.0, 0.0, 0.0]);
+//! let v2 = s[3] * s[3] + s[4] * s[4] + s[5] * s[5];
+//! assert!((v2 - 4.0 / 3.0).abs() < 1e-15);
+//! ```
 
 // Manoeuvre and orbital-frame algebra speaks in single letters — (r, v) for the state, (R, T, W) for
 // the RTN axes, u for the argument of latitude, F/m and I_sp/g₀ for the rocket equation. These are the

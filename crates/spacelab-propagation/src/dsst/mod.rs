@@ -19,6 +19,25 @@
 //! Built as Orekit's `new DSSTZonal(provider)` (null central-body frame): the pole is the orbit
 //! frame's +Z, so the direction cosines α/β/γ are pure functions of `(p, q)` — no frame transform.
 //! For an inertial orbit frame this is J-about-inertial-Z, the standard mean-element convention.
+//!
+//! # Example
+//!
+//! On a circular orbit the `J₂` mean rates are the classical secular ones: `a` and the eccentricity
+//! vector stay put, and the node turns at `Ω̇ = −(3/2) n J₂ (R/a)² cos i`. With the node on `+x`,
+//! `(q, p) = tan(i/2)·(cos Ω, sin Ω)` moves as `(ṗ, q̇) = (q Ω̇, 0)`.
+//!
+//! ```
+//! use spacelab_propagation::dsst::{DsstAuxiliary, DsstZonal};
+//!
+//! let (mu, re, j2, a, inc) = (1.0, 1.0, 1.0e-3, 2.0, 60.0_f64.to_radians());
+//! let q = (inc / 2.0).tan();
+//! let zonal = DsstZonal::from_j(mu, re, &[j2])?;
+//! let rates = zonal.mean_element_rates(&DsstAuxiliary::new(a, 0.0, 0.0, q, 0.0, 0.0, mu));
+//! let node_rate = -1.5 * (mu / (a * a * a)).sqrt() * j2 * (re / a).powi(2) * inc.cos();
+//! assert!(rates[..4].iter().all(|r| r.abs() < 1e-18));
+//! assert!((rates[4] / (q * node_rate) - 1.0).abs() < 1e-12);
+//! # Ok::<(), spacelab_propagation::dsst::DsstError>(())
+//! ```
 
 // Faithful Orekit port: single-letter math names (A, B, C, χ, k, h, p, q, s, n), Orekit-mirrored
 // helper names, dense recurrences and full-precision golden fixtures. These allows keep the port

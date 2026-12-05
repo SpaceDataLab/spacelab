@@ -50,6 +50,24 @@
 //! tests `the_reentry_epoch_is_the_exact_solution_of_the_decay_law` (G3) and
 //! `the_lifetime_scales_exactly_as_the_inverse_ballistic_coefficient` (G4) hold the whole assembly
 //! to it.
+//!
+//! # Example
+//!
+//! The censored ensemble by its definition: of four members, three re-enter and one is still up at
+//! the horizon. The nearest-rank `p`-quantile is the `⌈p·4⌉`-th decay; past `3/4` that rank is the
+//! survivor's, whose lifetime the run does not know, so there is no answer.
+//!
+//! ```
+//! use spacelab_propagation::lifetime::{Lifetime, LifetimeEnsemble};
+//!
+//! let decay = |seconds| Lifetime::Reentry { seconds, perigee_altitude: 119.0e3 };
+//! let up = Lifetime::Survives { horizon: 10.0, perigee_altitude: 300.0e3 };
+//! let ensemble = LifetimeEnsemble::from_members(&[decay(3.0), up, decay(1.0), decay(2.0)]);
+//! assert_eq!((ensemble.members(), ensemble.survivors()), (4, 1));
+//! assert_eq!(ensemble.quantile(0.5), Some(2.0));
+//! assert_eq!(ensemble.quantile(0.75), Some(3.0));
+//! assert_eq!(ensemble.quantile(0.8), None);
+//! ```
 
 use alloc::vec::Vec;
 

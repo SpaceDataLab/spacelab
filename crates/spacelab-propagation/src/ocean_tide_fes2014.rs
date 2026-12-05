@@ -10,6 +10,24 @@
 //! that it alone took `cargo mutants --list` on this crate from 9.6 s to over twelve minutes
 //! without finishing. `include!` hands rustc exactly the same tokens and leaves the module a
 //! page long, so the crate can be mutation-tested at all.
+//!
+//! # Example
+//!
+//! One row against the source file, and the table's shape: full to degree and order 100.
+//!
+//! ```
+//! use spacelab_propagation::ocean_tide_fes2014::{FES2014B_WAVES, SCALE};
+//!
+//! // `fes2014b_Cnm-Snm.txt` (AVISO/SEDOO FES2014b POT file): header "unit = 10^-11", and the row
+//! // `255.555 M2 2 2 -39.01577 47.08311 9.78995 5.43588`.
+//! assert_eq!(SCALE, 1e-11);
+//! let m2 = FES2014B_WAVES.iter().find(|w| w.doodson == 255_555).unwrap();
+//! let row = m2.coeffs.iter().find(|c| (c.0, c.1) == (2, 2)).unwrap();
+//! assert_eq!(*row, (2, 2, -39.01577, 47.08311, 9.78995, 5.43588));
+//! // M2 carries every (n, m), 0 ≤ m ≤ n, n = 2..=100: Σ (n + 1) = 5148 cells.
+//! assert_eq!(m2.coeffs.len(), (2..=100).map(|n| n + 1).sum::<usize>());
+//! assert!(FES2014B_WAVES.windows(2).all(|w| w[0].doodson < w[1].doodson));
+//! ```
 
 // Verbatim FES2014b coefficients: many share the same few significant digits; the model name
 // FES2014b reads as camel-case to `doc_markdown`.

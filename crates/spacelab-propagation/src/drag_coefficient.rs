@@ -30,6 +30,25 @@
 //! Maxwellian remains, and `derivations/cll_panel.gp` holds it at 40 digits. [`SurfaceModel`]
 //! weights a clean and an adsorbate-covered re-emission by the coverage, which
 //! [`langmuir_coverage`] gives from the atomic-oxygen partial pressure (Pilinski et al. 2013).
+//!
+//! # Example
+//!
+//! A panel normal to the flow (`cos δ = 1`) in the hyperthermal limit `s → ∞`, as stated above: at
+//! `α = 0` the re-emitted gas keeps the incident energy and `C_d → 2 + √(π/2)`; at `α = 1` it leaves
+//! at the wall temperature, slow beside the flow, and `C_d → 2`. Normal incidence has no shear and
+//! no lift.
+//!
+//! ```
+//! use core::f64::consts::FRAC_PI_2;
+//! use spacelab_propagation::drag_coefficient::sentman_panel;
+//!
+//! let s = 1.0e8; // the terms the limit drops are O(1/s)
+//! let elastic = sentman_panel(s, 1.0, 0.0, 300.0, 1000.0);
+//! assert!((elastic.drag - (2.0 + FRAC_PI_2.sqrt())).abs() < 1e-12);
+//! assert!(elastic.shear == 0.0 && elastic.lift == 0.0);
+//! let accommodated = sentman_panel(s, 1.0, 1.0, 300.0, 1000.0);
+//! assert!((accommodated.drag - 2.0).abs() < 1e-7);
+//! ```
 
 // The gas-dynamics symbols (s, γ, ℓ, cp, cτ, cd, cl) are one/two letters by universal convention; the
 // reference/tool names (ADBSat, Doornbos, Koppenwallner) are proper nouns, not code identifiers.

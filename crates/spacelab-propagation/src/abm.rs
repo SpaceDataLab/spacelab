@@ -9,6 +9,26 @@
 //! the Lagrange interpolant of the stored derivatives, derived from first principles and verified in
 //! `derivations/adams_coeffs.mac` (both sum to 1; leading terms 16083/4480 and 5257/17280) — not a
 //! table from memory. Variable order/step (the Nordsieck form) is the natural next refinement.
+//!
+//! # Example
+//!
+//! The harmonic oscillator `x'' = −x` from `(1, 0)` has the closed form `(cos t, −sin t)` and
+//! returns to its start after `2π`; 64 fixed order-8 steps close the period.
+//!
+//! ```
+//! use core::f64::consts::TAU;
+//! use spacelab_propagation::DynamicalSystem;
+//! use spacelab_propagation::abm::integrate_abm8;
+//!
+//! struct Oscillator;
+//! impl DynamicalSystem<2> for Oscillator {
+//!     fn derivative(&self, _t: f64, y: &[f64; 2], dydt: &mut [f64; 2]) {
+//!         *dydt = [y[1], -y[0]];
+//!     }
+//! }
+//! let y = integrate_abm8(&Oscillator, 0.0, &[1.0, 0.0], TAU, TAU / 64.0).unwrap();
+//! assert!((y[0] - 1.0).abs() < 2e-9 && y[1].abs() < 2e-9);
+//! ```
 
 // The Adams weights are transcribed full-precision literals; the step counts are small integers.
 #![allow(

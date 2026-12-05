@@ -13,6 +13,22 @@
 //!
 //! Gates: `tests/jacchia_bowman_g1_g2_static.rs`, `tests/jacchia_bowman_g2_model.rs`,
 //! `tests/jacchia_bowman_g5_sr313_table5.rs` and `tests/jacchia_bowman_g5_sr313_examples.rs`.
+//!
+//! # Example
+//!
+//! The static model against Jacchia's own table, SR313 Table 5 at `T∞ = 600 K` (p. 52), within one
+//! unit of the last printed digit as `tests/jacchia_bowman_g5_sr313_table5.rs` holds it:
+//! `T = 183.0 K` at 90 km, and `T = 569.7 K`, `log₁₀ n(N₂) = 9.0365` (cm⁻³) at 200 km.
+//!
+//! ```
+//! use spacelab_propagation::jacchia_bowman::{Profile, static_state};
+//!
+//! let profile = Profile::new(600.0).unwrap();
+//! assert!((static_state(&profile, 90.0).temperature - 183.0).abs() <= 0.1);
+//! let s = static_state(&profile, 200.0);
+//! assert!((s.temperature - 569.7).abs() <= 0.1);
+//! assert!((s.n.n2.log10() - 6.0 - 9.0365).abs() <= 1e-4); // m⁻³ → cm⁻³
+//! ```
 
 // Written in a clean room from the papers (`plans/17` Ф18.A′ step 1) and moved here unchanged:
 // literals stay digit for digit as printed so `PROVENANCE.md` can be read against the page, and the

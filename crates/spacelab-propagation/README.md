@@ -12,6 +12,28 @@ another code's output is a comparison, never the proof. This crate is verified i
 - API documentation: <https://docs.rs/spacelab-propagation>
 - Homepage: <https://spacedatalab.org>
 
+## Example
+
+```rust
+use core::f64::consts::TAU;
+use spacelab_propagation::Tolerance;
+use spacelab_propagation::driver::{Controls, integrate_dop853};
+use spacelab_propagation::forces::{Newtonian, Plain, PointMass};
+
+// A circular orbit of radius 7000 km closes after one period, 2π√(r³/μ).
+let mu = 3.986_004_418e14; // m³/s², IERS Conventions 2010 Table 1.1
+let r: f64 = 7.0e6;
+let v = (mu / r).sqrt();
+let period = TAU * (r * r * r / mu).sqrt();
+let orbit = Plain(Newtonian(PointMass { mu }));
+let controls = Controls::new(Tolerance::new(1e-12, 1e-12), 1e-6);
+let start = [r, 0.0, 0.0, 0.0, v, 0.0];
+let trajectory = integrate_dop853(&orbit, 0.0, &start, period, 60.0, controls).unwrap();
+let end = trajectory.final_state();
+assert!((end[0] - r).abs() < 1e-8 * r && end[1].abs() < 1e-8 * r);
+assert!((end[4] - v).abs() < 1e-8 * v);
+```
+
 ## Licence
 
 Licensed under either of [Apache-2.0](https://github.com/SpaceDataLab/spacelab/blob/main/LICENSE-APACHE) or

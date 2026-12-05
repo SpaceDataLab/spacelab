@@ -32,6 +32,23 @@
 //! `e = 3`, `kepler_drift_carries_a_long_hyperbolic_arc` out to two hundred `2π√(|a|³/μ)`,
 //! `kepler_drift_solves_the_near_parabolic_band` across `e = 1 ± 1e-6`, and
 //! `the_drift_runs_backwards_to_where_it_came_from` in the one direction nothing else exercises.
+//!
+//! # Example
+//!
+//! With no perturbation only the exact Kepler drift acts, so WHFast closes an `e = 0.5` orbit
+//! (`μ = 1`, `a = 1`, period `2π√(a³/μ) = 2π`) after one period whatever the step.
+//!
+//! ```
+//! use core::f64::consts::TAU;
+//! use spacelab_propagation::forces::PointMass;
+//! use spacelab_propagation::whfast::integrate_whfast;
+//!
+//! let none = PointMass { mu: 0.0 }; // a zero perturbation
+//! let (r0, v0) = ([0.5, 0.0, 0.0], [0.0, 3.0_f64.sqrt(), 0.0]); // periapsis: v² = μ(1+e)/(a(1−e))
+//! let (r, v) = integrate_whfast(1.0, &none, &r0, &v0, 0.0, TAU, TAU / 7.0).unwrap();
+//! assert!((r[0] - r0[0]).abs() < 1e-12 && r[1].abs() < 1e-12);
+//! assert!(v[0].abs() < 1e-12 && (v[1] - v0[1]).abs() < 1e-12);
+//! ```
 
 // Stumpff/Kepler math uses many single-letter symbols; the step count casts a small integer.
 #![allow(

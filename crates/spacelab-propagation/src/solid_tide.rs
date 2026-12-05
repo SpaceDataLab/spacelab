@@ -26,6 +26,24 @@
 //! `derivations/tide_step2_iers.mac` holds the Step-2 tables against the chapter's own rows.
 //! `derivations/solid_tide.py` checks the Legendre functions against closed forms and the gradient
 //! against a finite difference. The embedded geopotential is zero-tide, matching the IERS convention.
+//!
+//! # Example
+//!
+//! The solid pole tide is IERS Conventions 2010 Eq. (6.23a): `ΔC̄₂₁ = −1.333e-9 (m₁ + 0.0115 m₂)`,
+//! `ΔS̄₂₁ = −1.333e-9 (m₂ − 0.0115 m₁)`, the wobble `(m₁, m₂)` in arcseconds from the secular pole,
+//! which sits at `(55.0, 320.5)` mas at J2000 (§7.1.4 Eq. 21, 2018 update). A pole one arcsecond
+//! along `x` from it gives `m₁ = 1″`, `m₂ = 0`.
+//!
+//! ```
+//! use core::f64::consts::PI;
+//! use spacelab_propagation::{MeanPole, pole_tide_corrections};
+//!
+//! let arcsec = PI / 648_000.0;
+//! let (xp, yp) = (1.055 * arcsec, 0.3205 * arcsec);
+//! let [dc21, ds21] = pole_tide_corrections(xp, yp, 0.0, MeanPole::Secular2018);
+//! assert!((dc21 + 1.333e-9).abs() < 1e-23);
+//! assert!((ds21 - 1.333e-9 * 0.0115).abs() < 1e-23);
+//! ```
 
 // Dense IERS/geodesy notation (ΔC̄_nm, P̄_nm, k₂ₘ⁺) and a Love number that happens to sit near log10(2).
 #![allow(

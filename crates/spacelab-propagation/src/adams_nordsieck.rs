@@ -25,6 +25,25 @@
 //! multiply (the operation an LSODE-style variable-step driver leans on), and whose scaled top
 //! component `(hᵠ/q!) y⁽ᵠ⁾` is the natural local-error estimate. The startup vector comes from the
 //! exact Taylor jets of [`crate::taylor`], so the method runs at full order from the first step.
+//!
+//! # Example
+//!
+//! `y' = −y`, `y(0) = 1` has the closed form `e^{−t}`; a hundred order-5 steps reach `e^{−1}`.
+//!
+//! ```
+//! use spacelab_autodiff::Scalar;
+//! use spacelab_propagation::adams_nordsieck::integrate_adams_nordsieck;
+//! use spacelab_propagation::variational::ScalarSystem;
+//!
+//! struct Decay;
+//! impl ScalarSystem<1> for Decay {
+//!     fn eval<S: Scalar>(&self, _t: S, y: &[S; 1]) -> [S; 1] {
+//!         [-y[0]]
+//!     }
+//! }
+//! let y = integrate_adams_nordsieck(&Decay, 0.0, &[1.0], 1.0, 0.01).unwrap();
+//! assert!((y[0] - (-1.0_f64).exp()).abs() < 1e-11);
+//! ```
 
 // Full-precision l-vector literals; the loops index Nordsieck components.
 #![allow(

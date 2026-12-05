@@ -32,6 +32,26 @@
 //! [symplectic](crate::symplectic) and [Gauss–Jackson](crate::gj) methods; a velocity-dependent
 //! force would additionally need the velocity predicted at each substep (REBOUND does this; it is
 //! omitted here for clarity). The predictor/corrector and step control otherwise follow REBOUND.
+//!
+//! # Example
+//!
+//! A circular Kepler orbit with `μ = 1`, `r = 1` has period `2π√(r³/μ) = 2π`: after one period the
+//! state returns to its start.
+//!
+//! ```
+//! use core::f64::consts::TAU;
+//! use spacelab_propagation::driver::DEFAULT_MAX_STEPS;
+//! use spacelab_propagation::ias15::integrate_ias15;
+//!
+//! let gravity = |r: &[f64; 3]| {
+//!     let r3 = (r[0] * r[0] + r[1] * r[1] + r[2] * r[2]).powf(1.5);
+//!     [-r[0] / r3, -r[1] / r3, -r[2] / r3]
+//! };
+//! let (r0, v0) = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+//! let (r, v) = integrate_ias15(&gravity, &r0, &v0, 0.0, TAU, 0.1, DEFAULT_MAX_STEPS).unwrap();
+//! assert!((r[0] - 1.0).abs() < 1e-12 && r[1].abs() < 1e-12);
+//! assert!(v[0].abs() < 1e-12 && (v[1] - 1.0).abs() < 1e-12);
+//! ```
 
 // The node/conversion literals are full precision; the step arithmetic casts small counts.
 #![allow(

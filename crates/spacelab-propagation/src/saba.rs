@@ -17,6 +17,23 @@
 //! (both sum to 1; SABA₂'s `c = (½ ∓ 1/(2√3), 1/√3)` closed form checked). The drift is the exact
 //! universal-variable Kepler advance shared with WHFast; the kick applies the perturbing acceleration
 //! as a velocity impulse.
+//!
+//! # Example
+//!
+//! With no perturbation only the exact Kepler drift acts, so SABA₂ closes an `e = 0.5` orbit
+//! (`μ = 1`, `a = 1`, period `2π√(a³/μ) = 2π`) after one period whatever the step.
+//!
+//! ```
+//! use core::f64::consts::TAU;
+//! use spacelab_propagation::forces::PointMass;
+//! use spacelab_propagation::saba::integrate_saba2;
+//!
+//! let none = PointMass { mu: 0.0 }; // a zero perturbation
+//! let (r0, v0) = ([0.5, 0.0, 0.0], [0.0, 3.0_f64.sqrt(), 0.0]); // periapsis: v² = μ(1+e)/(a(1−e))
+//! let (r, v) = integrate_saba2(1.0, &none, &r0, &v0, 0.0, TAU, TAU / 7.0).unwrap();
+//! assert!((r[0] - r0[0]).abs() < 1e-12 && r[1].abs() < 1e-12);
+//! assert!(v[0].abs() < 1e-12 && (v[1] - v0[1]).abs() < 1e-12);
+//! ```
 
 // The Gauss–Legendre coefficients are full-precision literals; the step count casts a small integer.
 #![allow(

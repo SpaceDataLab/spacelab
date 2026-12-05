@@ -18,6 +18,23 @@
 //! are the exact rationals of the reference method (Sandu 2019 / SUNDIALS `ARKODE_MRI_GARK_ERK33a`);
 //! `derivations/mri_gark_order.mac` checks internal consistency (`Γ⁰·1 = Δc`, `Γ¹·1 = 0`) and the
 //! order-3 coupling condition. The inner fast solve here is the classical RK4 with `m` sub-steps.
+//!
+//! # Example
+//!
+//! A fast rotation (rate 10) plus a slow decay (rate ½) commute, so the solution from `(1, 0)` is
+//! the closed form `e^{−t/2} (cos 10t, −sin 10t)`. The slow part takes macro-steps of `0.01`, the
+//! fast part ten RK4 sub-steps per stage.
+//!
+//! ```
+//! use spacelab_propagation::mri::integrate_mri;
+//!
+//! let fast = |_t: f64, y: &[f64; 2]| [10.0 * y[1], -10.0 * y[0]];
+//! let slow = |_t: f64, y: &[f64; 2]| [-0.5 * y[0], -0.5 * y[1]];
+//! let y = integrate_mri(&fast, &slow, 0.0, &[1.0, 0.0], 1.0, 0.01, 10).unwrap();
+//! let decay = (-0.5_f64).exp();
+//! assert!((y[0] - decay * 10.0_f64.cos()).abs() < 1e-5);
+//! assert!((y[1] + decay * 10.0_f64.sin()).abs() < 1e-5);
+//! ```
 
 #![allow(
     clippy::needless_range_loop,

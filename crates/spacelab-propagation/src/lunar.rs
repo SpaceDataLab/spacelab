@@ -38,6 +38,34 @@
 //! rotation on each axis, the composition is orthogonal with determinant 1, and its transpose is the
 //! kernel's "inverse" sequence. It also rederives each number quoted here and in
 //! `docs/verification.md` §2.1 from the three angles.
+//!
+//! # Example
+//!
+//! The mean-Earth → principal-axis matrix is a rotation (`M Mᵀ = I`, `det M = +1`), its inverse is
+//! the transpose, and — all three angles being under 80″ — it is within `4e-4` of the identity but
+//! not the identity.
+//!
+//! ```
+//! use spacelab_propagation::lunar::{me_to_pa, pa_to_me};
+//!
+//! let (m, back) = (me_to_pa(), pa_to_me());
+//! let mut off_diagonal: f64 = 0.0;
+//! for i in 0..3 {
+//!     for j in 0..3 {
+//!         let mmt: f64 = (0..3).map(|k| m[i][k] * m[j][k]).sum();
+//!         assert!((mmt - if i == j { 1.0 } else { 0.0 }).abs() < 1e-15);
+//!         assert_eq!(back[i][j], m[j][i]);
+//!         if i != j {
+//!             off_diagonal = off_diagonal.max(m[i][j].abs());
+//!         }
+//!     }
+//! }
+//! assert!(off_diagonal > 1e-4 && off_diagonal < 4e-4);
+//! let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
+//!     - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+//!     + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+//! assert!((det - 1.0).abs() < 1e-15);
+//! ```
 
 use alloc::vec::Vec;
 

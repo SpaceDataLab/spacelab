@@ -24,6 +24,29 @@
 //! `derivations/harris_priester_law.gp`'s evaluation of the law from its definition, and
 //! `the_night_side_scale_height_is_the_bracket_s_own` (G3). Orekit 13.1.7's
 //! `HarrisPriester.getDensity` is a comparator, `density_distance_to_orekit`, parked for the benchmark.
+//!
+//! # Example
+//!
+//! At the 400 km node of Montenbruck & Gill Table 3.8 (`ρ_min = 2.249e-12`,
+//! `ρ_max = 7.492e-12` kg/m³), with the Sun on `+x`: the bulge apex, 30° east of the Sun, has
+//! `ψ = 0` and reads `ρ_max`; its antipode has `cos(ψ/2) = 0` and reads `ρ_min`; 90° from the apex,
+//! `cos⁴(45°) = 1/4` of the way from one to the other.
+//!
+//! ```
+//! use core::f64::consts::FRAC_PI_6;
+//! use spacelab_propagation::harris_priester::{HarrisPriester, harris_priester};
+//!
+//! let a = 6_378_137.0; // WGS 84 equatorial radius, m; a sphere, so the altitude is |r| − a
+//! let model = HarrisPriester { equatorial_radius: a, flattening: 0.0, n: 4.0 };
+//! let (r, sun) = (a + 400.0e3, [1.5e11, 0.0, 0.0]);
+//! let apex = [r * FRAC_PI_6.cos(), r * FRAC_PI_6.sin(), 0.0];
+//! let (rho_min, rho_max) = (2.249e-12, 7.492e-12);
+//! let rho = |pos: [f64; 3]| harris_priester(sun, pos, &model);
+//! assert!((rho(apex) / rho_max - 1.0).abs() < 1e-9);
+//! assert!((rho([-apex[0], -apex[1], 0.0]) / rho_min - 1.0).abs() < 1e-9);
+//! let quarter = rho_min + 0.25 * (rho_max - rho_min);
+//! assert!((rho([-apex[1], apex[0], 0.0]) / quarter - 1.0).abs() < 1e-9);
+//! ```
 
 #![allow(
     clippy::excessive_precision,

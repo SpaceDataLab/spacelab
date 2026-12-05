@@ -8,6 +8,30 @@
 //!
 //! The result is a [`Trajectory`]: every accepted step's dense interpolant, so the state at any `t`
 //! in `[t0, t1]` is available without re-integrating — what [`spacelab_coverage::find_events`] needs.
+//!
+//! # Example
+//!
+//! An adaptive DOPRI5 run over one period of a circular Kepler orbit (`μ = 1`, `r = 1`, period
+//! `2π√(r³/μ) = 2π`): the orbit closes, and the dense output at half a period is the antipode.
+//!
+//! ```
+//! use core::f64::consts::{PI, TAU};
+//! use spacelab_propagation::driver::{Controls, integrate_dopri5};
+//! use spacelab_propagation::{DynamicalSystem, Tolerance};
+//!
+//! struct Kepler;
+//! impl DynamicalSystem<4> for Kepler {
+//!     fn derivative(&self, _t: f64, y: &[f64; 4], dydt: &mut [f64; 4]) {
+//!         let r3 = (y[0] * y[0] + y[1] * y[1]).powf(1.5);
+//!         *dydt = [y[2], y[3], -y[0] / r3, -y[1] / r3];
+//!     }
+//! }
+//! let controls = Controls::new(Tolerance::new(1e-12, 1e-12), 1e-9);
+//! let traj = integrate_dopri5(&Kepler, 0.0, &[1.0, 0.0, 0.0, 1.0], TAU, 0.1, controls).unwrap();
+//! let (end, half) = (traj.final_state(), traj.eval(PI));
+//! assert!((end[0] - 1.0).abs() < 1e-9 && end[1].abs() < 1e-9);
+//! assert!((half[0] + 1.0).abs() < 1e-9 && half[1].abs() < 1e-9);
+//! ```
 
 // The integrator signatures carry the full IVP (sys, span, y0, h0) plus the controller's limits,
 // which travel together as [`Controls`]. Dense-output loops index by component.

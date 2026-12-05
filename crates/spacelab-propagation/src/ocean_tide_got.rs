@@ -14,6 +14,23 @@
 //! because their conversion is not Eq. 6.21.
 //!
 //! The 10^-11 unit is [`SCALE`], applied at use. Regenerate, never hand-edit.
+//!
+//! # Example
+//!
+//! These are this repository's own analysis, not a transcription, so the example checks the table's
+//! shape: 31 waves in ascending Doodson order, each carrying every `(n, m)` with `0 ≤ m ≤ n` for
+//! `n = 2..=6` once and in order — the 25 cells of the degree-6 analysis.
+//!
+//! ```
+//! use spacelab_propagation::ocean_tide_got::GOT_WAVES;
+//!
+//! let cells: Vec<(u8, u8)> = (2..=6).flat_map(|n| (0..=n).map(move |m| (n, m))).collect();
+//! assert_eq!((GOT_WAVES.len(), cells.len()), (31, 25));
+//! assert!(GOT_WAVES.windows(2).all(|w| w[0].doodson < w[1].doodson));
+//! for wave in GOT_WAVES {
+//!     assert!(wave.coeffs.iter().map(|c| (c.0, c.1)).eq(cells.iter().copied()));
+//! }
+//! ```
 
 // Computed coefficients carry many significant digits and several share leading ones, and the docs
 // spell the model names (GOT5.5, FES2014b, MS4) the way the conventions do.

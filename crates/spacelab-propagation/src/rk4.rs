@@ -10,6 +10,25 @@
 //! (re-checked by `derivations/rk4_order.gp` with an independent tree enumeration); the module test
 //! `the_shipped_step_meets_every_order_condition_through_four` (G1) reads every one of those
 //! conditions off the shipped step through its tree system.
+//!
+//! # Example
+//!
+//! `y' = −y`, `y(0) = 1` has the closed form `y(t) = e^{−t}`. At `h = 0.01` RK4's global error is
+//! `n·h⁵/120·e^{−1} ≈ 3e-11` (its amplification factor is the degree-4 Taylor polynomial of `e^{−h}`).
+//!
+//! ```
+//! use spacelab_propagation::DynamicalSystem;
+//! use spacelab_propagation::rk4::rk4_integrate;
+//!
+//! struct Decay;
+//! impl DynamicalSystem<1> for Decay {
+//!     fn derivative(&self, _t: f64, y: &[f64; 1], dydt: &mut [f64; 1]) {
+//!         dydt[0] = -y[0];
+//!     }
+//! }
+//! let y = rk4_integrate(&Decay, 0.0, &[1.0], 1.0, 100);
+//! assert!((y[0] - (-1.0_f64).exp()).abs() < 1e-10);
+//! ```
 
 use crate::DynamicalSystem;
 

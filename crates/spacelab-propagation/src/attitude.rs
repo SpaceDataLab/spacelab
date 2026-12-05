@@ -25,6 +25,31 @@
 //! The free rigid body's angular velocity obeys Euler's equations `I ω̇ = (Iω) × ω`, integrated by
 //! the classical RK4 alongside; the two invariants — the angular-momentum magnitude `|Iω|` and the
 //! kinetic energy `½ ω·Iω` — are conserved to the method's order, and `R` stays orthogonal exactly.
+//!
+//! # Example
+//!
+//! A free asymmetric rigid body conserves its kinetic energy `½ ω·Iω` and the magnitude of its
+//! angular momentum `|Iω|` (to RK4's order over a thousand steps), and `R` stays on `SO(3)`
+//! (`RᵀR = I` to rounding).
+//!
+//! ```
+//! use spacelab_propagation::attitude::integrate_attitude;
+//!
+//! let inertia = [1.0, 2.0, 3.0];
+//! let w0 = [0.3, 1.0, 0.2];
+//! let eye = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+//! let (r, w) = integrate_attitude(&eye, w0, inertia, 0.01, 1000);
+//! let energy = |w: [f64; 3]| (0..3).map(|k| inertia[k] * w[k] * w[k]).sum::<f64>();
+//! let momentum = |w: [f64; 3]| (0..3).map(|k| (inertia[k] * w[k]).powi(2)).sum::<f64>();
+//! assert!((energy(w) / energy(w0) - 1.0).abs() < 1e-10);
+//! assert!((momentum(w) / momentum(w0) - 1.0).abs() < 1e-10);
+//! for i in 0..3 {
+//!     for j in 0..3 {
+//!         let rtr: f64 = (0..3).map(|k| r[k][i] * r[k][j]).sum();
+//!         assert!((rtr - if i == j { 1.0 } else { 0.0 }).abs() < 1e-13);
+//!     }
+//! }
+//! ```
 
 #![allow(clippy::needless_range_loop, clippy::many_single_char_names)]
 

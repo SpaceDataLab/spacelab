@@ -1,4 +1,19 @@
 //! Error tolerance and the scaled error norm that drives step acceptance.
+//!
+//! # Example
+//!
+//! The denominator is `atol + rtol · max(|y|, |y_next|)`, and an error equal to it in every
+//! component has RMS norm exactly 1 — the acceptance boundary.
+//!
+//! ```
+//! use spacelab_propagation::Tolerance;
+//!
+//! let tol = Tolerance::new(1e-6, 1e-3);
+//! assert_eq!(tol.scale(-1.0, 2.0), 1e-6 + 1e-3 * 2.0);
+//! let (y, y_next) = ([1.0, -4.0], [2.0, 0.5]);
+//! let err = [tol.scale(1.0, 2.0), tol.scale(-4.0, 0.5)];
+//! assert_eq!(tol.error_norm(&y, &y_next, &err), 1.0);
+//! ```
 
 /// Absolute and relative tolerance for the scaled error norm.
 ///

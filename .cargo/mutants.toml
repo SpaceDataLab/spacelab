@@ -887,9 +887,9 @@ exclude_re = [
     # `at_zero_tide_argument_step2_is_the_amplitude_columns`, which drives every argument to zero and
     # asserts that ΔS̄22 vanishes identically there — the same assertion that records why the three
     # below cannot be reached. Re-open all three if Table 6.5c ever gains an out-of-phase amplitude.
-    "solid_tide\\.rs:89:23: replace - with \\+ in step2_corrections",
-    "solid_tide\\.rs:90:24: replace - with \\+ in step2_corrections",
-    "solid_tide\\.rs:90:29: replace \\* with / in step2_corrections",
+    "solid_tide\\.rs:107:23: replace - with \\+ in step2_corrections",
+    "solid_tide\\.rs:108:24: replace - with \\+ in step2_corrections",
+    "solid_tide\\.rs:108:29: replace \\* with / in step2_corrections",
 
     # --- crates/spacelab-propagation/src/geopotential.rs ---
     # --- Every measurement below is over `embedded(4 | 70 | 120)` at four points, off-axis and
@@ -900,7 +900,7 @@ exclude_re = [
     # recursion still runs to `degree + 1 ≤ 121`, so every read is of the same value at the same
     # index. All 72 doubles bit-identical. `- 2` is caught: 118 < 121 and the recursion indexes off
     # the end. This costs 3.9× the memory and nothing else, which no assertion here can see.
-    "geopotential\\.rs:55:31: replace \\+ with \\*",
+    "geopotential\\.rs:79:31: replace \\+ with \\*",
 
     # `boxed_zeros`'s body replaced by `Box::new([[0.0; DIM]; DIM])` — the expression the comment
     # above it exists to refuse. Value-identical: all 72 doubles bit-identical, because both produce
@@ -909,15 +909,15 @@ exclude_re = [
     # segfaulted a CPython 3.14 propagation, and it was fixed by exactly this function. A test that
     # could see it would have to pin a thread stack size small enough to overflow in debug and not
     # in release, which is a property of the build, not of the code.
-    "geopotential\\.rs:85:5: replace boxed_zeros -> Box<\\[\\[f64; DIM\\]; DIM\\]> with Box::new\\(\\[\\[0.0; DIM\\]; DIM\\]\\)",
+    "geopotential\\.rs:109:5: replace boxed_zeros -> Box<\\[\\[f64; DIM\\]; DIM\\]> with Box::new\\(\\[\\[0.0; DIM\\]; DIM\\]\\)",
 
     # `if m == 0 || n > m` in `precompute`, the guard on `rec_a[n][m]`, with `==` tied to `!=` and
     # `>` to `>=`. Both admit exactly one extra cell, the diagonal `rec_a[n][n]`, whose formula
     # divides by `(n − m) = 0` and stores `+∞` where the baseline leaves `0.0`. Provable, not
     # measured: `rec_a` is read in exactly two places in `geo_row`, at `[n][0]` and at `[n][m]` for
     # `m in 1..n`, so index `[n][n]` is written and never read. (Measured anyway: bit-identical.)
-    "geopotential\\.rs:144:22: replace == with != in GeoPotential::precompute",
-    "geopotential\\.rs:144:32: replace > with >= in GeoPotential::precompute",
+    "geopotential\\.rs:168:22: replace == with != in GeoPotential::precompute",
+    "geopotential\\.rs:168:32: replace > with >= in GeoPotential::precompute",
 
     # `while m + 4 <= n + 1`, the SIMD block condition in `acceleration_simd`, with either `+` tied
     # to `*`. Neither changes what is summed — only where the four-wide loop stops and the scalar
@@ -929,8 +929,8 @@ exclude_re = [
     # 4.5e-15 the two paths already differ by, all of it under the 1e-12 that
     # `simd_matches_scalar_within_tolerance` asserts. These are performance mutants: they make the
     # loop slower and leave the answer where it was.
-    "crates/spacelab-propagation/src/geopotential\\.rs:412:21: replace \\+ with \\* in GeoPotential::acceleration_simd",
-    "crates/spacelab-propagation/src/geopotential\\.rs:412:30: replace \\+ with \\* in GeoPotential::acceleration_simd",
+    "crates/spacelab-propagation/src/geopotential\\.rs:436:21: replace \\+ with \\* in GeoPotential::acceleration_simd",
+    "crates/spacelab-propagation/src/geopotential\\.rs:436:30: replace \\+ with \\* in GeoPotential::acceleration_simd",
 
     # --- crates/spacelab-propagation/src/drag_coefficient.rs ---
     # `kummer_h`'s two stopping tests and `kronrod`'s acceptance test, each moved by a factor no
@@ -941,18 +941,18 @@ exclude_re = [
     # `>` → `>=` differs only when the term equals that bound exactly; `ε·1e-2` → `ε/1e-2` stops
     # it at `100ε` instead, and past `k > q` the ratio of successive terms is below `q/k < 1` and
     # falls, so the remainder after a term of `100ε` is below one ulp of a sum ≥ 1.
-    "crates/spacelab-propagation/src/drag_coefficient\\.rs:261:30: replace > with >= in kummer_h",
-    "crates/spacelab-propagation/src/drag_coefficient\\.rs:261:54: replace \\* with / in kummer_h",
+    "crates/spacelab-propagation/src/drag_coefficient\\.rs:280:30: replace > with >= in kummer_h",
+    "crates/spacelab-propagation/src/drag_coefficient\\.rs:280:54: replace \\* with / in kummer_h",
     # The asymptotic series breaks at its smallest term or below `ε/100` of the sum. `||` → `&&`
     # keeps adding terms below that bound until the smallest one, each under `ε/100` of a sum
     # ≥ 1 (q ≥ 60): no ulp moves. `ε·1e-2` → `ε/1e-2` stops at `100ε`, where the next term is
     # already below `1/(4q)` of it: under 1e-16.
-    "crates/spacelab-propagation/src/drag_coefficient\\.rs:271:41: replace \\|\\| with && in kummer_h",
-    "crates/spacelab-propagation/src/drag_coefficient\\.rs:271:80: replace \\* with / in kummer_h",
+    "crates/spacelab-propagation/src/drag_coefficient\\.rs:290:41: replace \\|\\| with && in kummer_h",
+    "crates/spacelab-propagation/src/drag_coefficient\\.rs:290:80: replace \\* with / in kummer_h",
     # `kronrod` accepts a panel when K15 and G7 agree to `1e-13` relative. `1e-13·|K15|` →
     # `1e-13/|K15|` loosens that for `|K15| < 1`, but the agreement bounds G7's error, not K15's:
     # on these smooth integrands K15 is exact to rounding long before G7 meets either bound.
-    "crates/spacelab-propagation/src/drag_coefficient\\.rs:304:36: replace \\* with / in kronrod",
+    "crates/spacelab-propagation/src/drag_coefficient\\.rs:323:36: replace \\* with / in kronrod",
 
     # --- crates/spacelab-propagation/src/spacecraft.rs ---
 
@@ -969,10 +969,10 @@ exclude_re = [
     # `sentman_drag_acceleration` is *not* on this list for the same tie: Sentman's `c_p` is
     # nonzero at grazing incidence (the thermal back-flux term survives `γ = 0`), so admitting an
     # edge-on facet there does move the answer, and that mutant is caught.
-    "crates/spacelab-propagation/src/spacecraft\\.rs:337:48: replace > with >= in BoxWing<P>::for_each_drag_facet",
-    "crates/spacelab-propagation/src/spacecraft\\.rs:341:26: replace < with <= in BoxWing<P>::for_each_drag_facet",
-    "crates/spacelab-propagation/src/spacecraft\\.rs:493:48: replace > with >= in BoxWing<P>::for_each_srp_facet",
-    "crates/spacelab-propagation/src/spacecraft\\.rs:497:26: replace < with <= in BoxWing<P>::for_each_srp_facet",
+    "crates/spacelab-propagation/src/spacecraft\\.rs:353:48: replace > with >= in BoxWing<P>::for_each_drag_facet",
+    "crates/spacelab-propagation/src/spacecraft\\.rs:357:26: replace < with <= in BoxWing<P>::for_each_drag_facet",
+    "crates/spacelab-propagation/src/spacecraft\\.rs:509:48: replace > with >= in BoxWing<P>::for_each_srp_facet",
+    "crates/spacelab-propagation/src/spacecraft\\.rs:513:26: replace < with <= in BoxWing<P>::for_each_srp_facet",
 
     # `if f.value() < HIPPARCHUS_EPSILON` in the Sun-pointing panel normal, tied to `<=`. Provably
     # unreachable, not measured: `f = 1 − d²` for a unit Sun direction and a unit axis, so `d ∈
@@ -980,28 +980,28 @@ exclude_re = [
     # at most `1 − 2⁻⁵²`, so `f ≥ 2⁻⁵²`. The reachable set is `{0} ∪ [2⁻⁵², ∞)` and the threshold is
     # `2⁻⁵³`, which lies strictly between: no input can put `f` *on* the boundary, so `<` and `<=`
     # agree everywhere. `< → ==` is caught — it turns the fallback off entirely.
-    "spacecraft\\.rs:175:30: replace < with <= in Facet::unit_normal",
+    "spacecraft\\.rs:191:30: replace < with <= in Facet::unit_normal",
 
     # The double-sided flip `d > 0` in `gas_surface_drag_acceleration`, tied to `>=`. Unlike the
     # windward gate on the line below it — which *is* caught, because `c_p` is nonzero at grazing
     # incidence under every surface model — the flip is invisible at the tie. At `d == 0` the mutant negates the normal and
     # sets `d = −0.0`; the gate `d.value() < 0.0` is false for `−0.0` exactly as it was for `+0.0`,
     # so the facet is skipped either way and neither `normal` nor `d` is read again.
-    "crates/spacelab-propagation/src/spacecraft\\.rs:413:48: replace > with >= in BoxWing<P>::gas_surface_drag_acceleration",
+    "crates/spacelab-propagation/src/spacecraft\\.rs:429:48: replace > with >= in BoxWing<P>::gas_surface_drag_acceleration",
 
     # `if sin_delta > 1.0e-9` — the shear gate — tied to `>=`. Provably unreachable, the same
     # reachable-set argument as `Facet::unit_normal` above. `sin_delta = sqrt(max(1 − γ², 0))` with
     # `γ = −d` for a unit normal and a unit flow direction, so `1 − γ²` is either exactly `0` or at
     # least `2⁻⁵²`, and `sqrt` is exact on both: `sin_delta ∈ {0} ∪ [2⁻²⁶, 1]`. The threshold `1e-9`
     # sits strictly between `0` and `2⁻²⁶ = 1.49e-8`, so no input lands on the boundary.
-    "crates/spacelab-propagation/src/spacecraft\\.rs:436:30: replace > with >= in BoxWing<P>::gas_surface_drag_acceleration",
+    "crates/spacelab-propagation/src/spacecraft\\.rs:452:30: replace > with >= in BoxWing<P>::gas_surface_drag_acceleration",
 
     # `along < 0.0` — the anti-sunward half of the cylindrical shadow — tied to `<=`. Reachable only
     # for a satellite *inside* the Earth: the two disagree at `along == 0.0`, and there the second
     # half of the conjunction reads `perp² = ‖sat‖² − 0 < R²`, i.e. `‖sat‖ < R`. The companion
     # `perp² < R²` tie is *not* on this list — it is reachable, and
     # `a_satellite_exactly_on_the_shadow_cylinder_is_lit` constructs it exactly.
-    "crates/spacelab-propagation/src/spacecraft\\.rs:713:27: replace < with <= in <impl Acceleration for PanelSrp<M, R, E>>::acceleration",
+    "crates/spacelab-propagation/src/spacecraft\\.rs:729:27: replace < with <= in <impl Acceleration for PanelSrp<M, R, E>>::acceleration",
 
     # --- crates/spacelab-propagation/src/earth_radiation.rs ---
 
@@ -1013,14 +1013,14 @@ exclude_re = [
     # `π/2` is not an f64. The sibling `*` mutants are *not* on this list: `C2 / sin φ` is `0/0` at
     # `φ = 0`, and `the_season_is_finite_at_its_own_reference_epoch` evaluates exactly there.
     # Re-open both if Knocke's coefficients ever gain a sine amplitude.
-    "crates/spacelab-propagation/src/earth_radiation\\.rs:237:35: replace \\+ with - in KnockeEarthRadiation<M, R, E>::grid_sum",
-    "crates/spacelab-propagation/src/earth_radiation\\.rs:238:35: replace \\+ with - in KnockeEarthRadiation<M, R, E>::grid_sum",
+    "crates/spacelab-propagation/src/earth_radiation\\.rs:272:35: replace \\+ with - in KnockeEarthRadiation<M, R, E>::grid_sum",
+    "crates/spacelab-propagation/src/earth_radiation\\.rs:273:35: replace \\+ with - in KnockeEarthRadiation<M, R, E>::grid_sum",
 
     # `if cos_sun.value() > 0.0` — the daylit gate on the albedo — tied to `>=`. Differs only at the
     # terminator, `cos θ☉` exactly zero, and there the two agree anyway: `albedo` is read in exactly
     # one place, `albedo · Φ · cos_sun`, so admitting the element multiplies the coefficient by zero
     # and adds nothing. Provable, not measured.
-    "crates/spacelab-propagation/src/earth_radiation\\.rs:580:37: replace > with >= in knocke_exitance",
+    "crates/spacelab-propagation/src/earth_radiation\\.rs:615:37: replace > with >= in knocke_exitance",
 
     # The crown walk's counted limit — the `crowns_left` guard, its decrement, and the subtraction
     # inside `step_bound` that sizes it. Four mutants, one argument. (There were seven until Ф17.F
@@ -1045,10 +1045,10 @@ exclude_re = [
     # the counted limit buys termination in ℕ, not termination in time. Re-open all four the day
     # `AngularResolution` gains a floor that makes the worst-case grid payable, because then the
     # counter becomes reachable and each of these becomes a live wrong answer.
-    "crates/spacelab-propagation/src/earth_radiation\\.rs:289:53: replace > with >= in walk",
-    "crates/spacelab-propagation/src/earth_radiation\\.rs:290:21: replace -= with /= in walk",
-    "crates/spacelab-propagation/src/earth_radiation\\.rs:290:21: replace -= with \\+= in walk",
-    "crates/spacelab-propagation/src/earth_radiation\\.rs:521:24: replace - with \\+ in step_bound",
+    "crates/spacelab-propagation/src/earth_radiation\\.rs:324:53: replace > with >= in walk",
+    "crates/spacelab-propagation/src/earth_radiation\\.rs:325:21: replace -= with /= in walk",
+    "crates/spacelab-propagation/src/earth_radiation\\.rs:325:21: replace -= with \\+= in walk",
+    "crates/spacelab-propagation/src/earth_radiation\\.rs:556:24: replace - with \\+ in step_bound",
 
     # The crowns' colatitudes negated, `lower + Δ` tied to `lower − Δ`. Provably bit-identical: every
     # use of a colatitude is even in it. `Edge::at` reads it through `sin²(θ/2)` and `cos θ`, and the
@@ -1056,7 +1056,7 @@ exclude_re = [
     # libm's `sin` is odd and its `cos` even to the bit (the reduction modulo π/2 rounds to nearest,
     # symmetric in sign, and the kernels are odd and even polynomials), so the walk over −θ is the
     # walk over θ.
-    "crates/spacelab-propagation/src/earth_radiation\\.rs:291:27: replace \\+ with - in walk",
+    "crates/spacelab-propagation/src/earth_radiation\\.rs:326:27: replace \\+ with - in walk",
 
     # The rim's gate `height > 0`, tied to `>=`. Differs only on a rim exactly on the horizon, where
     # `r cos θ` rounds to `R`. The mutant then keeps the rim as the crown's outer edge with the chord
@@ -1064,7 +1064,7 @@ exclude_re = [
     # edge — `the_horizon_edge_is_the_edge_at_the_horizon` holds `s`, `rise` and `height` to 1e-14 —
     # and `D = s₂ − s₁ = h₁` there, so they differ by rounding, on one input of measure zero. The walk
     # stops after either, its inner height being zero.
-    "crates/spacelab-propagation/src/earth_radiation\\.rs:293:52: replace > with >= in walk",
+    "crates/spacelab-propagation/src/earth_radiation\\.rs:328:52: replace > with >= in walk",
 
     # The sectors' azimuth phase: the start `0.5 · step` tied to `0.5 + step`, and the step's `+=`
     # tied to `-=`. Two mutants, one argument: the phase is a free choice of the grid. `east` is any
@@ -1076,15 +1076,15 @@ exclude_re = [
     # error. No closed form prefers one phase. The sibling `0.5 / step` is caught, by rounding rather
     # than by the mathematics: it starts the sectors at n/4π rad, and at n = 2000 the sines and
     # cosines of arguments near 160 miss the linear exitance by 3.7e-12.
-    "crates/spacelab-propagation/src/earth_radiation\\.rs:312:31: replace \\* with \\+ in walk",
-    "crates/spacelab-propagation/src/earth_radiation\\.rs:335:21: replace \\+= with -= in walk",
+    "crates/spacelab-propagation/src/earth_radiation\\.rs:347:31: replace \\* with \\+ in walk",
+    "crates/spacelab-propagation/src/earth_radiation\\.rs:370:21: replace \\+= with -= in walk",
 
     # The crown's branch `D < s₁`, tied to `<=`. At `D = s₁` exactly the mutant takes the quadrature
     # and the original the closed forms, and both are accurate there: the closed forms' cancellation
     # is of order `(s₁/D)²`, here 1, and the 12-point rule's error term is `(3 + √8)⁻²⁴ = 4e-19`. They
     # differ by rounding, on one input of measure zero. The `==` sibling, which sends every thin crown
     # to the closed forms, is caught by `a_thin_crown_keeps_its_digits`.
-    "crates/spacelab-propagation/src/earth_radiation\\.rs:420:22: replace < with <= in crown_moments",
+    "crates/spacelab-propagation/src/earth_radiation\\.rs:455:22: replace < with <= in crown_moments",
 
     # --- crates/spacelab-propagation/src/space_weather.rs ---
 
@@ -1105,7 +1105,7 @@ exclude_re = [
     # `the_parser_serves_the_narrowest_row_it_can_read_and_skips_anything_shorter`: `< 28` is the
     # actual bounds proof for the reads at f[27] and f[20], and `== 28` would admit short rows and
     # index straight past the end.
-    "space_weather\\.rs:128:28: replace \\|\\| with && in parse_space_weather",
+    "space_weather\\.rs:144:28: replace \\|\\| with && in parse_space_weather",
 
     # `line.is_empty() || line.starts_with('#')` in `parse_solfsmy` is the same shape and the same
     # argument. `&&` is unsatisfiable — the empty string does not start with `#` — so both classes
@@ -1120,7 +1120,7 @@ exclude_re = [
     # it are real gaps and are killed by
     # `the_set_index_parsers_reject_every_shape_of_line_that_is_not_a_row`: `< 11` is the bounds
     # proof for `t[10]`, `<= 11` drops the narrowest legal row, and `== 11` admits short ones.
-    "space_weather\\.rs:794:28: replace \\|\\| with && in parse_solfsmy",
+    "space_weather\\.rs:810:28: replace \\|\\| with && in parse_solfsmy",
 
     # `parse_hpo`'s guard is the third instance of the same shape, and the argument closes the same
     # way. `&&` is unsatisfiable -- the empty string does not start with `#` -- so both classes fall
@@ -1134,7 +1134,7 @@ exclude_re = [
     # Identical `Vec` on every input. The width guard below it is the real bounds proof and is
     # killed by `parse_hpo_keeps_the_row_it_can_use_and_drops_every_shape_that_is_not_data`, whose
     # fixture text carries a nine-field row: `< 9` keeps it and `<= 9` drops it.
-    "space_weather\\.rs:569:28: replace \\|\\| with && in parse_hpo",
+    "space_weather\\.rs:585:28: replace \\|\\| with && in parse_hpo",
 
     # `extend_forecast`'s `horizon = through + FLUX_WINDOW / 2` with `/` -> `*` synthesises to
     # `through + 162` instead of `through + 40`. Every returned day `i <= through` reads only its
@@ -1143,7 +1143,7 @@ exclude_re = [
     # last measured day, recurrence the day 27 earlier), so those values are the same under either
     # horizon. The days past `through` carry only a flux, so no `?` sees the horizon. Identical
     # `Vec` on every input; the mutant only synthesises 122 days more.
-    "space_weather\\.rs:471:41: replace / with \\* in extend_forecast",
+    "space_weather\\.rs:487:41: replace / with \\* in extend_forecast",
 
     # --- crates/spacelab-propagation/src/time_variable_gravity.rs ---
     # --- Three floating tolerance ties, each unreachable on the binary grid its operands live on.
@@ -1158,12 +1158,12 @@ exclude_re = [
     # `EPOCH_TOL` is not one — an odd multiple of 2⁻⁷² cannot be a multiple of 2⁻⁵². The `==` mutant
     # at the same site is a real gap, not an equivalence, and is killed by
     # `a_trend_binds_to_the_segment_sharing_its_epoch_whatever_the_line_order`.
-    "time_variable_gravity\\.rs:292:65: replace < with <= in parse_icgem_time_variable",
+    "time_variable_gravity\\.rs:308:65: replace < with <= in parse_icgem_time_variable",
 
     # `(t.t0_year − pt0).abs() < EPOCH_TOL`, the same epoch test for an `acos`/`asin` term, and
     # unreachable for the same reason: the other operand can only be a parsed epoch or
     # `REFERENCE_YEAR`, so it is never below 1 either.
-    "time_variable_gravity\\.rs:310:56: replace < with <= in parse_icgem_time_variable",
+    "time_variable_gravity\\.rs:326:56: replace < with <= in parse_icgem_time_variable",
 
     # `(t.period_years − period).abs() < 1e-9`, which keys a periodic term by its period, tied to
     # `<=`. Every f64 of magnitude ≥ 2⁻²⁹ is an integer multiple of 2⁻⁸¹, so any difference of two
@@ -1171,7 +1171,7 @@ exclude_re = [
     # 59 ms against the 0.5 yr shortest period any published field carries — so this is a proof
     # modulo the bound, not an unconditional one: a term whose period column is absent gets `0.0`,
     # and a file pairing it with a period of exactly 1e-9 yr would separate the two forms.
-    "time_variable_gravity\\.rs:309:57: replace < with <= in parse_icgem_time_variable",
+    "time_variable_gravity\\.rs:325:57: replace < with <= in parse_icgem_time_variable",
 
     # --- crates/spacelab-propagation/src/nrlmsise00/ ---
     #
@@ -1210,118 +1210,118 @@ exclude_re = [
     # `re + z2` with `z2 = ZN3[ZN3.len() - 1]`, which the shipped node table sets to exactly
     # `0.0`, so `re + z2` and `re - z2` are the same double. Pinned by
     # `the_node_tables_carry_the_invariants_the_equivalences_rest_on`.
-    "nrlmsise00/mod\\.rs:639:56: replace \\+ with - in densm",
+    "nrlmsise00/mod\\.rs:663:56: replace \\+ with - in densm",
     # `plg[2][6]` and `plg[2][7]`, the degree-6 and degree-7 associated Legendre functions of
     # order 2. The reference fills them and this port follows, but the only expression that
     # reads either is `p[78] * plg[2][7]`, and `p[78]` is `0.0` in every array — so the whole
     # chain is dead arithmetic. Kept rather than deleted because the fill is the reference's
     # recursion and a coefficient set that uses the term would need it back; the invariant that
     # makes it dead is asserted instead.
-    "nrlmsise00/mod\\.rs:804:25: replace \\* with \\+ in globe7",
-    "nrlmsise00/mod\\.rs:804:29: replace \\* with \\+ in globe7",
-    "nrlmsise00/mod\\.rs:804:43: replace - with \\+ in globe7",
-    "nrlmsise00/mod\\.rs:804:43: replace - with / in globe7",
-    "nrlmsise00/mod\\.rs:804:49: replace \\* with \\+ in globe7",
-    "nrlmsise00/mod\\.rs:804:49: replace \\* with / in globe7",
-    "nrlmsise00/mod\\.rs:804:64: replace / with % in globe7",
-    "nrlmsise00/mod\\.rs:804:64: replace / with \\* in globe7",
-    "nrlmsise00/mod\\.rs:805:25: replace \\* with \\+ in globe7",
-    "nrlmsise00/mod\\.rs:805:29: replace \\* with \\+ in globe7",
-    "nrlmsise00/mod\\.rs:805:29: replace \\* with / in globe7",
-    "nrlmsise00/mod\\.rs:805:43: replace - with \\+ in globe7",
-    "nrlmsise00/mod\\.rs:805:43: replace - with / in globe7",
-    "nrlmsise00/mod\\.rs:805:49: replace \\* with \\+ in globe7",
-    "nrlmsise00/mod\\.rs:805:64: replace / with % in globe7",
-    "nrlmsise00/mod\\.rs:805:64: replace / with \\* in globe7",
+    "nrlmsise00/mod\\.rs:828:25: replace \\* with \\+ in globe7",
+    "nrlmsise00/mod\\.rs:828:29: replace \\* with \\+ in globe7",
+    "nrlmsise00/mod\\.rs:828:43: replace - with \\+ in globe7",
+    "nrlmsise00/mod\\.rs:828:43: replace - with / in globe7",
+    "nrlmsise00/mod\\.rs:828:49: replace \\* with \\+ in globe7",
+    "nrlmsise00/mod\\.rs:828:49: replace \\* with / in globe7",
+    "nrlmsise00/mod\\.rs:828:64: replace / with % in globe7",
+    "nrlmsise00/mod\\.rs:828:64: replace / with \\* in globe7",
+    "nrlmsise00/mod\\.rs:829:25: replace \\* with \\+ in globe7",
+    "nrlmsise00/mod\\.rs:829:29: replace \\* with \\+ in globe7",
+    "nrlmsise00/mod\\.rs:829:29: replace \\* with / in globe7",
+    "nrlmsise00/mod\\.rs:829:43: replace - with \\+ in globe7",
+    "nrlmsise00/mod\\.rs:829:43: replace - with / in globe7",
+    "nrlmsise00/mod\\.rs:829:49: replace \\* with \\+ in globe7",
+    "nrlmsise00/mod\\.rs:829:64: replace / with % in globe7",
+    "nrlmsise00/mod\\.rs:829:64: replace / with \\* in globe7",
     # `p[22]` is `0.0` in all eleven arrays `globe7` is called with, so this term is `±0.0` and
     # the operator that combines it cannot be seen.
     # `the_node_tables_carry_the_invariants_the_equivalences_rest_on` pins the coefficient; a
     # table that gives it a value re-opens the mutant.
-    "nrlmsise00/mod\\.rs:836:53: replace \\+ with - in globe7",
-    "nrlmsise00/mod\\.rs:836:61: replace \\* with / in globe7",
+    "nrlmsise00/mod\\.rs:860:53: replace \\+ with - in globe7",
+    "nrlmsise00/mod\\.rs:860:61: replace \\* with / in globe7",
     # `p[111]` is `0.0` in all eleven arrays `globe7` is called with, so this term is `±0.0` and
     # the operator that combines it cannot be seen.
     # `the_node_tables_carry_the_invariants_the_equivalences_rest_on` pins the coefficient; a
     # table that gives it a value re-opens the mutant.
-    "nrlmsise00/mod\\.rs:937:72: replace \\+ with - in globe7",
-    "nrlmsise00/mod\\.rs:937:81: replace \\* with / in globe7",
+    "nrlmsise00/mod\\.rs:961:72: replace \\+ with - in globe7",
+    "nrlmsise00/mod\\.rs:961:81: replace \\* with / in globe7",
     # `p[114]` is `0.0` in all eleven arrays `globe7` is called with, so this term is `±0.0` and
     # the operator that combines it cannot be seen.
     # `the_node_tables_carry_the_invariants_the_equivalences_rest_on` pins the coefficient; a
     # table that gives it a value re-opens the mutant.
-    "nrlmsise00/mod\\.rs:949:33: replace \\+ with - in globe7",
-    "nrlmsise00/mod\\.rs:949:42: replace \\* with / in globe7",
+    "nrlmsise00/mod\\.rs:973:33: replace \\+ with - in globe7",
+    "nrlmsise00/mod\\.rs:973:42: replace \\* with / in globe7",
     # `p[81]` is `0.0` in all eleven arrays `globe7` is called with, so this term is `±0.0` and
     # the operator that combines it cannot be seen.
     # `the_node_tables_carry_the_invariants_the_equivalences_rest_on` pins the coefficient; a
     # table that gives it a value re-opens the mutant.
-    "nrlmsise00/mod\\.rs:957:17: replace \\* with / in globe7",
-    "nrlmsise00/mod\\.rs:957:24: replace \\+ with - in globe7",
+    "nrlmsise00/mod\\.rs:981:17: replace \\* with / in globe7",
+    "nrlmsise00/mod\\.rs:981:24: replace \\+ with - in globe7",
     # `p[137]` is `0.0` in all eleven arrays `globe7` is called with, so this term is `±0.0` and
     # the operator that combines it cannot be seen.
     # `the_node_tables_carry_the_invariants_the_equivalences_rest_on` pins the coefficient; a
     # table that gives it a value re-opens the mutant.
-    "nrlmsise00/mod\\.rs:964:17: replace \\* with / in globe7",
-    "nrlmsise00/mod\\.rs:964:24: replace \\+ with - in globe7",
+    "nrlmsise00/mod\\.rs:988:17: replace \\* with / in globe7",
+    "nrlmsise00/mod\\.rs:988:24: replace \\+ with - in globe7",
     # `p[78]` is `0.0` in all eleven arrays `globe7` is called with, so this term is `±0.0` and
     # the operator that combines it cannot be seen.
     # `the_node_tables_carry_the_invariants_the_equivalences_rest_on` pins the coefficient; a
     # table that gives it a value re-opens the mutant.
-    "nrlmsise00/mod\\.rs:962:62: replace \\+ with - in globe7",
+    "nrlmsise00/mod\\.rs:986:62: replace \\+ with - in globe7",
     # `p[134` and `p[135]` is `0.0` in all eleven arrays `globe7` is called with, so this term
     # is `±0.0` and the operator that combines it cannot be seen.
     # `the_node_tables_carry_the_invariants_the_equivalences_rest_on` pins the coefficient; a
     # table that gives it a value re-opens the mutant.
-    "nrlmsise00/mod\\.rs:979:53: replace \\+ with - in globe7",
-    "nrlmsise00/mod\\.rs:979:62: replace \\* with / in globe7",
-    "nrlmsise00/mod\\.rs:979:76: replace \\+ with \\* in globe7",
-    "nrlmsise00/mod\\.rs:979:76: replace \\+ with - in globe7",
-    "nrlmsise00/mod\\.rs:979:85: replace \\* with / in globe7",
+    "nrlmsise00/mod\\.rs:1003:53: replace \\+ with - in globe7",
+    "nrlmsise00/mod\\.rs:1003:62: replace \\* with / in globe7",
+    "nrlmsise00/mod\\.rs:1003:76: replace \\+ with \\* in globe7",
+    "nrlmsise00/mod\\.rs:1003:76: replace \\+ with - in globe7",
+    "nrlmsise00/mod\\.rs:1003:85: replace \\* with / in globe7",
     # `p[116` and `p[117]` is `0.0` in all eleven arrays `globe7` is called with, so this term
     # is `±0.0` and the operator that combines it cannot be seen.
     # `the_node_tables_carry_the_invariants_the_equivalences_rest_on` pins the coefficient; a
     # table that gives it a value re-opens the mutant.
-    "nrlmsise00/mod\\.rs:996:49: replace \\+ with - in globe7",
-    "nrlmsise00/mod\\.rs:996:58: replace \\* with / in globe7",
-    "nrlmsise00/mod\\.rs:996:72: replace \\+ with \\* in globe7",
-    "nrlmsise00/mod\\.rs:996:72: replace \\+ with - in globe7",
-    "nrlmsise00/mod\\.rs:996:81: replace \\* with / in globe7",
+    "nrlmsise00/mod\\.rs:1020:49: replace \\+ with - in globe7",
+    "nrlmsise00/mod\\.rs:1020:58: replace \\* with / in globe7",
+    "nrlmsise00/mod\\.rs:1020:72: replace \\+ with \\* in globe7",
+    "nrlmsise00/mod\\.rs:1020:72: replace \\+ with - in globe7",
+    "nrlmsise00/mod\\.rs:1020:81: replace \\* with / in globe7",
     # `p99` is `pset` when `p[99]` is zero and `p[99]` otherwise, and `p[99]` is `2.0` — which
     # is `pset` — in all fourteen arrays `glob7s` is called with. Both arms therefore produce
     # `2.0`.
-    "nrlmsise00/mod\\.rs:1020:24: replace == with != in glob7s",
+    "nrlmsise00/mod\\.rs:1044:24: replace == with != in glob7s",
     # The wrong-parameter-set escape. It is unreachable for the same reason: `p99` always equals
     # `pset`, so the guard above it never fires and the sign of the value it would return is not
     # observable. Kept because it is the reference's own refusal, and a future table that reuses
     # `glob7s` with a different `p[99]` would need it.
-    "nrlmsise00/mod\\.rs:1023:16: delete - in glob7s",
+    "nrlmsise00/mod\\.rs:1047:16: delete - in glob7s",
     # `t71` and `t72` are `p[11]` and `p[12]` times a product, and both coefficients are `0.0`
     # in all fourteen `glob7s` arrays, so the product is `±0.0` either way. The one input that
     # would separate them is `cd14` being exactly zero, which needs `cos` of a multiple of the
     # day angle to be exactly `0.0` — not an f64.
-    "nrlmsise00/mod\\.rs:1050:39: replace \\* with / in glob7s",
-    "nrlmsise00/mod\\.rs:1051:39: replace \\* with / in glob7s",
+    "nrlmsise00/mod\\.rs:1074:39: replace \\* with / in glob7s",
+    "nrlmsise00/mod\\.rs:1075:39: replace \\* with / in glob7s",
     # `+ t71` and `+ t72`, which are exactly zero by the entry above, so adding and subtracting
     # them are the same operation.
-    "nrlmsise00/mod\\.rs:1052:57: replace \\+ with - in glob7s",
-    "nrlmsise00/mod\\.rs:1053:56: replace \\+ with - in glob7s",
+    "nrlmsise00/mod\\.rs:1076:57: replace \\+ with - in glob7s",
+    "nrlmsise00/mod\\.rs:1077:56: replace \\+ with - in glob7s",
     # A scale factor read from `PDL`, which is exactly `1.0` at these three entries, so
     # multiplying by it and dividing by it are the same operation.
-    "nrlmsise00/mod\\.rs:1257:27: replace \\* with / in gts7_impl",
-    "nrlmsise00/mod\\.rs:1372:30: replace \\* with / in gts7_impl",
-    "nrlmsise00/mod\\.rs:1740:25: replace \\* with / in gts7_impl",
+    "nrlmsise00/mod\\.rs:1281:27: replace \\* with / in gts7_impl",
+    "nrlmsise00/mod\\.rs:1396:30: replace \\* with / in gts7_impl",
+    "nrlmsise00/mod\\.rs:1764:25: replace \\* with / in gts7_impl",
     # A scale factor read from `PDM`, exactly `1.0` at `PDM[5][1]` and `PDM[6][1]`, as above.
-    "nrlmsise00/mod\\.rs:1655:32: replace \\* with / in gts7_impl",
-    "nrlmsise00/mod\\.rs:1727:32: replace \\* with / in gts7_impl",
+    "nrlmsise00/mod\\.rs:1679:32: replace \\* with / in gts7_impl",
+    "nrlmsise00/mod\\.rs:1751:32: replace \\* with / in gts7_impl",
     # The total mass density below the turbopause, where `gtd7` has already set atomic oxygen,
     # hydrogen, nitrogen and anomalous oxygen to exactly zero. The terms carrying them are
     # `±0.0` and the operator joining them is not observable.
     # `the_total_mass_density_is_the_molar_sum_of_the_species` is what pins the identity the
     # rest of the expression has to satisfy, in both regimes and at the exact `72.5 km` join.
-    "nrlmsise00/mod\\.rs:1992:13: replace \\+ with - in gtd7",
-    "nrlmsise00/mod\\.rs:1996:13: replace \\+ with - in gtd7",
-    "nrlmsise00/mod\\.rs:1997:13: replace \\+ with \\* in gtd7",
-    "nrlmsise00/mod\\.rs:1997:13: replace \\+ with - in gtd7",
+    "nrlmsise00/mod\\.rs:2016:13: replace \\+ with - in gtd7",
+    "nrlmsise00/mod\\.rs:2020:13: replace \\+ with - in gtd7",
+    "nrlmsise00/mod\\.rs:2021:13: replace \\+ with \\* in gtd7",
+    "nrlmsise00/mod\\.rs:2021:13: replace \\+ with - in gtd7",
     #
     # === (b) unreachable while the input contract holds ===
     # `exp1 > 0.99999` — the magnetic-activity saturation. `exp1` is `exp(-10800·|p[51]| / (1 +
@@ -1331,17 +1331,17 @@ exclude_re = [
     # `the_input_domain_is_reported_at_every_edge`; the numeric bound is computed from the
     # tables rather than quoted, in
     # `the_node_tables_carry_the_invariants_the_equivalences_rest_on`.
-    "nrlmsise00/mod\\.rs:885:21: replace > with == in globe7",
-    "nrlmsise00/mod\\.rs:885:21: replace > with >= in globe7",
+    "nrlmsise00/mod\\.rs:909:21: replace > with == in globe7",
+    "nrlmsise00/mod\\.rs:909:21: replace > with >= in globe7",
     # `p[24] < 1e-4` — a floor under a coefficient that the shipped tables never approach:
     # `p[24]` is between `0.0538` and `0.0867` in all eleven arrays, five hundred times the
     # floor.
-    "nrlmsise00/mod\\.rs:888:32: replace < with <= in globe7",
-    "nrlmsise00/mod\\.rs:888:32: replace < with == in globe7",
+    "nrlmsise00/mod\\.rs:912:32: replace < with <= in globe7",
+    "nrlmsise00/mod\\.rs:912:32: replace < with == in globe7",
     # `p44 < 0.0` — the same shape. `p[43]` is between `0.0641` and `0.0982` in all eleven
     # arrays and never reaches zero, let alone crosses it.
-    "nrlmsise00/mod\\.rs:908:16: replace < with <= in globe7",
-    "nrlmsise00/mod\\.rs:908:16: replace < with == in globe7",
+    "nrlmsise00/mod\\.rs:932:16: replace < with <= in globe7",
+    "nrlmsise00/mod\\.rs:932:16: replace < with == in globe7",
     #
     # === (c) equivalent by exact floating-point arithmetic ===
     # `ccor`'s two saturating arms are exact, not approximate. `e^70` is `2.5e30`, so above the
@@ -1353,36 +1353,36 @@ exclude_re = [
     # `the_chemistry_corrections_are_logistics_with_the_landmarks_to_prove_it` asserts that bit
     # for bit against the continuous form at the cut, past it, at an infinite exponent and over
     # five orders of `r`.
-    "nrlmsise00/mod\\.rs:334:10: replace > with == in ccor",
-    "nrlmsise00/mod\\.rs:334:10: replace > with >= in ccor",
-    "nrlmsise00/mod\\.rs:337:10: replace < with <= in ccor",
-    "nrlmsise00/mod\\.rs:337:10: replace < with == in ccor",
+    "nrlmsise00/mod\\.rs:358:10: replace > with == in ccor",
+    "nrlmsise00/mod\\.rs:358:10: replace > with >= in ccor",
+    "nrlmsise00/mod\\.rs:361:10: replace < with <= in ccor",
+    "nrlmsise00/mod\\.rs:361:10: replace < with == in ccor",
     # `||` versus `&&` on `ccor2`'s upper cut. They differ only when exactly one exponent is
     # past `+70`, and there the fall-through still returns `1.0`: half of `e^70` in the
     # denominator leaves the quotient below an ulp of zero whatever the other exponent does. The
     # test drives that asymmetric case directly — five pairs of disagreeing scale heights, one
     # exponent past a cut and the other short of it — rather than inferring it from the
     # symmetric one.
-    "nrlmsise00/mod\\.rs:349:20: replace \\|\\| with && in ccor2",
+    "nrlmsise00/mod\\.rs:373:20: replace \\|\\| with && in ccor2",
     # `ccor2`'s arms, for the same reason as `ccor`'s above. The denominator is the mean of two
     # exponentials rather than one, which moves the break-even to `1.4e14` but changes nothing
     # else.
-    "nrlmsise00/mod\\.rs:349:12: replace > with == in ccor2",
-    "nrlmsise00/mod\\.rs:349:12: replace > with >= in ccor2",
-    "nrlmsise00/mod\\.rs:349:27: replace > with == in ccor2",
-    "nrlmsise00/mod\\.rs:349:27: replace > with >= in ccor2",
-    "nrlmsise00/mod\\.rs:352:12: replace < with <= in ccor2",
-    "nrlmsise00/mod\\.rs:352:12: replace < with == in ccor2",
-    "nrlmsise00/mod\\.rs:352:28: replace < with <= in ccor2",
-    "nrlmsise00/mod\\.rs:352:28: replace < with == in ccor2",
+    "nrlmsise00/mod\\.rs:373:12: replace > with == in ccor2",
+    "nrlmsise00/mod\\.rs:373:12: replace > with >= in ccor2",
+    "nrlmsise00/mod\\.rs:373:27: replace > with == in ccor2",
+    "nrlmsise00/mod\\.rs:373:27: replace > with >= in ccor2",
+    "nrlmsise00/mod\\.rs:376:12: replace < with <= in ccor2",
+    "nrlmsise00/mod\\.rs:376:12: replace < with == in ccor2",
+    "nrlmsise00/mod\\.rs:376:28: replace < with <= in ccor2",
+    "nrlmsise00/mod\\.rs:376:28: replace < with == in ccor2",
     # `splint`'s bisection bracket, at a query that lands exactly on a node. Both brackets then
     # return `ya[k]` bit for bit: the normalised distances come out `1.0` and `0.0`, which
     # annihilate the two cubic terms exactly.
-    "nrlmsise00/mod\\.rs:480:18: replace > with >= in splint",
+    "nrlmsise00/mod\\.rs:504:18: replace > with >= in splint",
     # `splini`'s accumulation bounds, at a query exactly on a node. The extra iteration the
     # mutant takes integrates over an interval of zero width and contributes exactly `+0.0`.
-    "nrlmsise00/mod\\.rs:535:14: replace > with >= in splini",
-    "nrlmsise00/mod\\.rs:538:23: replace < with <= in splini",
+    "nrlmsise00/mod\\.rs:559:14: replace > with >= in splini",
+    "nrlmsise00/mod\\.rs:562:23: replace < with <= in splini",
     # `if alt > node { alt } else { node }` — a maximum written as a branch, so at the tie both
     # arms evaluate to the same double and nothing downstream can tell which one produced it.
     # The sweep does put cases exactly on every node altitude, which is why the *other* altitude
@@ -1390,27 +1390,27 @@ exclude_re = [
     # input that separates the bit patterns is `alt = -0.0` against a node of `+0.0`, and `zeta`
     # reads `z` only through `re + z` and `z - zlb`, where the two signed zeros give identical
     # results.
-    "nrlmsise00/mod\\.rs:588:20: replace > with >= in densm",
-    "nrlmsise00/mod\\.rs:682:20: replace > with >= in densu",
-    "nrlmsise00/mod\\.rs:696:24: replace > with >= in densu",
+    "nrlmsise00/mod\\.rs:612:20: replace > with >= in densm",
+    "nrlmsise00/mod\\.rs:706:20: replace > with >= in densu",
+    "nrlmsise00/mod\\.rs:720:24: replace > with >= in densu",
     # The barometric exponent's clamp, tied at exactly `50.0`. Both arms then compute `exp(-50)`
     # from the same double. The clamp itself is not dead code and not excluded:
     # `the_barometric_exponent_clamps_keep_the_density_finite` drives all four through the
     # private helpers' own node arguments, which kills the `>` -> `==` half of the family.
-    "nrlmsise00/mod\\.rs:615:17: replace > with >= in densm",
-    "nrlmsise00/mod\\.rs:649:17: replace > with >= in densm",
-    "nrlmsise00/mod\\.rs:727:13: replace > with >= in densu",
-    "nrlmsise00/mod\\.rs:743:13: replace > with >= in densu",
+    "nrlmsise00/mod\\.rs:639:17: replace > with >= in densm",
+    "nrlmsise00/mod\\.rs:673:17: replace > with >= in densm",
+    "nrlmsise00/mod\\.rs:751:13: replace > with >= in densu",
+    "nrlmsise00/mod\\.rs:767:13: replace > with >= in densu",
     # `altt` is `max(alt, zn2[0])` written as a branch, so the two arms return the same double
     # at the tie and no test can separate `>` from `>=` there. The sweep drives that altitude
     # exactly — `72.5 km` is one of its node cases — which is what makes this an equivalence
     # rather than an untested boundary.
-    "nrlmsise00/mod\\.rs:1842:29: replace > with >= in gtd7",
+    "nrlmsise00/mod\\.rs:1866:29: replace > with >= in gtd7",
     # The mixing weight below the turbopause. At `alt == zmix` the guarded assignment computes
     # `1.0 - (zn2[0] - zmix) / (zn2[0] - zmix)`, and `x / x` is exactly `1.0` for every finite
     # non-zero `x`, so it stores exactly the `0.0` the variable already holds. The sweep drives
     # `62.5 km`.
-    "nrlmsise00/mod\\.rs:1942:18: replace > with >= in gtd7",
+    "nrlmsise00/mod\\.rs:1966:18: replace > with >= in gtd7",
     # The `1 km` floor under the measured local scale height, tied at exactly `1000.0`. Reaching
     # it needs a layer whose density falls by exactly `e^-10` over `10 km`; swept over `0..1500
     # km`, every 15° of latitude and three activity levels — `11 739` points — the tightest
@@ -1863,8 +1863,8 @@ exclude_re = [
     # same variant the unmutated guard returns one line earlier, and returns it before any
     # `try_step`, so `sys.derivative` is never called and not even an evaluation-counting probe
     # separates the two. Every other input takes the same branch in both. Provable, not searched.
-    "abm\\.rs:76:13: replace > with >= in integrate_abm8",
-    "abm\\.rs:152:13: replace > with >= in integrate_abm8_dense",
+    "abm\\.rs:96:13: replace > with >= in integrate_abm8",
+    "abm\\.rs:172:13: replace > with >= in integrate_abm8_dense",
 
     # The other half of the same guard, `h > 0.0` → `h >= 0.0`, differs at exactly `h == ±0.0`, and
     # only when `t1 > t0` (otherwise the first conjunct still fires). There the mutant falls through
@@ -1872,8 +1872,8 @@ exclude_re = [
     # positive numerator over `+0.0` or `-0.0`, i.e. `+inf` or `-inf`. `!(asked.is_finite() && asked
     # >= 0.0)` catches both and returns `IntegrationError::BadArguments`, the same variant one line
     # earlier would have, and returns it before `Nordsieck`/DOP853 is constructed at all.
-    "abm\\.rs:76:23: replace > with >= in integrate_abm8",
-    "abm\\.rs:152:23: replace > with >= in integrate_abm8_dense",
+    "abm\\.rs:96:23: replace > with >= in integrate_abm8",
+    "abm\\.rs:172:23: replace > with >= in integrate_abm8_dense",
 
     # And `&&` → `||` is the union of those two cases: the mutated guard fires only when *both*
     # conjuncts fail, so the fall-through set is exactly the inputs failing one of them. `t1 < t0`
@@ -1882,8 +1882,8 @@ exclude_re = [
     # case, `t1 == t0` with `h > 0`, is the `76:13` argument verbatim — `step == ±0.0` and
     # `driver::integrate` refuses the collapsed span. All five paths reach the same `BadArguments`
     # before any `sys.derivative`, so the mutant is observationally identical.
-    "abm\\.rs:76:18: replace && with \\|\\| in integrate_abm8",
-    "abm\\.rs:152:18: replace && with \\|\\| in integrate_abm8_dense",
+    "abm\\.rs:96:18: replace && with \\|\\| in integrate_abm8",
+    "abm\\.rs:172:18: replace && with \\|\\| in integrate_abm8_dense",
 
     # --- crates/spacelab-propagation/src/adams_nordsieck.rs ---
 
@@ -1894,7 +1894,7 @@ exclude_re = [
     # and the `is_finite` test returns `BadArguments`. The other two mutants of this line, `>` on
     # `t1 > t0` and the `&&`, do change behaviour at `t1 == t0` — they return `Ok(y0)` where the
     # contract promises `BadArguments` — and are killed by `adams_nordsieck_rejects_bad_arguments`.
-    "adams_nordsieck\\.rs:177:23: replace > with >= in integrate_adams_nordsieck",
+    "adams_nordsieck\\.rs:196:23: replace > with >= in integrate_adams_nordsieck",
 
     # --- crates/spacelab-propagation/src/ark.rs ---
 
@@ -1903,7 +1903,7 @@ exclude_re = [
     # positive span by a zero step, gets `±inf`, and returns `BadArguments` from its `is_finite`
     # test. `172:13` and `172:18` are *not* equivalent — `Nordsieck`-style, an empty span would
     # reach the stage loop — and `ark_rejects_bad_arguments` already covers them.
-    "ark\\.rs:172:23: replace > with >= in integrate_ark",
+    "ark\\.rs:199:23: replace > with >= in integrate_ark",
 
     # --- crates/spacelab-propagation/src/driver.rs ---
 
@@ -1924,7 +1924,7 @@ exclude_re = [
     # `a_step_floor_above_the_controller_stops_mid_span_and_not_at_the_end`,
     # `the_controller_pays_what_its_constants_say_it_should` and
     # `the_first_step_is_capped_by_the_span_and_not_by_a_ratio_of_its_ends`.
-    "driver\\.rs:438:18: replace > with >= in integrate",
+    "driver\\.rs:462:18: replace > with >= in integrate",
 
     # --- crates/spacelab-propagation/src/gj.rs ---
 
@@ -1936,8 +1936,8 @@ exclude_re = [
     # `h0 > 0.0` checks, and the `?` propagates the identical `IntegrationError::BadArguments` the
     # unmutated guard would have returned two lines earlier, still before any `sys.derivative`. The
     # extra `N.is_multiple_of(2)` conjunct is evaluated first and is unaffected either way.
-    "gj\\.rs:115:36: replace > with >= in integrate_gj8",
-    "gj\\.rs:222:36: replace > with >= in integrate_gj8_dense",
+    "gj\\.rs:135:36: replace > with >= in integrate_gj8",
+    "gj\\.rs:242:36: replace > with >= in integrate_gj8_dense",
 
     # The `h > 0.0` conjunct of the same guard, equivalent for the reason `abm.rs:76:23` is: `>=`
     # differs only at `h == ±0.0`, and with `t1 > t0` that reaches `step_count(t0, t1, ±0.0, 7)`,
@@ -1945,8 +1945,8 @@ exclude_re = [
     # `asked.is_finite()` test rejects it, and the `?` propagates the identical
     # `IntegrationError::BadArguments` two lines below where the unmutated guard would have raised
     # it — still before the DOP853 startup and before any `sys.derivative`.
-    "gj\\.rs:115:46: replace > with >= in integrate_gj8",
-    "gj\\.rs:222:46: replace > with >= in integrate_gj8_dense",
+    "gj\\.rs:135:46: replace > with >= in integrate_gj8",
+    "gj\\.rs:242:46: replace > with >= in integrate_gj8_dense",
 
     # --- crates/spacelab-propagation/src/mercurius.rs ---
 
@@ -1958,7 +1958,7 @@ exclude_re = [
     # `the_splittings_refuse_the_arguments_they_document`; `mu >= 0.0` in particular is the one that
     # needed a state inside the changeover band to see, since IAS15 integrates a massless centre
     # without complaint.
-    "mercurius\\.rs:123:24: replace > with >= in integrate_mercurius",
+    "mercurius\\.rs:145:24: replace > with >= in integrate_mercurius",
 
     # The step epoch, `let from = t + f64::from(k) * half` and the accumulator `t += step`.
     #
@@ -1979,11 +1979,11 @@ exclude_re = [
     # `mercurius_resolves_a_close_encounter_a_fixed_step_whfast_misses` pins the answer to 20 m
     # against a DOP853 reference at 1e-13 while `mercurius_does_not_wreck_a_weakly_perturbed_orbit`
     # pins |dE/E| to 1e-5 over 20 revolutions.
-    "mercurius\\.rs:189:26: replace \\+ with - in integrate_mercurius",
-    "mercurius\\.rs:189:26: replace \\+ with \\* in integrate_mercurius",
-    "mercurius\\.rs:165:41: replace \\* with \\+ in integrate_mercurius",
-    "mercurius\\.rs:165:41: replace \\* with / in integrate_mercurius",
-    "mercurius\\.rs:204:11: replace \\+= with -= in integrate_mercurius",
+    "mercurius\\.rs:211:26: replace \\+ with - in integrate_mercurius",
+    "mercurius\\.rs:211:26: replace \\+ with \\* in integrate_mercurius",
+    "mercurius\\.rs:187:41: replace \\* with \\+ in integrate_mercurius",
+    "mercurius\\.rs:187:41: replace \\* with / in integrate_mercurius",
+    "mercurius\\.rs:226:11: replace \\+= with -= in integrate_mercurius",
 
     # --- crates/spacelab-propagation/src/mri.rs ---
 
@@ -1992,7 +1992,7 @@ exclude_re = [
     # returns `BadArguments`. `72:13` and `72:18` do change behaviour at `t1 == t0` — the macro loop
     # would run once with `h == 0` and hand back `Ok(y0)` — and
     # `the_fixed_step_entry_points_refuse_an_empty_span` covers both.
-    "mri\\.rs:72:27: replace > with >= in integrate_mri",
+    "mri\\.rs:89:27: replace > with >= in integrate_mri",
 
     # --- crates/spacelab-propagation/src/radau.rs ---
 
@@ -2001,8 +2001,8 @@ exclude_re = [
     # are killed by `the_fixed_step_entry_points_refuse_an_empty_span`, which also holds the
     # `SN == 3N` boundary — without it a caller's wrong type argument came back as
     # `StageSolveFailed`, a stage blamed for a singular Newton matrix it was handed.
-    "radau\\.rs:184:38: replace > with >= in integrate_radau5",
-    "radau\\.rs:212:38: replace > with >= in integrate_radau5_dense",
+    "radau\\.rs:206:38: replace > with >= in integrate_radau5",
+    "radau\\.rs:234:38: replace > with >= in integrate_radau5_dense",
 
     # The two halves of the simplified-Newton stopping test,
     # `if d2.sqrt() <= NEWTON_TOL * (1.0 + k2.sqrt())`. Neither mutant changes the fixed point the
@@ -2028,14 +2028,14 @@ exclude_re = [
     # while the state is large enough for the relative term to matter — a fixture built against the
     # value of `NEWTON_TOL` rather than against any model, and one that would have to be rebuilt
     # whenever that constant moved. Same ground as `dop853.rs:141:43`.
-    "radau\\.rs:148:16: replace \\+= with \\*= in radau_step",
-    "radau\\.rs:151:43: replace \\+ with \\* in radau_step",
+    "radau\\.rs:170:16: replace \\+= with \\*= in radau_step",
+    "radau\\.rs:173:43: replace \\+ with \\* in radau_step",
 
     # --- crates/spacelab-propagation/src/rosenbrock.rs ---
 
     # `if !(t1 > t0 && h > 0.0)` in both GRK4T forms, the `h` conjunct, and the same proof.
-    "rosenbrock\\.rs:184:23: replace > with >= in integrate_rosenbrock4",
-    "rosenbrock\\.rs:212:23: replace > with >= in integrate_rosenbrock4_dense",
+    "rosenbrock\\.rs:205:23: replace > with >= in integrate_rosenbrock4",
+    "rosenbrock\\.rs:233:23: replace > with >= in integrate_rosenbrock4_dense",
 
     # --- crates/spacelab-propagation/src/saba.rs ---
 
@@ -2051,8 +2051,8 @@ exclude_re = [
     # first step raises it; even were they zero, `kepler_drift`'s `dt == 0.0` short-circuit only
     # defers the refusal to the next stage. MERCURIUS escapes the argument because it can hand a step
     # to IAS15 instead, and `−mu·r/|r|³` at `mu = 0` is just an absent term.
-    "saba\\.rs:100:24: replace > with >= in integrate_saba",
-    "saba\\.rs:100:36: replace > with >= in integrate_saba",
+    "saba\\.rs:117:24: replace > with >= in integrate_saba",
+    "saba\\.rs:117:36: replace > with >= in integrate_saba",
 
     # --- crates/spacelab-propagation/src/symplectic.rs ---
 
@@ -2089,7 +2089,7 @@ exclude_re = [
     # chosen to catch one mutant rather than to state an accuracy the physics needs, and one that
     # would not survive a different LLVM or a target with fma contraction. Equivalent in exact
     # arithmetic; the residual is below what any physical assertion here can legitimately measure.
-    "whfast\\.rs:79:20: replace > with >= in stumpff",
+    "whfast\\.rs:96:20: replace > with >= in stumpff",
 
     # `if !(t1 > t0 && dt > 0.0 && mu > 0.0)`, third conjunct, in both WHFast forms. The mutant admits
     # exactly one extra input, `mu == 0` (`mu < 0` fails both, and NaN fails both). There the guard
@@ -2100,8 +2100,8 @@ exclude_re = [
     # returned state nor an evaluation-counting probe separates the two. The dense form differs only
     # in allocating its `Vec`s first, which `mu` does not size. Pinned by the `mu = 0` and `mu = -MU`
     # rows of `whfast_rejects_bad_arguments`, which pass on mutant and original alike.
-    "whfast\\.rs:362:36: replace > with >= in integrate_whfast",
-    "whfast\\.rs:430:36: replace > with >= in integrate_whfast_dense",
+    "whfast\\.rs:379:36: replace > with >= in integrate_whfast",
+    "whfast\\.rs:447:36: replace > with >= in integrate_whfast_dense",
 
     # The same guard's *second* conjunct, `dt > 0.0`, in both forms — and these two are here because
     # the step budget put them here. Before it, they were not survivors at all: `dt == 0` fell
@@ -2111,8 +2111,8 @@ exclude_re = [
     # and returns the same value. `dt < 0` fails both. `dt == 0` is the only input that separates
     # them and it no longer does, which is the outcome the fix was for: a mutant that used to hang
     # is now a mutant that provably cannot matter.
-    "whfast\\.rs:362:24: replace > with >= in integrate_whfast",
-    "whfast\\.rs:430:24: replace > with >= in integrate_whfast_dense",
+    "whfast\\.rs:379:24: replace > with >= in integrate_whfast",
+    "whfast\\.rs:447:24: replace > with >= in integrate_whfast_dense",
 
     # `if !(r0 > 0.0 && sqrt_mu > 0.0 && alpha.is_finite() && sigma0.is_finite())`, the drift's own
     # boundary check, first and second conjuncts. Each mutant admits exactly the boundary value the
@@ -2123,8 +2123,8 @@ exclude_re = [
     # "at the centre of attraction" and "mu = 0" rows of `the_drift_refuses_a_state_that_has_no_orbit`,
     # which also assert that `r` and `v` come back bit-identical, so a mutant that got past the guard
     # and part-advanced the state would fail there rather than pass quietly.
-    "whfast\\.rs:320:13: replace > with >= in kepler_drift",
-    "whfast\\.rs:320:30: replace > with >= in kepler_drift",
+    "whfast\\.rs:337:13: replace > with >= in kepler_drift",
+    "whfast\\.rs:337:30: replace > with >= in kepler_drift",
 
     # `(seed > 0.0) == (dt > 0.0)`, the test that throws away a guess on the wrong side of the root,
     # and `if dt > 0.0 { (near, far) } else { (far, near) }`, which orients the bracket. Three
@@ -2135,9 +2135,9 @@ exclude_re = [
     #     `solve_universal_kepler` — returns `Ok(())` on `dt == 0.0` before the solver is reached.
     # Unreachable inputs, not untested ones: no fixture can separate them because no fixture can
     # produce them.
-    "whfast\\.rs:206:60: replace > with >= in solve_universal_kepler",
-    "whfast\\.rs:206:74: replace > with >= in solve_universal_kepler",
-    "whfast\\.rs:255:34: replace > with >= in solve_universal_kepler",
+    "whfast\\.rs:223:60: replace > with >= in solve_universal_kepler",
+    "whfast\\.rs:223:74: replace > with >= in solve_universal_kepler",
+    "whfast\\.rs:272:34: replace > with >= in solve_universal_kepler",
 
     # `kepler_drift(mu, t + 0.5 * step, r, v, 0.5 * step)`, the *epoch* argument of the second
     # half-drift. `kepler_drift` uses `t` for one thing only — the payload of
@@ -2148,10 +2148,10 @@ exclude_re = [
     # same `+ -> -` applied there. Separating these four would need a state whose *second* half-drift
     # fails to converge while its first succeeds, which the bracket has made hard to construct on
     # purpose — the mutants are the residue of the fix, not a gap it left.
-    "whfast\\.rs:392:24: replace \\+ with - in whfast_step",
-    "whfast\\.rs:392:24: replace \\+ with \\* in whfast_step",
-    "whfast\\.rs:392:30: replace \\* with \\+ in whfast_step",
-    "whfast\\.rs:392:30: replace \\* with / in whfast_step",
+    "whfast\\.rs:409:24: replace \\+ with - in whfast_step",
+    "whfast\\.rs:409:24: replace \\+ with \\* in whfast_step",
+    "whfast\\.rs:409:30: replace \\* with \\+ in whfast_step",
+    "whfast\\.rs:409:30: replace \\* with / in whfast_step",
 
     # `f.is_finite() && radius.is_finite()`, tied to `||`. `radius` is `dF/dX` and so carries one
     # power of `X` less than `F`, and both are built from the same four Stumpff values, which
@@ -2162,7 +2162,7 @@ exclude_re = [
     # fast Newton loop takes `dx = ±∞`, lands on `x = ∓∞`, and breaks one pass later when `α x²`
     # stops being finite — and the bracket walk restarts from `seed`, not from that `x`, so nothing
     # the mutant touched survives into the answer. One evaluation of `F`, on a row no fixture reaches.
-    "whfast\\.rs:275:24: replace && with \\|\\| in solve_universal_kepler",
+    "whfast\\.rs:292:24: replace && with \\|\\| in solve_universal_kepler",
 
     # Three sign tests tied to `>=`: `(f > 0.0) == (dt > 0.0)` in `past_root`, and `if f > 0.0`, the
     # bracket update inside the safeguarded loop. The `f` forms differ from the original at
@@ -2171,9 +2171,9 @@ exclude_re = [
     # the root, and a bracket holding the root as an endpoint still holds it: the loop keeps
     # bisecting a valid interval and converges on the same `X` from whichever side it was put. Over
     # the sixteen band rows the entire difference is one evaluation of `F` — 51 against 51 and 52.
-    "whfast\\.rs:193:28: replace > with >= in solve_universal_kepler",
-    "whfast\\.rs:193:42: replace > with >= in solve_universal_kepler",
-    "whfast\\.rs:268:14: replace > with >= in solve_universal_kepler",
+    "whfast\\.rs:210:28: replace > with >= in solve_universal_kepler",
+    "whfast\\.rs:210:42: replace > with >= in solve_universal_kepler",
+    "whfast\\.rs:285:14: replace > with >= in solve_universal_kepler",
 
     # `if alpha < 0.0`, the conic branch of the closed-form seed, tied to `<=`. The two differ at
     # `alpha == 0.0` — an exact parabola — and there they reach the same seed by different routes:
@@ -2181,14 +2181,14 @@ exclude_re = [
     # takes the hyperbolic arm and computes `NaN`, since `scale = (-1.0 / 0.0).sqrt()` is `√(−∞)`.
     # The repair on the next line rejects both — one on `seed != 0.0`, the other on `is_finite` —
     # and hands each the same `sqrt_mu * dt / r0`.
-    "whfast\\.rs:196:25: replace < with <= in solve_universal_kepler",
+    "whfast\\.rs:213:25: replace < with <= in solve_universal_kepler",
 
     # `next > lo && next < hi`, the test that keeps a Newton step inside the bracket, tied to `<=` at
     # the upper end. It differs only at `next == hi` exactly, where the original bisects and the
     # mutant steps onto the endpoint — and `hi` is an abscissa the loop has already evaluated and
     # found beyond the root, so the following pass steps inward from it and the bracket shrinks as
     # bisection would have made it. Same root, and no difference in cost on any row measured.
-    "whfast\\.rs:275:32: replace < with <= in solve_universal_kepler",
+    "whfast\\.rs:292:32: replace < with <= in solve_universal_kepler",
 
     # The overflow arm of the safeguarded loop — the end it pulls in when `F` cannot be evaluated at
     # the probe. Three mutants, and their unreachability is bounded
@@ -2205,9 +2205,9 @@ exclude_re = [
     # `0.5 * (lo + hi)` were four more mutants of the same arm, and a call has no operator to mutate.
     # The four entries are gone rather than excluded, which is the better outcome — a defect that
     # cannot be written needs no test to catch it.
-    "whfast\\.rs:275:19: replace > with == in solve_universal_kepler",
-    "whfast\\.rs:275:19: replace > with < in solve_universal_kepler",
-    "whfast\\.rs:275:19: replace > with >= in solve_universal_kepler",
+    "whfast\\.rs:292:19: replace > with == in solve_universal_kepler",
+    "whfast\\.rs:292:19: replace > with < in solve_universal_kepler",
+    "whfast\\.rs:292:19: replace > with >= in solve_universal_kepler",
 
     # Harris-Priester, the five guards of the local-exponential lift. `harris_priester` returns a
     # density that is non-negative everywhere and strictly decreasing with altitude at a fixed bulge
@@ -2239,22 +2239,22 @@ exclude_re = [
     # and it cannot land strictly between. `cpsi2` is therefore either 0 or at least 7.45e-9, both far
     # from 1e-12, so `>` and `>=` agree on every representable input. The constant is Orekit's and is
     # kept for parity; in f64 it is a test for exactly zero wearing a tolerance.
-    "harris_priester/mod\\.rs:121:28: replace > with >= in harris_priester",
+    "harris_priester/mod\\.rs:144:28: replace > with >= in harris_priester",
 
     # The bracket scan, `while ia < ALT_RHO.len() - 2 && pos_alt > ALT_RHO[ia + 1][0]`. Its two bound
     # mutants cannot advance `ia` past 48: the body runs only while `pos_alt > ALT_RHO[ia + 1][0]`, and
     # at `ia = 48` that is `pos_alt > 1e6`, which returned zero at the ceiling test twelve lines above.
     # Loosening the bound to `<=` or to `+ 2` therefore adds iterations that are never taken, and the
     # out-of-bounds `ALT_RHO[50]` they would otherwise reach is unreachable for the same reason.
-    "harris_priester/mod\\.rs:129:14: replace < with <= in harris_priester",
-    "harris_priester/mod\\.rs:129:30: replace - with \\+ in harris_priester",
+    "harris_priester/mod\\.rs:152:14: replace < with <= in harris_priester",
+    "harris_priester/mod\\.rs:152:30: replace - with \\+ in harris_priester",
 
     # `pos_alt > ALT_RHO[ia + 1][0]` -> `>=` moves a point sitting exactly on a table node from the top
     # of the lower bracket (`dh = 1`) to the bottom of the upper one (`dh = 0`). Both evaluate to that
     # node's tabulated density: `rho[i] * (rho[i+1]/rho[i])^1` against `rho[i+1] * (...)^0`. Measured
     # over all 49 node boundaries and both density columns, the worst relative difference between the
     # two paths is 1.637e-16 -- under one ULP. Everywhere off a node the branch is the same one.
-    "harris_priester/mod\\.rs:129:45: replace > with >= in harris_priester",
+    "harris_priester/mod\\.rs:152:45: replace > with >= in harris_priester",
 
 
     # `exp_so3`'s small-angle branch: the threshold itself and the two Taylor corrections inside it.
@@ -2278,10 +2278,10 @@ exclude_re = [
     # theta = 9.13e-9. `b` reaches the output only through `b*K^2`, whose entries are bounded by
     # `theta^2`, so the largest change to any entry of `R` is 1.110e-32 -- 6.7e-9 of one ULP of the
     # smallest non-zero entry `R` has at that angle. Eight orders below representable.
-    "attitude\\.rs:60:27: replace < with <= in exp_so3",
-    "attitude\\.rs:62:14: replace - with \\+ in exp_so3",
-    "attitude\\.rs:62:30: replace - with \\+ in exp_so3",
-    "attitude\\.rs:62:35: replace / with % in exp_so3",
+    "attitude\\.rs:85:27: replace < with <= in exp_so3",
+    "attitude\\.rs:87:14: replace - with \\+ in exp_so3",
+    "attitude\\.rs:87:30: replace - with \\+ in exp_so3",
+    "attitude\\.rs:87:35: replace / with % in exp_so3",
 
     # `attitude_law::normalize`'s degeneracy guard, `n < 1e-300` -> `n <= 1e-300`: unreachable, not
     # untested. `norm(a) = sqrt(dot(a, a))` sums squares, and `x*x` flushes to zero for every |x|
@@ -2292,14 +2292,14 @@ exclude_re = [
     # `== 0.0` are the same predicate on every input -- NaN included, since NaN takes the else branch
     # under both. The `==` form is *not* equivalent and is killed by
     # `normalize_leaves_a_vector_whose_norm_underflows_alone`.
-    "attitude_law\\.rs:71:10: replace < with <= in normalize",
+    "attitude_law\\.rs:93:10: replace < with <= in normalize",
 
     # `linalg::lu_factor`'s pivot search, `for r in (col + 1)..K` -> `(col * 1)..K`. The mutant adds
     # exactly one iteration, `r == col`, at a point where `p == col` -- the line above initialises
     # it. That iteration's body is `if m[col][col].abs() > m[col][col].abs() { p = r }`, i.e. `x > x`,
     # false for every f64 and for NaN. `p` is unchanged, every later iteration is identical, and the
     # loop body has no other effect. The cost is one extra comparison per column.
-    "linalg\\.rs:41:23: replace \\+ with \\* in lu_factor",
+    "linalg\\.rs:57:23: replace \\+ with \\* in lu_factor",
 
     # `maneuver::argument_of_latitude_sincos`, `node[2] * inv_n` -> `node[2] / inv_n`. `node[2]` is
     # not a computed value: the line above builds the node vector as
@@ -2311,7 +2311,7 @@ exclude_re = [
     # `inf * 0`. Both outputs read `nhat` through `dot3`/`cross`, so both are NaN under either form.
     # Measured over five geometries -- inclined, two equatorial, polar, out-of-plane -- the variants
     # return bit-identical `(sin_u, cos_u)`, or NaN in both.
-    "maneuver\\.rs:376:59: replace \\* with / in argument_of_latitude_sincos",
+    "maneuver\\.rs:393:59: replace \\* with / in argument_of_latitude_sincos",
 
     # `sp3::set_sample`'s back-fill guard, `series.len() < n_epochs`. The guard is unreachable, so all
     # four comparisons behave identically. `set_sample` has exactly one caller, `Sp3::parse`, which
@@ -2403,13 +2403,13 @@ exclude_re = [
     # `(+∞).powf(expo) = +∞` for the positive `expo = 1/(2j−1)`, `SAFE · ∞ = ∞`, and
     # `(+∞).clamp(FACMIN, FACMAX) = FACMAX` — the else-branch's value exactly. A NaN `err` fails both
     # `> 0.0` and `>= 0.0` and takes the else-branch either way.
-    "gbs\\.rs:163:30: replace > with >= in integrate_gbs",
+    "gbs\\.rs:185:30: replace > with >= in integrate_gbs",
 
     # `if j < k_opt && k_opt > 2`, the order-lowering rule, tied to `>=`. Unreachable rather than
     # equal: `j` is bound from `accepted`, which is written only inside `if j >= 2`, so `j >= 2`
     # always holds. The two forms differ only where `k_opt == 2 && j < 2`, and `k_opt` never falls
     # below 2 because this very guard is what decrements it.
-    "gbs\\.rs:171:35: replace > with >= in integrate_gbs",
+    "gbs\\.rs:193:35: replace > with >= in integrate_gbs",
 
     # --- The two below are ties, not proofs. Both were put through a bounded search: 420 shapes —
     # --- five epochs including a negative one, seven spans from 1e-6 to 5310, four initial steps
@@ -2423,7 +2423,7 @@ exclude_re = [
     # `exp(t1 − t0)` (exact by Sterbenz, `t0` and `t1` being within a factor of two), both forms land
     # within 2 ulp of the truth on all six rows, `>=` closer on four and `>` closer on one. Pinning
     # either would assert an ulp of the endpoint step, not a property of the integrator.
-    "gbs\\.rs:123:18: replace > with >= in integrate_gbs",
+    "gbs\\.rs:145:18: replace > with >= in integrate_gbs",
 
     # `let progressed = t > t_before || h < h_before`, tied to `<=`. Bit-identical on all 420 shapes,
     # and the reachability argument says why. The two differ only where a pass ends with `h` exactly
@@ -2434,7 +2434,7 @@ exclude_re = [
     # it. Only an exact `fac == 1.0` on an accepted non-advancing pass separates them, and the step
     # ceiling bounds even that to `StepLimit` in place of `StepUnderflow` — a different error, never
     # a run that fails to end.
-    "gbs\\.rs:200:44: replace < with <= in integrate_gbs",
+    "gbs\\.rs:222:44: replace < with <= in integrate_gbs",
 
     # --- `signal/polsar.rs`. Nine of the file's 108 survivors; the other 99 are killed by the
     # --- 200-matrix eigen-decomposition sweep, the complex-eigenvector target and the two-look
@@ -2511,8 +2511,8 @@ exclude_re = [
     # and `n+m = 2n-1 >= 3`, so the quotient is a true zero rather than 0/0, and `sqrt(0) * p` is 0
     # for any finite `p`. The read `p[n-2][n-1]` stays inside the array. The guard is a
     # short-circuit over a term the recursion already annihilates.
-    "density_calibration\\.rs:124:39: replace && with \\|\\| in DensityCorrection<K>::basis",
-    "density_calibration\\.rs:124:49: replace - with \\+ in DensityCorrection<K>::basis",
+    "density_calibration\\.rs:142:39: replace && with \\|\\| in DensityCorrection<K>::basis",
+    "density_calibration\\.rs:142:49: replace - with \\+ in DensityCorrection<K>::basis",
 
     # --- `dop853.rs`. The error estimate only ever squares its two accumulators.
     #
@@ -2521,8 +2521,8 @@ exclude_re = [
     # exact negation -- IEEE-754 round-to-nearest is sign-symmetric, so `fl(-a - b) = -fl(a + b)`
     # at every step of the induction -- and the square erases it. The two mutants are equivalent
     # bit for bit in `err5_2`/`err3_2`, and there is nothing else downstream of `e5` or `e3`.
-    "dop853\\.rs:132:20: replace \\+= with -= in <impl Method<N> for Dop853>::try_step",
-    "dop853\\.rs:133:20: replace \\+= with -= in <impl Method<N> for Dop853>::try_step",
+    "dop853\\.rs:155:20: replace \\+= with -= in <impl Method<N> for Dop853>::try_step",
+    "dop853\\.rs:156:20: replace \\+= with -= in <impl Method<N> for Dop853>::try_step",
 
     # The zero guard `err5_2 == 0.0 && err3_2 == 0.0` exists so the norm never divides 0 by 0. Both
     # accumulators are sums of squares, hence non-negative, so `denom = err5_2 + 0.01 * err3_2` is
@@ -2538,7 +2538,7 @@ exclude_re = [
     # own coefficients (a quintic with its quartic term tuned to cancel the 3rd-order functional),
     # which is a test of the constants rather than of the model, and would have to be re-solved
     # whenever `tools/gen_dop853.py` regenerates them.
-    "dop853\\.rs:141:43: replace && with \\|\\| in <impl Method<N> for Dop853>::try_step",
+    "dop853\\.rs:164:43: replace && with \\|\\| in <impl Method<N> for Dop853>::try_step",
 
     # --- `ias15.rs`. What is left of the nineteen survivors the progress-invariant run recorded: the
     # --- rest are killed by the NaN guard, the unit-invariance pair, the oversized-step fixture, the
@@ -2547,13 +2547,13 @@ exclude_re = [
 
     # `if err < CONVERGENCE`, the predictor--corrector break, tied to `<=`. `err` is `db6_max /
     # a7_max`, a quotient of two computed doubles, and it would have to equal `1e-16` bit for bit.
-    "ias15\\.rs:270:16: replace < with <= in ias15_pc",
+    "ias15\\.rs:290:16: replace < with <= in ias15_pc",
 
     # `if dt_new / dt < SAFETY`, the rejection test, tied at a ratio of exactly 0.25. `dt_new` is
     # `dt · (EPSILON / integrator_error)^(1/7)`, so the tie needs a seventh root to land on 0.25 bit
     # for bit. The second clause this test used to carry, `&& dt < t1 - t`, is gone: it was not the
     # redundancy the earlier note here claimed but a live accuracy hole, and #224 removed it.
-    "ias15\\.rs:371:24: replace < with <= in integrate_ias15",
+    "ias15\\.rs:391:24: replace < with <= in integrate_ias15",
 
     # --- The growth cap, `if dt_next / dt > 1.0 / SAFETY { dt_next = dt / SAFETY }`, and the value
     # --- it assigns. NOT proved — bounded search. The cap is reachable only where
@@ -2568,10 +2568,10 @@ exclude_re = [
     # --- that small drives `b₆` to exactly zero and the run spends the climb in the equality case.
     # --- Reaching the window needs an error positive but under 6.1e-14, and no fixture built here
     # --- has landed in it.
-    "ias15\\.rs:335:25: replace > with >= in integrate_ias15",
-    "ias15\\.rs:335:25: replace > with == in integrate_ias15",
-    "ias15\\.rs:419:26: replace / with % in integrate_ias15",
-    "ias15\\.rs:419:26: replace / with \\* in integrate_ias15",
+    "ias15\\.rs:355:25: replace > with >= in integrate_ias15",
+    "ias15\\.rs:355:25: replace > with == in integrate_ias15",
+    "ias15\\.rs:439:26: replace / with % in integrate_ias15",
+    "ias15\\.rs:439:26: replace / with \\* in integrate_ias15",
 
     # `integrate_ias15_dense` carries its own copy of the rejection test and of the growth cap —
     # `584:24` against `370:24`, `636:25`/`637:26` against `417:25`/`418:26` — character for
@@ -2583,10 +2583,10 @@ exclude_re = [
     # `ias15_drifts_in_a_straight_line_when_no_force_acts`, where the force-free arm returns exactly
     # `dt / SAFETY` and the cap fires on the equality it would have assigned anyway, and
     # `ias15_throws_away_a_first_step_far_too_large_for_the_perigee`, which exercises the other side.
-    "ias15\\.rs:585:24: replace < with <= in integrate_ias15_dense",
-    "ias15\\.rs:637:25: replace > with >= in integrate_ias15_dense",
-    "ias15\\.rs:638:26: replace / with % in integrate_ias15_dense",
-    "ias15\\.rs:638:26: replace / with \\* in integrate_ias15_dense",
+    "ias15\\.rs:605:24: replace < with <= in integrate_ias15_dense",
+    "ias15\\.rs:657:25: replace > with >= in integrate_ias15_dense",
+    "ias15\\.rs:658:26: replace / with % in integrate_ias15_dense",
+    "ias15\\.rs:658:26: replace / with \\* in integrate_ias15_dense",
 
     # --- `signal/insar.rs`, `draw_cut`. The Bresenham step directions
     # --- `let (sr, sc) = (if r < tr { 1 } else { -1 }, if c < tc { 1 } else { -1 })`, each tied to
@@ -3288,7 +3288,7 @@ exclude_re = [
     # Measured with the mutant applied: the CHAMP fixture, whose 38-line header is entirely comment
     # lines, still parses to exactly its 30 rows, and `tests/measured_density.rs` on the real Swarm
     # and GRACE-FO products is unchanged.
-    "density_data\\.rs:112:28: replace \\|\\| with && in parse_density",
+    "density_data\\.rs:133:28: replace \\|\\| with && in parse_density",
 
     # --- spacelab-propagation: rkn1210.rs -------------------------------------------------------
     #
@@ -3299,8 +3299,8 @@ exclude_re = [
     # bit-for-bit `-(sum)`. Squaring erases the sign. Measured over 200 000 random 17-term runs
     # spanning 1e-20..1e20 with mixed signs: the negation was exact in 200 000 of 200 000 and the
     # squared error norm bit-identical in 200 000 of 200 000.
-    "rkn1210\\.rs:77:18: replace \\+= with -= in step",
-    "rkn1210\\.rs:78:19: replace \\+= with -= in step",
+    "rkn1210\\.rs:94:18: replace \\+= with -= in step",
+    "rkn1210\\.rs:95:19: replace \\+= with -= in step",
 
     # The endpoint clamp `if t + h > t1 { h = t1 - t }` becomes `>=`, so it also fires on the tie
     # where `t + h` rounds to exactly `t1`. There the clamp replaces `h` with `t1 - t`, and
@@ -3308,7 +3308,7 @@ exclude_re = [
     # interval of `h` that rounds to `t1`, at magnitudes 2^-20 .. 2^43 (131 008 samples), the worst
     # was 0.499512 ulp(t1). That is the same magnitude the `t += h` update itself rounds by, so a
     # test that told the two apart would be pinning which side of a tie the platform lands on.
-    "rkn1210\\.rs:142:18: replace > with >= in integrate",
+    "rkn1210\\.rs:159:18: replace > with >= in integrate",
 
     # --- spacelab-gnss: models.rs ---------------------------------------------------------------
     #
@@ -3709,8 +3709,8 @@ exclude_re = [
     # asserted at the head of `basis` — both loops stop at the same `i`: `(j−1)·j = j² − j <= j²`
     # holds and `j·(j+1) = j² + j > j²` does not, exactly as `j² <= j²` holds and `(j+1)² > j²` does
     # not. `degree()` is the same function on every legal input.
-    "density_calibration\\.rs:65:14: replace \\+ with \\* in isqrt",
-    "density_calibration\\.rs:65:24: replace \\+ with \\* in isqrt",
+    "density_calibration\\.rs:83:14: replace \\+ with \\* in isqrt",
+    "density_calibration\\.rs:83:24: replace \\+ with \\* in isqrt",
 
     # --- `propagation/density_calibration.rs`. Whole-day shifts of a quantity read modulo one day.
     #
@@ -3730,11 +3730,11 @@ exclude_re = [
     # equivalent by the same argument but evaluates the wrap near `7e14 s`, where one f64 ulp is
     # 0.06 s, and the cancellation moves the local solar time by 3.4e-6 h — 9e-8 in the factor, which
     # `local_solar_time_crosses_the_day_boundary_and_wraps_a_negative_longitude` catches.
-    "density_calibration\\.rs:250:29: replace - with \\+ in <impl Atmosphere for CalibratedAtmosphere<A, G, K>>::density",
-    "density_calibration\\.rs:250:64: replace / with % in <impl Atmosphere for CalibratedAtmosphere<A, G, K>>::density",
-    "density_calibration\\.rs:252:13: replace -= with \\+= in <impl Atmosphere for CalibratedAtmosphere<A, G, K>>::density",
-    "density_calibration\\.rs:252:39: replace / with % in <impl Atmosphere for CalibratedAtmosphere<A, G, K>>::density",
-    "density_calibration\\.rs:252:39: replace / with \\* in <impl Atmosphere for CalibratedAtmosphere<A, G, K>>::density",
+    "density_calibration\\.rs:268:29: replace - with \\+ in <impl Atmosphere for CalibratedAtmosphere<A, G, K>>::density",
+    "density_calibration\\.rs:268:64: replace / with % in <impl Atmosphere for CalibratedAtmosphere<A, G, K>>::density",
+    "density_calibration\\.rs:270:13: replace -= with \\+= in <impl Atmosphere for CalibratedAtmosphere<A, G, K>>::density",
+    "density_calibration\\.rs:270:39: replace / with % in <impl Atmosphere for CalibratedAtmosphere<A, G, K>>::density",
+    "density_calibration\\.rs:270:39: replace / with \\* in <impl Atmosphere for CalibratedAtmosphere<A, G, K>>::density",
 
     # --- `propagation/density_rom.rs`. A guard whose only differing input is refused further down.
     #
@@ -3744,7 +3744,7 @@ exclude_re = [
     # forms fire together. And at `m == 1` the centred snapshot is identically zero, so the 1×1
     # covariance has eigenvalue 0, the cutoff is 0, the mode loop breaks immediately and
     # `modes.is_empty()` returns `None` anyway. Same answer by a longer road.
-    "density_rom\\.rs:47:18: replace \\|\\| with && in DensityRom::fit",
+    "density_rom\\.rs:67:18: replace \\|\\| with && in DensityRom::fit",
 
     # --- `propagation/density_rom.rs`. The sign gauge of a POD basis.
     #
@@ -3754,7 +3754,7 @@ exclude_re = [
     # it always was. `rank`, `dimension`, `mean` and `energy_fraction` do not see `φ` at all. The sign
     # of a POD mode is not observable, which is why the literature fixes it by convention rather than
     # by derivation.
-    "density_rom\\.rs:112:25: replace \\+= with -= in DensityRom::fit",
+    "density_rom\\.rs:132:25: replace \\+= with -= in DensityRom::fit",
 
     # --- `propagation/density_rom.rs`. Jacobi's early exit is an optimisation, not a semantic.
     #
@@ -3773,11 +3773,11 @@ exclude_re = [
     # that matters. (The other rewrite of that guard, `<`→`==`, is *not* equivalent and is caught:
     # it lets a pair with `m[p][q] == 0.0` and equal diagonal entries through, and `0.0 / 0.0` fills
     # the matrix with NaN.)
-    "density_rom\\.rs:392:25: replace \\+ with \\* in jacobi_symmetric",
-    "density_rom\\.rs:385:32: replace \\* with / in jacobi_symmetric",
-    "density_rom\\.rs:388:16: replace < with <= in jacobi_symmetric",
-    "density_rom\\.rs:388:16: replace < with == in jacobi_symmetric",
-    "density_rom\\.rs:393:40: replace < with <= in jacobi_symmetric",
+    "density_rom\\.rs:412:25: replace \\+ with \\* in jacobi_symmetric",
+    "density_rom\\.rs:405:32: replace \\* with / in jacobi_symmetric",
+    "density_rom\\.rs:408:16: replace < with <= in jacobi_symmetric",
+    "density_rom\\.rs:408:16: replace < with == in jacobi_symmetric",
+    "density_rom\\.rs:413:40: replace < with <= in jacobi_symmetric",
 
     # --- `propagation/density_rom.rs`. Partial pivoting: a self-comparison and a tie.
     #
@@ -3792,9 +3792,9 @@ exclude_re = [
     #
     # `fabs(aug[pivot][col]) < 1e-300` → `<=`: the same statement except at exactly `1e-300`, where
     # both answers are defensible on a matrix that is singular to within `1e-300` either way.
-    "density_rom\\.rs:439:23: replace \\+ with \\* in solve_linear",
-    "density_rom\\.rs:440:40: replace > with >= in solve_linear",
-    "density_rom\\.rs:444:40: replace < with <= in solve_linear",
+    "density_rom\\.rs:459:23: replace \\+ with \\* in solve_linear",
+    "density_rom\\.rs:460:40: replace > with >= in solve_linear",
+    "density_rom\\.rs:464:40: replace < with <= in solve_linear",
 
     # --- `sgp4/satellite.rs`. Three angles that reach nothing, and a dispatch that changes no answer.
     #
@@ -4188,7 +4188,7 @@ exclude_re = [
     # multiples of 2⁻⁵² — so `|‖d̂‖ − 1|` is always an integer multiple of 2⁻⁵³. The literal is not:
     # `fl(1e-6) = 4722366482869645 × 2⁻⁷²`, and that mantissa is odd, so it is not a multiple of 2⁻⁵³.
     # No direction vector, well-formed or malformed, can land on the boundary.
-    "wind_data\\.rs:154:70: replace > with >= in parse_crosswind",
+    "wind_data\\.rs:174:70: replace > with >= in parse_crosswind",
 
     # The sub-solar hour angle in `magnetic_point`, `(lst − 12)·15°`, tied to `(lst + 12)·15°`. The
     # two differ by `24 · (π/12)`, which in f64 is *exactly* `fl(2π)` — so the mutant computes the
@@ -4197,7 +4197,7 @@ exclude_re = [
     # `fl(2π)` is not the true period of `sin`/`cos`, and it is measured rather than assumed:
     # `the_magnetic_coordinates_track_the_dipole_and_the_sun` walks 96 points and reports a worst
     # |MLT(lst) − MLT(lst + 24 h)| of 7.1e-15 h. The expansion it feeds resolves 24/(2·degree) h.
-    "wind_model\\.rs:361:51: replace - with \\+ in magnetic_point",
+    "wind_model\\.rs:381:51: replace - with \\+ in magnetic_point",
 
     # `let idx = |n, m| n·w + m`, the scratch layout of the Legendre tables inside `angular_basis`,
     # tied to `n·w − m`. It is a *permutation* of the same storage, not a different answer: every
@@ -4209,7 +4209,7 @@ exclude_re = [
     # `n·w − m ≤ (w−1)·w < w²`. The values are therefore identical, which
     # `the_basis_is_the_gradient_of_its_harmonic` confirms empirically against an evaluator that
     # does not share the layout.
-    "wind_model\\.rs:409:42: replace \\+ with - in angular_basis",
+    "wind_model\\.rs:429:42: replace \\+ with - in angular_basis",
 
     # The two short-circuits in `velocity` that skip the high-latitude block, each tied to `>=`. Both
     # guards exist to save work, not to change the answer, and `>=` is exactly the mutation that
@@ -4232,20 +4232,20 @@ exclude_re = [
     # Both arguments are over finite coefficients and a finite point; on a non-finite `ap` the added
     # `inf · 0` would be NaN, which is a distinction without a difference for a model whose drivers
     # are polynomials in that same input.
-    "wind_model\\.rs:560:36: replace > with >= in HorizontalWindField::velocity",
-    "wind_model\\.rs:563:23: replace > with >= in HorizontalWindField::velocity",
+    "wind_model\\.rs:580:36: replace > with >= in HorizontalWindField::velocity",
+    "wind_model\\.rs:583:23: replace > with >= in HorizontalWindField::velocity",
 
     # `jd_max > 0` → `>=` in `fit`, the same short-circuit as the two above and equivalent for the
     # same reason: at disturbance degree zero `angular_terms` is zero, so `angular_basis` returns an
     # empty vector, `for j in 0..0` writes nothing, and the design row the mutant spends the extra
     # `magnetic_point` call on is byte for byte the row it would have had.
-    "wind_model\\.rs:640:23: replace > with >= in HorizontalWindField::fit",
+    "wind_model\\.rs:660:23: replace > with >= in HorizontalWindField::fit",
 
     # `for j in i + 1..k` → `i * 1..k` in the loop that mirrors the upper triangle of the normal
     # equations into the lower one. The extra iteration it admits is `j == i`, whose body is
     # `ata[i·k + i] = ata[i·k + i]` — a self-assignment, and the only one, since `i * 1 == i`
     # exactly for every `usize`.
-    "wind_model\\.rs:686:24: replace \\+ with \\* in HorizontalWindField::fit",
+    "wind_model\\.rs:706:24: replace \\+ with \\* in HorizontalWindField::fit",
 
     # `for k in i + 1..n` → `i..n` in the back-substitution of the Cholesky solve. The extra
     # iteration reads `c[i]`, which the loop is about to write and which `vec![0.0; n]` left at
@@ -4253,7 +4253,7 @@ exclude_re = [
     # and every finite pivot, and the pivot is finite: `l = sqrt(d)` is only reached once `d` has
     # passed `d.is_nan() || d <= 0.0`, and the only way past that with a non-finite `d` is an input
     # matrix that was already non-finite.
-    "wind_model\\.rs:736:20: replace \\+ with \\* in solve_symmetric_positive_definite",
+    "wind_model\\.rs:756:20: replace \\+ with \\* in solve_symmetric_positive_definite",
 
     # `sec = total_sec − 86 400·days` → `+` in the drag adapter. `sec` has exactly one consumer,
     # `lst_raw`, which is reduced to `[0, 24)` before it reaches the model; the mutant differs from
@@ -4261,13 +4261,13 @@ exclude_re = [
     # number of days and the reduction removes it. Keeping the subtraction is still the right code:
     # reducing before the division to hours is what stops `sec / 3 600` from being a large number
     # that the wrap then cancels against, and the mutant's precision degrades as `t` grows.
-    "wind_model\\.rs:822:29: replace - with \\+ in <impl Wind for EmpiricalWind<G>>::velocity",
+    "wind_model\\.rs:842:29: replace - with \\+ in <impl Wind for EmpiricalWind<G>>::velocity",
 
     # `up[2]·ê[0] − up[0]·ê[2]` → `+` in the north direction. `ê[2]` is constructed as
     # `S::from_f64(0.0)` two lines above, so the subtrahend is an exact `±0.0`, and `x − 0.0` and
     # `x + 0.0` agree on every input including the infinities and NaN. They differ only in the sign
     # of the result when `x` is itself `−0.0`, which compares equal and is returned by value.
-    "wind_model\\.rs:853:33: replace - with \\+ in <impl Wind for EmpiricalWind<G>>::velocity",
+    "wind_model\\.rs:873:33: replace - with \\+ in <impl Wind for EmpiricalWind<G>>::velocity",
 
     # `if row > norm { norm = row }` in the infinity-norm loop → `>=`. On a tie the mutant assigns
     # `norm = row` where `row == norm` already, which is the identity, and there is no other
@@ -4756,7 +4756,7 @@ exclude_re = [
     # to exactly 0.0 on extreme but finite scales — `principal([1e-200, 1e-200, 1e300])` and
     # `principal([1e-120; 3])` — which is a distinguishing input, and one the constructor's own tests
     # now use to pin the conservative scale limit it has.
-    "attitude\\.rs:217:21: replace > with >= in Inertia::from_tensor",
+    "attitude\\.rs:242:21: replace > with >= in Inertia::from_tensor",
 
     # --- `seal-lightcurve`: the double-sided flip at exactly grazing incidence (#269) -------------
     #
@@ -4776,7 +4776,7 @@ exclude_re = [
     # `==` stops a back-lit facet being flipped at all and `>` flips a front-lit one, both of which
     # `a_double_sided_facet_turns_its_normal_round_only_when_the_sun_is_behind_it` measures at the
     # full Lambertian intensity against zero.
-    "lightcurve\\.rs:216:45: replace < with <= in PhotometricBoxWing<P>::radiant_intensity",
+    "lightcurve\\.rs:239:45: replace < with <= in PhotometricBoxWing<P>::radiant_intensity",
 
     # --- `reseal-astrometry`: the Rodrigues term that the only caller cannot reach (#281) ---------
     #
@@ -5119,21 +5119,21 @@ exclude_re = [
     # Neither endpoint moves again, so the returned `Lifetime` is identical and only the cost is
     # not: 2 100 propagations where the guard needs about 50. Termination is bounded either way by
     # the counted loop, which is what makes this a cost mutant and not a hang.
-    "lifetime\\.rs:562:23: replace \\|\\| with && in refine",
+    "lifetime\\.rs:580:23: replace \\|\\| with && in refine",
 
     # `DecayAtmosphere::next_jump`'s default, `INFINITY`, read by `lifetime::advance` as "no jump". 0.0
     # and -1.0 are not later than any `t >= 0`, which the same test reads the same way, so they are
     # equivalent. 1.0 stops one second into a run and goes on: two integrations of one smooth law,
     # the same answer inside the tolerance, and `lifetime.rs`'s law tests hold it to that.
-    "lifetime\\.rs:104:9: replace DecayAtmosphere::next_jump -> f64 with 0\\.0",
-    "lifetime\\.rs:104:9: replace DecayAtmosphere::next_jump -> f64 with 1\\.0",
-    "lifetime\\.rs:104:9: replace DecayAtmosphere::next_jump -> f64 with -1\\.0",
+    "lifetime\\.rs:122:9: replace DecayAtmosphere::next_jump -> f64 with 0\\.0",
+    "lifetime\\.rs:122:9: replace DecayAtmosphere::next_jump -> f64 with 1\\.0",
+    "lifetime\\.rs:122:9: replace DecayAtmosphere::next_jump -> f64 with -1\\.0",
 
     # The first step a segment attempts, `end - t`, in `lifetime::advance`. It is a hint: the driver
     # takes `h0.min(t1 - t0)` itself, so `end + t` is the same step, and `end / t` starts small and
     # grows. The answer moves inside the tolerance and only the cost changes.
-    "lifetime\\.rs:375:23: replace - with \\+ in advance",
-    "lifetime\\.rs:375:23: replace - with / in advance",
+    "lifetime\\.rs:393:23: replace - with \\+ in advance",
+    "lifetime\\.rs:393:23: replace - with / in advance",
 
     # --- `sgp4/tle.rs`. A sign test on a value two early returns have already made finite and
     # non-zero.
@@ -5499,7 +5499,7 @@ exclude_re = [
     # unreachable, and an assertion on `weight(0.0).is_sign_negative()` would be pinning IEEE-754's
     # sign rule rather than the kernel's causality. The `>`-side of the same branch is caught by
     # `the_storm_kernel_has_unit_gain_a_delayed_onset_and_the_peak_the_algebra_gives`.
-    "crates/spacelab-propagation/src/sdtm/mod\\.rs:208:16: replace < with <= in StormKernel::weight",
+    "crates/spacelab-propagation/src/sdtm/mod\\.rs:236:16: replace < with <= in StormKernel::weight",
 
     # `self.heights.locate(height_km, 0, self.heights.count - 1)` in `WamIpeField::density`, the
     # upper node rewritten to `count + 1` or `count / 1`. `density` has already returned `None`

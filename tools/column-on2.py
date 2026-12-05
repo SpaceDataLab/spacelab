@@ -16,26 +16,26 @@ A pixel is good where its own and its scan's quality flag are 0, the solar zenit
 below 75°, and the magnetic latitude is below 60° (GOLD's V04 release notes: contaminated poleward of 60°).
 Days within 10 days of the 2024-10-07 grating shift are left out, which removes the October 2024 storm.
 
-    uv run --no-project --python 3.13 --with numpy --with pandas --with scipy --with h5py \
-        python -I tools/column-on2.py days|points|score
+    uv run --project tools --locked python -I tools/column-on2.py days|points|score
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import importlib.util
 import pathlib
 import sys
 
 import numpy as np
-import pandas as pd
+import polars as pl
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
 GOLD = ROOT / "data" / "validation" / "gold-on2"
-FIRST_DAY = pd.Timestamp("2018-10-05")
-GRATING_SHIFT = pd.Timestamp("2024-10-07")
-SHIFT_GUARD = pd.Timedelta(days=10)
+FIRST_DAY = dt.datetime(2018, 10, 5)
+GRATING_SHIFT = dt.datetime(2024, 10, 7)
+SHIFT_GUARD = dt.timedelta(days=10)
 MAX_ANGLE = 75.0
 MAX_MLAT = 60.0
 MLAT_BANDS = ((0.0, 30.0), (30.0, 60.0))
@@ -51,16 +51,19 @@ def load(name: str, file: str):
     return module
 
 
-def storms(g) -> tuple[list[dict], pd.Timestamp]:
+def storms(g) -> tuple[list[dict], dt.datetime]:
     """The protocol's storms from GOLD's first day on, and the `ap` epoch."""
-    flux = pd.read_csv(
-        g.DENSITY / "SW-All.csv", usecols=["DATE"] + [f"AP{i}" for i in range(1, 9)]
+    columns = [f"AP{i}" for i in range(1, 9)]
+    flux = pl.read_csv(
+        g.DENSITY / "SW-All.csv",
+        columns=["DATE", *columns],
+        schema_overrides=dict.fromkeys(columns, pl.Float64),
     )
-    epoch = pd.Timestamp(flux.DATE.iloc[0])
-    ap = flux[[f"AP{i}" for i in range(1, 9)]].to_numpy().reshape(-1).astype(float)
+    epoch = dt.datetime.fromisoformat(flux["DATE"][0])
+    ap = flux.select(columns).to_numpy().reshape(-1)
     ap = np.where(np.isfinite(ap), ap, 0.0)
     start = (FIRST_DAY - epoch).days * 8
-    return g.storm_onsets(ap[start:], epoch + pd.Timedelta(days=start // 8)), epoch
+    return g.storm_onsets(ap[start:], epoch + dt.timedelta(days=start // 8)), epoch
 
 
 def edges(g, storm: dict) -> tuple[float, ...]:
@@ -74,16 +77,17 @@ def edges(g, storm: dict) -> tuple[float, ...]:
     )
 
 
-def excluded(t: pd.Series | pd.DatetimeIndex) -> np.ndarray:
-    return np.asarray(abs(t - GRATING_SHIFT) <= SHIFT_GUARD)
+def excluded(t: np.ndarray) -> np.ndarray:
+    """`t`, `datetime64`: within `SHIFT_GUARD` of the grating shift."""
+    return np.abs(t - np.datetime64(GRATING_SHIFT)) <= np.timedelta64(SHIFT_GUARD)
 
 
-def phases(g, found: list[dict], t: pd.Series) -> tuple[np.ndarray, np.ndarray]:
+def phases(g, found: list[dict], t: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Each time's phase (0-3) and storm, -1 outside every storm; a time in two storms' phases goes to the first."""
     phase = np.full(t.size, -1)
     storm = np.full(t.size, -1)
     for n, s in enumerate(found):
-        hours = ((t - s["t0"]) / pd.Timedelta(hours=1)).to_numpy()
+        hours = (t - np.datetime64(s["t0"])) / np.timedelta64(1, "h")
         e = edges(g, s)
         for k in range(4):
             here = (phase < 0) & (hours >= e[k]) & (hours < e[k + 1])
@@ -93,23 +97,38 @@ def phases(g, found: list[dict], t: pd.Series) -> tuple[np.ndarray, np.ndarray]:
 
 def days(g) -> int:
     found, _ = storms(g)
-    wanted: set[pd.Timestamp] = set()
+    wanted: set[dt.date] = set()
     for s in found:
         e = edges(g, s)
-        first = (s["t0"] + pd.Timedelta(hours=e[0])).normalize()
-        last = (s["t0"] + pd.Timedelta(hours=e[-1])).normalize()
-        wanted.update(pd.date_range(first, last, freq="D"))
-    kept = sorted(d for d in wanted if not excluded(pd.DatetimeIndex([d]))[0])
+        first = (s["t0"] + dt.timedelta(hours=e[0])).date()
+        last = (s["t0"] + dt.timedelta(hours=e[-1])).date()
+        wanted.update(
+            first + dt.timedelta(days=k) for k in range((last - first).days + 1)
+        )
+    kept = sorted(
+        d for d in wanted if not excluded(np.array([d], dtype="datetime64[us]"))[0]
+    )
     print(
         f"{len(found)} storms from {FIRST_DAY:%Y-%m-%d}; {len(kept)} GOLD days",
         file=sys.stderr,
     )
     for d in kept:
-        print(f"{d.year} {d.day_of_year:03d}")
+        print(f"{d.year} {d.timetuple().tm_yday:03d}")
     return 0
 
 
-def pixels_of(path: pathlib.Path, maps) -> pd.DataFrame:
+def scan_times(stamps: list[str]) -> np.ndarray:
+    """GOLD's `YYYY-MM-DDTHH:MM:SS[.fff]Z` scan times, as naive UTC `datetime64[us]`."""
+    return (
+        pl.Series(stamps)
+        .str.strip_chars()
+        .str.to_datetime(time_unit="us", time_zone="UTC")
+        .dt.replace_time_zone(None)
+        .to_numpy()
+    )
+
+
+def pixels_of(path: pathlib.Path, maps) -> pl.DataFrame:
     """One day file's good pixels: grid row and column, place, time, ratio and its three uncertainties."""
     import h5py
 
@@ -121,8 +140,7 @@ def pixels_of(path: pathlib.Path, maps) -> pd.DataFrame:
         scan_ok = f["dqi"][:] == 0
         start = [b"".join(r).decode() for r in f["scan_start_time"][:]]
         stop = [b"".join(r).decode() for r in f["scan_stop_time"][:]]
-    t_start = pd.to_datetime(start, utc=True).tz_localize(None)
-    t_stop = pd.to_datetime(stop, utc=True).tz_localize(None)
+    t_start, t_stop = scan_times(start), scan_times(stop)
     middle = t_start + (t_stop - t_start) / 2
     rows = []
     for s in np.flatnonzero(scan_ok):
@@ -138,71 +156,94 @@ def pixels_of(path: pathlib.Path, maps) -> pd.DataFrame:
         if not good.any():
             continue
         i, j = np.nonzero(good)
-        year = middle[s].year + (middle[s].day_of_year - 0.5) / 365.25
+        moment = middle[s].item()
+        year = moment.year + (moment.timetuple().tm_yday - 0.5) / 365.25
         axis = maps.dipole_axis(np.full(i.size, year))
         mlat = np.degrees(
             maps.magnetic(axis, np.radians(lat[i, j]), np.radians(lon[i, j]))[0]
         )
         keep = np.abs(mlat) < MAX_MLAT
         i, j = i[keep], j[keep]
-        frame = pd.DataFrame(
-            {
-                "i": i,
-                "j": j,
-                "lat": lat[i, j],
-                "lon": lon[i, j],
-                "mlat": mlat[keep],
-                "on2": on2[s][i, j].astype(float),
-                **{f"unc_{k}": v[s][i, j].astype(float) for k, v in unc.items()},
-            }
+        rows.append(
+            pl.DataFrame(
+                {
+                    "i": i,
+                    "j": j,
+                    "lat": lat[i, j],
+                    "lon": lon[i, j],
+                    "mlat": mlat[keep],
+                    "on2": on2[s][i, j].astype(float),
+                    **{f"unc_{k}": v[s][i, j].astype(float) for k, v in unc.items()},
+                    "t": np.full(i.size, middle[s]),
+                }
+            )
         )
-        frame["t"] = middle[s]
-        rows.append(frame)
-    return pd.concat(rows, ignore_index=True) if rows else pd.DataFrame()
+    return pl.concat(rows) if rows else pl.DataFrame()
+
+
+def time_format(t: pl.Series) -> str:
+    """The layout `pandas.DataFrame.to_csv` gives a time column: seconds, with the fraction only to the
+    precision some time of the column needs."""
+    micro = t.dt.microsecond()
+    if (micro == 0).all():
+        return "%Y-%m-%d %H:%M:%S"
+    return (
+        "%Y-%m-%d %H:%M:%S%.3f"
+        if (micro % 1000 == 0).all()
+        else "%Y-%m-%d %H:%M:%S%.6f"
+    )
 
 
 def points(g, maps) -> int:
     files = sorted((GOLD / "raw").glob("gold_l2_on2_*.nc"))
-    table = pd.concat([pixels_of(p, maps) for p in files], ignore_index=True)
-    table = table[~excluded(table.t)].reset_index(drop=True)
-    table["lon"] = (table.lon + 180.0) % 360.0 - 180.0
-    ut = (table.t - table.t.dt.normalize()) / pd.Timedelta(seconds=1)
-    table["sec"] = ut
-    table["lst"] = (ut / 3600.0 + table.lon / 15.0) % 24.0
-    table.to_csv(GOLD / "pixels.csv", index=False)
+    table = pl.concat(
+        frame for frame in (pixels_of(p, maps) for p in files) if not frame.is_empty()
+    )
+    table = table.filter(~excluded(table["t"].to_numpy()))
+    t = table["t"].to_numpy()
+    lon = np.remainder(table["lon"].to_numpy() + 180.0, 360.0) - 180.0
+    ut = (t - t.astype("datetime64[D]")) / np.timedelta64(1, "s")
+    table = table.with_columns(
+        lon=lon, sec=ut, lst=np.remainder(ut / 3600.0 + lon / 15.0, 24.0)
+    )
+    table.write_csv(GOLD / "pixels.csv", datetime_format=time_format(table["t"]))
     with (GOLD / "pixels.in").open("w") as out:
-        for r in table.itertuples():
+        for r in table.iter_rows(named=True):
+            t = r["t"]
             out.write(
-                f"{r.t.year} {r.t.month} {r.t.day} {r.sec:.1f} {r.lat:.4f} {r.lon:.4f} {r.lst:.5f}\n"
+                f"{t.year} {t.month} {t.day} {r['sec']:.1f} {r['lat']:.4f} {r['lon']:.4f} {r['lst']:.5f}\n"
             )
     print(f"{len(files)} days, {len(table)} pixels -> {GOLD / 'pixels.in'}")
     return 0
 
 
 def score(g, maps, draws: int) -> int:
-    table = pd.read_csv(GOLD / "pixels.csv", parse_dates=["t"])
-    models = pd.read_csv(
+    table = pl.read_csv(GOLD / "pixels.csv", try_parse_dates=True)
+    names = ["t_inf", "sdtm", "sdtm_z", "msis", "msis_z"]
+    models = pl.read_csv(
         GOLD / "pixels.out",
-        sep=" ",
-        header=None,
-        names=["t_inf", "sdtm", "sdtm_z", "msis", "msis_z"],
+        separator=" ",
+        has_header=False,
+        schema=dict.fromkeys(names, pl.Float64),
     )
     if len(models) != len(table):
         raise ValueError(f"{len(models)} model rows for {len(table)} pixels")
-    table = pd.concat([table, models], axis=1)
+    table = pl.concat([table, models], how="horizontal")
     found, _ = storms(g)
-    table["phase"], table["storm"] = phases(g, found, table.t)
-    table = table[
-        (table.phase >= 0) & np.isfinite(table.sdtm) & np.isfinite(table.msis)
-    ].reset_index(drop=True)
+    phase, storm = phases(g, found, table["t"].to_numpy())
+    table = table.with_columns(phase=phase, storm=storm).filter(
+        (pl.col("phase") >= 0) & pl.col("sdtm").is_finite() & pl.col("msis").is_finite()
+    )
+    column = {c: table[c].to_numpy() for c in table.columns}
     names = maps.PHASE_NAMES
     rng = np.random.default_rng(23)
-    clusters = table.storm.to_numpy()
+    clusters = column["storm"]
     print(
-        f"{table.storm.nunique()} storms, {len(table)} pixels; GOLD median {table.on2.median():.3f} "
-        f"(uncertainty medians: random {table.unc_ran.median():.3f}, systematic {table.unc_sys.median():.3f}, "
-        f"model {table.unc_mod.median():.3f}), "
-        f"SDTM-1 {table.sdtm.min():.3f} to {table.sdtm.max():.3f}, NRLMSISE-00 median {table.msis.median():.3f}"
+        f"{np.unique(clusters).size} storms, {len(table)} pixels; GOLD median {np.nanmedian(column['on2']):.3f} "
+        f"(uncertainty medians: random {np.nanmedian(column['unc_ran']):.3f}, "
+        f"systematic {np.nanmedian(column['unc_sys']):.3f}, model {np.nanmedian(column['unc_mod']):.3f}), "
+        f"SDTM-1 {column['sdtm'].min():.3f} to {column['sdtm'].max():.3f}, "
+        f"NRLMSISE-00 median {np.nanmedian(column['msis']):.3f}"
     )
     print(
         "\nbias, 100 (exp(mean ln(model/GOLD)) - 1) %, [95 % storm-resampled]: SDTM-1 | NRLMSISE-00"
@@ -211,45 +252,48 @@ def score(g, maps, draws: int) -> int:
     for k, name in enumerate(names):
         for low, high in ((0.0, MAX_MLAT), *MLAT_BANDS):
             a = (
-                (table.phase == k)
-                & (table.mlat.abs() >= low)
-                & (table.mlat.abs() < high)
-            ).to_numpy()
+                (column["phase"] == k)
+                & (np.abs(column["mlat"]) >= low)
+                & (np.abs(column["mlat"]) < high)
+            )
             if not a.any():
                 continue
             row = []
             for model in ("sdtm", "msis"):
-                v = np.log(table[model] / table.on2).to_numpy()
+                v = np.log(column[model] / column["on2"])
                 m, lo, hi = maps.mean_interval(v, a, clusters, draws, rng)
                 row.append(
                     f"{100 * np.expm1(m):+.1f} [{100 * np.expm1(lo):+.1f}, {100 * np.expm1(hi):+.1f}]"
                 )
             print(
-                f"{name} | {low:g}-{high:g}° | {a.sum()} | {table.storm[a].nunique()} | "
+                f"{name} | {low:g}-{high:g}° | {a.sum()} | {np.unique(clusters[a]).size} | "
                 + " | ".join(row)
             )
     # Each pixel's change from the same pixel's pre-storm mean in the same storm: what the storm did there.
+    key = ["storm", "i", "j"]
     base = (
-        table[table.phase == 0]
-        .groupby(["storm", "i", "j"])[["on2", "sdtm", "msis"]]
-        .mean()
+        table.filter(pl.col("phase") == 0)
+        .group_by(key)
+        .agg(pl.col(c).mean().name.suffix("_pre") for c in ("on2", "sdtm", "msis"))
     )
-    joined = table.merge(
-        base, left_on=["storm", "i", "j"], right_index=True, suffixes=("", "_pre")
-    ).dropna(subset=["on2_pre"])
-    joined = joined[joined.phase > 0].reset_index(drop=True)
-    joined["peak_ap"] = [found[n]["peak_ap"] for n in joined.storm]
-    clusters = joined.storm.to_numpy()
+    joined = table.join(base, on=key, how="inner", maintain_order="left").filter(
+        pl.col("on2_pre").is_not_nan() & (pl.col("phase") > 0)
+    )
+    column = {c: joined[c].to_numpy() for c in joined.columns}
+    column["peak_ap"] = np.array([found[n]["peak_ap"] for n in column["storm"]])
+    clusters = column["storm"]
 
     def change(a: np.ndarray, label: str) -> None:
         row = []
         for col in ("on2", "sdtm", "msis"):
-            v = np.log(joined[col] / joined[f"{col}_pre"]).to_numpy()
+            v = np.log(column[col] / column[f"{col}_pre"])
             m, lo, hi = maps.mean_interval(v, a, clusters, draws, rng)
             row.append(
                 f"{100 * np.expm1(m):+.1f} [{100 * np.expm1(lo):+.1f}, {100 * np.expm1(hi):+.1f}]"
             )
-        print(f"{label} | {a.sum()} | {joined.storm[a].nunique()} | " + " | ".join(row))
+        print(
+            f"{label} | {a.sum()} | {np.unique(clusters[a]).size} | " + " | ".join(row)
+        )
 
     print(
         "\nchange from the pixel's own pre-storm mean, %, [95 % storm-resampled]: GOLD | SDTM-1 | NRLMSISE-00"
@@ -260,10 +304,10 @@ def score(g, maps, draws: int) -> int:
             continue
         for low, high in ((0.0, MAX_MLAT), *MLAT_BANDS):
             a = (
-                (joined.phase == k)
-                & (joined.mlat.abs() >= low)
-                & (joined.mlat.abs() < high)
-            ).to_numpy()
+                (column["phase"] == k)
+                & (np.abs(column["mlat"]) >= low)
+                & (np.abs(column["mlat"]) < high)
+            )
             if a.any():
                 change(a, f"{name} | {low:g}-{high:g}°")
     print("\nthe same, main and recovery, by the storm's first-peak ap")
@@ -273,12 +317,12 @@ def score(g, maps, draws: int) -> int:
     for p_low, p_high in PEAK_CLASSES:
         for low, high in MLAT_BANDS:
             a = (
-                (joined.phase == 2)
-                & (joined.peak_ap >= p_low)
-                & (joined.peak_ap < p_high)
-                & (joined.mlat.abs() >= low)
-                & (joined.mlat.abs() < high)
-            ).to_numpy()
+                (column["phase"] == 2)
+                & (column["peak_ap"] >= p_low)
+                & (column["peak_ap"] < p_high)
+                & (np.abs(column["mlat"]) >= low)
+                & (np.abs(column["mlat"]) < high)
+            )
             if a.any():
                 label = (
                     f"{p_low:g}-{p_high:g}" if np.isfinite(p_high) else f">= {p_low:g}"

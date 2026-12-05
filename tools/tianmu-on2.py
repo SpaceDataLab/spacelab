@@ -25,7 +25,7 @@ import pathlib
 import sys
 
 import numpy as np
-import pandas as pd
+import polars as pl
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TIANMU = ROOT / "data" / "validation" / "tianmu-ngms"
@@ -37,9 +37,10 @@ WINDOWS = {
     "recovery": ("2024-10-11T15:00", "2024-10-12T02:30"),
 }
 BANDS = ((0.0, 30.0), (30.0, 60.0), (60.0, 90.0))
+GROUP = ["node", "band", "window"]
 
 
-def samples() -> pd.DataFrame:
+def samples() -> pl.DataFrame:
     from scipy.io import loadmat
 
     m = loadmat(TIANMU / "raw" / "figure9.mat")
@@ -49,12 +50,13 @@ def samples() -> pd.DataFrame:
         ("descending", "TM19_Des_O_N2_ON2ratio"),
     ):
         a = m[key][::THIN]
+        # MATLAB's datenum counts days from year 0; 719529 is 1970-01-01. To the whole second.
+        seconds = np.round((a[:, 0] - 719529.0) * 86400.0).astype(np.int64)
         frames.append(
-            pd.DataFrame(
+            pl.DataFrame(
                 {
-                    "node": node,
-                    # MATLAB's datenum counts days from year 0; 719529 is 1970-01-01.
-                    "t": pd.to_datetime(a[:, 0] - 719529.0, unit="D").round("s"),
+                    "node": np.full(a.shape[0], node),
+                    "t": seconds.astype("datetime64[s]").astype("datetime64[us]"),
                     "lat": a[:, 1],
                     "lst": a[:, 2],
                     "o": a[:, 3],
@@ -62,61 +64,77 @@ def samples() -> pd.DataFrame:
                 }
             )
         )
-    table = pd.concat(frames, ignore_index=True)
-    ut = (table.t - table.t.dt.normalize()) / pd.Timedelta(hours=1)
-    table["lon"] = ((table.lst - ut) * 15.0 + 180.0) % 360.0 - 180.0
-    table["sec"] = ut * 3600.0
-    return table
+    table = pl.concat(frames)
+    t = table["t"].to_numpy()
+    ut = (t - t.astype("datetime64[D]")) / np.timedelta64(1, "h")
+    lon = np.remainder((table["lst"].to_numpy() - ut) * 15.0 + 180.0, 360.0) - 180.0
+    return table.with_columns(lon=lon, sec=ut * 3600.0)
 
 
 def points() -> int:
     table = samples()
-    table.to_csv(TIANMU / "samples.csv", index=False)
+    table.write_csv(TIANMU / "samples.csv", datetime_format="%Y-%m-%d %H:%M:%S")
     with (TIANMU / "points.in").open("w") as out:
-        for r in table.itertuples():
+        for r in table.iter_rows(named=True):
+            t = r["t"]
             out.write(
-                f"{r.t.year} {r.t.month} {r.t.day} {r.sec:.1f} {r.lat:.4f} {r.lon:.4f} {r.lst:.5f}\n"
+                f"{t.year} {t.month} {t.day} {r['sec']:.1f} {r['lat']:.4f} {r['lon']:.4f} {r['lst']:.5f}\n"
             )
     print(f"{len(table)} samples -> {TIANMU / 'points.in'}")
     return 0
 
 
-def window_of(t: pd.Series) -> np.ndarray:
+def window_of(t: np.ndarray) -> np.ndarray:
     out = np.full(t.size, "", dtype=object)
     for name, (lo, hi) in WINDOWS.items():
-        out[((t >= pd.Timestamp(lo)) & (t < pd.Timestamp(hi))).to_numpy()] = name
+        out[(t >= np.datetime64(lo)) & (t < np.datetime64(hi))] = name
+    return out
+
+
+def band_of(lat: np.ndarray) -> np.ndarray:
+    """Each `|lat|`'s band of `BANDS`, labelled `[low, high)`; empty outside them."""
+    out = np.full(lat.size, "", dtype=object)
+    for low, high in BANDS:
+        out[(np.abs(lat) >= low) & (np.abs(lat) < high)] = f"[{low}, {high})"
     return out
 
 
 def score() -> int:
-    table = pd.read_csv(TIANMU / "samples.csv", parse_dates=["t"])
-    table["measured"] = np.log(table.o / table.n2)
+    table = pl.read_csv(TIANMU / "samples.csv", try_parse_dates=True)
+    columns = {"measured": np.log(table["o"].to_numpy() / table["n2"].to_numpy())}
     for h in HEIGHTS_KM:
-        models = pd.read_csv(
+        names = ["t_inf", "sdtm", "z_sdtm", "msis", "z_msis"]
+        models = pl.read_csv(
             TIANMU / f"points-{h}.out",
-            sep=" ",
-            header=None,
-            names=["t_inf", "sdtm", "z_sdtm", "msis", "z_msis"],
+            separator=" ",
+            has_header=False,
+            schema=dict.fromkeys(names, pl.Float64),
         )
         if len(models) != len(table):
             raise ValueError(f"{len(models)} model rows for {len(table)} samples")
-        table[f"sdtm {h}"] = np.log(models.sdtm)
-        table[f"msis {h}"] = np.log(models.msis)
-    table["window"] = window_of(table.t)
-    table = table[table.window != ""]
-    table["band"] = pd.cut(
-        table.lat.abs(), [b[0] for b in BANDS] + [BANDS[-1][1]], right=False
-    )
-    columns = ["measured"] + [f"{m} {h}" for h in HEIGHTS_KM for m in ("sdtm", "msis")]
-    mean = table.groupby(["node", "band", "window"], observed=True)[columns].mean()
-    counts = table.groupby(["node", "band", "window"], observed=True).size()
+        columns[f"sdtm {h}"] = np.log(models["sdtm"].to_numpy())
+        columns[f"msis {h}"] = np.log(models["msis"].to_numpy())
+    table = table.with_columns(
+        window=pl.Series(window_of(table["t"].to_numpy()), dtype=pl.String),
+        band=pl.Series(band_of(table["lat"].to_numpy()), dtype=pl.String),
+        **columns,
+    ).filter((pl.col("window") != "") & (pl.col("band") != ""))
+    groups = table.group_by(GROUP).agg(pl.len(), *(pl.col(c).mean() for c in columns))
+    mean = {
+        tuple(r[k] for k in GROUP): {c: r[c] for c in columns}
+        for r in groups.iter_rows(named=True)
+    }
+    counts = {
+        tuple(r[k] for k in GROUP): r["len"] for r in groups.iter_rows(named=True)
+    }
+    bands = [f"[{low}, {high})" for low, high in BANDS]
     print(
         "quiet O/N2 at TM-19, measured / SDTM-1 / NRLMSISE-00 at "
         + " and ".join(f"{h} km" for h in HEIGHTS_KM)
     )
     for node in ("ascending", "descending"):
-        for band in mean.loc[node].index.get_level_values(0).unique():
-            q = np.exp(mean.loc[(node, band, "quiet")])
+        for band in (b for b in bands if any((node, b, w) in mean for w in WINDOWS)):
+            q = {c: np.exp(v) for c, v in mean[(node, band, "quiet")].items()}
             print(
                 f"{node} {band}: {q['measured']:.1f} / "
                 + " / ".join(
@@ -131,13 +149,14 @@ def score() -> int:
         + " km   (samples quiet/window)"
     )
     for node in ("ascending", "descending"):
-        for band in mean.loc[node].index.get_level_values(0).unique():
+        for band in (b for b in bands if any((node, b, w) in mean for w in WINDOWS)):
             for w in ("main", "recovery"):
-                if (node, band, w) not in mean.index:
+                if (node, band, w) not in mean:
                     continue
-                d = 100.0 * np.expm1(
-                    mean.loc[(node, band, w)] - mean.loc[(node, band, "quiet")]
-                )
+                d = {
+                    c: 100.0 * np.expm1(v - mean[(node, band, "quiet")][c])
+                    for c, v in mean[(node, band, w)].items()
+                }
                 print(
                     f"{node} {band} {w}: {d['measured']:+.1f} | "
                     + " | ".join(f"{d[f'sdtm {h}']:+.1f}" for h in HEIGHTS_KM)

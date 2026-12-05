@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """`tools/column-on2.py`'s phases, its grating-shift guard and its per-scan cells, on synthetic input.
 
-    uv run --no-project --python 3.13 --with numpy --with pandas --with scipy --with h5py \
-        python -I tools/test_column_on2.py
+uv run --project tools --locked python -I tools/test_column_on2.py
 """
 
 from __future__ import annotations
 
+import datetime as dt
 import importlib.util
 import pathlib
 import sys
@@ -14,7 +14,7 @@ import tempfile
 
 import h5py
 import numpy as np
-import pandas as pd
+import polars as pl
 
 HERE = pathlib.Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("column_on2", HERE / "column-on2.py")
@@ -25,31 +25,30 @@ spec.loader.exec_module(tool)
 g = tool.load("gen_sdtm_coefficients", "gen_sdtm_coefficients.py")
 maps = tool.load("residual_maps", "residual-maps.py")
 
-T0 = pd.Timestamp("2021-11-04T12:00")
+T0 = dt.datetime(2021, 11, 4, 12)
 
 
 def test_phases_split_at_the_protocol_s_edges_and_the_first_storm_wins() -> None:
     found = [
         {"t0": T0, "phase3_end": 36.0},
-        {"t0": T0 + pd.Timedelta(hours=40), "phase3_end": 36.0},
+        {"t0": T0 + dt.timedelta(hours=40), "phase3_end": 36.0},
     ]
     hours = [-30.1, -30.0, -18.0, -0.1, 0.0, 35.9, 36.0, 47.9, 48.0, 76.0, 88.0]
-    t = pd.Series([T0 + pd.Timedelta(hours=h) for h in hours])
+    t = np.array([T0 + dt.timedelta(hours=h) for h in hours], dtype="datetime64[us]")
     phase, storm = tool.phases(g, found, t)
     assert phase.tolist() == [-1, 0, 1, 1, 2, 2, 3, 3, 2, 3, -1], phase
     assert storm.tolist() == [-1, 0, 0, 0, 0, 0, 0, 0, 1, 1, -1], storm
 
 
 def test_the_guard_covers_ten_days_either_side_of_the_grating_shift() -> None:
-    t = pd.Series(
-        pd.to_datetime(
-            [
-                "2024-09-26T23:59",
-                "2024-09-27T00:00",
-                "2024-10-17T00:00",
-                "2024-10-17T00:01",
-            ]
-        )
+    t = np.array(
+        [
+            "2024-09-26T23:59",
+            "2024-09-27T00:00",
+            "2024-10-17T00:00",
+            "2024-10-17T00:01",
+        ],
+        dtype="datetime64[us]",
     )
     assert tool.excluded(t).tolist() == [False, True, True, False]
 
@@ -96,11 +95,13 @@ def test_a_day_keeps_the_good_pixels_of_the_good_scans_only() -> None:
         path = pathlib.Path(d) / "day.nc"
         kept = write_day(path)
         pixels = tool.pixels_of(path, maps)
-    assert set(zip(pixels.i, pixels.j, strict=True)) == kept, pixels
+    i, j = pixels["i"].to_numpy(), pixels["j"].to_numpy()
+    assert set(zip(i, j, strict=True)) == kept, pixels
     assert len(pixels) == len(kept)
-    assert np.allclose(pixels.on2, (6 * pixels.i + pixels.j + 1) / 10.0, rtol=1e-6)
-    assert (pixels.t == pd.Timestamp("2021-11-04T12:10")).all()
-    assert (pixels.unc_ran == np.float32(0.02)).all()
+    assert np.allclose(pixels["on2"].to_numpy(), (6 * i + j + 1) / 10.0, rtol=1e-6)
+    assert (pixels["t"].to_numpy() == np.datetime64("2021-11-04T12:10")).all()
+    assert pixels["t"].dtype == pl.Datetime("us")
+    assert (pixels["unc_ran"].to_numpy() == np.float32(0.02)).all()
 
 
 if __name__ == "__main__":

@@ -12336,6 +12336,100 @@ Run (the harness's saved folds stay under `data/`, never committed):
     uv run --project tools --locked python -I tools/profile-identifiability.py --pari /tmp/profile-gram.gp
     timeout 120 gp -q -f /tmp/profile-gram.gp </dev/null
 
+### 10.61 A drag-weighted residual as the prediction target (Ф23.AH)
+
+§10.57 found that once a fitted drag scale holds the level of the day before, the density model moves a
+72 h prediction by about 1 % (F81). Each arc there costs a propagation, so the pilot has 149 arcs at
+420–540 km. This section asks whether a statistic computed from the harness residuals alone, with no
+propagation, orders those arcs as their propagation does. If it does, it can score the satellites and
+years no arc reaches, GOCE and low CHAMP included.
+
+**The mathematics.** `derivations/drag_weighted_drift.mac` has 8 identities, and each reduces to 0.
+
+1. The order swap: `∫₀ᵀ ∫₀ᵗ g dτ dt = ∫₀ᵀ (T − τ) g dτ` for any `g`. Both sides agree at `T = 0` and in their
+   derivative (Leibniz). Three closed-form `g` are integrated both ways.
+2. Kepler's third law gives `dn/da = −(3/2) n/a`. With `Δa(t) = ∫₀ᵗ ε ȧ₀ dτ`, the swap gives
+   `δs(T) = −(3/2) n ∫₀ᵀ (T − τ) ȧ₀ ε dτ`. A model that is too dense runs ahead.
+3. With `ε` and the drag acceleration constant, Gauss's `ȧ₀ = 2 f_d/n` turns this into §10.56's secular term,
+   `−(3/2) ε f_d T²`.
+4. The first-order claim. With `ȧ₀ = −c` and `ε` constant, the exact drift has a closed form. Over the
+   integrated decay `u = cT/a`, it is the formula times `1 + (5/3)(1 + ε/2) u + O(u²)`. At `u` = 2e-4 and 8e-4
+   (1 to 3 days of decay) and `ε = 1`, the formula misses by 5.0e-4 and 2.0e-3.
+
+The second engine, `derivations/drag_weighted_drift.gp`, works at 60 digits. It checks the swap by quadrature
+on `exp(sin 3τ) + τ²`, to 1e-40. It integrates the exact drift with `intnum`, not through the closed form,
+and agrees with Maxima's two values to 1e-13. It finds the slope `(5/3)(1 + ε/2)` at three `ε`.
+
+**Registered before the read.** Ledger row R2 (`docs/sdtm-selection-ledger.md`, commit `58d9659`) entered alone,
+after the derivation (`61db947`) and before any line of the tool existed. Only the number of harness rows in
+each arc's windows was counted first, to write the row rule; no residual was read. The row fixes the arcs, the error `J` is
+ranked against, every constant, the cluster and the threshold: Spearman's rank correlation of `J` with the
+propagated along-track error must have a 95 % epoch-clustered interval whose lower end is above **0.5**.
+`J` is taken in the observed mode, at 72 h: `ε = eʳ − 1` on the residuals of the `frozen-2020` field, the field
+the pilot propagated, less its mean over the 24 h fit span. Then `ȧ₀ = −B ρ √(μ a)` with `B` = 0.004 m²/kg, and
+a cell rule over the 2-hourly harness rows.
+
+**The run.** `tools/drag-weighted-residual.py` rebuilds §10.57's 149 arcs by `orbit-pilot.py`'s rules (40 / 34
+/ 40 / 35). Three arcs leave by the row's rule: GRACE-FO C, Swarm A and Swarm C of 2020-01-01, whose fit span
+lies in 2019, before the field's cut. 146 arcs remain, in 41 epochs.
+
+| statistic | arcs | value [95 %, epochs drawn] |
+|---|---|---|
+| **Spearman of `J` with the observed-mode 72 h along-track error (ledger row R2)** | 146 | **+0.671 [+0.482, +0.799]** |
+| *description:* Spearman of `\|J\|` with `\|s\|` | 146 | +0.387 [+0.115, +0.599] |
+| *description:* Spearman of `J` with the forecast mode's error | 146 | +0.244 [−0.077, +0.519] |
+| *description:* Pearson's `r` of `J` with `s` | 146 | +0.864 [+0.644, +0.922] |
+| *description:* Spearman, GRACE-FO C | 39 | +0.623 [+0.334, +0.815] |
+| *description:* Spearman, Swarm A | 33 | +0.660 [+0.386, +0.838] |
+| *description:* Spearman, Swarm B | 40 | +0.638 [+0.379, +0.809] |
+| *description:* Spearman, Swarm C | 34 | +0.757 [+0.522, +0.896] |
+
+**Verdict by the registered rule: `J` does not track the propagated arcs.** The lower end, +0.482, lies
+below 0.5. As row R2 says, `J` therefore scores no satellite and no year, and is not a printed row of Ф30.P's
+rule. The table by satellite and year was not run.
+
+What the numbers say, as description:
+
+- **`J` and the propagated error share their sign and their order to a fair degree** (+0.67), and their linear
+  association is stronger (Pearson +0.86). The large arcs carry that.
+- **`J` is a quarter of the error.** The median `|J|` is 436 m against a median `|s|` of 1 840 m. At 420–540 km
+  the density's departure from its fit-span level is one part of a 72 h error. The rest is the state fit and
+  the forces both models share (§10.57: 13 arcs need a negative drag scale). So the sizes rank less well than
+  the signs (+0.39).
+- **In the forecast mode `J` says little** (+0.24, spanning zero). There the held indices' error leads, and `J`
+  does not see it by construction.
+- A lower orbit, where drag leads the error, is where `J` should do better (F81). Using it there needs its own
+  registered row; this one is closed.
+
+**Checks.**
+
+- `tools/test_drag_weighted_residual.py` (in `just harness`) holds the cell rule to item 3's closed form.
+  The rule is exact for constant `ȧ₀ ε`, with rows at cell centres and with rows on a grid that includes both
+  ends.
+- The same test converges at second order to `∫₀ᵀ (T − τ) cos ωτ dτ = (1 − cos ωT)/ω²`, and the sign is
+  ahead for a model that is too dense.
+- It also holds the row rule and the rank correlation. Its planted defect, the drift without its `(T − τ)`
+  weight, fails the closed form.
+- `--pari FILE` writes three arcs' rows and the 146 pairs as exact rationals. PARI recomputes those arcs' `J`
+  (34.64, 52.55 and 0.215 m) to 1e-9, and Spearman's +0.6713 to 1e-12. It prints `PASS`, and `FAIL` with one
+  `J` moved by 1e-6.
+
+**The planted defects (rule 16)**, each run through `verify.sh`'s own helpers:
+
+| defect | row | result |
+|---|---|---|
+| the formula's weight `(T + τ)` for `(T − τ)` | `mac_zeros drag_weighted_drift.mac 8` | FAIL, 7 identities at 0 |
+| the first-order slope `5/4` for `5/3` | the same | FAIL, 7 |
+| the `.gp` file's first-order formula `(3/2) u ε` for `(3/4) u ε` | `second_engine drag_weighted_drift.gp` | FAIL, a check prints `FAIL` |
+
+Run, after `tools/evaluate-sdtm.py run --kind frozen` and `tools/orbit-pilot.py run` and `run --calibrated`
+(results stay under `data/`, never committed):
+
+    timeout --kill-after=10 300 maxima --very-quiet -Q -b derivations/drag_weighted_drift.mac </dev/null
+    timeout 300 gp -q -f derivations/drag_weighted_drift.gp </dev/null
+    uv run --project tools --locked python -I tools/drag-weighted-residual.py --pari /tmp/j-check.gp
+    timeout 300 gp -q -f /tmp/j-check.gp </dev/null
+
 ---
 
 ## 11 · Published errata as a second opinion

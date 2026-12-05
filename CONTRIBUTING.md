@@ -166,5 +166,10 @@ a derivation runs `derivations/verify.sh`; the others run on every change. The `
 `just gates` also reads the signature of `HEAD` (`git log -1 --format=%G?` must print `G`), so on an
 unsigned commit that row alone is red.
 
+Ten commits of the public history, from `8d57bf1` (2026-11-01) to `a1af2a1` (2026-11-11), carry no
+signature. They are not signed again, because that would rewrite the history every clone holds. The
+signed tag `sdtm1-blind-protocol-1` is a descendant of all ten, so `git tag -v sdtm1-blind-protocol-1`
+vouches for them; every commit after them is signed.
+
 If a commit implements an equation from a book, state in the commit body which
 equation, and whether the errata touch it.

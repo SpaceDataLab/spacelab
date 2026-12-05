@@ -5,13 +5,43 @@
 # that something. It is not part of `cargo test` — it needs a computer algebra system — and no CI job
 # runs it: it is run by hand, and any failure here means a doc comment is now a lie.
 #
-#   ./derivations/verify.sh
+#   ./derivations/verify.sh [--strict] [--names FILE]
+#
+# A missing engine or input skips its checks and the run still exits 0. With --strict a skip fails
+# the run unless its check is one of EXPECTED_SKIPS below. --names writes every check's name and
+# status, one tab-separated line each, sorted, so that two runs compare by name and not by count.
 #
 # Every invocation is wrapped in a timeout: Maxima and FriCAS both hang on malformed input, and
 # FriCAS hangs on a missing `)quit` regardless.
 
 set -uo pipefail
+strict=0
+names_out=
+while [ $# -gt 0 ]; do
+    case $1 in
+        --strict) strict=1 ;;
+        --names) names_out=${2:?--names takes a file}; shift ;;
+        *) printf 'usage: %s [--strict] [--names FILE]\n' "$0" >&2; exit 2 ;;
+    esac
+    shift
+done
+case $names_out in '' | /*) ;; *) names_out=$PWD/$names_out ;; esac
 cd "$(dirname "$0")"
+
+# The skips --strict allows, by check name. A tree without `data/`, as the public one is cut, has
+# none of the pinned snapshots tools/fetch-specs.sh and tools/fetch-nrlmsise00-fortran.sh fetch, so
+# the checks that read them skip. The private tree is run with `data/` on disk and allows no skip.
+EXPECTED_SKIPS=(
+    "gpt3_5.grd"
+    "h3_constants.py"
+    "maxima cio_iers.mac"
+    "maxima navic_klobuchar_icd.mac"
+    "maxima nutation_iers.mac"
+    "maxima tide_step2_iers.mac"
+    "nrlmsise00_tables.py"
+    "ocean_tide_fes2004.py"
+    "sgp4_vallado_maxima.py"
+)
 
 # A timeout is only a bound if the engine dies of it. Maxima answers SIGTERM by entering its break
 # loop, which reads stdin: with the caller's terminal or an open pipe there it waits for ever, and a
@@ -26,16 +56,18 @@ PASS=0
 FAIL=0
 SKIP=0
 
-ok()   { printf '  \033[32mPASS\033[0m  %s\n' "$1"; PASS=$((PASS + 1)); }
-bad()  { printf '  \033[31mFAIL\033[0m  %s\n' "$1"; printf '        %s\n' "$2"; FAIL=$((FAIL + 1)); }
-skip() { printf '  \033[33mSKIP\033[0m  %s (%s not installed)\n' "$1" "$2"; SKIP=$((SKIP + 1)); }
+# A check's name is what `bad` and `skip` print, and the part of `ok`'s line before its first ": ".
+NAMES=$(mktemp)
+ok()   { printf '  \033[32mPASS\033[0m  %s\n' "$1"; PASS=$((PASS + 1)); printf '%s\tPASS\n' "${1%%: *}" >> "$NAMES"; }
+bad()  { printf '  \033[31mFAIL\033[0m  %s\n' "$1"; printf '        %s\n' "$2"; FAIL=$((FAIL + 1)); printf '%s\tFAIL\n' "$1" >> "$NAMES"; }
+skip() { printf '  \033[33mSKIP\033[0m  %s (%s not installed)\n' "$1" "$2"; SKIP=$((SKIP + 1)); printf '%s\tSKIP\n' "$1" >> "$NAMES"; }
 
 have() { command -v "$1" >/dev/null 2>&1; }
 
 # The `ARB` lines derivations print through `certified` (rust_literals.mac): the exact value of each
 # literal they decide against a bigfloat, which the Arb pass after the Ф17.B gates decides in balls.
 ARB_IN=$(mktemp)
-trap 'rm -f "$ARB_IN"' EXIT
+trap 'rm -f "$ARB_IN" "$NAMES"' EXIT
 arb_keep() { printf '%s\n' "$1" | grep -E '^ARB(VAR|LET|D|F64)? ' >> "$ARB_IN"; }
 
 printf '\nRe-deriving every claim the source code attributes to a computer algebra system.\n\n'
@@ -1924,4 +1956,13 @@ else
 fi
 
 printf '\n  %d passed, %d failed, %d skipped\n\n' "$PASS" "$FAIL" "$SKIP"
+LC_ALL=C sort -o "$NAMES" "$NAMES"
+[ -z "$names_out" ] || cp "$NAMES" "$names_out"
+unexpected=$(awk -F'\t' '$2 == "SKIP" { print $1 }' "$NAMES" \
+    | grep -vxF -f <(printf '%s\n' "${EXPECTED_SKIPS[@]}"))
+if [ "$strict" -eq 1 ] && [ -n "$unexpected" ]; then
+    printf '  --strict: %d skips are not expected in this tree\n' "$(printf '%s\n' "$unexpected" | wc -l)"
+    printf '%s\n\n' "$unexpected" | sed 's/^./    &/'
+    exit 1
+fi
 [ "$FAIL" -eq 0 ] || exit 1

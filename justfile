@@ -55,8 +55,8 @@ gates:
     printf '%s\n' "${rows[@]}"
     exit "$red"
 
-# Rule 16 (plans/18 Ф10.P): each checker of `gates`, the public cut, the CelesTrak client and the
-# forecast archive fail on a planted violation.
+# Rule 16 (plans/18 Ф10.P): each checker of `gates`, the public cut, the CelesTrak client, the forecast
+# archive and `verify.sh --strict` fail on a planted violation.
 checker-tests:
     uv run --no-project python -I tools/test_check_provenance.py
     uv run --no-project python -I tools/test_check_comparators.py
@@ -69,6 +69,7 @@ checker-tests:
     uv run --no-project python -I tools/test_check_claims.py
     uv run --no-project python -I tools/test_celestrak_client.py
     uv run --no-project python -I tools/test_archive_hpo_forecast.py
+    uv run --no-project python -I tools/test_verify_strict.py
 
 # D-30: SDTM-1's frozen code and, with the corpus on disk, its frozen data. A deliberate change writes
 # a new baseline with `tools/check-sdtm-freeze.py --write` and a row in `docs/sdtm-selection-ledger.md`.

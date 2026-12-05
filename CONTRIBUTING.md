@@ -154,7 +154,7 @@ intermediates, and the worst observed deviation uses about 10% of it.
 just check                # fmt, clippy, the whole suite, the optional features, the C ABI
 just gates                # the static checks: provenance, comparators, derivations, constants, claims, ...
 just checker-tests        # each of those checks fails on a planted violation
-./derivations/verify.sh   # re-runs the derivations with the engines it finds; a missing one skips
+./derivations/verify.sh --strict   # re-runs the derivations; a skip it does not name fails
 cargo deny check
 ```
 

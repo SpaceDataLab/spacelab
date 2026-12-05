@@ -373,6 +373,27 @@ mod tests {
     }
 
     #[test]
+    fn the_calendar_agrees_with_the_derived_sample() {
+        // Named dates and 40 days over the whole i32 calendar, counted by whole years and months
+        // in derivations/calendar_model_sample.gp; the SMT and PARI models agree on the same rows.
+        let rows = include_str!("../../../derivations/calendar_model_sample.txt");
+        let mut seen = 0;
+        for row in rows.lines() {
+            let f: Vec<i64> = row.split(' ').map(|x| x.parse().unwrap()).collect();
+            let (year, month, day) = (
+                i32::try_from(f[1]).unwrap(),
+                u8::try_from(f[2]).unwrap(),
+                u8::try_from(f[3]).unwrap(),
+            );
+            assert_eq!(days_from_civil(year, month, day), f[0], "{row}");
+            assert_eq!(civil_from_days(f[0]), Some((year, month, day)), "{row}");
+            assert_eq!(is_leap_year(year), f[4] == 1, "{row}");
+            seen += 1;
+        }
+        assert_eq!(seen, 68);
+    }
+
+    #[test]
     fn civil_round_trips_over_four_centuries() {
         // One full Gregorian cycle either side of the Unix epoch: every leap rule
         // fires, including the 100- and 400-year exceptions.

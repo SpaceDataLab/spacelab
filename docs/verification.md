@@ -728,12 +728,29 @@ conversion.
 
 Two properties of `civil_from_days` are not Kani proofs: the month and day ranges, and the round
 trip `days_from_civil(civil_from_days(z)) = z`. CBMC did not settle them in 25 minutes, because
-each passes through a chain of nine divisions. They follow from the proofs and two tests. Both
-functions are periodic: 146 097 days later is the same date 400 years later, wherever no
-intermediate overflows.
-The proofs exclude the overflow, `civil_round_trips_over_four_centuries` checks one whole period,
-day by day, and `the_calendar_runs_from_the_first_to_the_last_i32_year` pins both ends. The CCSDS
-ordinal-day reader is the same case: its proof covers the overflow, and
+each passes through a chain of nine divisions. Since Ф32.O they are proved over the unbounded
+integers instead, on a model of both functions in SMT-LIB with Rust's truncating `/`; Kani's proofs
+above exclude every overflow, so the model is the code. Each file asserts a lemma's negation, and
+Z3 and cvc5 both answer `unsat`; each has a planted twin, one constant changed, that both answer
+`sat` (`verify.sh` runs all eight).
+
+| File | Lemma, for every integer |
+|---|---|
+| `calendar_roundtrip_forward.smt2` | `civil_from_days(z)` has every field in range and `days_from_civil` of it is `z` |
+| `calendar_era_shift_dfc.smt2` | `days_from_civil(y + 400, m, d) = days_from_civil(y, m, d) + 146097` |
+| `calendar_era_shift_cfd.smt2` | `civil_from_days(n + 146097)` is `civil_from_days(n)` 400 years later, for any inner division |
+| `calendar_leap_period.smt2` | `(y, m, d)` is valid exactly when `(y + 400, m, d)` is |
+
+The inverse, `civil_from_days(days_from_civil(y, m, d)) = (y, m, d)` for every valid date, is the
+PARI exhaustion `calendar_inverse_exhaustion.gp` over all 292 194 dates of the eras starting
+−0400-03-01 and 0000-03-01, carried to every era by the three lemmas. Its planted defect, an era of
+146 096 days, fails it. The models agree with the code on a stated sample:
+`calendar_model_sample.txt` holds 28 named dates (both ends of `i32`, year 0, the century rules)
+and 40 days spread over the whole calendar, counted by whole years and months in
+`calendar_model_sample.gp`; the PARI model, the SMT definitions and
+`the_calendar_agrees_with_the_derived_sample` all reproduce its 68 rows.
+
+The CCSDS ordinal-day reader has no SMT model: its proof covers the overflow, and
 `every_ordinal_of_a_full_cycle_lands_in_its_own_year_or_is_refused` checks which ordinals it
 refuses, over one cycle and at both ends of `i32`.
 

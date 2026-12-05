@@ -14,39 +14,75 @@
    u in [0,7], which is what a query within half a stencil of either end gets.
 
    The other factor, sup|f^(8)|, is a property of the IAU 2006/2000A series and is computed from
-   the shipped table by `derivations/cio_interpolation.py`.                                       */
+   the shipped table by `derivations/cio_interpolation.py`.
+
+   Shown here, each line printing `<name>: 0`:
+     1. the stencil reproduces every polynomial of degree <= 7 exactly, so s', linear in t, is
+        interpolated without error;
+     2. the error of interpolating u^8 is exactly w(u) = prod(u - i): the remainder's node product;
+     3. w is symmetric about 7/2, and its only critical point in [3,4] is 7/2, where w = 11025/256:
+        the centred node product, exactly;
+     4. max |w| over the whole stencil [0,7] is 14.87x that, to the four digits cio_fast.rs quotes,
+        and the 640.6009504036364 cio_interpolation.py carries is it to 1e-12 relative;
+     5. the Lebesgue constant max sum|l_j| is exactly 381/256 = 1.48828125 over the centred
+        interval, at its centre, and 6.93 over [0,7], to the digits quoted.
+   Bounds are Sturm counts (nroots) on exact rational polynomials, not samples.
+
+   Run: timeout --kill-after=10 300 maxima --very-quiet --suppress-input-echo -Q -b derivations/cio_interpolation.mac </dev/null */
+
+zero(name, expr) := block([d : expr],
+  printf(true, "~a: ~a~%", name, d),
+  if d # 0 then error("identity does not reduce to zero:", name))$
+holds(name, claim) := zero(name, if is(claim) then 0 else 1)$
 
 w(u) := product(u - i, i, 0, 7)$
-print("node product w(u) =", expand(w(u)))$
-
-/* Centred: u in [3,4]. w is symmetric about u = 3.5, so the interior extremum is there. */
-print("w(7/2) =", w(7/2), " = ", float(w(7/2)))$
-dw : diff(w(u), u)$
-crit : map(rhs, realroots(dw, 1e-12))$
-print("critical points of w =", float(crit))$
-inside : sublist(crit, lambda([c], is(c >= 3 and c <= 4)))$
-print("  of which in [3,4]:", float(inside), " |w| there =", float(map(lambda([c], abs(w(c))), inside)))$
-
-allmax : lmax(map(lambda([c], abs(w(float(c)))), crit))$
-print("max |w| over the whole stencil [0,7] =", float(allmax))$
-
-print("centred constant  C_c = max|w|/8! =", float(abs(w(7/2))/8!))$
-print("clamped constant  C_e = max|w|/8! =", float(allmax/8!))$
-print("  ratio, end against centre =", float(allmax/abs(w(7/2))))$
-
-/* The other half of the error, and on this grid the larger one: the nodes are f64, so whatever
-   rounding they carry is amplified by the Lebesgue constant of the stencil, Lambda = max sum|l_j|.
-   Truncation shrinks as h^8; this does not shrink at all.                                        */
 lag(j, u) := product(if i = j then 1 else (u - i)/(j - i), i, 0, 7)$
-lebesgue(u) := sum(abs(lag(j, u)), j, 0, 7)$
-print("Lebesgue function at the stencil centre, u = 7/2 :", float(lebesgue(3.5)))$
-grid_c : makelist(3 + k/200, k, 0, 200)$
-print("max over the centred interval u in [3,4] :", float(lmax(map(lebesgue, grid_c))))$
-grid_e : makelist(k/200, k, 0, 1400)$
-print("max over the whole stencil  u in [0,7] :", float(lmax(map(lebesgue, grid_e))))$
+pw(j, k) := if k = 0 then 1 else j^k$
 
-/* h^8 for the shipped grid, seconds^8 -- the factor the series bound is multiplied by. */
-h : 600.0$
-print("h = ", h, " s;  h^8 =", h^8)$
-print("so |error| <= C * h^8 * sup|f^(8)|, with C_c =", float(abs(w(7/2))/8!),
-      "and h^8 =", h^8, " => centred prefactor =", float(abs(w(7/2))/8! * h^8))$
+/* 1. Degree 7 is reproduced; s' = a + b t is the k <= 1 case, named on its own. */
+for k : 0 thru 7 do
+  zero(sconcat("reproduces_degree_", k), ratsimp(sum(pw(j, k)*lag(j, u), j, 0, 7) - u^k))$
+zero("s_prime_linear_is_exact", ratsimp(sum((a + b*j)*lag(j, u), j, 0, 7) - (a + b*u)))$
+
+/* 2. The remainder for f = u^8, whose f^(8)/8! is 1, is the node product itself. */
+zero("remainder_of_u8_is_the_node_product", ratsimp(u^8 - sum(j^8*lag(j, u), j, 0, 7) - w(u)))$
+
+/* 3. Centred: w(3) = w(4) = 0, one critical point in (3,4], at 7/2. */
+dw : diff(w(u), u)$
+N : 11025/256$
+zero("w_symmetric_about_7/2", expand(w(7 - u) - w(u)))$
+zero("w_at_7/2_is_11025/256", w(7/2) - N)$
+zero("w_critical_at_7/2", subst(u = 7/2, dw))$
+zero("w_one_critical_point_in_3_4", nroots(dw, 3, 4) - 1)$
+zero("w_vanishes_at_3_and_4", abs(w(3)) + abs(w(4)))$
+
+/* 4. Clamped: |w| < 14.875 N on (0,7] and |w| reaches 14.865 N there (w(0) = 0, w continuous). */
+zero("w_clamped_below_14.875_centred", nroots(expand(w(u)^2 - (119/8*N)^2), 0, 7))$
+holds("w_clamped_reaches_14.865_centred", nroots(expand(w(u)^2 - (2973/200*N)^2), 0, 7) > 0)$
+wpy : rationalize(640.6009504036364)$
+zero("w_clamped_below_the_py_constant_plus_1e-12", nroots(expand(w(u)^2 - (wpy*(1 + 10^-12))^2), 0, 7))$
+holds("w_clamped_reaches_the_py_constant_minus_1e-12",
+      nroots(expand(w(u)^2 - (wpy*(1 - 10^-12))^2), 0, 7) > 0)$
+
+/* 5. The Lebesgue function. On (k, k+1) no l_j changes sign (its roots are the other nodes), so
+   there it is the polynomial sum sign_j l_j and its extremes are Sturm questions.                 */
+leb(k) := expand(sum(signum(lag(j, k + 1/2))*lag(j, u), j, 0, 7))$
+L3 : leb(3)$
+dL3 : diff(L3, u)$
+zero("lebesgue_at_7/2_is_381/256", subst(u = 7/2, L3) - 381/256)$
+zero("lebesgue_one_at_the_nodes_3_4", abs(subst(u = 3, L3) - 1) + abs(subst(u = 4, L3) - 1))$
+zero("lebesgue_critical_at_7/2", subst(u = 7/2, dL3))$
+holds("lebesgue_concave_at_7/2", subst(u = 7/2, diff(dL3, u)) < 0)$
+/* L3 - 381/256 is negative at 3 and has a root of multiplicity >= 2 at 7/2 (the two lines above).
+   nroots counts with multiplicity, so a count of 2 leaves no other root in (3,4]: it never crosses,
+   and 381/256 is the maximum over [3,4], attained at the centre.                                 */
+zero("lebesgue_centred_touches_381/256_only_at_7/2", nroots(L3 - 381/256, 3, 4) - 2)$
+holds("lebesgue_centred_rounds_to_1.488", 14875/10000 <= 381/256 and 381/256 < 14885/10000)$
+/* Clamped: below 6.935 on every unit interval, and reaching 6.925 on the first. */
+zero("lebesgue_clamped_below_6.935",
+     sum(nroots(leb(k) - 6935/1000, k, k + 1), k, 0, 6))$
+holds("lebesgue_clamped_reaches_6.925", nroots(leb(0) - 6925/1000, 0, 1) > 0)$
+
+/* The numbers the module doc and cio_interpolation.py go on to multiply, for reading. */
+printf(true, "centred constant  C_c = (11025/256)/8! = ~a~%", float(N/8!))$
+printf(true, "prefactor C_c h^8 at h = 600 s = ~a s^8~%", float(N/8!*600^8))$

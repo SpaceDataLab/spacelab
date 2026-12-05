@@ -1471,6 +1471,7 @@ if have maxima; then
     mac_zeros sdtm_ablation.mac 12 "SDTM-1's ablation ladder: each rung is the one above it in a limit; share, kappa -> 0, D, H_s -> inf, the kernel's fast time and the filter's time -> 0, the storm regressors with the state"
     mac_zeros density_calibration_ridge.mac 104 "the ridge calibration fit solves its normal equations exactly"
     mac_zeros wind_model_vsh.mac 222 "the vector spherical harmonic basis by Rodrigues' formula; the ridge stationarity"
+    mac_zeros ocean_tide_stokes.mac 42 "the GOT ocean-tide generator's sign conventions: Pbar_nm without Condon-Shortley and 4 pi normalised, the analysis integral recovering A+ and A-, the Eq. 6.19 identification and its uniqueness, the Eq. 6.20 packing, Eq. 6.21 as a rotation"
     mac_zeros attitude_law_frames.mac 75 "every attitude law is an orthonormal right-handed frame"
     mac_zeros analytic_ephemeris.mac 33 "the analytic Sun and Moon series and their precession to J2000"
     mac_zeros eclipse_beta.mac 55 "the beta angle and the eclipse fraction of a circular orbit: the shadow condition on the circle, the atan2 form, beta = 0 and the onset, the onset series and the Hoelder bound in beta, the cones from their tangent lines, the Sun's rate bound"
@@ -1538,6 +1539,7 @@ if have maxima; then
     fi
 
     mac_zeros cio_rotation.mac 8 "the CIO-based rotation as the IERS closed form in X, Y, s"
+    mac_zeros cio_interpolation.mac 27 "the CIO interpolator's degree-7 stencil: exact through degree 7 (so for s'), the remainder's node product 11025/256 centred and 14.87x that clamped, the Lebesgue constant 381/256 centred and 6.93 clamped, by Sturm counts"
     out=$(macf mendes_pavlis_zenith.mac)
     arb_keep "$out"
     holds=$(printf '%s' "$out" | grep -cE '^\([0-9]\) holds:')
@@ -1564,6 +1566,7 @@ if have maxima; then
     fi
     mac_zeros gnss_combinations.mac 32 "IF, GF, wide/narrow-lane and MW combinations as exact rationals of the ICD carriers"
     mac_zeros klobuchar_reference.mac 15 "gamma_51 = (115/154)^2 exactly, the carrier scale from the dispersion law, NavIC's Appendix H and the shipped chain against IS-GPS-200 stage by stage"
+    mac_zeros second_order_iono.mac 9 "the second-order ionosphere from Appleton-Hartree: the group constant q^3/(8 pi^3 eps0 m^2) = 7527.3854 c, the published 7527 c low by 5.12e-5, the first-order 40.3082, group = -2 phase"
     mac_zeros gnss_cycle_slip.mac 13 "the slip predictor is the least-squares polynomial extrapolation"
     mac_zeros gnss_dop.mac 31 "DOP from the cofactor traces; closed forms for zenith-plus-ring geometries"
     mac_zeros h3_definition.mac 13 "the H3 grid by its definition: an icosahedron's faces, axes on the vertices, u = (3 - sqrt 5)/2, the aperture-7 turn, 2 + 120 7^r cells, 24 cell centres, exact and in Arb balls"

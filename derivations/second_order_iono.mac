@@ -9,54 +9,66 @@
    the census gate exists to find, so: expand Appleton-Hartree, read the 1/f^3 coefficient off it,
    and evaluate with CODATA 2018 constants. The first-order constant 40.3 falls out of the same
    expansion one order earlier and is checked here too, because a derivation that cannot reproduce
-   the number everybody knows has not earned the one nobody checks.                                */
+   the number everybody knows has not earned the one nobody checks.
 
-/* CODATA 2018 (the SI-2019 exact values where they are exact). */
-qe   : 1.602176634e-19$        /* elementary charge, C -- exact */
-me   : 9.1093837015e-31$       /* electron mass, kg */
-eps0 : 8.8541878128e-12$       /* vacuum permittivity, F/m */
-cc   : 299792458$              /* speed of light, m/s -- exact */
+   Shown here, each line printing `<name>: 0`:
+     1. n - 1 = -X/2 - (X YL/2 + X^2/8) + ..., the first and second orders of Appleton-Hartree;
+     2. with X and YL put back in terms of Ne, B cos(theta), f, the first-order term is
+        -q^2 Ne/(8 pi^2 eps0 m f^2) and the second-order phase term -q^3 Ne B cos(theta)/
+        (16 pi^3 eps0 m^2 f^3), so the group constant is q^3/(8 pi^3 eps0 m^2), the expression
+        SECOND_ORDER_GROUP_CONST computes;
+     3. at CODATA 2018 the first-order constant is 40.3082 to six digits, the group constant is
+        7527.3854 c to eight, and the published 7527 c is low by 5.12e-5 relative;
+     4. n_g = n + f dn/df turns an A f^-3 term into -2 A f^-3: group = -2 * phase.
+
+   Run: timeout --kill-after=10 300 maxima --very-quiet --suppress-input-echo -Q -b derivations/second_order_iono.mac </dev/null */
+
+zero(name, expr) := block([d : expr],
+  printf(true, "~a: ~a~%", name, d),
+  if d # 0 then error("identity does not reduce to zero:", name))$
+holds(name, claim) := zero(name, if is(claim) then 0 else 1)$
 
 /* ---- Appleton-Hartree, quasi-longitudinal, collisionless --------------------------------------
-   n^2 = 1 - X/(1 -/+ YL), with X = Ne*qe^2/(eps0*me*w^2) and YL = qe*B*cos(theta)/(me*w).
-   The two signs are the two circular modes; the sign rides along and cancels in |I2|.            */
-n_ah : sqrt(1 - X/(1 - YL))$
-ser  : taylor(n_ah, [X, YL], 0, [2, 1])$
-print("n - 1, expanded to first order in X and in X*YL:")$
-print("  coefficient of X      =", ratcoef(ratdisrep(ser), X, 1))$
-print("  coefficient of X*YL   =", ratsimp(ratcoef(ratcoef(ratdisrep(ser), X, 1), YL, 1)
-                                           + ratcoef(coeff(ratdisrep(ser), X, 1), YL, 1)))$
-
-/* Rather than fight the two-variable Taylor bookkeeping, expand in one small parameter. */
+   n^2 = 1 - X/(1 -/+ YL), with X = Ne*q^2/(eps0*m*w^2) and YL = q*B*cos(theta)/(m*w).
+   The two signs are the two circular modes; the sign rides along and cancels in |I2|. One small
+   parameter, eps, carries the orders.                                                             */
 nn : sqrt(1 - (eps*X)/(1 - eps*YL))$
 t2 : taylor(nn, eps, 0, 2)$
 c1 : ratsimp(coeff(ratdisrep(t2), eps, 1))$
 c2 : ratsimp(coeff(ratdisrep(t2), eps, 2))$
-print("first order in eps  (n-1) :", c1, "   <- the -X/2 term")$
-print("second order in eps (n-1) :", c2, "   <- the -X*YL/2 term plus -X^2/8")$
-print("  the X*YL part           :", ratsimp(coeff(expand(c2), YL, 1)))$
+zero("first_order_is_minus_X/2", ratsimp(c1 + X/2))$
+zero("second_order_is_minus_X_YL/2_minus_X^2/8", ratsimp(c2 + X*YL/2 + X^2/8))$
 
 /* ---- put the physics back in ------------------------------------------------------------------ */
-/* X = Ne*qe^2/(eps0*me*w^2), YL = qe*B*cos(theta)/(me*w), w = 2*%pi*f. Integrating (n-1) along the
-   path gives the phase path excess in metres.                                                     */
-Xs  : Ne*qe^2/(eps0*me*(2*%pi*f)^2)$
-YLs : qe*Bk/(me*(2*%pi*f))$
-
-first  : ratsimp(-Xs/2)$
-second : ratsimp(-Xs*YLs/2)$
-print("first-order phase term  =", first)$
-print("  as K1*Ne/f^2, K1 =", float(ratsimp(-first*f^2/Ne)), " (published 40.3)")$
-print("second-order phase term =", second)$
-print("  as -K2*Ne*Bk/(2*f^3), K2 =", float(ratsimp(-2*second*f^3/(Ne*Bk))))$
-
+/* X = Ne*q^2/(eps0*m*w^2), YL = q*Bk/(m*w), w = 2*%pi*f, Bk = B cos(theta). Integrating (n-1) along
+   the path gives the phase path excess in metres.                                                 */
+Xs  : Ne*q^2/(eps0*m*(2*%pi*f)^2)$
+YLs : q*Bk/(m*(2*%pi*f))$
+first  : -Xs/2$
+second : -Xs*YLs/2$
+zero("first_order_term", ratsimp(first + q^2*Ne/(8*%pi^2*eps0*m*f^2)))$
+zero("second_order_phase_term", ratsimp(second + q^3*Ne*Bk/(16*%pi^3*eps0*m^2*f^3)))$
+K1 : ratsimp(-first*f^2/Ne)$
 K2 : ratsimp(-2*second*f^3/(Ne*Bk))$
-print("K2 / c =", float(K2/cc), "  <- this is the published 7527")$
-print("  relative error of the published four digits =", float((7527 - K2/cc)/(K2/cc)))$
-print("  shipped SECOND_ORDER_GROUP_CONST = 7527*c =", float(7527*cc),
-      " against the derived", float(K2))$
+zero("group_constant_is_q^3/(8_pi^3_eps0_m^2)", ratsimp(K2 - q^3/(8*%pi^3*eps0*m^2)))$
+
+/* ---- the numbers, CODATA 2018 as exact decimals, at 40 digits ---------------------------------- */
+fpprec : 40$
+codata : [q = 1602176634/10^28,          /* elementary charge, C -- exact */
+          m = 91093837015/10^41,         /* electron mass, kg */
+          eps0 = 88541878128/10^22]$     /* vacuum permittivity, F/m */
+cc : 299792458$                          /* speed of light, m/s -- exact */
+k1 : bfloat(subst(codata, K1))$
+k2c : bfloat(subst(codata, K2)/cc)$
+rel : (7527 - k2c)/k2c$
+printf(true, "K1 = ~a  (published 40.3)~%", k1)$
+printf(true, "K2/c = ~a  (published 7527)~%", k2c)$
+printf(true, "published 7527 against the derived, relative = ~a~%", rel)$
+holds("first_order_constant_is_40.3082", abs(k1 - 40.3082b0) < 5b-5)$
+holds("group_constant_over_c_is_7527.3854", abs(k2c - 7527.3854b0) < 5b-5)$
+holds("published_7527_is_low_by_5.12e-5", abs(rel + 5.12b-5) < 5b-8)$
 
 /* ---- group against phase ---------------------------------------------------------------------- */
 /* n_g = n + f*dn/df. For a term A*f^-3 in (n-1) that gives -2*A*f^-3, hence I2_group = -2*I2_phase. */
-A : 'A$
 nph : 1 + A*f^-3$
-print("n_g - 1 for (n-1) = A/f^3 :", ratsimp(nph + f*diff(nph, f) - 1), " => group = -2 * phase")$
+zero("group_is_minus_2_phase", ratsimp(nph + f*diff(nph, f) - 1 + 2*A*f^-3))$

@@ -230,7 +230,7 @@ regeneration above hold the tables to them.
 | frames | GCRF/TEME→ITRF batch ≡ scalar | internal API contract | self-consistency (bit-exact) | bit-exact | tests/frames.rs, tests/cio_batch_and_fast.rs |
 | frames | CioInterpolator vs exact transform over 6 h at LEO | internal API contract (interpolation budget) | self-consistency vs pyerfa-validated exact | < 1e-6 m (sub-micron) | src/cio_fast.rs |
 | frames | The interpolator's error as a **bound**, and which half of it is the floor | Lagrange remainder `f⁽⁸⁾(ξ)/8!·h⁸·Π(u−i)` for degree 7 on a 600 s grid | **Maxima** for the node product and the Lebesgue constant (`derivations/cio_interpolation.mac`), and `derivations/cio_interpolation.py` for `sup\|d⁸X/dt⁸\|` summed over the shipped 1309-frequency table | node product exactly **11025/256** centred, **14.87×** that clamped at a grid end; `sup\|d⁸X/dt⁸\|` ≤ **9.84e-48 rad/s⁸** (set by a 306 µas term of 5.6-day period; fastest argument in the series 3.495 d) → truncation **1.3e-21 m** at LEO, 1.9e-20 m clamped. `s′` is linear in `t`, so degree 7 is **exact** for it | derivations/cio_interpolation.mac |
-| frames | What the measured sub-nanometre agreement actually is | node rounding amplified by the stencil's Lebesgue constant, `Λ = max Σ\|ℓⱼ\|` | the same Maxima file, on a 200-point sweep of each interval | **Λ = 1.488** centred, **6.93** clamped; one ulp of a CIP coordinate is 4.34e-19 rad = **2.9 pm** at LEO, so the interpolated value carries 4.4–20 pm. That is **seven orders above** the truncation term: the residual is arithmetic, not method, and `GRID_DT` would have to be **22× coarser** before truncation reached one nanometre | derivations/cio_interpolation.py |
+| frames | What the measured sub-nanometre agreement actually is | node rounding amplified by the stencil's Lebesgue constant, `Λ = max Σ\|ℓⱼ\|` | the same Maxima file, by Sturm counts on the exact polynomial the Lebesgue function is on each unit interval, not a sweep | **Λ = 1.488** centred, **6.93** clamped; one ulp of a CIP coordinate is 4.34e-19 rad = **2.9 pm** at LEO, so the interpolated value carries 4.4–20 pm. That is **seven orders above** the truncation term: the residual is arithmetic, not method, and `GRID_DT` would have to be **22× coarser** before truncation reached one nanometre | derivations/cio_interpolation.py |
 | eop | Bulletin A vs Bulletin B same pole, post-2000 | IERS EOP products (`finals2000A`) | IERS finals2000A — two independent IERS solutions | < 1e-3 arcsec / < 1e-3 s | tests/finals_parse.rs |
 | eop | Sub-daily EOP: fundarg, ortho_eop, pmsdnut2, utlibr | IERS TN36 §5.5.1, Ch. 8 + the Conventions' own routines | IERS Conventions 2010 official routine self-tests | 1e-9 rad … 1e-3 µas/µs | src/subdaily.rs |
 | eop | Leap second does not smear across a day (dut1 step) | IERS Bulletin C (integer-second UTC step) | IERS finals (physical 1 s step) | ‖step‖−1 < 0.02 s | tests/finals_parse.rs |
@@ -11776,7 +11776,27 @@ table to its digits, and the harness outputs, the coefficient tables and the fro
 
 The second check's two result files hold the same arrays but are not the same bytes: every member's CRC and
 size agree, and the files differ after the last member, in the container. So a result is compared by its
-arrays, and the freeze compares the corpus, which the pinned environment rebuilds byte for byte.
+arrays.
+
+On 2026-12-05 (Ф34.L) the first check no longer holds byte for byte, and the corpus is compared by its arrays
+too. Rebuilt into an empty directory under the environment of `129a57a`, the corpus gives the manifest's bytes
+and all eight files' arrays bit for bit (names, dtype, shape and every element), but no `corpus_*.npz` is the
+frozen file's bytes. The deflate stream differs, nothing else: `np.savez_compressed` compresses through the
+interpreter's zlib. The frozen files were deflated by zlib, and the rebuild of 2026-11-12 ran on the CPython
+3.14 that uv installs, linked against zlib; since `9efd789` the pinned environment is Fedora's system CPython,
+linked against zlib-ng. The evidence:
+
+- `zipinfo -v` of the frozen and the rebuilt files differs only in compressed sizes and the offsets after
+  them; names, order, time stamps (1980-01-01), CRCs and uncompressed sizes agree.
+- Every frozen member, re-deflated at zlib's default level, gives its stored stream byte for byte under zlib
+  and not under zlib-ng.
+- The rebuilt members, re-zipped as `np.savez_compressed` writes them, give all eight frozen files byte for
+  byte under zlib, and none under zlib-ng.
+
+No lock file pins the zlib an interpreter links, so the frozen bytes are not the invariant of a rebuild.
+`just freeze-data` still holds the frozen files to their bytes. `just freeze-rebuild DIR` holds a rebuilt
+corpus to the frozen one by its arrays, and the manifest by its bytes; it passed on that rebuild, and fails on
+a planted change of one element.
 
 What a reader cannot regenerate, and why:
 

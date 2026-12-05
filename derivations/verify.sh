@@ -1461,6 +1461,7 @@ if have maxima; then
     mac_zeros gaussian_scores.mac 18 "the normal CRPS's closed form from E|X - y| - E|X - X'|/2, its derivative and its value at 0 against the defining integral, the log score, and the convexity of the continuous sigma's fit"
     mac_zeros central_difference.mac 3 "the nine-node central difference: its weights exact to degree 8, the Lagrange slope at the centre, the first missed term -h^8 f^(9)/630"
     mac_zeros drag_error_growth.mac 6 "a constant along-track force in Clohessy-Wiltshire and in mean elements: the along-track error of a density error eps grows as (3/2) eps a_D t^2"
+    mac_zeros along_track_drift.mac 33 "the along-track error of a density error in Hill-Clohessy-Wiltshire: the constant-force response, its secular -(3/2) fy t^2 and bounded remainder, the impulse kernels the convolution integrates, and the drag-density feedback to first order"
     mac_zeros drag_weighted_drift.mac 8 "a density error's along-track drift as one weighted integral: the order swap, Kepler's dn/da, the chain to -(3/2) n int (T - tau) adot0 eps, the constant case, and the first-order ratio 1 + (5/3)(1 + eps/2) u"
     mac_zeros sdtm_ablation.mac 12 "SDTM-1's ablation ladder: each rung is the one above it in a limit; share, kappa -> 0, D, H_s -> inf, the kernel's fast time and the filter's time -> 0, the storm regressors with the state"
     mac_zeros density_calibration_ridge.mac 104 "the ridge calibration fit solves its normal equations exactly"

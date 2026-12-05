@@ -486,6 +486,24 @@ impl Satellite {
     /// [`PropagationError::Diverged`] if the mean or perturbed elements left the model's domain
     /// (the document's codes 1–4), [`PropagationError::Decayed`] if the radius fell below the
     /// Earth's (code 6). `tests/document_refusals.rs` holds both to the document's own model.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// # use spacelab_sgp4::Satellite;
+    /// # let satellite = Satellite::from_tle(
+    /// #     "1 00005U 58002B   00179.78495062  .00000023  00000-0  28098-4 0  4753",
+    /// #     "2 00005  34.2682 348.7242 1859667 331.7664  19.3264 10.82419157413667",
+    /// # )?;
+    /// // Six hours on, catalogue 00005 of AIAA 2006-6753; tcppver.out (its Appendix E) prints
+    /// // r = (-7154.03120202, -3783.17682504, -3536.19412294) km and
+    /// // v = (4.741887409, -4.151817765, -2.093935425) km/s.
+    /// let state = satellite.propagate_minutes(360.0)?;
+    /// let (r, v) = (state.position.vector, state.velocity.vector);
+    /// assert!((r.x + 7_154_031.202_02).abs() < 1e-3 && (r.z + 3_536_194.122_94).abs() < 1e-3);
+    /// assert!((v.y + 4_151.817_765).abs() < 1e-6);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn propagate_minutes(&self, minutes: f64) -> Result<StateVector<Teme>, PropagationError> {
         let minutes = sgp4::MinutesSinceEpoch(minutes);
         let p = match self.convention {

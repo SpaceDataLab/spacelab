@@ -18,6 +18,19 @@
 //!
 //! and the whole of it runs inside `guard`, because a panic unwinding across the boundary is
 //! undefined behaviour rather than a crash you can debug.
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_capi::sl_horizon_look_angle;
+//!
+//! // The limb is asin(R / (R + h)) off nadir: from one Earth radius up, exactly 30°.
+//! let r = 6.4e6;
+//! assert!((sl_horizon_look_angle(r, r) - core::f64::consts::FRAC_PI_6).abs() < 1e-15);
+//! ```
+//!
+//! A consumer's example is C and C++: `tests/c/smoke.c` and `tests/cpp/smoke.cpp`, compiled
+//! against the headers and linked to the static library by `just capi`.
 
 // Everything unsafe is confined to reading a caller's pointer and writing a caller's out-parameter,
 // both immediately after a null check, and each block names the invariant it relies on.

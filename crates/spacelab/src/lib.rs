@@ -24,6 +24,27 @@
 //! # Ok(())
 //! # }
 //! ```
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab::core_types::{UtcDateTime, Vec3};
+//! use spacelab::frames::Position;
+//! use spacelab::{EopSource, teme_to_itrf_at};
+//!
+//! // Declining Earth-orientation data says the pole has not moved, xp = yp = 0, so the transform
+//! // only turns about the z axis: TEME's pole is ITRF's, and a rotation keeps every length.
+//! let utc = UtcDateTime::new(2026, 7, 10, 12, 0, 0.0)?;
+//! let (transform, quality) = teme_to_itrf_at(utc, EopSource::NoEop)?;
+//! assert_eq!(quality.dut1_sigma_seconds(), None);
+//!
+//! let pole = transform.position(Position::new(Vec3::new(0.0, 0.0, 7.0e6))).vector;
+//! assert_eq!((pole.x, pole.y, pole.z), (0.0, 0.0, 7.0e6));
+//! let r = Vec3::new(4.0e6, -3.0e6, 2.0e6);
+//! let turned = transform.position(Position::new(r)).vector;
+//! assert!((turned.norm() - r.norm()).abs() < 1e-8);
+//! Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 
 #![forbid(unsafe_code)]
 
@@ -271,3 +292,8 @@ pub fn utc_to_ut1(
 pub const fn tt_minus_tai_ns() -> i128 {
     TT_MINUS_TAI_NS
 }
+
+// The README's example, run by `cargo test --doc` as crates.io shows it (tools/gen-readme.py).
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

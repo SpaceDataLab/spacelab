@@ -12,6 +12,27 @@ another code's output is a comparison, never the proof. This crate is verified i
 - API documentation: <https://docs.rs/spacelab>
 - Homepage: <https://spacedatalab.org>
 
+## Example
+
+```rust
+use spacelab::core_types::{UtcDateTime, Vec3};
+use spacelab::frames::Position;
+use spacelab::{EopSource, teme_to_itrf_at};
+
+// Declining Earth-orientation data says the pole has not moved, xp = yp = 0, so the transform
+// only turns about the z axis: TEME's pole is ITRF's, and a rotation keeps every length.
+let utc = UtcDateTime::new(2026, 7, 10, 12, 0, 0.0)?;
+let (transform, quality) = teme_to_itrf_at(utc, EopSource::NoEop)?;
+assert_eq!(quality.dut1_sigma_seconds(), None);
+
+let pole = transform.position(Position::new(Vec3::new(0.0, 0.0, 7.0e6))).vector;
+assert_eq!((pole.x, pole.y, pole.z), (0.0, 0.0, 7.0e6));
+let r = Vec3::new(4.0e6, -3.0e6, 2.0e6);
+let turned = transform.position(Position::new(r)).vector;
+assert!((turned.norm() - r.norm()).abs() < 1e-8);
+Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 ## Licence
 
 Licensed under either of [Apache-2.0](https://github.com/SpaceDataLab/spacelab/blob/main/LICENSE-APACHE) or

@@ -514,6 +514,28 @@ pub fn tabulated_rate_bound(ephemeris: &Tabulated, mask: &ElevationMask) -> f64 
 ///
 /// [`AccessError::Mask`] or [`AccessError::Tolerance`] for the arguments. A table is checked when
 /// it is built, so a scan of one refuses nothing else.
+///
+/// # Example
+///
+/// ```
+/// # use core::f64::consts::FRAC_PI_4;
+/// use spacelab::access::{Station, Tabulated, tabulated_windows};
+/// use spacelab::core_types::Vec3;
+///
+/// // A satellite h = 100 km above a station on the equator, crossing its zenith at v = 1 km/s.
+/// // Above a 45° mask means h ≥ |v t|, so the one window is exactly [−100 s, 100 s].
+/// let station = Station::geodetic(0.0, 0.0, 0.0)?;
+/// let x = station.position().x + 100e3;
+/// let table = Tabulated::new(
+///     vec![-300.0, 300.0],
+///     vec![Vec3::new(x, -300e3, 0.0), Vec3::new(x, 300e3, 0.0)],
+///     vec![Vec3::new(0.0, 1e3, 0.0); 2], // uniform motion: the cubic Hermite is the line itself
+/// )?;
+/// let windows = tabulated_windows(&table, &station, FRAC_PI_4, 1e-6)?;
+/// assert_eq!(windows.len(), 1);
+/// assert!((windows[0].rise + 100.0).abs() < 1e-5 && (windows[0].set - 100.0).abs() < 1e-5);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn tabulated_windows(
     ephemeris: &Tabulated,
     station: &Station,

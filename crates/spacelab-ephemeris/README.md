@@ -12,6 +12,26 @@ another code's output is a comparison, never the proof. This crate is verified i
 - API documentation: <https://docs.rs/spacelab-ephemeris>
 - Homepage: <https://spacedatalab.org>
 
+## Example
+
+```rust,no_run
+use std::str::FromStr;
+
+use spacelab_ephemeris::frames::{EARTH_J2000, MOON_J2000};
+use spacelab_ephemeris::{Ephemeris, Epoch};
+
+// Not run by `cargo test`: the kernel is not in the repository (tools/fetch-ephemeris.sh).
+let ephemeris = Ephemeris::load("data/ephemeris/de440s.bsp")?;
+let epoch = Epoch::from_str("2000-01-01T12:00:00 TDB")?;
+let moon = ephemeris.state(MOON_J2000, EARTH_J2000, epoch)?.position;
+
+// JPL Horizons prints the geocentric Moon at J2000 to ten metres, km.
+let horizons = [-291_608.38, -266_716.83, -76_102.49];
+let error = [moon.x - horizons[0], moon.y - horizons[1], moon.z - horizons[2]];
+assert!(error.iter().map(|e| e * e).sum::<f64>().sqrt() < 1.0);
+Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 ## Licence
 
 Licensed under either of [Apache-2.0](https://github.com/SpaceDataLab/spacelab/blob/main/LICENSE-APACHE) or

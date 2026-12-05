@@ -13,6 +13,9 @@ keywords = ["ephemeris", "jpl", "de440", "spice", "cislunar"]
 categories = ["aerospace", "science"]
 exclude.workspace = true
 
+[package.metadata.docs.rs]
+all-features = true
+
 [dependencies]
 # ANISE (MPL-2.0) reads JPL DE SPK kernels; it is the only crate pulling this heavy tree, so the
 # core crates' build is unaffected. It is NOT nyx-space (AGPL) — see plans/13-deep-space.md.

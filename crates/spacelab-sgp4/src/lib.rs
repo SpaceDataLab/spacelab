@@ -35,6 +35,26 @@
 //! This is a deliberate agreement with the model, not an oversight.
 //!
 //! [`UtcDateTime::naive_ns_since_j2000`]: spacelab_core::UtcDateTime::naive_ns_since_j2000
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_sgp4::Satellite;
+//!
+//! // Catalogue 00005, the first element set of the SGP4 verification cases (AIAA 2006-6753).
+//! let satellite = Satellite::from_tle(
+//!     "1 00005U 58002B   00179.78495062  .00000023  00000-0  28098-4 0  4753",
+//!     "2 00005  34.2682 348.7242 1859667 331.7664  19.3264 10.82419157413667",
+//! )?;
+//! let r = satellite.propagate_minutes(0.0)?.position.vector;
+//!
+//! // The state Vallado printed at the epoch, km -> m (tcppver.out, AIAA 2006-6753 Appendix E).
+//! let printed = [7_022_465.292_66, -1_400_082.967_55, 39.951_55];
+//! for (ours, theirs) in [r.x, r.y, r.z].into_iter().zip(printed) {
+//!     assert!((ours - theirs).abs() < 1e-3); // a millimetre, the crate's bound on this file
+//! }
+//! Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 
 #![forbid(unsafe_code)]
 
@@ -54,3 +74,8 @@ pub use tle::{
     MAX_CATALOG_NUMBER, TLE_FIT_STEPS, TLE_FIT_STEPS_WITH_DRAG, TLE_LINE_LENGTH, Tle, TleBuilder,
     TleError, TleModel, seed_elements,
 };
+
+// The README's example, run by `cargo test --doc` as crates.io shows it (tools/gen-readme.py).
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

@@ -12,6 +12,26 @@ another code's output is a comparison, never the proof. This crate is verified i
 - API documentation: <https://docs.rs/spacelab-sgp4>
 - Homepage: <https://spacedatalab.org>
 
+## Example
+
+```rust
+use spacelab_sgp4::Satellite;
+
+// Catalogue 00005, the first element set of the SGP4 verification cases (AIAA 2006-6753).
+let satellite = Satellite::from_tle(
+    "1 00005U 58002B   00179.78495062  .00000023  00000-0  28098-4 0  4753",
+    "2 00005  34.2682 348.7242 1859667 331.7664  19.3264 10.82419157413667",
+)?;
+let r = satellite.propagate_minutes(0.0)?.position.vector;
+
+// The state Vallado printed at the epoch, km -> m (tcppver.out, AIAA 2006-6753 Appendix E).
+let printed = [7_022_465.292_66, -1_400_082.967_55, 39.951_55];
+for (ours, theirs) in [r.x, r.y, r.z].into_iter().zip(printed) {
+    assert!((ours - theirs).abs() < 1e-3); // a millimetre, the crate's bound on this file
+}
+Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 ## Licence
 
 Licensed under either of [Apache-2.0](https://github.com/SpaceDataLab/spacelab/blob/main/LICENSE-APACHE) or

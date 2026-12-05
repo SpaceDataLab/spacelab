@@ -132,6 +132,23 @@ impl core::error::Error for OmmError {}
 ///
 /// [`OmmError::MissingHeader`] for an empty input, and otherwise the first record-level failure:
 /// see [`OmmError`].
+///
+/// # Example
+///
+/// ```
+/// use spacelab_sgp4::parse_omm_csv;
+///
+/// // The ISS record of `tests/fixtures/omm_stations.csv` (Celestrak `GROUP=stations`, 2026-08-14).
+/// let csv = "OBJECT_NAME,OBJECT_ID,EPOCH,MEAN_MOTION,ECCENTRICITY,INCLINATION,RA_OF_ASC_NODE,\
+///     ARG_OF_PERICENTER,MEAN_ANOMALY,EPHEMERIS_TYPE,CLASSIFICATION_TYPE,NORAD_CAT_ID,\
+///     ELEMENT_SET_NO,REV_AT_EPOCH,BSTAR,MEAN_MOTION_DOT,MEAN_MOTION_DDOT\n\
+///     ISS (ZARYA),1998-067A,2026-08-14T19:49:00.316704,15.49444701,.00075677,51.6328,\
+///     9.8801,46.9314,313.2307,0,U,25544,999,58084,.10032188E-3,.5167E-4,0";
+/// let iss = &parse_omm_csv(csv)?[0];
+/// // The record's own fields, including the eighth digit of eccentricity a TLE cannot print.
+/// assert_eq!((iss.norad_id, iss.inclination, iss.eccentricity), (25544, 51.6328, 0.00075677));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn parse_omm_csv(text: &str) -> Result<Vec<Elements>, OmmError> {
     let mut lines = text.lines().filter(|l| !l.trim().is_empty());
     let header: Vec<&str> = split_csv(lines.next().ok_or(OmmError::MissingHeader)?)

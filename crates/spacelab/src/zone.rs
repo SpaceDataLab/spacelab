@@ -570,6 +570,31 @@ impl Zone {
     ///
     /// [`ZoneError::Point`] if a coordinate is not finite or the latitude is outside
     /// `[−π/2, π/2]`.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use spacelab::core_types::Angle;
+    /// use spacelab::earth::SurfacePoint;
+    /// use spacelab::zone::Zone;
+    ///
+    /// let at = |lat: f64, lon: f64| SurfacePoint {
+    ///     latitude: Angle::from_degrees(lat),
+    ///     longitude: Angle::from_degrees(lon),
+    /// };
+    /// // A 2° square about (0°, 0°), counter-clockwise seen from outside; reversed, its complement.
+    /// let mut square = [at(-1.0, -1.0), at(-1.0, 1.0), at(1.0, 1.0), at(1.0, -1.0)];
+    /// let zone = Zone::new(&square)?;
+    /// square.reverse();
+    /// let complement = Zone::new(&square)?;
+    /// for point in [at(0.0, 0.0), at(10.0, 0.0), at(-0.5, 170.0)] {
+    ///     assert_ne!(zone.contains(point)?, complement.contains(point)?);
+    /// }
+    /// assert!(zone.contains(at(0.0, 0.0))?);
+    /// // The boundary is shared: a vertex lies in both.
+    /// assert!(zone.contains(at(1.0, 1.0))? && complement.contains(at(1.0, 1.0))?);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn contains(&self, point: SurfacePoint) -> Result<bool, ZoneError> {
         let (lat, lon) = (point.latitude.radians(), point.longitude.radians());
         if !valid(lat, lon) {

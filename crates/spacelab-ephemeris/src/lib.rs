@@ -8,6 +8,26 @@
 //!
 //! The kernel is not committed (it is tens of MB); fetch it with `tools/fetch-ephemeris.sh`, which
 //! pulls the NyxSpace-hosted `de440s.bsp`.
+//!
+//! # Example
+//!
+//! ```no_run
+//! use std::str::FromStr;
+//!
+//! use spacelab_ephemeris::frames::{EARTH_J2000, MOON_J2000};
+//! use spacelab_ephemeris::{Ephemeris, Epoch};
+//!
+//! // Not run by `cargo test`: the kernel is not in the repository (tools/fetch-ephemeris.sh).
+//! let ephemeris = Ephemeris::load("data/ephemeris/de440s.bsp")?;
+//! let epoch = Epoch::from_str("2000-01-01T12:00:00 TDB")?;
+//! let moon = ephemeris.state(MOON_J2000, EARTH_J2000, epoch)?.position;
+//!
+//! // JPL Horizons prints the geocentric Moon at J2000 to ten metres, km.
+//! let horizons = [-291_608.38, -266_716.83, -76_102.49];
+//! let error = [moon.x - horizons[0], moon.y - horizons[1], moon.z - horizons[2]];
+//! assert!(error.iter().map(|e| e * e).sum::<f64>().sqrt() < 1.0);
+//! Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 
 use anise::almanac::Almanac;
 use spacelab_core::Vec3;
@@ -170,3 +190,8 @@ impl Ephemeris {
         })
     }
 }
+
+// The README's example, run by `cargo test --doc` as crates.io shows it (tools/gen-readme.py).
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

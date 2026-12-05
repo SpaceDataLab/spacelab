@@ -3817,7 +3817,7 @@ exclude_re = [
     # reference equator to the bit. SGP4 arrives there through eight transcendental terms; no
     # element set in the published verification file lands within 10⁻⁹ m of it, and an object
     # sitting exactly on the reference surface is decayed either way you answer.
-    "satellite\\.rs:506:28: replace < with <= in Satellite::propagate_minutes",
+    "satellite\\.rs:524:28: replace < with <= in Satellite::propagate_minutes",
 
     # The `propagate_many_into` guard chooses how the work is split, not what it computes. Both
     # branches assign satellite `i`, epoch `j` to `out[i·t + j]` and call the same
@@ -3828,9 +3828,9 @@ exclude_re = [
     # `either_empty_side_of_the_batch_takes_the_sequential_path`, which is what leaves only these
     # three: each still refuses both degenerate shapes and differs from the original solely in
     # which non-degenerate batches it hands to threads.
-    "satellite\\.rs:630:16: replace <= with > in propagate_many_into",
-    "satellite\\.rs:630:41: replace < with <= in propagate_many_into",
-    "satellite\\.rs:630:45: replace \\* with \\+ in propagate_many_into",
+    "satellite\\.rs:648:16: replace <= with > in propagate_many_into",
+    "satellite\\.rs:648:41: replace < with <= in propagate_many_into",
+    "satellite\\.rs:648:45: replace \\* with \\+ in propagate_many_into",
 
     # --- `estimation/se3.rs`. The small-angle split, at the split and one decade wide of it.
     #
@@ -4172,7 +4172,7 @@ exclude_re = [
     # condition collapses to `!is_char_boundary(keep)` -- but `str::is_char_boundary(0)` is
     # documented to return true unconditionally, so the loop exits at `keep == 0` either way. The
     # decrement is never reached at zero and cannot underflow under either operator.
-    "crates/spacelab-capi/src/lib\\.rs:454:16: replace > with >= in copy_to_c_buffer",
+    "crates/spacelab-capi/src/lib\\.rs:467:16: replace > with >= in copy_to_c_buffer",
 
     # `sl_abi_version -> 1` was excluded here while `ABI_VERSION` was 1 and the two functions were
     # the same function. The ABI is at 2 as of the `sl_cloud_mask*` family, so the mutant is
@@ -5159,7 +5159,7 @@ exclude_re = [
     # mantissa sign at both signs, together with the exponent sign at zero and at both ends of its
     # one digit, is pinned by `the_decimal_point_assumed_exponent_prints_its_own_sign_at_both_ends`.
     # Neither can see this mutant, because no input reaches it.
-    "tle\\.rs:729:25: replace < with <= in decimal_point_assumed",
+    "tle\\.rs:743:25: replace < with <= in decimal_point_assumed",
 
     # --- `gnss/lambda.rs`. Two in the LAMBDA reduction, one unreachable and one a cost.
     #

@@ -35,6 +35,22 @@ impl Ephemeris {
     /// `center` is the body the integration is about, and must match the frame the state vector is
     /// expressed in — a third-body term computed about the wrong origin is not a small error but a
     /// different force.
+    ///
+    /// # Example
+    ///
+    /// ```no_run
+    /// use spacelab_ephemeris::frames::{EARTH_J2000, MOON_J2000};
+    /// use spacelab_ephemeris::{Ephemeris, Epoch};
+    /// use spacelab_propagation::ephemeris::Ephemeris as _;
+    ///
+    /// // Not run by `cargo test`: the kernel is not in the repository (tools/fetch-ephemeris.sh).
+    /// let ephemeris = Ephemeris::load("data/ephemeris/de440s.bsp")?;
+    /// let moon = ephemeris.perturbing_body(MOON_J2000, EARTH_J2000, 0.0);
+    /// // The propagator's trait reads the same state the almanac gives, in metres.
+    /// let km = ephemeris.state(MOON_J2000, EARTH_J2000, Epoch::from_et_seconds(60.0))?.position;
+    /// assert_eq!(moon.position(60.0), [km.x * 1e3, km.y * 1e3, km.z * 1e3]);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn perturbing_body(
         &self,

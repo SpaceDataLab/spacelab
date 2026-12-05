@@ -84,8 +84,8 @@ read on the same five families.
 | `delta` | `evaluate-sdtm.py` | 2026-11-11 | §10.46, `17a2c06` | family | Out: δ fits to 0 |
 | `linear` | `evaluate-sdtm.py` | 2026-11-11 | §10.46, `17a2c06` | family | Out: +3.07 in main and recovery |
 | `nitric_flux` | `evaluate-sdtm.py` | 2026-11-11 | §10.46, `e04f328` | family, storm, storm protocol | Out: `kn` at its bound |
-| `nitric_flux_wang` | `evaluate-sdtm.py` | 2026-11-11 | §10.46, `e1a9ef4` | family, storm, storm protocol | A candidate of Ф23.AA's batch (D-35) |
-| `flux_memory` | `evaluate-sdtm.py` | 2026-11-11 | §10.48, `04ad815` | family, storm | A candidate of Ф23.AA's batch |
+| `nitric_flux_wang` | `evaluate-sdtm.py` | 2026-11-11 | §10.46, `e1a9ef4` | family, storm, storm protocol | A candidate of Ф23.AA's batch (D-35), in two sub-steps as `nitric_flux_wang_k2` (R4) |
+| `flux_memory` | `evaluate-sdtm.py` | 2026-11-11 | §10.48, `04ad815` | family, storm | A candidate of Ф23.AA's batch, in two sub-steps as `flux_memory_k2` (R4) |
 | `flux_memory_fit` | `evaluate-sdtm.py` | 2026-11-11 | §10.48, `04ad815` | family, storm | Nothing: its interval spans 0 |
 | `degree3` | `evaluate-sdtm.py` | 2026-11-12 | §10.49, `0b3ffac` | family | Fails the contrast rule written before its folds ran |
 | `boundary_latitude` | `evaluate-sdtm.py` | 2026-11-12 | §10.49, `0b3ffac` | family | Fails the contrast rule written before its folds ran |
@@ -117,6 +117,7 @@ printed whatever it shows, and it is never edited after its read: its outcome go
 | R1 | Ф23.AB | §10.55's post-hoc lead is a profile error: at F10.7a ≥ 153 SDTM-1's own mean `ln(B_below/B_above)` is +0.063 [+0.015, +0.110] on 24 objects, the field too thin below 225 km at high flux. A profile rival that fixes it moves that ratio toward zero | `tools/lifetime-campaign.py halves`' SDTM-1 ratio `ln(B_below/B_above)`, read on the same 24 objects (the rows of `halves.tsv` whose `f107a_split` is at or above the median of its 48, printed 153), once under the frozen baseline and once under the winning profile rival, each through the field file of Ф30.O's lifetime kind (the shipped field written by `lifetime_campaign --write-field`, the rival as `evaluate-sdtm.py export` writes it). Paired by object; 95 % percentile interval from 4 000 draws over objects, §10.55's bootstrap | The lead falls toward zero when the paired difference rival minus baseline has a 95 % interval below zero, and the rival's own mean is above −0.063, so that it has not crossed to the other side by more than the lead it removes. "The winning rival" is the profile rival of Ф23.AB step 2 that enters by Ф30.P's rule; if none enters, the row is printed for each of the three rivals and decides nothing. `halves` reads no field file today: the step that runs this row gives it the `--field` of the lifetime kind first, and shows the baseline through the file equal to the compiled-in run | Ф23.AB step 2, `docs/verification.md` |
 | R2 | Ф23.AH | The drag-weighted statistic `J` tracks the propagated arcs: the first-order drift `δs(T) = −(3/2) n ∫₀ᵀ (T − τ) ȧ₀(τ) ε̃(τ) dτ` (`derivations/drag_weighted_drift.mac`), taken on the harness residuals with no propagation, orders §10.57's arcs as their propagation does. If it does, `J` can score satellites and years that have no propagated arc, GOCE and low CHAMP included | **Arcs:** the 149 of §10.57's calibrated table, by `tools/orbit-pilot.py`'s rules (40 GRACE-FO C, 34 Swarm A, 40 Swarm B, 35 Swarm C). An arc enters when the field's scored rows hold at least 9 in its fit span `[t_e − 24 h, t_e)` and at least 27 in `[t_e, t_e + 72 h]`, with no gap above 6 h; GRACE-FO C, Swarm A and Swarm C of 2020-01-01 have their fit span in 2019, before the field's cut, and leave, so 146 are read. **Propagated error `s`:** `along_m` of `sdtm`, mode `observed`, 72 h, in `results.tsv` (predicted minus true, positive ahead). The observed mode, because the harness residuals read the measured indices as it does; the forecast mode adds the held indices' error, which `J` cannot see. **`J`:** `r` the residual of `default/frozen-2020.npz`, the field the pilot propagated; `ε = eʳ − 1`; `ε̃ = ε − ε̄`, `ε̄` the mean of `ε` over the fit-span rows, the level a fitted drag scale absorbs; `ȧ₀ = −B ρ_measured √(μ a)` with `B` = 0.004 m²/kg (the pilot's nominal `C_d A/m`), `a` = 6 378 137 m plus the row's altitude, `μ` = 3.986004418e14 m³/s² (WGS 84); `n = √(μ/ā³)`, `ā` the mean `a` over the prediction rows; `J = −(3/2) n Σᵢ (T − τᵢ) ȧ₀,ᵢ ε̃ᵢ wᵢ` over the prediction rows, `T` = 72 h, `wᵢ` the length of the part of `[0, T]` nearer to `τᵢ` than to any other row. **Statistic:** Spearman's rank correlation of `J` with `s` over the arcs; 95 % percentile interval from 4 000 draws of epochs, the arcs of one epoch drawn together (§10.57's cluster), seed 20261205 | `J` tracks the propagated arcs when the interval's lower end is above **0.5**. Why 0.5 and the lower end: the ledger decides on the far end of a 95 % cluster interval, never on a point (rule 13: a sampled estimate never accepts); and `J` is to stand in for the propagation as a printed row of Ф30.P's rule, so a correlation merely clear of zero would not let it rank arcs as the propagation does. 0.5 is the conventional edge of a large association (Cohen's `r` = 0.5). If it holds, `J` at 72 h is computed on the family folds' residuals (`default`) for every satellite and year, on arcs at 00:00 UTC every 14 days from 2000-01-01 under the same row rule, and printed as the median `\|J\|` by satellite and year with its interval over epochs. If it fails, `J` scores nothing and the row says so. Description only, deciding nothing: `\|J\|` against `\|s\|`, the forecast mode, each satellite, Pearson's `r` | Ф23.AH, `docs/verification.md` |
 | R3 | Ф30.P, for Ф23.AA | Ф23.AA's batch holds a form that is better than the frozen baseline on held-out data. The rule chooses among the batch's m candidates: it is a selection, not a test. The folds chose the winner, so its numbers stay validation numbers; its confirmation is a blind row (`docs/sdtm1-blind-protocol.md` A5), not a fold | The printed numbers that "The batch rule" below names, and no other: `tools/cluster-intervals.py`'s paired differences on two fold sets at two levels; the peak ratio at first-peak `ap` ≥ 300; the `C_d` each sphere arm needs. `tools/batch-rule.py` reads them | Clauses B1–B7 of "The batch rule" below | Ф23.AA, `docs/verification.md` |
+| R4 | Ф23.AA | B1's list: the batch of Ф23.AA is the eleven candidates of "Ф23.AA's batch" below, each a key of `tools/evaluate-sdtm.py`'s `FIELDS`, with the nesting that table fixes. m = 11 | Every number B2–B4 name, for each of the eleven, as R3 reads them; and, deciding nothing, the rows the table names as printed | B1–B7 of R3, on this list and this nesting, with nothing added | Ф23.AA, `docs/verification.md` |
 
 ## The batch rule (Ф30.P)
 
@@ -164,3 +165,60 @@ numbers only. `tools/batch-rule.py` runs it; that code enters in a later commit 
   entrant, this batch selects none of them. Their union is then a new candidate that nests each of them. It
   is fitted and read by this rule in a second batch, and m counts both batches. Every candidate is printed,
   entrant or not, with every number the rule read.
+
+## Ф23.AA's batch (row R4)
+
+Row R4 registers this list on 2026-12-05, before any of its fits, and in a commit of its own (rule 24). Each
+candidate is the frozen form, `default`, with the change its row names and nothing else: the 3-hourly `ap`, the
+caps `storm-log1-lin`, the cooling, the fitted saturation of the excess and the gain `(F10.7a/150)^κ`, unless the
+row takes one of them out. Each is fitted on the family folds, the storm-out folds and `frozen-2020`, and run
+through §10.33's storm protocol held out by family.
+
+| # | candidate | the change to `default` | new parameters | nests | from |
+|---|---|---|---|---|---|
+| 1 | `nitric_flux_wang_k2` | The nitric oxide's time `τ_NO (F10.7a/150)^(−kn)`, `kn` held at 1.1933 (`nitric_flux_wang`, §10.46), and the storm state's step taken in two sub-steps of 1.5 h, the drive and `τ_NO` held over the 3 h interval | 0 | — | D-35, Ф23.Q |
+| 2 | `flux_memory_k2` | The daily F10.7 through `dG/dt = (F − G)/τ`, `τ` the fitted heating time (`flux_memory`, §10.48), and the two sub-steps | 0 | — | Ф23.L, Ф23.Q |
+| 3 | `nitric_wang_memory_k2` | 1 and 2 together | 0 | 1, 2 | — |
+| 4 | `excess_two_scales` | The excess `D tanh(d_f/D) + d_s`, `d_f = (F − F̄_W)/100`, `d_s = (F̄_W − F̄₈₁)/100`, `F̄_W = F̄₈₁ + M_W − M₈₁`. `M_W` is the mean of the daily F10.7 over the `W` days that end on the row's day, the oldest day weighted `W − ⌊W⌋` when `W` is not whole; `F̄₈₁` is the shipped 81-day mean, `F` the shipped day before's F10.7. `W` fitted in [1, 81] days from 7. At `W` = 81, `d_s` = 0 and the form is `default` | 1 (`ln W`) | — | I3 I3 |
+| 5 | `storm_kelvin` | `T∞ = T₀ + e^{E_q} + D Θ`, `Θ = Σ θ_k Y_k` over the four harmonics of degree ≤ 1, `E_q` the exponent without its storm drivers 4–7, `D` the cooling state; no `κ` | −2 (four `θ_k` in; the five storm coefficients and `κ` out) | — | F125, R1 P1 (a) |
+| 6 | `storm_kelvin_weimer` | 5, with Weimer's loss: the cooling acts on `D + δ`, `δ = (T_g − ε)/θ₀` held over each interval; `T_g = T₀ + exp(c₀,₀ + c₁,₀ f + c₂,₀ f²)`, the field's own quiet temperature at its `Y₀₀` coefficients of drivers 0–2 and the interval's `f = (F10.7a − 150)/100`; `θ₀` the `Y₀₀` part of `Θ`; `ε` fitted in [380, 2000] K | −1 (row 5's, and `ε`) | 5 | F125, R1 P1 (b) |
+| 7 | `season_flux` | The caps of `default` with drivers 12–15 (`f cos ω`, `f sin ω`, `f cos 2ω`, `f sin 2ω`) at degree 0. No Rust change: the evaluator carries the sixteen drivers | 4 | — | Ф23.AE step 2 |
+| 8 | `sigma_flux` | `σ = σ₀ (F10.7a/150)^p` on each row, `p` fitted in [−3, 3] from 0 | 1 (`p`) | — | Ф23.AB step 2, I3 I2 |
+| 9 | `level_reference` | The level of a row whose satellite has no scale in the fold: the mean of the training satellites' log scales, the reference's 0 among them, at 300 km and above; GOCE's log scale below 300 km where GOCE trains, else that mean. The fit is `default`'s: its parameters are read from `default`'s run of the same split, and refused unless the training satellites and the size agree | 0 | — | Ф23.AB step 2, I3 I1 |
+| 10 | `goce_zero` | GOCE's log scale held at 0, as the reference's is; the boundary scale's log bounded at ±3 instead of ±0.7 | −1 | — | Ф23.AB step 2, I3 I1 |
+| 11 | `lyman_alpha` | `F` replaced by `F̄₈₁ L/L̄₈₁`: `L` the Lyman-α composite (LISIRD, CC0, register row `lisird-lyman-alpha`) on the day before, `L̄₈₁` its mean over the 81 days that end on the row's day; so the excess is `F̄₈₁ (L/L̄₈₁ − 1)/100` and saturates as now | 0 | — | Ф23.AF, I3 I4 |
+
+**Why these eleven.** Each is named by `plans/18` Ф23.AA, and B1 fixes them before a number is read.
+
+- "Each with the nitric-oxide step in two sub-steps" is read as numerics carried by rows 1–3, not as three more
+  candidates. §10.41 books the two sub-steps for "the next batch of refits" because the step errs by up to 1.63 %
+  of the peak, a twentieth of the fold spread. Ф30.Q ports them with whatever wins. A one-step twin would be the
+  same equation solved twice, which B6 cannot order and B7 would then ask to unite with itself. The one-step forms
+  were read in §10.46 and §10.48; they are not candidates here. `default` keeps its one step, because it is the
+  frozen field.
+- The measured-EUV arm, row 11, is in because Ф23.Z found that the level carries the regime-5 miss (§10.48, "the
+  split behind the sign"): 21 of the 25 misses have the model above the measurement with a level above 1, and 17
+  of them fall inside their band once the level is removed. Ф23.AF runs only if that holds.
+- Row 9 needs no fit. Its storm-out folds score only satellites that trained, each at its own scale, so its two
+  storm-out cells are 0 by construction and it cannot pass B3. It is in the batch because the ticket names it;
+  what it can show is in its family folds and the spheres.
+- In row 10's GOCE fold GOCE does not train, so only the lifted bound acts there.
+
+**Nesting (B6).** Row 3 nests rows 1 and 2, since it is each of them with the other's term added. Row 6 nests
+row 5. Row 6 is row 5 with the loss added, but no constant `ε` makes `δ` vanish while `T_g` moves, so row 5 is a
+limit of row 6 in the term and not in a parameter. It is counted as nested because comparing the two is what
+asks whether the loss earns its place. The comparison only adds a condition, so it errs toward refusal
+(rule 13). Rows 4, 7 and 8 nest `default` at `W` = 81, at zero coefficients and at `p` = 0. Every candidate is
+compared with `default` anyway. No other candidate nests another.
+
+**m = 11.** If B7 asks for a second batch, its candidates join m.
+
+**Printed for each candidate, deciding nothing.**
+
+- The peak ratio, model over measured peak enhancement, by the storm's `peak_ap` in the bins of
+  `PEAK_AP_EDGES`. The ticket says "first-day `ap`". The protocol's storm carries `peak_ap`, the largest 3-hourly
+  `ap` of the run whose first peak is `t0`, and B4 reads that.
+- The mean peak error `|peak M/O − 1|` on §10.14's 16 comparisons: eight storms, two missions.
+- For row 11, Ф23.AF's target. Regime 5's coverage on the campaign rows (`tools/regime-coverage.py`, each family's
+  table built without it) is 88 % or more. It is printed met or not met; entry is B's.
+- For the profile rival that enters, if one does, row R1.

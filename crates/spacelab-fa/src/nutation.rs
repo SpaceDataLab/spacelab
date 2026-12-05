@@ -109,7 +109,7 @@ fn planetary_args(t: f64) -> [f64; 13] {
 /// use spacelab_core::{Epoch, Tt, time::NS_PER_DAY};
 /// use spacelab_fa::{nutation_00a, nutation_06a};
 ///
-/// let tt = Epoch::<Tt>::from_ns_since_j2000(4_383 * NS_PER_DAY / 2); // TT JD 2400000.5 + 53736.0
+/// let tt = Epoch::<Tt>::from_ns_since_j2000(4_383 * NS_PER_DAY / 2).unwrap(); // TT JD 2400000.5 + 53736.0
 /// let (dpsi, deps) = nutation_00a(tt);
 /// // Both series summed in 40-digit arithmetic over IERS Conventions (2010) Tables 5.3a and 5.3b
 /// // (derivations/cio_nutation_series.mac), at t = 0.06:

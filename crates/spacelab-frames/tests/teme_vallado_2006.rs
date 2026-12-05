@@ -36,14 +36,15 @@ const SIDEREAL_PER_UT1: f64 = 1.002_737_909_350_795;
 fn teme_to_itrf_is_eq_c1_of_aiaa_2006_6753_to_the_cas() {
     let utc = UtcDateTime::new(2004, 4, 6, 7, 51, 28.386).expect("valid utc");
     let ns = |offset_s: f64| utc.naive_ns_since_j2000() + (offset_s * 1e9).round() as i128;
-    let tt = Epoch::<Tt>::from_ns_since_j2000(ns(32.0 + TT_MINUS_TAI));
+    let tt = Epoch::<Tt>::from_ns_since_j2000(ns(32.0 + TT_MINUS_TAI))
+        .expect("an epoch inside the range");
     let teme = StateVector::<Teme>::new(
         Vec3::new(5_094_180.107_20, 6_127_644.705_20, 6_380_344.532_70),
         Vec3::new(-4_746.131_494, 785.817_998, 5_531.931_288),
     );
     let itrf_at = |ut1_offset_s: f64| {
         teme_to_itrf(
-            Epoch::<Ut1>::from_ns_since_j2000(ns(ut1_offset_s)),
+            Epoch::<Ut1>::from_ns_since_j2000(ns(ut1_offset_s)).expect("an epoch inside the range"),
             tt,
             Angle::from_arcseconds(-0.140_682),
             Angle::from_arcseconds(0.333_309),

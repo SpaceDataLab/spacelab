@@ -20,7 +20,7 @@ use spacelab_frames::{EARTH_ROTATION_RATE, StateVector, Teme, teme_to_itrf};
 
 let zero = Angle::from_radians(0.0);
 let ut1 = Epoch::<Ut1>::J2000;
-let tt = Epoch::<Tt>::from_ns_since_j2000(64_184_000_000);
+let tt = Epoch::<Tt>::from_ns_since_j2000_i64(64_184_000_000);
 let to_itrf = teme_to_itrf(ut1, tt, zero, zero, 0.0);
 
 // A point 7000 km out on the equator, at rest in TEME.

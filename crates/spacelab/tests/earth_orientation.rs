@@ -138,7 +138,7 @@ fn iss_ground_track_distance_to_skyfield() {
 
         let e = earth_orientation_at(utc, EopSource::Series(&series)).expect("2008 is tabulated");
         // Our ΔUT1 comes from the IERS file; Skyfield's comes from its ΔT tables.
-        let theirs = Epoch::<Ut1>::from_ns_since_j2000(f[6].parse::<i128>().unwrap());
+        let theirs = Epoch::<Ut1>::from_ns_since_j2000(f[6].parse::<i128>().unwrap()).unwrap();
         #[expect(
             clippy::cast_precision_loss,
             reason = "a gap of milliseconds in nanoseconds"

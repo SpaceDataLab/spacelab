@@ -106,6 +106,18 @@ pub const fn days_from_civil(year: i32, month: u8, day: u8) -> i64 {
 const FIRST_DAY: i64 = days_from_civil(i32::MIN, 1, 1);
 const LAST_DAY: i64 = days_from_civil(i32::MAX, 12, 31);
 
+/// The first and the last nanosecond the calendar labels, counted from the J2000 instant: 00:00 of
+/// its first day and the nanosecond before 24:00 of its last. They bound every [`Epoch`]'s range
+/// (`derivations/epoch_range.mac`).
+///
+/// [`Epoch`]: crate::Epoch
+#[allow(clippy::cast_lossless)] // `i128::from` is not `const`
+pub(crate) const FIRST_NS: i128 =
+    (FIRST_DAY as i128 - UNIX_DAYS_TO_J2000 as i128) * NS_PER_DAY - NS_MIDNIGHT_TO_NOON;
+#[allow(clippy::cast_lossless)]
+pub(crate) const LAST_NS: i128 =
+    (LAST_DAY as i128 + 1 - UNIX_DAYS_TO_J2000 as i128) * NS_PER_DAY - NS_MIDNIGHT_TO_NOON - 1;
+
 /// Inverse of [`days_from_civil`].
 ///
 /// `None` before 1 January of year `i32::MIN` or after 31 December of year `i32::MAX`, where

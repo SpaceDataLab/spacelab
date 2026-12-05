@@ -256,7 +256,8 @@ fn model<'a>(
             admittance: &[],
             rotate: |t: f64| arc.cio.rotation_rows(t),
             delaunay_gmst: move |t: f64| {
-                let ut1 = Epoch::<Ut1>::from_ns_since_j2000(epoch_ut1 + (t * 1e9).round() as i128);
+                let ut1 = Epoch::<Ut1>::from_ns_since_j2000(epoch_ut1 + (t * 1e9).round() as i128)
+                    .expect("an epoch inside the range");
                 let c = (epoch_tt + t) / (86_400.0 * 36_525.0);
                 (
                     gmst82(ut1).radians(),

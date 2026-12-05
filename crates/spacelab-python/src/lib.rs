@@ -71,7 +71,7 @@ use spacelab_control::orbit::{
     ElementFeedback, characteristic_polynomial as control_characteristic_polynomial,
     clohessy_wiltshire_plant as control_cw_plant, lqr as control_lqr,
 };
-use spacelab_core::{Angle, Epoch, Length, Mat3, NoradId, Tt, Ut1, UtcDateTime, Vec3};
+use spacelab_core::{Angle, Epoch, Length, Mat3, NoradId, TimeScale, Tt, Ut1, UtcDateTime, Vec3};
 use spacelab_coverage::{
     ApparentAltitude, CoverageMetrics, Refraction, TrueAltitude, Window,
     access_windows as coverage_access_windows, constellation_fom as coverage_constellation_fom,
@@ -628,7 +628,7 @@ fn access_windows(
 /// TEME → ITRF (Earth-fixed) frame transform of a state `(r, v)` in metres. `ut1_ns` / `tt_ns` are
 /// nanoseconds since J2000 in the UT1 and TT scales; `xp_rad`, `yp_rad` are polar-motion angles and
 /// `lod_seconds` the excess length of day (all default to zero for a GMST-only rotation). Returns the
-/// ITRF `(r, v)`.
+/// ITRF `(r, v)`. Raises `ValueError` for an epoch outside the calendar's `i32` years.
 #[pyfunction]
 #[pyo3(signature = (r_teme, v_teme, ut1_ns, tt_ns, xp_rad=0.0, yp_rad=0.0, lod_seconds=0.0))]
 fn teme_to_itrf(
@@ -639,9 +639,9 @@ fn teme_to_itrf(
     xp_rad: f64,
     yp_rad: f64,
     lod_seconds: f64,
-) -> ([f64; 3], [f64; 3]) {
-    let ut1 = Epoch::<Ut1>::from_ns_since_j2000(ut1_ns);
-    let tt = Epoch::<Tt>::from_ns_since_j2000(tt_ns);
+) -> PyResult<([f64; 3], [f64; 3])> {
+    let ut1 = epoch_arg::<Ut1>(ut1_ns, "ut1_ns")?;
+    let tt = epoch_arg::<Tt>(tt_ns, "tt_ns")?;
     let tf = frames_teme_to_itrf(
         ut1,
         tt,
@@ -650,7 +650,7 @@ fn teme_to_itrf(
         lod_seconds,
     );
     let sv = tf.state(StateVector::<Teme>::new(vec3(r_teme), vec3(v_teme)));
-    (arr(sv.position.vector), arr(sv.velocity.vector))
+    Ok((arr(sv.position.vector), arr(sv.velocity.vector)))
 }
 
 /// GCRF (GCRS) state to ITRF by the rigorous IAU 2006/2000A CIO chain — precession, nutation, Earth
@@ -658,7 +658,8 @@ fn teme_to_itrf(
 /// the TIO locator. Unlike [`teme_to_itrf`], the pole is tracked exactly rather than approximated by a
 /// fixed axis; this is the frame the geopotential must be evaluated in for the tesseral terms to be
 /// correct. Epochs are integer nanoseconds since J2000 on each scale; `xp`/`yp` in radians; `lod` in
-/// seconds. The CIP series and frame chain are validated against pyerfa to < 5e-14.
+/// seconds. The CIP series and frame chain are validated against pyerfa to < 5e-14. Raises `ValueError`
+/// for an epoch outside the calendar's `i32` years.
 #[pyfunction]
 #[allow(clippy::too_many_arguments)] // state, epoch on two scales, and the five EOP quantities
 fn gcrf_to_itrf(
@@ -671,9 +672,9 @@ fn gcrf_to_itrf(
     dx_rad: f64,
     dy_rad: f64,
     lod_seconds: f64,
-) -> ([f64; 3], [f64; 3]) {
-    let ut1 = Epoch::<Ut1>::from_ns_since_j2000(ut1_ns);
-    let tt = Epoch::<Tt>::from_ns_since_j2000(tt_ns);
+) -> PyResult<([f64; 3], [f64; 3])> {
+    let ut1 = epoch_arg::<Ut1>(ut1_ns, "ut1_ns")?;
+    let tt = epoch_arg::<Tt>(tt_ns, "tt_ns")?;
     let tf = frames_gcrf_to_itrf(
         ut1,
         tt,
@@ -684,7 +685,7 @@ fn gcrf_to_itrf(
         lod_seconds,
     );
     let sv = tf.state(StateVector::<Gcrf>::new(vec3(r_gcrf), vec3(v_gcrf)));
-    (arr(sv.position.vector), arr(sv.velocity.vector))
+    Ok((arr(sv.position.vector), arr(sv.velocity.vector)))
 }
 
 /// Two-body propagation with switchable precision: the same 8th-order symplectic method (`yoshida8`)
@@ -1169,17 +1170,40 @@ fn cio_fast(
     yp_rad: f64,
     dx_rad: f64,
     dy_rad: f64,
-) -> CioInterpolator {
-    CioInterpolator::new(
-        Epoch::<Ut1>::from_ns_since_j2000(epoch_ut1_ns),
-        Epoch::<Tt>::from_ns_since_j2000(epoch_tt_ns),
+) -> PyResult<CioInterpolator> {
+    Ok(CioInterpolator::new(
+        epoch_arg(epoch_ut1_ns, "epoch_ut1_ns")?,
+        epoch_arg(epoch_tt_ns, "epoch_tt_ns")?,
         span,
         Angle::from_radians(xp_rad),
         Angle::from_radians(yp_rad),
         Angle::from_radians(dx_rad),
         Angle::from_radians(dy_rad),
         0.0,
-    )
+    ))
+}
+
+/// The epoch a caller's nanosecond count names; `ValueError` outside the range an [`Epoch`] holds,
+/// the calendar's `i32` years.
+fn epoch_arg<S: TimeScale>(ns: i128, name: &str) -> PyResult<Epoch<S>> {
+    Epoch::from_ns_since_j2000(ns).ok_or_else(|| {
+        PyValueError::new_err(format!(
+            "{name} = {ns} ns is outside the range of a {} epoch, the calendar's i32 years",
+            S::NAME
+        ))
+    })
+}
+
+/// `epoch` moved by `t` seconds, for a force model's per-stage closure, whose entry has checked the
+/// epoch.
+#[expect(
+    clippy::expect_used,
+    reason = "a propagation time is finite and spans years, not 10^9 of them"
+)]
+fn moved<S: TimeScale>(epoch: Epoch<S>, t: f64) -> Epoch<S> {
+    epoch
+        .checked_add_seconds(t)
+        .expect("a propagation time keeps the epoch inside its range")
 }
 
 /// The geodetic point the drag atmospheres read at time `t`: the inertial position rotated into the
@@ -1244,7 +1268,7 @@ fn propagate_geopotential_itrf_dense(
         yp_rad,
         dx_rad,
         dy_rad,
-    );
+    )?;
     let rotate = move |t: f64| cio.rotation_rows(t);
     let sys = Plain(Newtonian(BodyOriented { inner: geo, rotate }));
     let y0 = [r0[0], r0[1], r0[2], v0[0], v0[1], v0[2]];
@@ -1301,7 +1325,7 @@ fn propagate_j2_itrf_dense(
         yp_rad,
         dx_rad,
         dy_rad,
-    );
+    )?;
     let rotate = move |t: f64| cio.rotation_rows(t);
     let sys = Plain(Newtonian((
         PointMass { mu },
@@ -1375,23 +1399,17 @@ fn propagate_j2_itrf_eop_dense(
             "tt_minus_utc_s and every EOP value must be finite",
         ));
     }
+    let epoch_utc_tt = epoch_arg::<Tt>(epoch_utc_ns, "epoch_utc_ns")?;
+    let epoch_utc_ut1 = epoch_arg::<Ut1>(epoch_utc_ns, "epoch_utc_ns")?;
     let rotate = move |t: f64| {
         let xp = lerp_at(&eop_t, &eop_xp, t);
         let yp = lerp_at(&eop_t, &eop_yp, t);
         let dut1 = lerp_at(&eop_t, &eop_dut1, t);
         let dx = lerp_at(&eop_t, &eop_dx, t);
         let dy = lerp_at(&eop_t, &eop_dy, t);
-        #[expect(
-            clippy::cast_possible_truncation,
-            reason = "`tt_minus_utc_s` and every `eop_dut1` are finite by the check above; \
-                      nanoseconds fill an `i128` only past 1.7e29 s, 5e21 years from the epoch"
-        )]
-        let (tt_ns, ut1_ns) = (
-            ((t + tt_minus_utc_s) * 1e9).round() as i128,
-            ((t + dut1) * 1e9).round() as i128,
-        );
-        let tt = Epoch::<Tt>::from_ns_since_j2000(epoch_utc_ns + tt_ns);
-        let ut1 = Epoch::<Ut1>::from_ns_since_j2000(epoch_utc_ns + ut1_ns);
+        // `tt_minus_utc_s` and every `eop_dut1` are finite by the check above.
+        let tt = moved(epoch_utc_tt, t + tt_minus_utc_s);
+        let ut1 = moved(epoch_utc_ut1, t + dut1);
         frames_gcrf_to_itrf(
             ut1,
             tt,
@@ -1464,6 +1482,10 @@ fn propagate_geopotential_tide_dense(
     // The tide force needs the frame twice (the geopotential's `BodyOriented` and the tide's own
     // `rotate`), so share one grid via `Arc` — cheap-clone, and `Send`/`Sync` so `sys` still crosses
     // `Python::detach`.
+    let (epoch_tt, epoch_ut1) = (
+        epoch_arg::<Tt>(epoch_tt_ns, "epoch_tt_ns")?,
+        epoch_arg::<Ut1>(epoch_ut1_ns, "epoch_ut1_ns")?,
+    );
     let cio = std::sync::Arc::new(cio_fast(
         epoch_tt_ns,
         epoch_ut1_ns,
@@ -1472,7 +1494,7 @@ fn propagate_geopotential_tide_dense(
         yp_rad,
         dx_rad,
         dy_rad,
-    ));
+    )?);
     let cio_tide = std::sync::Arc::clone(&cio);
     let rotate = move |t: f64| cio.rotation_rows(t);
     let rotate_tide = move |t: f64| cio_tide.rotation_rows(t);
@@ -1491,14 +1513,8 @@ fn propagate_geopotential_tide_dense(
         // Full IERS 2010 degree-2 tide each step: frequency-dependent Step 2 (GMST + Delaunay from
         // the TT/UT1 timeline) plus the solid + ocean pole tides (from the epoch polar motion).
         step2: move |t: f64| {
-            #[expect(
-                clippy::cast_possible_truncation,
-                reason = "`t` is a stage time on the arc; nanoseconds fill an `i128` only past \
-                          1.7e29 s, 5e21 years from the epoch"
-            )]
-            let dt_ns = (t * 1e9).round() as i128;
-            let tt = Epoch::<Tt>::from_ns_since_j2000(epoch_tt_ns + dt_ns);
-            let ut1 = Epoch::<Ut1>::from_ns_since_j2000(epoch_ut1_ns + dt_ns);
+            let tt = moved(epoch_tt, t);
+            let ut1 = moved(epoch_ut1, t);
             let gmst = spacelab_fa::gmst82(ut1).radians();
             let tc = tt.julian_centuries();
             let delaunay = [
@@ -1513,7 +1529,7 @@ fn propagate_geopotential_tide_dense(
                 reason = "a double holds nanoseconds since J2000 to under 1 µs for a century \
                           either side, and the pole tides read their epoch in years"
             )]
-            let t_j2000 = (epoch_tt_ns + dt_ns) as f64 / 1e9; // seconds since J2000 (TT)
+            let t_j2000 = tt.ns_since_j2000() as f64 / 1e9; // seconds since J2000 (TT)
             let mut s = spacelab_propagation::step2_corrections(gmst, delaunay);
             let pole = spacelab_propagation::MeanPole::Secular2018;
             let sp = spacelab_propagation::pole_tide_corrections(xp_rad, yp_rad, t_j2000, pole);
@@ -1939,7 +1955,7 @@ fn propagate_drag_nrlmsise00_dense(
         yp_rad,
         dx_rad,
         dy_rad,
-    ));
+    )?);
     let drag = Drag {
         ballistic_coefficient,
         earth_rotation_rate: EARTH_ROTATION_RATE,
@@ -2127,7 +2143,7 @@ fn sdtm_drag_dense(
         yp_rad,
         dx_rad,
         dy_rad,
-    ));
+    )?);
     let drag = Drag {
         ballistic_coefficient: arc.ballistic_coefficient,
         earth_rotation_rate: EARTH_ROTATION_RATE,
@@ -6390,7 +6406,9 @@ fn tai_to_utc(py: Python<'_>, tai_ns: Vec<i128>) -> PyResult<Vec<UtcLabel>> {
             .iter()
             .enumerate()
             .map(|(i, &ns)| {
-                spacelab_fa::tai_to_utc(Epoch::from_ns_since_j2000(ns))
+                Epoch::from_ns_since_j2000(ns)
+                    .ok_or(spacelab_fa::LeapError::OutsideCalendar)
+                    .and_then(spacelab_fa::tai_to_utc)
                     .map(|u| {
                         (
                             u.year(),
@@ -9289,7 +9307,7 @@ mod tests {
     #[test]
     fn the_drag_geodetic_point_is_the_typed_frame_transforms() {
         let (epoch_tt, epoch_ut1) = (631_152_069_184_000_000_i128, 631_152_000_000_000_000_i128);
-        let cio = || cio_fast(epoch_tt, epoch_ut1, 3_600.0, 1e-6, 1e-6, 0.0, 0.0);
+        let cio = || cio_fast(epoch_tt, epoch_ut1, 3_600.0, 1e-6, 1e-6, 0.0, 0.0).unwrap();
         let (typed, geodetic) = (cio(), geodetic_over(cio()));
         let r = [4.1e6, 3.3e6, 3.8e6];
         for t in [0.0, 1_234.5, 3_600.0] {
@@ -9791,10 +9809,10 @@ mod tests {
         let (ut1_ns, tt_ns) = (631_152_000_000_000_000_i128, 631_152_069_184_000_000_i128);
         let (xp, yp, lod) = (1.2e-6, -0.8e-6, 1e-3);
 
-        let (r_teme, v_teme) = teme_to_itrf(r, v, ut1_ns, tt_ns, xp, yp, lod);
+        let (r_teme, v_teme) = teme_to_itrf(r, v, ut1_ns, tt_ns, xp, yp, lod).unwrap();
         let tf = frames_teme_to_itrf(
-            Epoch::<Ut1>::from_ns_since_j2000(ut1_ns),
-            Epoch::<Tt>::from_ns_since_j2000(tt_ns),
+            Epoch::<Ut1>::from_ns_since_j2000(ut1_ns).unwrap(),
+            Epoch::<Tt>::from_ns_since_j2000(tt_ns).unwrap(),
             Angle::from_radians(xp),
             Angle::from_radians(yp),
             lod,
@@ -9806,10 +9824,10 @@ mod tests {
             "teme_to_itrf is not the crate transform"
         );
 
-        let (r_gcrf, v_gcrf) = gcrf_to_itrf(r, v, ut1_ns, tt_ns, xp, yp, 1e-9, -2e-9, lod);
+        let (r_gcrf, v_gcrf) = gcrf_to_itrf(r, v, ut1_ns, tt_ns, xp, yp, 1e-9, -2e-9, lod).unwrap();
         let tf = frames_gcrf_to_itrf(
-            Epoch::<Ut1>::from_ns_since_j2000(ut1_ns),
-            Epoch::<Tt>::from_ns_since_j2000(tt_ns),
+            Epoch::<Ut1>::from_ns_since_j2000(ut1_ns).unwrap(),
+            Epoch::<Tt>::from_ns_since_j2000(tt_ns).unwrap(),
             Angle::from_radians(xp),
             Angle::from_radians(yp),
             Angle::from_radians(1e-9),
@@ -9843,7 +9861,7 @@ mod tests {
         // Half a sidereal day of UT1 turns the Earth-fixed position most of the way round: the mean
         // sidereal day is 86 164.090 530 833 s, so half of it is 43 082.045 265 417 s.
         let half_day_ns = 43_082_045_265_417_i128;
-        let (turned, _) = teme_to_itrf(r, v, ut1_ns + half_day_ns, tt_ns, xp, yp, lod);
+        let (turned, _) = teme_to_itrf(r, v, ut1_ns + half_day_ns, tt_ns, xp, yp, lod).unwrap();
         let dot = turned[0] * r_teme[0] + turned[1] * r_teme[1] + turned[2] * r_teme[2];
         assert!(
             dot < -0.5 * norm(r) * norm(r),
@@ -9852,7 +9870,7 @@ mod tests {
         );
 
         // 0.25 arcsec of polar motion is metres on the ground, and it has to reach the result.
-        let (unpolar, _) = teme_to_itrf(r, v, ut1_ns, tt_ns, 0.0, 0.0, lod);
+        let (unpolar, _) = teme_to_itrf(r, v, ut1_ns, tt_ns, 0.0, 0.0, lod).unwrap();
         let shift = norm([
             unpolar[0] - r_teme[0],
             unpolar[1] - r_teme[1],
@@ -13295,7 +13313,7 @@ def one_row(x):
         let (f107, f107a, ap) = (150.0, 150.0, 4.0);
         let (xp, yp, dx, dy, tol) = (1e-6, 1e-6, 0.0, 0.0, 1e-10);
 
-        let cio = cio_fast(epoch_tt, epoch_ut1, t1, xp, yp, dx, dy);
+        let cio = cio_fast(epoch_tt, epoch_ut1, t1, xp, yp, dx, dy).unwrap();
         let geodetic = move |t: f64, rf: [f64; 3]| match earth_itrf_to_geodetic(
             cio.transform(t).position(Position::<Gcrf>::new(vec3(rf))),
         ) {
@@ -13377,7 +13395,7 @@ def one_row(x):
         let storm = SDTM1_FIELD.storm().response(&history, 10_800.0);
         let (xp, yp, dx, dy, tol) = (1e-6, 1e-6, 0.0, 0.0, 1e-10);
 
-        let cio = cio_fast(epoch_tt, epoch_ut1, t1, xp, yp, dx, dy);
+        let cio = cio_fast(epoch_tt, epoch_ut1, t1, xp, yp, dx, dy).unwrap();
         let geodetic = move |t: f64, rf: [f64; 3]| match earth_itrf_to_geodetic(
             cio.transform(t).position(Position::<Gcrf>::new(vec3(rf))),
         ) {
@@ -13587,7 +13605,7 @@ def one_row(x):
         let storm = SDTM1_SW_DRIVE.storm(SDTM1_SW_FIELD.storm(), &hours);
         let (xp, yp, dx, dy, tol) = (1e-6, 1e-6, 0.0, 0.0, 1e-10);
 
-        let cio = cio_fast(epoch_tt, epoch_ut1, t1, xp, yp, dx, dy);
+        let cio = cio_fast(epoch_tt, epoch_ut1, t1, xp, yp, dx, dy).unwrap();
         let geodetic = move |t: f64, rf: [f64; 3]| match earth_itrf_to_geodetic(
             cio.transform(t).position(Position::<Gcrf>::new(vec3(rf))),
         ) {
@@ -13715,7 +13733,7 @@ def one_row(x):
         let (xp, yp, tol) = (1e-6, 1e-6, 1e-10);
 
         let geo = GeoPotential::embedded(degree).expect("degree 8 is embedded");
-        let cio = std::sync::Arc::new(cio_fast(epoch_tt, epoch_ut1, t1, xp, yp, 0.0, 0.0));
+        let cio = std::sync::Arc::new(cio_fast(epoch_tt, epoch_ut1, t1, xp, yp, 0.0, 0.0).unwrap());
         let cio_tide = std::sync::Arc::clone(&cio);
         let tide = SolidEarthTide {
             mu_earth: 3.986_004_415e14,
@@ -13731,8 +13749,8 @@ def one_row(x):
             rotate: move |t: f64| cio_tide.rotation_rows(t),
             step2: move |t: f64| {
                 let dt_ns = (t * 1e9).round() as i128;
-                let tt = Epoch::<Tt>::from_ns_since_j2000(epoch_tt + dt_ns);
-                let ut1 = Epoch::<Ut1>::from_ns_since_j2000(epoch_ut1 + dt_ns);
+                let tt = Epoch::<Tt>::from_ns_since_j2000(epoch_tt + dt_ns).unwrap();
+                let ut1 = Epoch::<Ut1>::from_ns_since_j2000(epoch_ut1 + dt_ns).unwrap();
                 let tc = tt.julian_centuries();
                 let mut s = spacelab_propagation::step2_corrections(
                     spacelab_fa::gmst82(ut1).radians(),

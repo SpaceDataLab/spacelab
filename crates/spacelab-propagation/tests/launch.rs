@@ -438,7 +438,7 @@ fn the_ground_relative_velocity_subtracts_the_sites_motion() {
 fn the_local_time_is_the_sixty_digit_local_time() {
     let mut worst = 0.0_f64;
     for (lat, lon, inc, ns, up, down) in LOCAL_TIME {
-        let ut1 = Epoch::<Ut1>::from_ns_since_j2000(ns);
+        let ut1 = Epoch::<Ut1>::from_ns_since_j2000(ns).expect("a row inside the range");
         for (pass, want) in [(Pass::Ascending, up), (Pass::Descending, down)] {
             let plane = launch_plane(ut1, lat, lon, inc, pass).expect("a reachable row");
             let gap = (plane.local_time - want).abs();

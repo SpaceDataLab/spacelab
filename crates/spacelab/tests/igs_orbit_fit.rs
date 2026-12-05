@@ -290,7 +290,8 @@ fn build_arc(sp3_text: &str, series: &EopSeries, sat: SatId) -> Arc {
         let sd = subdaily_correction(utc.modified_julian_date());
         let ut1 = Epoch::<Ut1>::from_ns_since_j2000(
             e.orientation.ut1.ns_since_j2000() + (sd.ddut1_seconds * 1e9).round() as i128,
-        );
+        )
+        .unwrap();
         let m = gcrf_to_itrf(
             ut1,
             e.orientation.tt,

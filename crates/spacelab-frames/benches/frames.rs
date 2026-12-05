@@ -7,6 +7,8 @@
 //! which in a real propagation varies only on day scales. The `std`-gated `CioInterpolator` evaluates
 //! that series once per grid node and interpolates per stage, applying the exact ERA — the intended win.
 
+#![allow(clippy::unwrap_used)] // every epoch here is a literal inside the range
+
 use criterion::{Criterion, criterion_group, criterion_main};
 use spacelab_core::{Angle, Epoch, Tt, Ut1};
 use spacelab_frames::gcrf_to_itrf;
@@ -30,8 +32,8 @@ fn bench_gcrf_to_itrf(c: &mut Criterion) {
         let mut i: i128 = 0;
         b.iter(|| {
             i += 1; // advance the epoch each call, as a propagation would
-            let tt = Epoch::<Tt>::from_ns_since_j2000(base_ns + i);
-            let ut1 = Epoch::<Ut1>::from_ns_since_j2000(base_ns + i);
+            let tt = Epoch::<Tt>::from_ns_since_j2000(base_ns + i).unwrap();
+            let ut1 = Epoch::<Ut1>::from_ns_since_j2000(base_ns + i).unwrap();
             black_box(gcrf_to_itrf(
                 black_box(ut1),
                 black_box(tt),
@@ -50,8 +52,8 @@ fn bench_cio_interpolator(c: &mut Criterion) {
     use spacelab_frames::CioInterpolator;
     let (base_ns, xp, yp, dx, dy) = scene();
     let cio = CioInterpolator::new(
-        Epoch::<Ut1>::from_ns_since_j2000(base_ns),
-        Epoch::<Tt>::from_ns_since_j2000(base_ns),
+        Epoch::<Ut1>::from_ns_since_j2000(base_ns).unwrap(),
+        Epoch::<Tt>::from_ns_since_j2000(base_ns).unwrap(),
         6.0 * 3600.0,
         xp,
         yp,

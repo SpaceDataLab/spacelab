@@ -58,12 +58,12 @@ const NS_PER_SECOND: f64 = 1e9;
 /// use spacelab_core::{Epoch, Tt, time::NS_PER_DAY};
 /// use spacelab_fa::{tdb_minus_tt, tt_to_tdb};
 ///
-/// let tt = Epoch::<Tt>::from_ns_since_j2000(4_383 * NS_PER_DAY / 2); // TT JD 2400000.5 + 53736.0
+/// let tt = Epoch::<Tt>::from_ns_since_j2000(4_383 * NS_PER_DAY / 2).unwrap(); // TT JD 2400000.5 + 53736.0
 /// let offset = tdb_minus_tt(tt);
 /// // The series summed there in 40-digit arithmetic (derivations/tdb_series.mac):
 /// assert!((offset - -5.541_284_160_984_534e-5).abs() < 1e-15);
 /// // `tt_to_tdb` moves the epoch by exactly that offset, rounded to the nanosecond it stores.
-/// let moved = tt_to_tdb(tt).ns_since_j2000() - tt.ns_since_j2000();
+/// let moved = tt_to_tdb(tt).unwrap().ns_since_j2000() - tt.ns_since_j2000();
 /// assert_eq!(moved, (offset * 1e9).round() as i128);
 /// ```
 #[must_use]
@@ -98,9 +98,17 @@ pub fn tdb_minus_tt(tt: Epoch<Tt>) -> f64 {
 }
 
 /// `TT → TDB`.
+///
+/// `None` if the offset moves the epoch past either end of the range an [`Epoch`] holds, which
+/// TDB shares with TT. A periodic offset cannot map a bounded range onto itself, so near the ends
+/// this conversion is partial; there the series runs `10⁶` millennia from the span it was fitted
+/// on, and its `t⁴` block no longer describes TDB.
 #[must_use]
-pub fn tt_to_tdb(tt: Epoch<Tt>) -> Epoch<Tdb> {
-    Epoch::from_ns_since_j2000(tt.ns_since_j2000() + offset_ns(tdb_minus_tt(tt)))
+pub fn tt_to_tdb(tt: Epoch<Tt>) -> Option<Epoch<Tdb>> {
+    Epoch::from_ns_since_j2000(
+        tt.ns_since_j2000()
+            .checked_add(offset_ns(tdb_minus_tt(tt)))?,
+    )
 }
 
 /// `TDB → TT`.
@@ -109,23 +117,31 @@ pub fn tt_to_tdb(tt: Epoch<Tt>) -> Epoch<Tdb> {
 /// resolved by iterating: the model is a function of the barycentric argument to
 /// within its own resolution, and the round trip through both directions is exact to
 /// the nanosecond an [`Epoch`] stores.
+///
+/// `None` if the offset moves the epoch past either end of the range, as for [`tt_to_tdb`].
 #[must_use]
-pub fn tdb_to_tt(tdb: Epoch<Tdb>) -> Epoch<Tt> {
-    let at_tdb = Epoch::<Tt>::from_ns_since_j2000(tdb.ns_since_j2000());
-    Epoch::from_ns_since_j2000(tdb.ns_since_j2000() - offset_ns(tdb_minus_tt(at_tdb)))
+pub fn tdb_to_tt(tdb: Epoch<Tdb>) -> Option<Epoch<Tt>> {
+    let at_tdb = Epoch::<Tt>::from_ns_since_j2000(tdb.ns_since_j2000())?;
+    Epoch::from_ns_since_j2000(
+        tdb.ns_since_j2000()
+            .checked_sub(offset_ns(tdb_minus_tt(at_tdb)))?,
+    )
 }
 
 /// The UTC calendar to TDB: [`utc_to_tt`], then [`tt_to_tdb`].
 ///
 /// # Errors
 ///
-/// As [`crate::utc_to_tai`]: the series itself is total.
+/// As [`crate::utc_to_tai`], and [`LeapError::OutsideCalendar`] where [`tt_to_tdb`] answers `None`.
 pub fn utc_to_tdb(utc: UtcDateTime) -> Result<Epoch<Tdb>, LeapError> {
-    utc_to_tt(utc).map(tt_to_tdb)
+    tt_to_tdb(utc_to_tt(utc)?).ok_or(LeapError::OutsideCalendar)
 }
 
 /// Seconds to the exact nanosecond count an [`Epoch`] is built from.
-#[allow(clippy::cast_possible_truncation)] // |seconds| < 2e-3, so the product is < 2e6
+///
+/// Inside the series' span `|seconds| < 2e-3`, so the product is below 2e6; far outside it the
+/// cast saturates and the epoch it moves is refused.
+#[allow(clippy::cast_possible_truncation)]
 fn offset_ns(seconds: f64) -> i128 {
     libm::round(seconds * NS_PER_SECOND) as i128
 }
@@ -193,11 +209,22 @@ mod tests {
         );
     }
 
+    /// The refusal at both ends of the range (S2): there the series, 2 × 10⁶ millennia from its
+    /// span, moves TT by −2.6 × 10¹⁶ s at the first epoch and +1.3 × 10¹⁶ s at the last, past each
+    /// end, so neither has a TDB epoch.
+    #[test]
+    fn the_conversion_refuses_to_leave_the_range() {
+        assert_eq!(tt_to_tdb(Epoch::<Tt>::MIN), None);
+        assert_eq!(tt_to_tdb(Epoch::<Tt>::MAX), None);
+        let inside = tt_to_tdb(Epoch::<Tt>::from_ns_since_j2000_i64(0)).unwrap();
+        assert_eq!(tdb_to_tt(inside), Some(Epoch::<Tt>::J2000));
+    }
+
     #[test]
     fn tt_and_tdb_round_trip_to_the_nanosecond() {
         for d in [-36_525.0, -1_000.5, 0.0, 1_234.75, 18_262.25, 36_525.0] {
             let tt = Epoch::<Tt>::from_days_since_j2000(d).unwrap();
-            let back = tdb_to_tt(tt_to_tdb(tt));
+            let back = tdb_to_tt(tt_to_tdb(tt).unwrap()).unwrap();
             assert_eq!(back, tt, "round trip drifted at day {d}");
         }
     }
@@ -207,7 +234,7 @@ mod tests {
     #[test]
     fn the_conversion_actually_moves_the_epoch() {
         let tt = Epoch::<Tt>::from_days_since_j2000(100.0).unwrap();
-        let tdb = tt_to_tdb(tt);
+        let tdb = tt_to_tdb(tt).unwrap();
         let moved = tdb.ns_since_j2000() - tt.ns_since_j2000();
         assert!(moved != 0, "TDB and TT cannot be the same instant here");
         assert!(
@@ -228,7 +255,7 @@ mod tests {
         let mut worst_ns = 0_i128;
         for d in [-36_525.0, -1_000.5, 0.0, 45.25, 91.75, 1_234.75, 36_525.0] {
             let tt = Epoch::<Tt>::from_days_since_j2000(d).unwrap();
-            let moved = tt_to_tdb(tt).ns_since_j2000() - tt.ns_since_j2000();
+            let moved = tt_to_tdb(tt).unwrap().ns_since_j2000() - tt.ns_since_j2000();
             #[allow(clippy::cast_precision_loss)] // |moved| < 2e6, exact in f64
             let seconds = (moved as f64) * 1e-9;
             let want = tdb_minus_tt(tt);
@@ -249,7 +276,7 @@ mod tests {
     fn utc_to_tdb_reads_the_series_at_the_tt_of_the_label() {
         let label = UtcDateTime::new(2016, 12, 31, 23, 59, 60.0).unwrap();
         let tt = utc_to_tt(label).unwrap();
-        assert_eq!(utc_to_tdb(label), Ok(tt_to_tdb(tt)));
+        assert_eq!(utc_to_tdb(label), Ok(tt_to_tdb(tt).unwrap()));
         let spurious = UtcDateTime::new(2018, 12, 31, 23, 59, 60.0).unwrap();
         assert_eq!(utc_to_tdb(spurious), Err(LeapError::SpuriousLeapSecond));
     }

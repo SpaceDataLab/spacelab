@@ -171,7 +171,7 @@ pub fn cio_locator_s(tt: Epoch<Tt>, x: f64, y: f64) -> f64 {
 /// // At Tu = 0 the defining formula leaves 2π · 0.7790572732640 (Capitaine et al. 2000).
 /// assert!((at_j2000 - TAU * 0.779_057_273_264_0).abs() < 1e-15);
 ///
-/// let next = era(Epoch::<Ut1>::from_ns_since_j2000(86_400_000_000_000)).radians();
+/// let next = era(Epoch::<Ut1>::from_ns_since_j2000_i64(86_400_000_000_000)).radians();
 /// let advance = (next - at_j2000).rem_euclid(TAU);
 /// // A UT1 day later the unit coefficient has added a whole turn, leaving
 /// // 2π · 0.00273781191135448 (Capitaine et al. 2000): the excess of a sidereal rotation.

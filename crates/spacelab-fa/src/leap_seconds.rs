@@ -96,7 +96,9 @@ pub enum LeapError {
     BeforeIntegerSecondEra,
     /// A `23:59:60` label on a day that had no leap second.
     SpuriousLeapSecond,
-    /// A TAI instant whose UTC year does not fit an `i32`.
+    /// An instant past the range an [`Epoch`] holds: the TAI instant of a label in the last 69.184 s
+    /// of year `i32::MAX`, or a TDB instant the series moves past either end. A TAI epoch always
+    /// has a UTC label, so [`tai_to_utc`] never answers this (Kani proof `tai_to_utc_is_total`).
     OutsideCalendar,
 }
 
@@ -110,7 +112,7 @@ impl fmt::Display for LeapError {
                 write!(f, "second 60 labelled on a day with no leap second")
             }
             Self::OutsideCalendar => {
-                write!(f, "the UTC year of this instant does not fit an i32")
+                write!(f, "this instant falls outside the calendar's i32 years")
             }
         }
     }
@@ -207,7 +209,7 @@ pub fn utc_to_tai(utc: UtcDateTime) -> Result<Epoch<Tai>, LeapError> {
     }
     let delta = delta_at(utc)?;
     let ns = utc.naive_ns_since_j2000() + i128::from(delta) * 1_000_000_000;
-    Ok(Epoch::from_ns_since_j2000(ns))
+    Epoch::from_ns_since_j2000(ns).ok_or(LeapError::OutsideCalendar)
 }
 
 /// TAI to the UTC calendar.
@@ -220,8 +222,9 @@ pub fn utc_to_tai(utc: UtcDateTime) -> Result<Epoch<Tai>, LeapError> {
 ///
 /// # Errors
 ///
-/// [`LeapError`] as for [`delta_at`], and [`LeapError::OutsideCalendar`] past 31 December of
-/// year `i32::MAX`.
+/// [`LeapError`] as for [`delta_at`]. Every TAI epoch from 1972 on has a label: the range of
+/// [`Epoch<Tai>`] ends more than 42 s before the calendar's last second
+/// (`derivations/epoch_range.mac`).
 pub fn tai_to_utc(tai: Epoch<Tai>) -> Result<UtcDateTime, LeapError> {
     let tai_ns = tai.ns_since_j2000();
 
@@ -432,19 +435,23 @@ mod tests {
         assert!((back.second() - 60.0).abs() < 1e-9, "got {}", back.second());
     }
 
+    /// The refusal at the top of the range (S2): TAI = UTC + 37 s, and TAI's range ends 32.184 s
+    /// before the calendar's last second, so the labels of the last 69.184 s have no TAI epoch.
+    /// Every TAI epoch still has a label, the last one included.
     #[test]
-    fn a_tai_instant_past_the_calendar_has_no_utc_label() {
-        // The last UTC second of year i32::MAX converts both ways; one second later the year no
-        // longer fits, where the label's year once wrapped round to i32::MIN.
-        let last = utc(i32::MAX, 12, 31, 23, 59, 59.0);
+    fn a_label_past_the_tai_range_is_refused() {
+        let last = utc(i32::MAX, 12, 31, 23, 58, 50.0);
         let tai = utc_to_tai(last).unwrap();
         assert_eq!(tai_to_utc(tai), Ok(last));
-        let past = Epoch::<Tai>::from_ns_since_j2000(tai.ns_since_j2000() + 1_000_000_000);
-        assert_eq!(tai_to_utc(past), Err(LeapError::OutsideCalendar));
-        assert_eq!(
-            tai_to_utc(Epoch::<Tai>::from_ns_since_j2000(i128::MAX)),
-            Err(LeapError::OutsideCalendar)
-        );
+        for refused in [
+            utc(i32::MAX, 12, 31, 23, 58, 51.0),
+            utc(i32::MAX, 12, 31, 23, 59, 59.0),
+        ] {
+            assert_eq!(utc_to_tai(refused), Err(LeapError::OutsideCalendar));
+        }
+        let top = tai_to_utc(Epoch::<Tai>::MAX).unwrap();
+        assert_eq!((top.year(), top.hour(), top.minute()), (i32::MAX, 23, 58));
+        assert!((top.second() - 50.815_999_999).abs() < 1e-9, "{top}");
     }
 
     #[test]
@@ -494,10 +501,12 @@ mod proofs {
         }
     }
 
-    /// Every `i128`.
+    /// Every TAI epoch of the range: a label exists, so the only refusals are the table's.
     #[kani::proof]
     #[kani::unwind(30)]
     fn tai_to_utc_is_total() {
-        let _ = tai_to_utc(Epoch::from_ns_since_j2000(kani::any()));
+        if let Some(tai) = Epoch::from_ns_since_j2000(kani::any()) {
+            assert!(tai_to_utc(tai) != Err(LeapError::OutsideCalendar));
+        }
     }
 }

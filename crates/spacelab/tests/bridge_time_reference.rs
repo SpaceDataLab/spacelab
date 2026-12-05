@@ -271,7 +271,7 @@ fn reference() -> String {
     tai_inputs.push(first_tai - 1);
     tai_inputs.retain(|&ns| i64::try_from(ns).is_ok());
     for ns in tai_inputs {
-        match tai_to_utc(Epoch::<Tai>::from_ns_since_j2000(ns)) {
+        match tai_to_utc(Epoch::<Tai>::from_ns_since_j2000(ns).unwrap()) {
             Ok(u) => {
                 let l = (
                     u.year(),

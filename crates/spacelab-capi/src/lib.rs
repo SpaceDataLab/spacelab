@@ -68,7 +68,9 @@ use spacelab_control::orbit::{
     ElementFeedback, LqrError, characteristic_polynomial as control_characteristic_polynomial,
     clohessy_wiltshire_plant as capi_cw_plant, lqr as capi_lqr,
 };
-use spacelab_core::{Angle, Epoch, Length, Mat3, NoradId, Tai, Tt, Ut1, UtcDateTime, Vec3};
+use spacelab_core::{
+    Angle, Epoch, Length, Mat3, NoradId, Tai, TimeScale, Tt, Ut1, UtcDateTime, Vec3,
+};
 use spacelab_coverage::{
     ApparentAltitude, CoverageMetrics, Refraction, TrueAltitude, Window,
     access_windows as coverage_access_windows, constellation_fom as coverage_constellation_fom,
@@ -685,8 +687,8 @@ pub unsafe extern "C" fn sl_teme_to_itrf(
         // SAFETY: checked non-null just above; the caller states it is initialised.
         let state = unsafe { *r#in };
         let transform = frames_teme_to_itrf(
-            Epoch::<Ut1>::from_ns_since_j2000(i128::from(ut1_ns)),
-            Epoch::<Tt>::from_ns_since_j2000(i128::from(tt_ns)),
+            Epoch::<Ut1>::from_ns_since_j2000_i64(ut1_ns),
+            Epoch::<Tt>::from_ns_since_j2000_i64(tt_ns),
             Angle::from_radians(xp_rad),
             Angle::from_radians(yp_rad),
             lod_seconds,
@@ -732,8 +734,8 @@ pub unsafe extern "C" fn sl_gcrf_to_itrf(
         // SAFETY: checked non-null just above; the caller states it is initialised.
         let state = unsafe { *r#in };
         let transform = frames_gcrf_to_itrf(
-            Epoch::<Ut1>::from_ns_since_j2000(i128::from(ut1_ns)),
-            Epoch::<Tt>::from_ns_since_j2000(i128::from(tt_ns)),
+            Epoch::<Ut1>::from_ns_since_j2000_i64(ut1_ns),
+            Epoch::<Tt>::from_ns_since_j2000_i64(tt_ns),
             Angle::from_radians(xp_rad),
             Angle::from_radians(yp_rad),
             Angle::from_radians(dx_rad),
@@ -1007,7 +1009,7 @@ pub unsafe extern "C" fn sl_tai_to_utc(
         let epochs = unsafe { core::slice::from_raw_parts(tai_ns, n) };
         let mut labels = Vec::with_capacity(n);
         for (i, &ns) in epochs.iter().enumerate() {
-            match fa_tai_to_utc(Epoch::<Tai>::from_ns_since_j2000(i128::from(ns))) {
+            match fa_tai_to_utc(Epoch::<Tai>::from_ns_since_j2000_i64(ns)) {
                 Ok(u) => labels.push(SlUtcDateTime {
                     year: u.year(),
                     month: u.month(),
@@ -7670,11 +7672,23 @@ fn check_eop_series(who: &str, rows: &[SlEopSample]) -> Result<(), i32> {
     Ok(())
 }
 
+/// `epoch` moved by `t` seconds, for a force model's per-stage closure. A panic here reaches the
+/// caller as `SL_ERR_PANIC`; an `i64` epoch and an arc of years cannot raise it.
+#[expect(
+    clippy::expect_used,
+    reason = "a propagation time is finite and spans years, not 10^9 of them"
+)]
+fn moved<S: TimeScale>(epoch: Epoch<S>, t: f64) -> Epoch<S> {
+    epoch
+        .checked_add_seconds(t)
+        .expect("a propagation time keeps the epoch inside its range")
+}
+
 /// The interpolated GCRF→ITRF provider one `sl_eop` describes, over `[0, span]`.
 fn cio_over(eop: SlEop, span: f64) -> CioInterpolator {
     CioInterpolator::new(
-        Epoch::<Ut1>::from_ns_since_j2000(i128::from(eop.epoch_ut1_ns)),
-        Epoch::<Tt>::from_ns_since_j2000(i128::from(eop.epoch_tt_ns)),
+        Epoch::<Ut1>::from_ns_since_j2000_i64(eop.epoch_ut1_ns),
+        Epoch::<Tt>::from_ns_since_j2000_i64(eop.epoch_tt_ns),
         span,
         Angle::from_radians(eop.xp_rad),
         Angle::from_radians(eop.yp_rad),
@@ -8246,8 +8260,10 @@ pub unsafe extern "C" fn sl_ephemeris_geopotential_tide(
         let cio_tide = Rc::clone(&cio);
         let rotate = move |t: f64| cio.rotation_rows(t);
         let rotate_tide = move |t: f64| cio_tide.rotation_rows(t);
-        let (epoch_tt_ns, epoch_ut1_ns) =
-            (i128::from(eop.epoch_tt_ns), i128::from(eop.epoch_ut1_ns));
+        let (epoch_tt, epoch_ut1) = (
+            Epoch::<Tt>::from_ns_since_j2000_i64(eop.epoch_tt_ns),
+            Epoch::<Ut1>::from_ns_since_j2000_i64(eop.epoch_ut1_ns),
+        );
         let tide = SolidEarthTide {
             mu_earth: MODEL_GM,
             re_earth: MODEL_RE,
@@ -8261,14 +8277,8 @@ pub unsafe extern "C" fn sl_ephemeris_geopotential_tide(
             },
             rotate: rotate_tide,
             step2: move |t: f64| {
-                #[expect(
-                    clippy::cast_possible_truncation,
-                    reason = "`t` is a stage time on the arc; nanoseconds fill an `i128` only past \
-                              1.7e29 s, 5e21 years from the epoch"
-                )]
-                let dt_ns = (t * 1e9).round() as i128;
-                let tt = Epoch::<Tt>::from_ns_since_j2000(epoch_tt_ns + dt_ns);
-                let ut1 = Epoch::<Ut1>::from_ns_since_j2000(epoch_ut1_ns + dt_ns);
+                let tt = moved(epoch_tt, t);
+                let ut1 = moved(epoch_ut1, t);
                 let tc = tt.julian_centuries();
                 let delaunay = [
                     spacelab_fa::fundamental::fal03(tc),
@@ -8282,7 +8292,7 @@ pub unsafe extern "C" fn sl_ephemeris_geopotential_tide(
                     reason = "a double holds nanoseconds since J2000 to under 1 µs for a century \
                               either side, and the pole tides read their epoch in years"
                 )]
-                let t_j2000 = (epoch_tt_ns + dt_ns) as f64 / 1e9;
+                let t_j2000 = tt.ns_since_j2000() as f64 / 1e9;
                 let mut s = step2_corrections(spacelab_fa::gmst82(ut1).radians(), delaunay);
                 let pole = MeanPole::Secular2018;
                 let sp = pole_tide_corrections(eop.xp_rad, eop.yp_rad, t_j2000, pole);
@@ -8417,20 +8427,13 @@ pub unsafe extern "C" fn sl_ephemeris_j2_itrf_series(
         }
         // SAFETY: checked non-null; the caller states it is initialised.
         let y0 = to_six(unsafe { *r#in });
-        let epoch_utc_ns = i128::from(epoch_utc_ns);
+        let epoch_utc_tt = Epoch::<Tt>::from_ns_since_j2000_i64(epoch_utc_ns);
+        let epoch_utc_ut1 = Epoch::<Ut1>::from_ns_since_j2000_i64(epoch_utc_ns);
         let rotate = move |t: f64| {
             let dut1 = lerp_at(&rows, |s| s.dut1_seconds, t);
-            #[expect(
-                clippy::cast_possible_truncation,
-                reason = "`tt_minus_utc_s` and every `dut1_seconds` are finite by the checks above; \
-                          nanoseconds fill an `i128` only past 1.7e29 s, 5e21 years from the epoch"
-            )]
-            let (tt_ns, ut1_ns) = (
-                ((t + tt_minus_utc_s) * 1e9).round() as i128,
-                ((t + dut1) * 1e9).round() as i128,
-            );
-            let tt = Epoch::<Tt>::from_ns_since_j2000(epoch_utc_ns + tt_ns);
-            let ut1 = Epoch::<Ut1>::from_ns_since_j2000(epoch_utc_ns + ut1_ns);
+            // `tt_minus_utc_s` and every `dut1_seconds` are finite by the checks above.
+            let tt = moved(epoch_utc_tt, t + tt_minus_utc_s);
+            let ut1 = moved(epoch_utc_ut1, t + dut1);
             frames_gcrf_to_itrf(
                 ut1,
                 tt,
@@ -15404,8 +15407,8 @@ mod tests {
             SL_OK
         );
         let expect = frames_teme_to_itrf(
-            Epoch::<Ut1>::from_ns_since_j2000(i128::from(ut1_ns)),
-            Epoch::<Tt>::from_ns_since_j2000(i128::from(tt_ns)),
+            Epoch::<Ut1>::from_ns_since_j2000_i64(ut1_ns),
+            Epoch::<Tt>::from_ns_since_j2000_i64(tt_ns),
             Angle::from_radians(xp),
             Angle::from_radians(yp),
             lod,
@@ -15436,8 +15439,8 @@ mod tests {
         };
         assert_eq!(status, SL_OK);
         let expect = frames_gcrf_to_itrf(
-            Epoch::<Ut1>::from_ns_since_j2000(i128::from(ut1_ns)),
-            Epoch::<Tt>::from_ns_since_j2000(i128::from(tt_ns)),
+            Epoch::<Ut1>::from_ns_since_j2000_i64(ut1_ns),
+            Epoch::<Tt>::from_ns_since_j2000_i64(tt_ns),
             Angle::from_radians(xp),
             Angle::from_radians(yp),
             Angle::from_radians(dx),

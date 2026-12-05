@@ -68,9 +68,9 @@ fn iss_ground_track_distance_to_skyfield() {
         )
         .expect("a real calendar instant");
 
-        let ut1 = Epoch::<Ut1>::from_ns_since_j2000(f[6].parse::<i128>().unwrap());
+        let ut1 = Epoch::<Ut1>::from_ns_since_j2000(f[6].parse::<i128>().unwrap()).unwrap();
         // TT enters only through the TIO locator, whose whole contribution is 0.14 mm.
-        let tt = Epoch::<Tt>::from_ns_since_j2000(ut1.ns_since_j2000());
+        let tt = Epoch::<Tt>::from_ns_since_j2000(ut1.ns_since_j2000()).unwrap();
 
         let teme = satellite
             .propagate_at(utc)
@@ -143,11 +143,11 @@ fn the_track_actually_moves() {
         let ns = utc.naive_ns_since_j2000() + i128::from(minute) * 60_000_000_000;
         let label = UtcDateTime::from_naive_ns_since_j2000(ns, false).unwrap();
 
-        let ut1 = Epoch::<Ut1>::from_ns_since_j2000(ns);
+        let ut1 = Epoch::<Ut1>::from_ns_since_j2000(ns).unwrap();
         let teme = satellite.propagate_at(label).unwrap();
         let itrf = teme_to_itrf(
             ut1,
-            Epoch::<Tt>::from_ns_since_j2000(ns),
+            Epoch::<Tt>::from_ns_since_j2000(ns).unwrap(),
             Angle::from_radians(0.0),
             Angle::from_radians(0.0),
             0.0,

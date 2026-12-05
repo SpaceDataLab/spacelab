@@ -74,8 +74,8 @@ fn our_gcrf() -> StateVector<spacelab_frames::Gcrf> {
     let utc = UtcDateTime::new(2019, 6, 25, 0, 0, 2.0).expect("valid utc");
     let ns = |offset: f64| utc.naive_ns_since_j2000() + (offset * 1e9).round() as i128;
     let transform = gcrf_to_itrf(
-        Epoch::<Ut1>::from_ns_since_j2000(ns(DUT1_SECONDS)),
-        Epoch::<Tt>::from_ns_since_j2000(ns(DAT_SECONDS + TT_MINUS_TAI)),
+        Epoch::<Ut1>::from_ns_since_j2000(ns(DUT1_SECONDS)).unwrap(),
+        Epoch::<Tt>::from_ns_since_j2000(ns(DAT_SECONDS + TT_MINUS_TAI)).unwrap(),
         Angle::from_arcseconds(XP_ARCSEC),
         Angle::from_arcseconds(YP_ARCSEC),
         Angle::from_arcseconds(DX_ARCSEC),

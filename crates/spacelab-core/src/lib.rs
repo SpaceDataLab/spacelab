@@ -17,7 +17,7 @@
 //! assert_eq!(noon.naive_ns_since_j2000(), 0);
 //!
 //! // TT = TAI + 32.184 s exactly, by definition, so the conversion is integer and invertible.
-//! let tai = Epoch::<Tai>::from_ns_since_j2000(1_234_567_891_011);
+//! let tai = Epoch::<Tai>::from_ns_since_j2000_i64(1_234_567_891_011);
 //! let tt = tai_to_tt(tai);
 //! assert_eq!(tt.ns_since_j2000() - tai.ns_since_j2000(), 32_184_000_000);
 //! assert_eq!(tt_to_tai(tt), tai);

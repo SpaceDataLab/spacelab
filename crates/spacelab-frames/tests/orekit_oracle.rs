@@ -112,11 +112,11 @@ fn epoch_ns(utc: UtcDateTime, offset_seconds: f64) -> i128 {
 }
 
 fn ut1_of(r: &Row) -> Epoch<Ut1> {
-    Epoch::<Ut1>::from_ns_since_j2000(epoch_ns(r.utc, r.dut1))
+    Epoch::<Ut1>::from_ns_since_j2000(epoch_ns(r.utc, r.dut1)).unwrap()
 }
 
 fn tt_of(r: &Row) -> Epoch<Tt> {
-    Epoch::<Tt>::from_ns_since_j2000(epoch_ns(r.utc, r.dat + TT_MINUS_TAI))
+    Epoch::<Tt>::from_ns_since_j2000(epoch_ns(r.utc, r.dat + TT_MINUS_TAI)).unwrap()
 }
 
 fn angle_diff(a: f64, b: f64) -> f64 {
@@ -164,7 +164,7 @@ fn gmst82_distance_to_orekit_inside_a_leap_second() {
         .iter()
         .filter(|r| r.utc.is_leap_second_label())
         .map(|r| {
-            let instant = Epoch::<Ut1>::from_ns_since_j2000(epoch_ns(r.utc, r.dut1 - 1.0));
+            let instant = Epoch::<Ut1>::from_ns_since_j2000(epoch_ns(r.utc, r.dut1 - 1.0)).unwrap();
             angle_diff(gmst82(instant).radians(), r.gmst82_rad)
         })
         .collect();

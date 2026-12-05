@@ -47,7 +47,7 @@ fn tai(utc: UtcDateTime) -> i128 {
 }
 
 fn utc(tai_ns: i128) -> UtcDateTime {
-    tai_to_utc(Epoch::<Tai>::from_ns_since_j2000(tai_ns)).unwrap()
+    tai_to_utc(Epoch::<Tai>::from_ns_since_j2000(tai_ns).unwrap()).unwrap()
 }
 
 /// Each month start where `TAI − UTC` steps, as `(naive, TAI)` of its 00:00:00 UTC.
@@ -122,7 +122,7 @@ proptest! {
 
     #[test]
     fn tai_tt_tai_utc_tai_is_the_identity(t in instant()) {
-        let tt = tai_to_tt(Epoch::<Tai>::from_ns_since_j2000(t));
+        let tt = tai_to_tt(Epoch::<Tai>::from_ns_since_j2000(t).unwrap());
         prop_assert_eq!(tt.ns_since_j2000() - t, 32_184_000_000);
         let back = tt_to_tai(tt).ns_since_j2000();
         prop_assert_eq!(tai(utc(back)), t);

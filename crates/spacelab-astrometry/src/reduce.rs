@@ -306,13 +306,12 @@ impl Streak {
     /// km orbit, well under a pixel.
     #[must_use]
     pub fn midpoint(&self) -> (Pixel, Epoch<Tt>) {
-        let mid = (self.open.ns_since_j2000() + self.close.ns_since_j2000()).div_euclid(2);
         (
             Pixel::new(
                 f64::midpoint(self.start.x, self.end.x),
                 f64::midpoint(self.start.y, self.end.y),
             ),
-            Epoch::from_ns_since_j2000(mid),
+            self.open.midpoint(self.close),
         )
     }
 

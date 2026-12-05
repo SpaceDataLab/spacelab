@@ -87,8 +87,8 @@ pub fn tirs_to_itrf(xp: Angle, yp: Angle, sp: Angle) -> Rotation<Tirs, Itrf> {
 /// use spacelab_fa::cip_xy;
 /// use spacelab_frames::{EARTH_ROTATION_RATE, gcrf_to_itrf};
 ///
-/// let tt = Epoch::<Tt>::from_ns_since_j2000(788_400_000_000_000_000); // 9125 days after J2000
-/// let ut1 = Epoch::<Ut1>::from_ns_since_j2000(788_400_000_000_000_000 - 69_000_000_000);
+/// let tt = Epoch::<Tt>::from_ns_since_j2000_i64(788_400_000_000_000_000); // 9125 days after J2000
+/// let ut1 = Epoch::<Ut1>::from_ns_since_j2000(788_400_000_000_000_000 - 69_000_000_000).unwrap();
 /// let zero = Angle::from_radians(0.0);
 /// let t = gcrf_to_itrf(ut1, tt, zero, zero, zero, zero, 0.0);
 /// // The Earth spins about the CIP, (X, Y, √(1 − X² − Y²)) in the GCRS (IERS 2010 Eq. 5.10). The

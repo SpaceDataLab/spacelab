@@ -29,9 +29,9 @@
 //! assert_eq!(tt.ns_since_j2000(), 64_184_000_000);
 //!
 //! // TDB − TT is a periodic relativistic term below 2 ms, and the conversion inverts exactly.
-//! let tdb = tt_to_tdb(tt);
+//! let tdb = tt_to_tdb(tt).unwrap();
 //! assert!((tdb.ns_since_j2000() - tt.ns_since_j2000()).abs() < 2_000_000);
-//! assert_eq!(tdb_to_tt(tdb), tt);
+//! assert_eq!(tdb_to_tt(tdb), Some(tt));
 //! Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 

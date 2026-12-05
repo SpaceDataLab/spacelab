@@ -39,8 +39,8 @@ pub const EARTH_ROTATION_RATE: f64 = 7.292_115_146_706_979e-5;
 /// use spacelab_fa::{equinox_kinematic_1982, gmst82};
 /// use spacelab_frames::{Position, Teme, teme_to_pef};
 ///
-/// let ut1 = Epoch::<Ut1>::from_ns_since_j2000(1_000_000_000_000_000);
-/// let tt = Epoch::<Tt>::from_ns_since_j2000(1_000_064_184_000_000); // UT1 + 64.184 s
+/// let ut1 = Epoch::<Ut1>::from_ns_since_j2000_i64(1_000_000_000_000_000);
+/// let tt = Epoch::<Tt>::from_ns_since_j2000_i64(1_000_064_184_000_000); // UT1 + 64.184 s
 /// let r = teme_to_pef(ut1, tt);
 /// // Eq. (C-1): a frame rotation about the pole by θ = GMST82 + EqEq82_kin. The pole stays put,
 /// // and TEME's x̂ lands at (cos θ, −sin θ, 0) in PEF: the frame turns, not the vector.

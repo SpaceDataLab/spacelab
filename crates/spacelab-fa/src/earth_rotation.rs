@@ -94,7 +94,7 @@ const C3: f64 = -6.2e-6;
 /// // At T = 0 only the constant term of Eq. 3-47 is left: 18ʰ41ᵐ50.54841ˢ = 67310.54841 s of time.
 /// assert!((at_j2000 - 67_310.548_41 * TAU / 86_400.0).abs() < 1e-15);
 ///
-/// let next = gmst82(Epoch::<Ut1>::from_ns_since_j2000(86_400_000_000_000)).radians();
+/// let next = gmst82(Epoch::<Ut1>::from_ns_since_j2000_i64(86_400_000_000_000)).radians();
 /// let advance = (next - at_j2000).rem_euclid(TAU);
 /// // One UT1 day on, the 876600ʰ·T term is a whole turn, so GMST has advanced by the linear
 /// // term alone, 8640184.812866 s / 36525 (Aoki et al. 1982); the T² term adds 5e-15 rad.
@@ -231,9 +231,9 @@ mod tests {
         let step = NS_PER_DAY / 64;
         let expected = (Angle::TAU / 64.0) * SIDEREAL_RATE;
 
-        let mut previous = gmst82(Epoch::<Ut1>::from_ns_since_j2000(0)).radians();
+        let mut previous = gmst82(Epoch::<Ut1>::from_ns_since_j2000_i64(0)).radians();
         for k in 1..200_i128 {
-            let g = gmst82(Epoch::<Ut1>::from_ns_since_j2000(k * step)).radians();
+            let g = gmst82(Epoch::<Ut1>::from_ns_since_j2000(k * step).unwrap()).radians();
             let advance = (g - previous).rem_euclid(Angle::TAU);
             assert!(
                 (advance - expected).abs() < 1e-9,
@@ -308,7 +308,7 @@ mod tests {
             ),
         ];
         for (ns, centuries, want) in cases {
-            let got = gmst82(Epoch::<Ut1>::from_ns_since_j2000(ns)).radians();
+            let got = gmst82(Epoch::<Ut1>::from_ns_since_j2000(ns).unwrap()).radians();
             let bound = 4.0 * 1.4e-13 * centuries.abs() + 1e-15;
             assert!(
                 (got - want).abs() < bound,

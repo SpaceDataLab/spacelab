@@ -217,7 +217,7 @@ pub fn earth_orientation_at(
     }) else {
         return Ok(EarthOrientation {
             orientation: Orientation {
-                ut1: Epoch::from_ns_since_j2000(naive),
+                ut1: Epoch::from_ns_since_j2000(naive).ok_or(LeapError::OutsideCalendar)?,
                 tt,
                 xp: Angle::from_radians(0.0),
                 yp: Angle::from_radians(0.0),
@@ -237,7 +237,7 @@ pub fn earth_orientation_at(
 
     Ok(EarthOrientation {
         orientation: Orientation {
-            ut1: Epoch::from_ns_since_j2000(ut1_ns),
+            ut1: Epoch::from_ns_since_j2000(ut1_ns).ok_or(LeapError::OutsideCalendar)?,
             tt,
             xp: eop.xp,
             yp: eop.yp,

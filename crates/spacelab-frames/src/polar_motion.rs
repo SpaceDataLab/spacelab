@@ -72,7 +72,7 @@ pub fn tio_locator(tt: Epoch<Tt>) -> Angle {
 /// use spacelab_frames::{Pef, Position, pef_to_itrf, tio_locator};
 ///
 /// // s′ = −47 µas per Julian century of TT (IERS Conventions 2010, eq 5.13).
-/// let century = Epoch::<Tt>::from_ns_since_j2000(36_525 * 86_400_000_000_000);
+/// let century = Epoch::<Tt>::from_ns_since_j2000(36_525 * 86_400_000_000_000).unwrap();
 /// assert!((tio_locator(century).arcseconds() + 47e-6).abs() < 1e-18);
 ///
 /// // No polar motion: the identity.

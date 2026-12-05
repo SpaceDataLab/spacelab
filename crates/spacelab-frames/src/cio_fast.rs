@@ -48,7 +48,7 @@
     clippy::many_single_char_names
 )]
 
-use spacelab_core::{Angle, Epoch, Tt, Ut1, Vec3};
+use spacelab_core::{Angle, Epoch, TimeScale, Tt, Ut1, Vec3};
 use spacelab_fa::{cio_locator_s, cip_xy, era};
 
 use crate::cio::{cirs_to_tirs, gcrf_to_cirs, tirs_to_itrf};
@@ -61,6 +61,22 @@ const STENCIL: usize = 8;
 /// Grid spacing in seconds — the CIP is smooth on day scales, so a degree-7 stencil at 10-minute
 /// spacing resolves it far below the f64 floor.
 const GRID_DT: f64 = 600.0;
+
+/// `epoch` moved by `t` seconds, to the nearest nanosecond.
+///
+/// # Panics
+///
+/// If `t` is not finite or carries `epoch` outside the range an [`Epoch`] holds, the calendar's
+/// `i32` years: the documented panic of [`CioInterpolator`]'s constructor and queries.
+#[expect(
+    clippy::expect_used,
+    reason = "a propagation time is finite and spans years, not 10^9 of them"
+)]
+fn moved<S: TimeScale>(epoch: Epoch<S>, t: f64) -> Epoch<S> {
+    epoch
+        .checked_add_seconds(t)
+        .expect("a propagation time keeps the epoch inside its range")
+}
 
 /// The four slow, TT-driven scalars of the CIO chain at one grid node.
 #[derive(Clone, Copy)]
@@ -80,16 +96,16 @@ struct Node {
 /// use spacelab_core::{Angle, Epoch, Tt, Ut1};
 /// use spacelab_frames::{CioInterpolator, gcrf_to_itrf};
 ///
-/// let tt = Epoch::<Tt>::from_ns_since_j2000(788_400_000_000_000_000);
-/// let ut1 = Epoch::<Ut1>::from_ns_since_j2000(788_400_000_000_000_000 - 69_000_000_000);
+/// let tt = Epoch::<Tt>::from_ns_since_j2000_i64(788_400_000_000_000_000);
+/// let ut1 = Epoch::<Ut1>::from_ns_since_j2000(788_400_000_000_000_000 - 69_000_000_000).unwrap();
 /// let zero = Angle::from_radians(0.0);
 /// let fast = CioInterpolator::new(ut1, tt, 3_600.0, zero, zero, zero, zero, 0.0);
 /// // Off the 600 s nodes the truncation error is 1e-21 m at LEO (derivations/cio_interpolation.mac),
 /// // so the interpolant meets the exact chain at the f64 floor: an ulp or two of each unit entry.
 /// let dt = 1_234_500_000_000; // 1234.5 s, in nanoseconds
 /// let exact = gcrf_to_itrf(
-///     Epoch::from_ns_since_j2000(ut1.ns_since_j2000() + dt),
-///     Epoch::from_ns_since_j2000(tt.ns_since_j2000() + dt),
+///     Epoch::from_ns_since_j2000(ut1.ns_since_j2000() + dt).unwrap(),
+///     Epoch::from_ns_since_j2000(tt.ns_since_j2000() + dt).unwrap(),
 ///     zero, zero, zero, zero, 0.0,
 /// );
 /// let rows = exact.rotation.matrix().rows;
@@ -117,6 +133,11 @@ impl CioInterpolator {
     /// epoch. `epoch_ut1`/`epoch_tt` are the arc's start on the two time scales; `xp`/`yp` polar
     /// motion, `dx`/`dy` the celestial-pole offsets, `lod_seconds` the length-of-day excess — all held
     /// fixed over the span.
+    ///
+    /// # Panics
+    ///
+    /// If `span` is not finite, or the span and its margin carry `epoch_tt` outside the range an
+    /// [`Epoch`] holds; so do the queries below for such a `t`.
     #[must_use]
     #[allow(clippy::too_many_arguments)] // two epochs, the span, and the five fixed EOP scalars
     pub fn new(
@@ -135,10 +156,9 @@ impl CioInterpolator {
         let reach = span.abs() + 2.0 * margin;
         let count = (reach / GRID_DT).ceil() as usize + 1;
         let mut nodes = Vec::with_capacity(count);
-        let epoch_tt_ns = epoch_tt.ns_since_j2000();
         for i in 0..count {
             let ti = t_start + i as f64 * GRID_DT;
-            let tt = Epoch::<Tt>::from_ns_since_j2000(epoch_tt_ns + (ti * 1e9).round() as i128);
+            let tt = moved(epoch_tt, ti);
             let (x, y) = cip_xy(tt);
             let s = cio_locator_s(tt, x, y);
             let sp = tio_locator(tt).radians();
@@ -161,9 +181,7 @@ impl CioInterpolator {
     #[must_use]
     pub fn rotation(&self, t: f64) -> Rotation<Gcrf, Itrf> {
         let node = self.interpolate(t);
-        let ut1 = Epoch::<Ut1>::from_ns_since_j2000(
-            self.epoch_ut1.ns_since_j2000() + (t * 1e9).round() as i128,
-        );
+        let ut1 = moved(self.epoch_ut1, t);
         let q = gcrf_to_cirs(
             node.x + self.dx.radians(),
             node.y + self.dy.radians(),
@@ -184,9 +202,7 @@ impl CioInterpolator {
     #[must_use]
     pub fn transform(&self, t: f64) -> Transform<Gcrf, Itrf> {
         let node = self.interpolate(t);
-        let ut1 = Epoch::<Ut1>::from_ns_since_j2000(
-            self.epoch_ut1.ns_since_j2000() + (t * 1e9).round() as i128,
-        );
+        let ut1 = moved(self.epoch_ut1, t);
         let q = gcrf_to_cirs(
             node.x + self.dx.radians(),
             node.y + self.dy.radians(),
@@ -220,9 +236,7 @@ impl CioInterpolator {
 
     /// The four scalars evaluated from the series, for a query the grid does not reach.
     fn exact_node(&self, t: f64) -> Node {
-        let tt = Epoch::<Tt>::from_ns_since_j2000(
-            self.epoch_tt.ns_since_j2000() + (t * 1e9).round() as i128,
-        );
+        let tt = moved(self.epoch_tt, t);
         let (x, y) = cip_xy(tt);
         Node {
             x,
@@ -273,6 +287,8 @@ impl CioInterpolator {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used)] // a panicking test is a failing test
+
     use super::*;
     use crate::gcrf_to_itrf;
     use spacelab_testkit::nan_max;
@@ -280,8 +296,9 @@ mod tests {
     #[test]
     fn cio_interpolation_matches_the_exact_transform() {
         // A representative recent epoch (TT ns since J2000) and a small UT1−TT offset.
-        let epoch_tt = Epoch::<Tt>::from_ns_since_j2000(788_400_000_000_000_000);
-        let epoch_ut1 = Epoch::<Ut1>::from_ns_since_j2000(788_400_000_000_000_000 - 69_000_000_000);
+        let epoch_tt = Epoch::<Tt>::from_ns_since_j2000_i64(788_400_000_000_000_000);
+        let epoch_ut1 =
+            Epoch::<Ut1>::from_ns_since_j2000(788_400_000_000_000_000 - 69_000_000_000).unwrap();
         let xp = Angle::from_arcseconds(0.16);
         let yp = Angle::from_arcseconds(0.35);
         let zero = Angle::from_radians(0.0);
@@ -296,10 +313,12 @@ mod tests {
             let t = span * f64::from(k) / 240.0;
             let ut1 = Epoch::<Ut1>::from_ns_since_j2000(
                 epoch_ut1.ns_since_j2000() + (t * 1e9).round() as i128,
-            );
+            )
+            .unwrap();
             let tt = Epoch::<Tt>::from_ns_since_j2000(
                 epoch_tt.ns_since_j2000() + (t * 1e9).round() as i128,
-            );
+            )
+            .unwrap();
             let exact = gcrf_to_itrf(ut1, tt, xp, yp, zero, zero, 0.0)
                 .rotation
                 .matrix()
@@ -323,8 +342,9 @@ mod tests {
     /// query must still take the fast path.
     #[test]
     fn a_query_outside_the_grid_is_exact_rather_than_extrapolated() {
-        let epoch_tt = Epoch::<Tt>::from_ns_since_j2000(788_400_000_000_000_000);
-        let epoch_ut1 = Epoch::<Ut1>::from_ns_since_j2000(788_400_000_000_000_000 - 69_000_000_000);
+        let epoch_tt = Epoch::<Tt>::from_ns_since_j2000_i64(788_400_000_000_000_000);
+        let epoch_ut1 =
+            Epoch::<Ut1>::from_ns_since_j2000(788_400_000_000_000_000 - 69_000_000_000).unwrap();
         let xp = Angle::from_arcseconds(0.16);
         let yp = Angle::from_arcseconds(0.35);
         let zero = Angle::from_radians(0.0);
@@ -342,10 +362,12 @@ mod tests {
             assert!(!cio.covers(t), "t = {t} should be outside the grid");
             let ut1 = Epoch::<Ut1>::from_ns_since_j2000(
                 epoch_ut1.ns_since_j2000() + (t * 1e9).round() as i128,
-            );
+            )
+            .unwrap();
             let tt = Epoch::<Tt>::from_ns_since_j2000(
                 epoch_tt.ns_since_j2000() + (t * 1e9).round() as i128,
-            );
+            )
+            .unwrap();
             let exact = gcrf_to_itrf(ut1, tt, xp, yp, zero, zero, 0.0)
                 .rotation
                 .matrix()
@@ -362,8 +384,9 @@ mod tests {
     #[test]
     #[allow(clippy::float_cmp)] // rotation_rows is a bit-for-bit copy of rotation().matrix().rows
     fn rows_and_transform_match_rotation_and_carry_the_earth_rate() {
-        let epoch_tt = Epoch::<Tt>::from_ns_since_j2000(788_400_000_000_000_000);
-        let epoch_ut1 = Epoch::<Ut1>::from_ns_since_j2000(788_400_000_000_000_000 - 69_000_000_000);
+        let epoch_tt = Epoch::<Tt>::from_ns_since_j2000_i64(788_400_000_000_000_000);
+        let epoch_ut1 =
+            Epoch::<Ut1>::from_ns_since_j2000(788_400_000_000_000_000 - 69_000_000_000).unwrap();
         let xp = Angle::from_arcseconds(0.16);
         let yp = Angle::from_arcseconds(0.35);
         let zero = Angle::from_radians(0.0);
@@ -385,9 +408,11 @@ mod tests {
         let r = Vec3::new(6_800e3, 1_200e3, 900e3);
         let ut1 = Epoch::<Ut1>::from_ns_since_j2000(
             epoch_ut1.ns_since_j2000() + (t * 1e9).round() as i128,
-        );
+        )
+        .unwrap();
         let tt =
-            Epoch::<Tt>::from_ns_since_j2000(epoch_tt.ns_since_j2000() + (t * 1e9).round() as i128);
+            Epoch::<Tt>::from_ns_since_j2000(epoch_tt.ns_since_j2000() + (t * 1e9).round() as i128)
+                .unwrap();
         let exact = gcrf_to_itrf(ut1, tt, xp, yp, zero, zero, 0.0)
             .rotation
             .matrix()
@@ -402,8 +427,9 @@ mod tests {
         // Every test above passes zeros, where dropping the offsets, flipping their sign and
         // swapping them are all the same interpolator. The scalar chain is held against pyerfa at
         // these offsets in `tests/cio_oracle.rs`; here the fast path must reproduce it.
-        let epoch_tt = Epoch::<Tt>::from_ns_since_j2000(788_400_000_000_000_000);
-        let epoch_ut1 = Epoch::<Ut1>::from_ns_since_j2000(788_400_000_000_000_000 - 69_000_000_000);
+        let epoch_tt = Epoch::<Tt>::from_ns_since_j2000_i64(788_400_000_000_000_000);
+        let epoch_ut1 =
+            Epoch::<Ut1>::from_ns_since_j2000(788_400_000_000_000_000 - 69_000_000_000).unwrap();
         let xp = Angle::from_arcseconds(0.16);
         let yp = Angle::from_arcseconds(0.35);
         let zero = Angle::from_radians(0.0);
@@ -419,8 +445,8 @@ mod tests {
         for k in 0..=48 {
             let t = span * f64::from(k) / 48.0;
             let ns = (t * 1e9).round() as i128;
-            let ut1 = Epoch::<Ut1>::from_ns_since_j2000(epoch_ut1.ns_since_j2000() + ns);
-            let tt = Epoch::<Tt>::from_ns_since_j2000(epoch_tt.ns_since_j2000() + ns);
+            let ut1 = Epoch::<Ut1>::from_ns_since_j2000(epoch_ut1.ns_since_j2000() + ns).unwrap();
+            let tt = Epoch::<Tt>::from_ns_since_j2000(epoch_tt.ns_since_j2000() + ns).unwrap();
             let exact = gcrf_to_itrf(ut1, tt, xp, yp, dx, dy, 0.0).rotation.matrix() * r;
             let zeroed = gcrf_to_itrf(ut1, tt, xp, yp, zero, zero, 0.0)
                 .rotation
@@ -455,8 +481,9 @@ mod tests {
         // one node past the last one that polynomial is an extrapolation. A boundary off by a
         // single node is invisible to an accuracy test — 600 s of extrapolation on a curve this
         // smooth is still sub-micron — so the boundary is pinned as an index, not as an error.
-        let epoch_tt = Epoch::<Tt>::from_ns_since_j2000(788_400_000_000_000_000);
-        let epoch_ut1 = Epoch::<Ut1>::from_ns_since_j2000(788_400_000_000_000_000 - 69_000_000_000);
+        let epoch_tt = Epoch::<Tt>::from_ns_since_j2000_i64(788_400_000_000_000_000);
+        let epoch_ut1 =
+            Epoch::<Ut1>::from_ns_since_j2000(788_400_000_000_000_000 - 69_000_000_000).unwrap();
         let zero = Angle::from_radians(0.0);
         let span = 6.0 * 3600.0;
         let cio = CioInterpolator::new(epoch_ut1, epoch_tt, span, zero, zero, zero, zero, 0.0);
@@ -493,8 +520,8 @@ mod tests {
         for i in 0..cio.nodes.len() {
             let t = cio.t_start + i as f64 * GRID_DT;
             let ns = (t * 1e9).round() as i128;
-            let ut1 = Epoch::<Ut1>::from_ns_since_j2000(epoch_ut1.ns_since_j2000() + ns);
-            let tt = Epoch::<Tt>::from_ns_since_j2000(epoch_tt.ns_since_j2000() + ns);
+            let ut1 = Epoch::<Ut1>::from_ns_since_j2000(epoch_ut1.ns_since_j2000() + ns).unwrap();
+            let tt = Epoch::<Tt>::from_ns_since_j2000(epoch_tt.ns_since_j2000() + ns).unwrap();
             let exact = gcrf_to_itrf(ut1, tt, zero, zero, zero, zero, 0.0)
                 .rotation
                 .matrix()
@@ -513,8 +540,9 @@ mod tests {
         // `transform` writes `AVE * (1 - LOD/86400)` out for itself. `tests/cio_oracle.rs` holds
         // that expression to `derivations/earth_rotation_rate.mac` for the two public entry points;
         // this requires the third to be bit-for-bit the same, which is what makes it inherit that.
-        let epoch_tt = Epoch::<Tt>::from_ns_since_j2000(788_400_000_000_000_000);
-        let epoch_ut1 = Epoch::<Ut1>::from_ns_since_j2000(788_400_000_000_000_000 - 69_000_000_000);
+        let epoch_tt = Epoch::<Tt>::from_ns_since_j2000_i64(788_400_000_000_000_000);
+        let epoch_ut1 =
+            Epoch::<Ut1>::from_ns_since_j2000(788_400_000_000_000_000 - 69_000_000_000).unwrap();
         let zero = Angle::from_radians(0.0);
         let span = 6.0 * 3600.0;
 

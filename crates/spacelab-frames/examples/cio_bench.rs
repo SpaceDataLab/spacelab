@@ -27,8 +27,8 @@ fn main() {
 
     // Warm up.
     for _ in 0..1000 {
-        let tt = Epoch::<Tt>::from_ns_since_j2000(base_ns);
-        let ut1 = Epoch::<Ut1>::from_ns_since_j2000(base_ns);
+        let tt = Epoch::<Tt>::from_ns_since_j2000(base_ns).expect("an epoch inside the range");
+        let ut1 = Epoch::<Ut1>::from_ns_since_j2000(base_ns).expect("an epoch inside the range");
         black_box(gcrf_to_itrf(ut1, tt, xp, yp, dx, dy, 0.0));
     }
 
@@ -37,8 +37,9 @@ fn main() {
     let t0 = Instant::now();
     for i in 0..reps {
         let dt = i128::from(i);
-        let tt = Epoch::<Tt>::from_ns_since_j2000(base_ns + dt);
-        let ut1 = Epoch::<Ut1>::from_ns_since_j2000(base_ns + dt);
+        let tt = Epoch::<Tt>::from_ns_since_j2000(base_ns + dt).expect("an epoch inside the range");
+        let ut1 =
+            Epoch::<Ut1>::from_ns_since_j2000(base_ns + dt).expect("an epoch inside the range");
         black_box(gcrf_to_itrf(
             black_box(ut1),
             black_box(tt),
@@ -65,8 +66,8 @@ fn main() {
         use spacelab_frames::CioInterpolator;
         let span = f64::from(reps) * 1e-9; // arc covered by the epoch sweep below
         let cio = CioInterpolator::new(
-            Epoch::<Ut1>::from_ns_since_j2000(base_ns),
-            Epoch::<Tt>::from_ns_since_j2000(base_ns),
+            Epoch::<Ut1>::from_ns_since_j2000(base_ns).expect("an epoch inside the range"),
+            Epoch::<Tt>::from_ns_since_j2000(base_ns).expect("an epoch inside the range"),
             span.max(6.0 * 3600.0),
             xp,
             yp,

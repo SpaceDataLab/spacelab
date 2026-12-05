@@ -351,8 +351,8 @@ const NS_PER_S: i128 = 1_000_000_000;
 
 #[test]
 fn a_streak_keeps_each_endpoint_with_its_own_epoch() {
-    let open = Epoch::<Tt>::from_ns_since_j2000(1_000 * NS_PER_S);
-    let close = Epoch::<Tt>::from_ns_since_j2000(1_010 * NS_PER_S);
+    let open = Epoch::<Tt>::from_ns_since_j2000(1_000 * NS_PER_S).unwrap();
+    let close = Epoch::<Tt>::from_ns_since_j2000(1_010 * NS_PER_S).unwrap();
     let streak = Streak::new(
         Pixel::new(100.0, 200.0),
         open,
@@ -385,15 +385,15 @@ fn a_streak_keeps_each_endpoint_with_its_own_epoch() {
 
 #[test]
 fn an_exposure_that_does_not_run_forward_is_not_a_streak() {
-    let open = Epoch::<Tt>::from_ns_since_j2000(0);
-    let same = Epoch::<Tt>::from_ns_since_j2000(0);
-    let earlier = Epoch::<Tt>::from_ns_since_j2000(-NS_PER_S);
+    let open = Epoch::<Tt>::from_ns_since_j2000_i64(0);
+    let same = Epoch::<Tt>::from_ns_since_j2000_i64(0);
+    let earlier = Epoch::<Tt>::from_ns_since_j2000(-NS_PER_S).unwrap();
     let pixel = Pixel::new(0.0, 0.0);
     assert!(Streak::new(pixel, open, pixel, same).is_none());
     assert!(Streak::new(pixel, open, pixel, earlier).is_none());
     // One nanosecond is a legitimate exposure; the guard is on the ordering, not on a duration
     // somebody thought was too short.
-    assert!(Streak::new(pixel, open, pixel, Epoch::<Tt>::from_ns_since_j2000(1)).is_some());
+    assert!(Streak::new(pixel, open, pixel, Epoch::<Tt>::from_ns_since_j2000_i64(1)).is_some());
 }
 
 /// A trivial exact plate: one arcsecond per pixel, no rotation, no distortion.
@@ -421,7 +421,7 @@ fn unit_plate() -> PlateSolution {
 #[test]
 fn the_reduced_position_carries_the_centroid_error_as_well_as_the_plates() {
     let solution = unit_plate();
-    let epoch = Epoch::<Tt>::from_ns_since_j2000(42 * NS_PER_S);
+    let epoch = Epoch::<Tt>::from_ns_since_j2000(42 * NS_PER_S).unwrap();
     let pixel = Pixel::new(120.0, -80.0);
 
     let plate_only = Astrometric::from_plate(&solution, pixel, epoch, 0.0);
@@ -465,7 +465,7 @@ fn the_reduced_position_carries_the_centroid_error_as_well_as_the_plates() {
 #[test]
 fn the_full_reduction_moves_the_direction_by_refraction_plus_aberration_and_keeps_the_rest() {
     let solution = unit_plate();
-    let epoch = Epoch::<Tt>::from_ns_since_j2000(7 * NS_PER_S);
+    let epoch = Epoch::<Tt>::from_ns_since_j2000(7 * NS_PER_S).unwrap();
     let measured = Astrometric::from_plate(&solution, Pixel::new(50.0, 50.0), epoch, 0.2);
 
     // A local vertical 40° from the measured direction, so the object sits at altitude 50°.
@@ -563,7 +563,7 @@ fn the_declination_keeps_its_digits_next_to_the_poles() {
     let blank = Astrometric {
         right_ascension: 0.0,
         declination: 0.0,
-        epoch: Epoch::<Tt>::from_ns_since_j2000(0),
+        epoch: Epoch::<Tt>::from_ns_since_j2000_i64(0),
         covariance: [[0.0; 2]; 2],
     };
     let u = f64::EPSILON / 2.0;

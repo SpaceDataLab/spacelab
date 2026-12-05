@@ -29,7 +29,7 @@ fn utc_and_tai_round_trip() {
 fn tai_to_utc_refuses_before_the_table_and_answers_after_it() {
     // Before the 1972 integer-second era: no entry applies.
     assert_eq!(
-        tai_to_utc(Epoch::<Tai>::from_ns_since_j2000(
+        tai_to_utc(Epoch::<Tai>::from_ns_since_j2000_i64(
             -2_000_000_000_000_000_000
         )),
         Err(LeapError::BeforeIntegerSecondEra),
@@ -37,7 +37,7 @@ fn tai_to_utc_refuses_before_the_table_and_answers_after_it() {
     // 2031-09, after UTC becomes continuous on 2027-05-20: exactly TAI - 37 s.
     let tai_ns = 1_000_000_000_000_000_000;
     assert_eq!(
-        tai_to_utc(Epoch::<Tai>::from_ns_since_j2000(tai_ns)),
+        tai_to_utc(Epoch::<Tai>::from_ns_since_j2000(tai_ns).unwrap()),
         Ok(UtcDateTime::from_naive_ns_since_j2000(tai_ns - 37_000_000_000, false).unwrap()),
     );
 }

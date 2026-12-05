@@ -448,7 +448,9 @@ fn displaced_station(
         sun,
         moon,
         ut1_hours,
-        Epoch::<Tt>::from_ns_since_j2000(o.tt_ns).julian_centuries(),
+        Epoch::<Tt>::from_ns_since_j2000(o.tt_ns)
+            .unwrap()
+            .julian_centuries(),
     );
     let pole = pole_tide_displacement(itrf, o.xp.radians(), o.yp.radians(), sxp, syp);
     let mut here = itrf;
@@ -509,8 +511,8 @@ fn model_pass(
         let rotation = |dt: f64| {
             let dn = (dt * 1e9).round() as i128;
             gcrf_to_itrf(
-                Epoch::<Ut1>::from_ns_since_j2000(o.ut1_ns + dn),
-                Epoch::<Tt>::from_ns_since_j2000(o.tt_ns + dn),
+                Epoch::<Ut1>::from_ns_since_j2000(o.ut1_ns + dn).unwrap(),
+                Epoch::<Tt>::from_ns_since_j2000(o.tt_ns + dn).unwrap(),
                 o.xp,
                 o.yp,
                 zero,

@@ -141,8 +141,8 @@ fn rotation_rows(t: f64) -> [[f64; 3]; 3] {
     let utc = UtcDateTime::new(2019, 6, 25, 0, 0, 2.0).expect("valid utc");
     let ns = |offset: f64| utc.naive_ns_since_j2000() + ((t + offset) * 1e9).round() as i128;
     gcrf_to_itrf(
-        Epoch::<Ut1>::from_ns_since_j2000(ns(between(EOP_START.dut1, EOP_END.dut1))),
-        Epoch::<Tt>::from_ns_since_j2000(ns(DAT_SECONDS + TT_MINUS_TAI)),
+        Epoch::<Ut1>::from_ns_since_j2000(ns(between(EOP_START.dut1, EOP_END.dut1))).unwrap(),
+        Epoch::<Tt>::from_ns_since_j2000(ns(DAT_SECONDS + TT_MINUS_TAI)).unwrap(),
         // Polar motion is the day's own row, held constant: see the module docs on `getPolarMotion`.
         Angle::from_arcseconds(EOP_START.xp),
         Angle::from_arcseconds(EOP_START.yp),

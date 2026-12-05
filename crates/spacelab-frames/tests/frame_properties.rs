@@ -65,8 +65,8 @@ fn transform(
     lod: f64,
 ) -> spacelab_frames::Transform<Gcrf, spacelab_frames::Itrf> {
     gcrf_to_itrf(
-        Epoch::<Ut1>::from_ns_since_j2000(ns),
-        Epoch::<Tt>::from_ns_since_j2000(ns),
+        Epoch::<Ut1>::from_ns_since_j2000(ns).unwrap(),
+        Epoch::<Tt>::from_ns_since_j2000(ns).unwrap(),
         arcsec(xp),
         arcsec(yp),
         arcsec(dx * 1e-3),

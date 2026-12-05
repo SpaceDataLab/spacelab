@@ -47,7 +47,8 @@ jobs:
 
       - run: cargo fmt --all --check
 
-      # The rows of `just gates`, each its own step so a red one is named in the run's summary.
+      # The 13 rows of `just gates` that run a checker, each its own step so a red one is named in
+      # the run's summary.
       # `python3` and not `uv run`: every checker is standard library only.
       - name: provenance of ports
         run: python3 -I tools/check-provenance.py --check

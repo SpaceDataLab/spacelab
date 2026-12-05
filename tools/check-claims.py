@@ -242,6 +242,36 @@ def push_gate(v: View) -> tuple[str, ...]:
     return tuple(f"`{pathlib.PurePosixPath(rel).name}`" for rel in started)
 
 
+FAST = f"{WORKFLOWS}/fast.yml"
+JUSTFILE = "justfile"
+FLAG = re.compile(r"--[\w-]+")
+
+
+def fast_rows(v: View) -> tuple[int]:
+    """How many rows of `just gates` run a checker, each of which `fast.yml` must run as a step.
+
+    The fast job lists the rows one by one, so a row added to the recipe alone would pass every local
+    gate and never run on a push. A step counts when it runs the same script with at least the row's
+    flags; its arguments may differ (`--since "$BASE"` for `--since HEAD`).
+    """
+    recipe = one(
+        r"^gates:\n(?:[ \t]+.*\n|\n)*", v.text(JUSTFILE) + "\n", JUSTFILE
+    ).group()
+    rows = re.findall(
+        r'^\s+"([\w-]+)\s+uv run --no-project python -I (tools/[\w-]+\.py)([^"]*)"',
+        recipe,
+        re.M,
+    )
+    steps = re.findall(r"python3 -I (tools/[\w-]+\.py)(.*)", v.text(FAST))
+    for name, script, args in rows:
+        flags = set(FLAG.findall(args))
+        if not any(s == script and flags <= set(FLAG.findall(a)) for s, a in steps):
+            raise Stale(
+                f"{FAST}: no step runs the `{name}` row of `just gates` ({script}{args})"
+            )
+    return (len(rows),)
+
+
 GEO = "crates/spacelab-propagation/src/geopotential.rs"
 
 
@@ -596,6 +626,12 @@ CLAIMS = (
         open_literals_prose,
     ),
     Claim("h3o", MANIFEST, r"(\d+\.\d+), the version in the lock", h3o),
+    Claim(
+        "fast-rows",
+        FAST,
+        r"The (\d+) rows of `just gates` that run a checker",
+        fast_rows,
+    ),
 )
 
 BADGE = re.compile(re.escape(REPOSITORY) + r"actions/workflows/([\w.-]+)/badge\.svg")

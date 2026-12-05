@@ -164,6 +164,26 @@ def test_a_second_workflow_on_push_breaks_the_push_gate_claims() -> None:
     assert all("`scheduled.yml`" in p and " states " in p for p in found), found
 
 
+def test_a_gates_row_the_fast_job_does_not_run_is_refused() -> None:
+    """Rule 16: a checker added to `just gates` alone would never run on a push."""
+    justfile = raw(tool.JUSTFILE)
+    row = '        "generated       uv run --no-project python -I tools/check-generated.py --check"\n'
+    assert justfile.count(row) == 1
+    extra = (
+        row
+        + '        "planted         uv run --no-project python -I tools/check-planted.py --check"\n'
+    )
+    found = planted({tool.JUSTFILE: justfile.replace(row, extra)}, same_tree=False)
+    assert claims_of(found) == [("fast-rows", FAST)], found
+    assert "`planted` row" in found[0], found
+    fast = raw(FAST)
+    step = "        run: python3 -I tools/check-generated.py --check\n"
+    assert fast.count(step) == 1
+    found = planted({FAST: fast.replace(step, "        run: true\n")}, same_tree=False)
+    assert claims_of(found) == [("fast-rows", FAST)], found
+    assert "`generated` row" in found[0], found
+
+
 def test_the_tree_moving_under_a_sentence_makes_it_stale() -> None:
     def moved(rel: str, old: str, new: str) -> list[str]:
         text = raw(rel)

@@ -59,11 +59,12 @@ pub fn tio_locator(tt: Epoch<Tt>) -> Angle {
 /// `derivations/frame_transform.mac` turns both halves of that paragraph into algebra.
 /// The transpose identity is exact at every angle — `R₁(−y_p)·R₂(−x_p)·R₃(s′) − W(t)ᵀ`
 /// simplifies to the zero matrix, not to something small. And the reversed product's
-/// first-order term cancels identically; the leading miss is `x_p·y_p` in the `(1,3)`
-/// element, with `∓y_p·s′` and `x_p·s′` beside it. So the number that separates the
-/// dangerous candidate is a product of the two pole coordinates and does not involve
-/// `s′` at all — 9e-12 at `|x_p| = |y_p| = 3 µrad`, which is where the fixture's
-/// measured `6.2e-12` comes from.
+/// first-order term cancels identically; the second-order term, reversed minus shipped, is
+/// antisymmetric: `x_p·y_p` in `(1,2)`, `−y_p·s′` in `(1,3)` and `−x_p·s′` in `(2,3)`, with
+/// the opposite signs across the diagonal. `s′` is 47 µas, 2.3e-10 rad, per century against
+/// pole coordinates of microradians, so the `x_p·y_p` elements set the miss: 9e-12 at
+/// `|x_p| = |y_p| = 3 µrad` and `s′ = −2.3e-10`, where the `s′` elements are 6.9e-16. The
+/// fixture's measured `6.2e-12` is `|x_p·y_p|` at its largest pole, to 2e-23.
 ///
 /// # Example
 ///

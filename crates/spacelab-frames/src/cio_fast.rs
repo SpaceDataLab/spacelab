@@ -25,12 +25,12 @@
 //!
 //! `derivations/cio_interpolation.mac` does the Lagrange remainder — the node product is exactly
 //! `11025/256` for a centred query and 14.87× that when the stencil is clamped at a grid end — and
-//! `derivations/cio_interpolation.py` bounds `sup|d⁸X/dt⁸|` from the shipped
-//! [`spacelab_fa`] table itself: **9.84e-48 rad/s⁸**, set by a 306 µas term of 5.6-day period, with
-//! the fastest argument combination in the series at 3.495 days. At `GRID_DT` the truncation error
-//! is then **1.3e-21 m at LEO** centred and 1.9e-20 m clamped.
+//! `derivations/cio_interpolation.py` bounds `sup|d⁸X/dt⁸|` and `sup|d⁸Y/dt⁸|` from the shipped
+//! [`spacelab_fa`] table itself: **9.84e-48** and **1.06e-47 rad/s⁸** (X's set by a 306 µas term of
+//! 5.6-day period; the fastest argument combination in the series is 3.495 days). With Y's, the
+//! larger, the truncation error at `GRID_DT` is **1.3e-21 m at LEO** centred, 1.9e-20 m clamped.
 //!
-//! That is seven orders *below* the other half of the error, which is what actually sets the floor:
+//! That is about nine orders (3.4e9× centred, 1.1e9× clamped) *below* the other half, the floor:
 //! the nodes are `f64`, and Lagrange interpolation amplifies whatever they carry by the stencil's
 //! Lebesgue constant — **1.488** centred, **6.93** clamped — so one ulp of a CIP coordinate
 //! (4.34e-19 rad, 2.9 pm at LEO) comes out as 4.4 pm or 20 pm. The measured sub-nanometre agreement

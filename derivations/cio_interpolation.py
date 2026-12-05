@@ -134,20 +134,25 @@ def main():
           "interpolation is exact for it.")
 
     worst = max(bound.values())
+    truncation = []
     for label, product in (("centred", NODE_PRODUCT_CENTRED), ("clamped at a grid end", NODE_PRODUCT_CLAMPED)):
         err = product / math.factorial(ORDER) * GRID_DT**ORDER * worst
         print(f"\n{label}: |error| <= {product:.6g}/8! * {GRID_DT:.0f}^8 * sup = {err:.4e} rad")
         print(f"   at LEO (6 800 km lever arm): {err * 6.8e6:.4e} m")
+        truncation.append(err)
     # Truncation is one half of the error and on this grid it is not the half that matters: the nodes
     # are f64, and Lagrange interpolation amplifies whatever they carry by the Lebesgue constant.
     ulp = np.spacing(2e-3)  # a CIP coordinate is ~2e-3 rad
     print(f"\none f64 ulp of a CIP coordinate near 2e-3 rad: {ulp:.3e} rad "
           f"= {ulp * 6.8e6:.3e} m at LEO")
-    for label, lam in (("centred", LEBESGUE_CENTRED), ("clamped at a grid end", LEBESGUE_CLAMPED)):
+    for (label, lam), err in zip(
+        (("centred", LEBESGUE_CENTRED), ("clamped at a grid end", LEBESGUE_CLAMPED)), truncation
+    ):
         print(f"  node rounding amplified, {label}: Lambda = {lam:.4f}, so one ulp of node error "
-              f"becomes {lam * ulp * 6.8e6:.3e} m at LEO")
-    print("  => the rounding term is ~7 orders above the truncation term; the shipped grid is not "
-          "accuracy-limited by its spacing")
+              f"becomes {lam * ulp * 6.8e6:.3e} m at LEO, {lam * ulp / err:.3e} x the truncation "
+              f"term (10^{math.log10(lam * ulp / err):.2f})")
+    print("  => the rounding term is about nine orders above the truncation term; the shipped grid "
+          "is not accuracy-limited by its spacing")
 
     # The grid spacing at which the bound would reach one nanometre at LEO.
     target = 1e-9 / 6.8e6

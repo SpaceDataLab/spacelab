@@ -313,7 +313,24 @@ ATLASES = {
 //! Table 6.6 has no phase bias for their species, and its four third-degree supplements (GOT5.6)
 //! because their conversion is not Eq. 6.21.
 //!
-//! The 10^-11 unit is [`SCALE`], applied at use. Regenerate, never hand-edit.""",
+//! The 10^-11 unit is [`SCALE`], applied at use. Regenerate, never hand-edit.
+//!
+//! # Example
+//!
+//! These are this repository's own analysis, not a transcription, so the example checks the table's
+//! shape: 31 waves in ascending Doodson order, each carrying every `(n, m)` with `0 ≤ m ≤ n` for
+//! `n = 2..=6` once and in order — the 25 cells of the degree-6 analysis.
+//!
+//! ```
+//! use spacelab_propagation::ocean_tide_got::GOT_WAVES;
+//!
+//! let cells: Vec<(u8, u8)> = (2..=6).flat_map(|n| (0..=n).map(move |m| (n, m))).collect();
+//! assert_eq!((GOT_WAVES.len(), cells.len()), (31, 25));
+//! assert!(GOT_WAVES.windows(2).all(|w| w[0].doodson < w[1].doodson));
+//! for wave in GOT_WAVES {
+//!     assert!(wave.coeffs.iter().map(|c| (c.0, c.1)).eq(cells.iter().copied()));
+//! }
+//! ```""",
         spelled="GOT5.5, FES2014b, MS4",
         wave_doc="""/// The {n} GOT5.5 waves -- the explicitly solved diurnal and semi-diurnal constituents
 /// plus the ones GOT publishes as inferred -- to degree = order = 6, sorted by Doodson number so
@@ -348,7 +365,24 @@ ATLASES = {
 //! EOT20 - A global Empirical Ocean Tide model from multi-mission satellite altimetry. SEANOE,
 //! doi:10.17882/79489, CC BY 4.0. Article: ESSD 13, 3869-3884, doi:10.5194/essd-13-3869-2021.
 //!
-//! The 10^-11 unit is [`SCALE`], applied at use. Regenerate, never hand-edit.""",
+//! The 10^-11 unit is [`SCALE`], applied at use. Regenerate, never hand-edit.
+//!
+//! # Example
+//!
+//! These are this repository's own analysis, not a transcription, so the example checks the table's
+//! shape: 16 waves in ascending Doodson order, each carrying every `(n, m)` with `0 ≤ m ≤ n` for
+//! `n = 2..=6` once and in order — the 25 cells of the degree-6 analysis.
+//!
+//! ```
+//! use spacelab_propagation::ocean_tide_eot20::EOT20_WAVES;
+//!
+//! let cells: Vec<(u8, u8)> = (2..=6).flat_map(|n| (0..=n).map(move |m| (n, m))).collect();
+//! assert_eq!((EOT20_WAVES.len(), cells.len()), (16, 25));
+//! assert!(EOT20_WAVES.windows(2).all(|w| w[0].doodson < w[1].doodson));
+//! for wave in EOT20_WAVES {
+//!     assert!(wave.coeffs.iter().map(|c| (c.0, c.1)).eq(cells.iter().copied()));
+//! }
+//! ```""",
         spelled="EOT20, FES2014b, DGFI-TUM",
         wave_doc="""/// The {n} EOT20 waves to degree = order = 6, sorted by Doodson number so the accumulation order
 /// matches the FES tables.""",

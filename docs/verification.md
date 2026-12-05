@@ -901,7 +901,7 @@ reachable, and §10.10 is its verdict, its splits and its envelope.
 | SDTM-1 fitted field — Rust against the generator | the fit is done in Python and the evaluator in Rust; two implementations of one model | `tools/fit-sdtm-corpus.py`'s own values at 64 of the geometries it fitted on, every field written at round-trip precision | worst `T∞` **1.923e-15**, worst ρ **1.168e-14** relative (tolerances 1e-12 / 1e-11) | tests/sdtm_reference.rs |
 | SDTM-1 shipped corpus field | the §10.24 form, fitted on all eight satellites and shipped; the storm state's Rust step against the CAS; the history it needs measured | `derivations/sdtm_no_cooling.mac`'s 30-digit steps; the fit's own state against a truncated history over every 3-hour interval of the corpus span; the held-out-family residual | step to 1e-13 rel; `HISTORY` 120 intervals (worst 0.0063 `ap` times the largest storm gain, §10.28); 90 % interval covers 87.8–99.6 % of each held-out family and 89.0–90.9 % of each regime; **2024-05-10 36.2 %** (§10.28) | src/sdtm/mod.rs, tools/fit-sdtm-corpus.py |
 | SDTM-1 saturated flux excess | the daily excess `d` entering `T∞` as `D·tanh(d/D)`, `D` fitted in every fold; the form and its rewrite of the flux against the CAS | `derivations/sdtm_flux_excess.mac` (10 identities, 30-digit values) and `.gp` at 60 digits; the held-out-family residual by `d` | values to 1e-15; `D` 0.266–0.270 across folds; held-out MAPE 22.4 → 21.5 %, `d ≥ 0.7` 79 → 24.5 %, `Ap ≥ 50` 30.3 → 28.5 %; campaign 23.2 → 21.9 %; high-flux storm cell still 83.5 % at 90 % (§10.26) | src/sdtm/mod.rs, tools/fit-sdtm-corpus.py |
-| SDTM-1 storm response against the solar flux | Ф23.B: the minor-storm overshoot of §10.24, split by type, epoch and flux before a remedy is chosen | the 630 corpus storm comparisons by F10.7a; sixteen storm terms and fits on the same folds, both thinning phases for the winner | the overshoot is a **flux trend**, median peak 0.71 below F10.7a = 80 to 2.36 above 200; the storm state scaled by `(F10.7a/150)^κ` inside `a`, `κ` −1.26 to −1.32 in every fold, flattens it (1.01 … 1.19): peaks within ±25 % 246 → **357** of 630, median 1.00, the eight storms 37.7 → 26.7 %, pooled 21.5 → 20.8 %; the `ap` ≥ 300 median falls 0.96 → 0.63 (§10.27) | tools/fit-sdtm-corpus.py |
+| SDTM-1 storm response against the solar flux | Ф23.B: the minor-storm overshoot of §10.24, split by type, epoch and flux before a remedy is chosen | the 630 corpus storm comparisons by F10.7a; sixteen storm terms and fits on the same folds, both thinning phases for the winner | the overshoot is a **flux trend**, median peak 0.71 below F10.7a = 80 to 2.36 above 200; the storm state scaled by `(F10.7a/150)^κ` inside `a`, `κ` −1.26 to −1.32 in every fold, flattens it (1.01 … 1.19): peaks within ±25 % 246 → **357** of 627, median 1.00, the eight storms 37.7 → 26.7 %, pooled 21.5 → 20.8 %; the `ap` ≥ 300 median falls 0.96 → 0.63 (§10.27) | tools/fit-sdtm-corpus.py |
 | SDTM-1 storm flux gain, shipped | Ф23.B step 6: `sdtm::StormGain`, the storm driver times `(F10.7a/150)^κ`, in the evaluator and the refitted field; its algebra against the CAS | `derivations/sdtm_storm_gain.mac` (9 identities, 30-digit values) and `.gp` at 60 digits; the §10.2 campaign; held-out coverage per regime | values to 1e-15; `κ` −1.2993; in sample 20.9 → 20.4 %, held out 21.5 → 20.8 %; campaign 21.9 → 21.5 %, storm time 33.5 → **28.5 %** (JB2008 31.0 %); Ф15.H peak error 39.3 → 26.2 % in sample (JB2008 23.7 %); campaign coverage 89.5 % pooled, high-flux storm cell **80.8 %** (§10.28) | src/sdtm/mod.rs, tools/fit-sdtm-corpus.py |
 | SDTM-1 where it is recommended | Ф23.H: D-5 recommends SDTM-1 inside its fitted envelope, so the envelope is data and the recommendation reachable from both bridges | `sdtm::coefficients::ENVELOPE`, written by `--emit` from the fitted rows; `Envelope::contains` at both closed ends and at NaN; the 64 reference rows inside it; each bridge's SDTM-1 drag constructor against `Drag<SdtmAtmosphere>` built from the crate's types | 224.660–545.488 km, F10.7a 65.8–231.9; the re-emitted field bit-identical; both constructors within 1e-6 m of the crate's system after an hour; `just capi` **12/12** (§10.29) | src/sdtm/mod.rs, tests/sdtm_reference.rs, spacelab-python/src/lib.rs, spacelab-capi/src/lib.rs |
 | SDTM-1 at the largest storms | Ф23.B step 7: the peak deficit at first-day mean `ap` ≥ 120 after §10.28, located before a remedy, then two storm states and an hourly driver held out on the same folds | the 630 comparisons by the storm's first-day mean `ap`, phase and satellite; nitric oxide driven by `mix·H + (1 − mix)·D` and a fast uncooled mode `(1 − w)·D + w·F`, each fitted and fixed, both reducing to the shipped form bit for bit; the cooling state on GFZ's hourly `ap60`; the mixed step against RK4 in Maxima | the deficit is at the **peak**: on time (1.5 h), phase 3 9–10 % under, peak 0.64 at ≥ 180; the satellites of one storm agree, the storms do not (medians 0.365–1.51); `mix` fits to 1.000 and the fast mode to its bound, and fixed neither moves ≥ 180 (0.630–0.642); `ap60` gives 0.71, 449 against 429 peaks within ±3 h, `Ap ≥ 50` 23.9 → 23.4 %, **not shipped** (D-26) (§10.30) | tools/fit-sdtm-corpus.py |
@@ -9125,19 +9125,19 @@ value, so they do not move. The verdict does not change.
 
 ### 10.27 The minor-storm overshoot is a solar-flux dependence (Ф23.B, step 5)
 
-**Where the overshoot is.** The 630 corpus storm comparisons of §10.26 (`--storms`, each satellite
+**Where the overshoot is.** The 627 corpus storm comparisons of §10.26 (`--storms`, each satellite
 from the fold that held its family out), split three ways. By type and strength the median peak
 ratio is 1.55 for single-peak storms at `ap` 150–299 (37 comparisons), 1.17 for single-peak storms
 below 150 (341), and 0.96 for multiple-peak storms at 300 and above (33). By epoch it is 1.26 / 1.46
-(multiple / single peak) in 2000–04, 0.72 / 0.81 in 2005–10, 1.02 / 1.07 in 2011–15, 0.80 / 0.76 in
+(multiple / single peak) in 2000–04, 0.75 / 0.81 in 2005–10, 1.02 / 1.07 in 2011–15, 0.80 / 0.76 in
 2016–20 and 1.41 / 1.56 in 2021–26: it follows the solar cycle. By the storm day's 81-day mean flux, the
 peak ratio being the model's peak enhancement over the measured one and `⟨O/C⟩` measured over the debiased
 model:
 
 | F10.7a | < 80 | 80–110 | 110–150 | 150–200 | ≥ 200 |
 |---|---|---|---|---|---|
-| comparisons | 60 | 155 | 213 | 169 | 33 |
-| median peak ratio | 0.71 | 0.89 | 1.15 | 1.62 | 2.36 |
+| comparisons | 60 | 152 | 213 | 169 | 33 |
+| median peak ratio | 0.71 | 0.90 | 1.15 | 1.62 | 2.36 |
 | phase 3 `⟨O/C⟩` | 1.29 | 1.10 | 1.00 | 0.90 | 0.80 |
 
 So the "minor-storm overshoot" is a trend with the flux. The minor storms carry most of the count, and
@@ -9147,7 +9147,7 @@ the years since 2021 are high-flux years. Low-flux storms are under-reached, not
 kelvins in proportion to it. That excess grows with the flux; the measured storm response does not.
 
 **Two regressor shapes first, both refuted.** The linear storm index without the log (`lean`) puts
-175 of 630 peaks within ±25 % (246 under `storm-log1`) and 32.5 % at `Ap ≥ 50` (28.5 %), with
+174 of 627 peaks within ±25 % (246 under `storm-log1`) and 32.5 % at `Ap ≥ 50` (28.5 %), with
 unstable folds. Degree 2 for the storm term (`storm-log1-geo`) gives 228.
 
 **The flux dependence, five ways.** Every row has the §10.26 form: cooling, the fitted excess
@@ -9158,9 +9158,9 @@ Swarm A} on this protocol, the mean of |peak − 1|.
 |---|---|---|---|---|---|---|---|---|---|
 | `storm-log1` (§10.26) | 21.5 % | 28.5 % | 246 | 1.13 | 1.21 | 0.96 | 0.71 | 2.36 | 37.7 % |
 | `+ a·f` regressor | 20.7 % | 24.4 % | 259 | 0.91 | 0.96 | 0.46 | 1.11 | 0.14 | 43.2 % |
-| `× exp(κf)` on the term | 20.6 % | 23.4 % | 290 | 0.91 | 0.96 | 0.44 | 1.18 | 0.62 | 40.2 % |
+| `× exp(κf)` on the term | 20.6 % | 23.4 % | 289 | 0.92 | 0.96 | 0.44 | 1.18 | 0.62 | 40.2 % |
 | `D·exp(κf)` into `a` | 20.6 % | 23.6 % | 338 | 0.87 | 0.90 | 0.49 | 0.87 | 0.74 | 38.4 % |
-| `D·(F10.7a/150)^κ` into `a` | 20.9 % | 24.1 % | 349 | 0.96 | 0.99 | 0.57 | 0.88 | 1.20 | 30.5 % |
+| `D·(F10.7a/150)^κ` into `a` | 20.8 % | 24.1 % | 349 | 0.96 | 0.99 | 0.57 | 0.88 | 1.20 | 30.5 % |
 | **the same, + linear `s`** (`storm-log1-lin`) | **20.8 %** | **23.9 %** | **357** | **1.00** | 1.03 | 0.63 | 1.01 | 1.19 | **26.7 %** |
 | (other thinning phase) | 21.0 % | 24.0 % | 356 | 0.99 | 1.02 | 0.63 | 0.99 | 1.18 | 26.9 % |
 
@@ -9184,7 +9184,7 @@ weighted fits first ran with `τ_h` bounded at 12 h by a misplaced branch in the
 after the fix, and the first numbers are discarded.)
 
 **Verdict.** The restated Ф15.H target of §10.23 — at least 43 % of the peaks within ±25 %, median
-0.9–1.1 — **is met on the corpus folds**: 56.7 %, median 1.00. Ф15.E still passes all three: 20.8 %
+0.9–1.1 — **is met on the corpus folds**: 56.9 %, median 1.00. Ф15.E still passes all three: 20.8 %
 pooled, 23.9 % at `Ap ≥ 50` against NRLMSISE-00's 35.4 %, worst edge 23.9 %. On the 16 comparisons,
 held out here by mission family rather than by calendar month, the mean peak error falls from
 37.7 % to 26.7 %. JB2008 is at 23.7 % on the calendar-month protocol, so the plan's gate is not yet
@@ -9194,7 +9194,7 @@ met.
 from 0.89–1.02 to 0.58–0.69, 2024-10-10 from 1.25–1.51 to 0.51–0.63. In `storm-log1` those peaks were
 right because the flux overshoot cancelled an under-reach. The large storms at low flux show that
 under-reach in `storm-log1` too: 2003-11-20 0.47–0.62, 2004-07-27 0.29–0.52, 2005-08-24 0.05–0.48.
-Onset within ±3 h falls from 441 to 429 comparisons, recovery within ±6 h from 491/604 to 477/600.
+Onset within ±3 h falls from 438 to 426 comparisons, recovery within ±6 h from 488/601 to 474/597.
 
 **Optimism.** Sixteen storm terms and fits were compared in this step alone, on the same folds and
 storms. The power form was tried after the exponential one had shown its top bin. So the selection
@@ -9203,6 +9203,20 @@ is optimistic, and a fresh confirmation needs months that none of them saw.
 The shipped coefficients and the Rust evaluator are unchanged at this step. Next: the gain in
 `sdtm/`, derived in Maxima, and the shipped field refitted on `storm-log1-lin`; then the large-storm
 under-reach.
+
+*Correction (2026-11-25, Ф23.AJ): rerun with the refusal.* The storm terms are rerun on the 365 146 rows
+and 627 storm comparisons that NRLMSISE-00 answers (§10.21, §10.24). The fits do not move, and each full
+run before the refusal reproduces the first run's numbers. The refused storm, 2005-09-11, is a multiple-peak
+storm of 2005 at F10.7a 80–110 and peak `ap` 150–200, so only those classes and the counts move.
+`[a, a²]` and the two weighted fits are rerun on the CHAMP and GRACE folds, which hold the three
+refused comparisons; none of the three is within ±25 % in any of them, so their counts stand. The
+capped cooling is not rerun: the bound it reaches is a fit, which reads no NRLMSISE-00 value. Nor is
+the `+ a·f` row: its regressor was measured and removed before the tool was committed, so its 259
+and 0.91 still count 630 comparisons. The first run's values, where they differ: 630 comparisons; the
+2005–10 multiple-peak median 0.72; 155 comparisons at F10.7a 80–110, median 0.89; `× exp(κf)` 290
+peaks and median 0.91; the power gain without `s` 20.9 % pooled, 20.851 % before the refusal and
+20.847 % after; `lean` 175 of 630; the shipped form 56.7 %; onset 441 and 429, recovery
+491/604 and 477/600. No reading changes.
 
 ### 10.28 The storm's flux gain enters the repository (Ф23.B, step 6)
 

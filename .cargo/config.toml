@@ -3,8 +3,10 @@
 # per-wave channels at the degree-120 ceiling (234 256 and 468 512 bytes). `GeoPotential`'s seven
 # tables (833 504 bytes) are on the heap since a few nested values overflowed a thread's stack.
 # Building and evaluating these on a 2 MiB test thread overflows in unoptimised (debug) builds.
-# Production runs them on the 8 MiB main thread; this raises libtest's per-thread stack to match
-# with headroom. `RUST_MIN_STACK` only ever *increases* a thread's stack reservation (threads with an
-# explicit `stack_size` are unaffected), so it has no runtime effect.
+# Production runs them on the 8 MiB main thread, and this gives libtest's threads the same 8 MiB, so
+# no test passes on more stack than a program's main thread has. Measured 2026-12-05 (Ф32.H): the
+# whole suite passes at 8 MiB and at 4 MiB, so 8 MiB keeps at least twice what it needs. Threads with
+# an explicit `stack_size` are unaffected, and cargo sets this only for what it runs, so it has no
+# effect on a built program.
 [env]
-RUST_MIN_STACK = "16777216"
+RUST_MIN_STACK = "8388608"

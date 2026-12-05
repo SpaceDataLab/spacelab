@@ -28,6 +28,8 @@ Output, under `--out` (git-ignored): `corpus_<SAT>.npz` per satellite — `t_ms`
 since 2000-01-01T00:00:00, leap seconds not counted), `altitude_m`, `longitude`, `latitude` (deg,
 geodetic), `lst` (h), `arglat` (deg), `rho` (kg/m3), `degraded` (GOCE only, else all 0) — and
 `manifest.json`: every member read, its sha256, version, time system, rows read, kept and flagged.
+The arrays are a function of the archive; the `.npz` bytes also depend on the interpreter's zlib, so
+a rebuild is held to the frozen corpus by `just freeze-rebuild DIR`, array by array.
 
 Run:
 

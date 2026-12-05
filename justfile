@@ -85,8 +85,14 @@ freeze:
     uv run --no-project python -I tools/check-sdtm-freeze.py
     uv run --no-project python -I tools/test_check_sdtm_freeze.py
 
+# The frozen files themselves, by their bytes. A corpus rebuilt by `tools/build-density-corpus.py --out DIR`
+# is not the frozen bytes under the pinned environment, whose zlib-ng deflates differently from the zlib that
+# wrote them; `just freeze-rebuild DIR` holds it to the frozen corpus by its arrays (Ф34.L, §10.53).
 freeze-data:
     uv run --no-project python -I tools/check-sdtm-freeze.py --data
+
+freeze-rebuild dir:
+    uv run --no-project python -I tools/check-sdtm-freeze.py --rebuild {{dir}}
 
 # The evaluation harness's leak tests, the clustered intervals' laws, the residual maps' coordinates, the
 # exact nitric-oxide step, the blind runner's amended rules, the season fit's planted harmonics, the

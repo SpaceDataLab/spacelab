@@ -10,6 +10,11 @@ fitted on, which are git-ignored and are checked where they exist.
     python3 tools/check-sdtm-freeze.py          # the code, and any data file present
     python3 tools/check-sdtm-freeze.py --data   # and every data file must be present
     python3 tools/check-sdtm-freeze.py --write  # a new baseline: a decision, entered in the ledger
+    python3 tools/check-sdtm-freeze.py --rebuild DIR   # and a corpus rebuilt into DIR, by its arrays
+
+A rebuilt corpus is held to the frozen one by its arrays, not its bytes: `np.savez_compressed` deflates
+through the interpreter's zlib, and zlib-ng (Fedora's system CPython) writes other bytes than zlib (the
+CPython uv installs) for the same arrays. The manifest is text and is held by its bytes.
 
 Standard library only.
 """
@@ -17,13 +22,16 @@ Standard library only.
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import json
 import pathlib
 import subprocess
 import sys
+import zipfile
 
 BASELINE = "docs/sdtm1-baseline.json"
+CORPUS = "data/validation/tudelft-v02/corpus/"
 CODE = (
     "crates/spacelab-propagation/src/sdtm/coefficients.rs",
     "crates/spacelab-propagation/src/sdtm/solar_wind_coefficients.rs",
@@ -68,6 +76,59 @@ def file_digest(path: pathlib.Path) -> str:
         while chunk := handle.read(1 << 20):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def npy_array(handle) -> tuple | None:
+    """An `.npy` member's dtype, order, shape and sha256 of its data; `None` if it is not one."""
+    magic = handle.read(8)
+    if magic[:6] != b"\x93NUMPY" or magic[6] not in (1, 2, 3):
+        return None
+    length = int.from_bytes(handle.read(2 if magic[6] == 1 else 4), "little")
+    text = handle.read(length).decode("latin1" if magic[6] < 3 else "utf8")
+    header = ast.literal_eval(text)
+    digest = hashlib.sha256()
+    while chunk := handle.read(1 << 20):
+        digest.update(chunk)
+    return (
+        header["descr"],
+        header["fortran_order"],
+        header["shape"],
+        digest.hexdigest(),
+    )
+
+
+def npz_arrays(path: pathlib.Path) -> dict[str, tuple | None]:
+    with zipfile.ZipFile(path) as archive:
+        arrays = {}
+        for member in archive.namelist():
+            with archive.open(member) as handle:
+                arrays[member] = npy_array(handle)
+        return arrays
+
+
+def compare_rebuild(root: pathlib.Path, rebuild: pathlib.Path) -> list[str]:
+    """The baseline's corpus files against their rebuild in `rebuild`: arrays, or bytes for text."""
+    baseline = json.loads((root / BASELINE).read_text(encoding="utf-8"))
+    problems = []
+    for name in baseline["data"]:
+        if not name.startswith(CORPUS):
+            continue
+        frozen, fresh = root / name, rebuild / name.removeprefix(CORPUS)
+        if not fresh.exists():
+            problems.append(f"{fresh}: absent")
+        elif not name.endswith(".npz"):
+            if file_digest(fresh) != file_digest(frozen):
+                problems.append(f"{fresh}: not the frozen file's bytes")
+        else:
+            want, got = npz_arrays(frozen), npz_arrays(fresh)
+            for member in sorted(want.keys() | got.keys()):
+                if member not in got:
+                    problems.append(f"{fresh}: {member} absent")
+                elif member not in want:
+                    problems.append(f"{fresh}: {member} not in the frozen file")
+                elif got[member] is None or got[member] != want[member]:
+                    problems.append(f"{fresh}: {member} not the frozen array")
+    return problems
 
 
 def check(root: pathlib.Path, need_data: bool) -> list[str]:
@@ -122,16 +183,28 @@ def main() -> int:
     parser.add_argument("--data", action="store_true")
     parser.add_argument("--write", action="store_true")
     parser.add_argument(
+        "--rebuild",
+        type=pathlib.Path,
+        help="a rebuilt corpus directory, compared with the frozen corpus",
+    )
+    parser.add_argument(
         "--root", type=pathlib.Path, default=pathlib.Path(__file__).parent.parent
     )
     args = parser.parse_args()
     if args.write:
         write(args.root)
         return 0
-    problems = check(args.root, args.data)
+    problems = check(args.root, args.data or args.rebuild is not None)
     for problem in problems:
         print(problem)
     print(f"SDTM-1 baseline: {len(problems)} problems")
+    if args.rebuild is not None:
+        if problems:
+            return 1
+        problems = compare_rebuild(args.root, args.rebuild)
+        for problem in problems:
+            print(problem)
+        print(f"corpus rebuild against the frozen corpus: {len(problems)} problems")
     return 1 if problems else 0
 
 

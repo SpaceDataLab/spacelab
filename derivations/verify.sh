@@ -1539,6 +1539,7 @@ if have maxima; then
     fi
 
     mac_zeros cio_rotation.mac 8 "the CIO-based rotation as the IERS closed form in X, Y, s"
+    mac_zeros frame_transform.mac 23 "the frame algebra: rot3 fixes z, Transform::inverse undoes Transform::state for any proper rotation and omega and misses by -2 omega x r for an improper one, omega z is exact for the sidereal chain, polar motion is W^T and the reversed product's miss is x_p y_p (6.2e-12 at the fixture's poles)"
     mac_zeros cio_interpolation.mac 27 "the CIO interpolator's degree-7 stencil: exact through degree 7 (so for s'), the remainder's node product 11025/256 centred and 14.87x that clamped, the Lebesgue constant 381/256 centred and 6.93 clamped, by Sturm counts"
     out=$(macf mendes_pavlis_zenith.mac)
     arb_keep "$out"

@@ -23505,6 +23505,7 @@ mod tests {
 
         let mut handle: *mut SlCloudMasker = core::ptr::null_mut();
         assert_eq!(
+            // SAFETY: the model bytes are readable for their length, and `handle` is a writable local.
             unsafe { sl_cloud_masker_open(ONNX.as_ptr(), ONNX.len(), cut, &raw mut handle) },
             SL_OK
         );
@@ -23513,6 +23514,8 @@ mod tests {
         // Sizing pass: the length is the model's, not the tile's.
         let mut len = 0_usize;
         assert_eq!(
+            // SAFETY: a live handle; the tile holds 3·8·8 floats; a null buffer with capacity 0 asks only for
+            // the length, which goes to a writable local.
             unsafe {
                 sl_cloud_masker_mask(
                     handle,
@@ -23533,6 +23536,7 @@ mod tests {
         let mut short = [0_u8; 4];
         len = 0;
         assert_eq!(
+            // SAFETY: a live handle; the tile holds 3·8·8 floats; `short` is writable for the 4 bytes passed.
             unsafe {
                 sl_cloud_masker_mask(
                     handle,
@@ -23552,6 +23556,7 @@ mod tests {
         let mut got = [0_u8; 16];
         len = 0;
         assert_eq!(
+            // SAFETY: a live handle; the tile holds 3·8·8 floats; `got` is writable for the 16 bytes passed.
             unsafe {
                 sl_cloud_masker_mask(
                     handle,
@@ -23569,13 +23574,17 @@ mod tests {
         assert_eq!(len, 16);
         assert_eq!(got.as_slice(), want.as_slice());
 
-        // A shape the model cannot accept is a compute failure, not a silent empty mask.
+        // A shape the model cannot accept is a compute failure, not a silent empty mask. The tile
+        // passed must still hold the 3·8·9 floats the call is told it holds.
+        let wide = vec![0.0_f32; 3 * 8 * 9];
         len = 0;
         assert_eq!(
+            // SAFETY: a live handle; `wide` holds the 3·8·9 floats passed; `got` is writable for the
+            // 16 bytes passed.
             unsafe {
                 sl_cloud_masker_mask(
                     handle,
-                    tile.as_ptr(),
+                    wide.as_ptr(),
                     3,
                     8,
                     9,
@@ -23587,12 +23596,15 @@ mod tests {
             SL_ERR_COMPUTE
         );
 
+        // SAFETY: `handle` is the live handle opened above, closed once here and not used after.
         unsafe { sl_cloud_masker_close(handle) };
 
         // The one-shot form is the same three calls, and answers the same.
         let mut once = [0_u8; 16];
         len = 0;
         assert_eq!(
+            // SAFETY: the model bytes are readable for their length, the tile holds 3·8·8 floats, and `once` is
+            // writable for the 16 bytes passed.
             unsafe {
                 sl_cloud_mask(
                     ONNX.as_ptr(),
@@ -23615,6 +23627,7 @@ mod tests {
         // Bytes that are not a model are a parse failure, named as one.
         let mut handle2: *mut SlCloudMasker = core::ptr::null_mut();
         assert_eq!(
+            // SAFETY: the 17 bytes are readable, and `handle2` is a writable local.
             unsafe {
                 sl_cloud_masker_open(b"not an onnx graph".as_ptr(), 17, cut, &raw mut handle2)
             },

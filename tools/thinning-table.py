@@ -18,7 +18,7 @@ import re
 import sys
 
 import numpy as np
-import pandas as pd
+import polars as pl
 
 HERE = pathlib.Path(__file__).resolve().parent
 THINNING = HERE.parent / "data/validation/sdtm-eval/thinning"
@@ -34,7 +34,7 @@ STORM = re.compile(
 )
 
 
-def read(path: pathlib.Path) -> tuple[dict, pd.DataFrame]:
+def read(path: pathlib.Path) -> tuple[dict, pl.DataFrame]:
     """The run's step-60 score and its SDTM-1 storm assessment, one row per storm and satellite."""
     text = path.read_text()
     score = SCORE.search(text)
@@ -48,10 +48,19 @@ def read(path: pathlib.Path) -> tuple[dict, pd.DataFrame]:
         for line in text[head:tail].splitlines()
         if STORM.match(line.strip())
     ]
-    table = pd.DataFrame(
+    table = pl.DataFrame(
         storms,
-        columns=["t0", "peak_ap", "type", "mission", "n", "onset", "peak", "half"],
-    ).astype({"peak_ap": float, "n": int, "onset": float, "peak": float, "half": float})
+        schema=["t0", "peak_ap", "type", "mission", "n", "onset", "peak", "half"],
+        orient="row",
+    ).cast(
+        {
+            "peak_ap": pl.Float64,
+            "n": pl.Int64,
+            "onset": pl.Float64,
+            "peak": pl.Float64,
+            "half": pl.Float64,
+        }
+    )
     return {
         "rows": int(rows),
         "sdtm": float(sdtm),
@@ -65,7 +74,7 @@ def read(path: pathlib.Path) -> tuple[dict, pd.DataFrame]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.parse_args()
-    runs: dict[int, dict[str, tuple[dict, pd.DataFrame]]] = {}
+    runs: dict[int, dict[str, tuple[dict, pl.DataFrame]]] = {}
     for path in sorted(THINNING.glob("step*-*.log")):
         step, family = re.match(r"step(\d+)-(.+)\.log", path.name).groups()
         try:
@@ -97,36 +106,42 @@ def main() -> int:
     print(f"families: {', '.join(common) or 'none'}")
     if not common:
         return 0
-    tables = {
-        k: pd.concat([runs[k][f][1] for f in common], ignore_index=True) for k in steps
-    }
+    tables = {k: pl.concat([runs[k][f][1] for f in common]) for k in steps}
     key = ["t0", "mission"]
     print("first-peak ap | storms | " + " | ".join(f"step {k}" for k in steps))
     for low, high in ((80.0, np.inf), *CLASSES):
         cells = []
         for k in steps:
-            t = tables[k][(tables[k].peak_ap >= low) & (tables[k].peak_ap < high)]
-            cells.append(
-                f"{t.onset.abs().mean():.2f} / {(t.peak - 1).abs().mean():.3f} / {t.half.abs().mean():.2f}"
+            t = tables[k].filter(
+                (pl.col("peak_ap") >= low) & (pl.col("peak_ap") < high)
             )
-        n = int(((tables[60].peak_ap >= low) & (tables[60].peak_ap < high)).sum())
+            onset, peak, half = (t[c].to_numpy() for c in ("onset", "peak", "half"))
+            cells.append(
+                f"{np.abs(onset).mean():.2f} / {np.abs(peak - 1).mean():.3f} / {np.abs(half).mean():.2f}"
+            )
+        n = (
+            tables[60]
+            .filter((pl.col("peak_ap") >= low) & (pl.col("peak_ap") < high))
+            .height
+        )
         label = f"{low:g}-{high:g}" if np.isfinite(high) else f">= {low:g}"
         print(f"{label} | {n} | " + " | ".join(cells))
-    base = tables[60].set_index(key)
+    base = tables[60]
     print(
         "\nstorm by storm against step 60: mean change in |peak M/O - 1| and in |onset| h, storms both scored"
     )
     for k in steps:
         if k == 60:
             continue
-        other = tables[k].set_index(key)
-        both = base.merge(
-            other, left_index=True, right_index=True, suffixes=("_60", "_k")
+        both = base.join(
+            tables[k], on=key, how="inner", suffix="_k", maintain_order="left"
         )
-        d_peak = (both.peak_k - 1).abs() - (both.peak_60 - 1).abs()
-        d_onset = both.onset_k.abs() - both.onset_60.abs()
+        d_peak = np.abs(both["peak_k"].to_numpy() - 1) - np.abs(
+            both["peak"].to_numpy() - 1
+        )
+        d_onset = np.abs(both["onset_k"].to_numpy()) - np.abs(both["onset"].to_numpy())
         print(
-            f"step {k}: {len(both)} storms; |peak - 1| {d_peak.mean():+.3f} (better on {(d_peak < 0).sum()}), "
+            f"step {k}: {both.height} storms; |peak - 1| {d_peak.mean():+.3f} (better on {(d_peak < 0).sum()}), "
             f"|onset| {d_onset.mean():+.2f} h (better on {(d_onset < 0).sum()})"
         )
     return 0

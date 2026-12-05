@@ -27,9 +27,8 @@ fn tdb_minus_tt_distance_to_pyerfa_over_two_centuries() {
             let (ns, want) = line.split_once(',').expect("two columns");
             let ns: i128 = ns.trim().parse().expect("an integer nanosecond count");
             let want: f64 = want.trim().parse().expect("a float");
-            (tdb_minus_tt(Epoch::<Tt>::from_ns_since_j2000(ns).expect("an epoch inside the range"))
-                - want)
-                .abs()
+            let tt = Epoch::<Tt>::from_ns_since_j2000(ns).expect("an epoch inside the range");
+            (tdb_minus_tt(tt).expect("an epoch inside the series' span") - want).abs()
         })
         .collect();
     let max = distances.iter().copied().fold(0.0, f64::max);

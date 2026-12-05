@@ -81,9 +81,12 @@ fn same_label(got: &SlUtcDateTime, want: &SlUtcDateTime) -> bool {
 fn refusal(kind: &str) -> i32 {
     match kind {
         "calendar" => SL_ERR_INVALID_ARGUMENT,
-        "before-1972" | "spurious-leap-second" | "outside-calendar" | "out-of-range" | "gap" => {
-            SL_ERR_DOMAIN
-        }
+        "before-1972"
+        | "spurious-leap-second"
+        | "outside-calendar"
+        | "outside-tdb-series"
+        | "out-of-range"
+        | "gap" => SL_ERR_DOMAIN,
         other => panic!("an unknown refusal kind {other}"),
     }
 }
@@ -197,14 +200,19 @@ fn the_c_abi_returns_the_reference_to_the_bit() {
                     }
                     continue;
                 }
-                let mut fits = true;
+                let (mut fits, mut refused) = (true, false);
                 for (convert, want) in [
                     (sl_utc_to_tai as Convert, &r[7]),
                     (sl_utc_to_tt, &r[8]),
                     (sl_utc_to_tdb, &r[9]),
                 ] {
-                    let want: i128 = want.parse().unwrap();
                     let (status, got) = one(convert, l);
+                    // A column that is not an epoch is the kind of that conversion's refusal.
+                    let Ok(want) = want.parse::<i128>() else {
+                        assert_eq!(status, refusal(want), "{l:?}");
+                        refused = true;
+                        continue;
+                    };
                     if let Ok(want) = i64::try_from(want) {
                         assert_eq!((status, got), (SL_OK, want), "{l:?}");
                     } else {
@@ -212,11 +220,11 @@ fn the_c_abi_returns_the_reference_to_the_bit() {
                         fits = false;
                     }
                 }
-                if fits {
+                if !fits {
+                    past_int64 += 1;
+                } else if !refused {
                     batch_in.push(l);
                     batch_tai.push(r[7].parse::<i64>().unwrap());
-                } else {
-                    past_int64 += 1;
                 }
             }
             "tai" => {

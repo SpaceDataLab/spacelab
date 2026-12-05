@@ -60,7 +60,8 @@ fn bench_cio_interpolator(c: &mut Criterion) {
         dx,
         dy,
         0.0,
-    );
+    )
+    .unwrap();
     c.bench_function("gcrf_to_itrf/interpolated", |b| {
         let mut t = 0.0_f64;
         b.iter(|| {

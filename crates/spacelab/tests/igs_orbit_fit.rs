@@ -327,7 +327,8 @@ fn build_arc(sp3_text: &str, series: &EopSeries, sat: SatId) -> Arc {
         Angle::from_radians(0.0),
         Angle::from_radians(0.0),
         epoch.orientation.lod_seconds,
-    );
+    )
+    .expect("the arc is in range and its Earth orientation finite");
     let epoch_tt_seconds = epoch.orientation.tt.ns_since_j2000() as f64 / 1e9;
 
     Arc {
@@ -430,7 +431,7 @@ fn fit_arc_with<Sun: Ephemeris + Copy, Moon: Ephemeris>(
     let dynamics = Dynamics {
         gravity: BodyOriented {
             inner: geopotential,
-            rotate: |t: f64| arc.cio.rotation_rows(t),
+            rotate: |t: f64| arc.cio.rotation_rows(t).expect("the arc covers t"),
         },
         sun: ThirdBody {
             mu: MU_SUN,

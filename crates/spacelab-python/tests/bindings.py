@@ -2317,6 +2317,7 @@ _REFUSAL = {
     "before-1972": sl.LeapSecondError,
     "spurious-leap-second": sl.LeapSecondError,
     "outside-calendar": sl.LeapSecondError,
+    "outside-tdb-series": ValueError,
     "out-of-range": sl.EopRangeError,
     "gap": sl.EopRangeError,
 }
@@ -2376,6 +2377,16 @@ def test_time_scales_return_the_rust_reference_to_the_bit():
             if r[7] == "refused":
                 for f in convert:
                     _refused(r[8], f, [label])
+                continue
+            if not all(c.lstrip("-").isdigit() for c in r[7:10]):
+                # A column that is not an epoch is the kind of that conversion's refusal, and the
+                # row stays out of the batch.
+                for k, f in enumerate(convert):
+                    if r[7 + k].lstrip("-").isdigit():
+                        assert f([label]) == [int(r[7 + k])], f"{f.__name__} {label}"
+                    else:
+                        _refused(r[7 + k], f, [label])
+                past_int64 += not -(2**63) <= int(r[7]) < 2**63
                 continue
             for k, f in enumerate(convert):
                 want = int(r[7 + k])
@@ -2980,6 +2991,85 @@ def test_the_embedded_degree_limit_is_the_model_s_own():
         else:
             raise AssertionError(f"{name} accepted degree 121")
 
+
+
+def test_the_itrf_propagators_refuse_an_arc_rather_than_panic():
+    """Rule 23 at the bridge (Ф34.M): an arc the frame cannot rotate is a `ValueError`.
+
+    Every propagator that rotates into the ITRF builds its frame from two epochs, a span and the
+    Earth orientation, and then asks for that frame at every stage. A span that is not finite, or
+    one that carries an epoch past the calendar's int32 years, reached a Rust panic -- which Python
+    sees as `PanicException`, a `BaseException` that `except Exception` does not catch. Here 160
+    seeded draws per entry point take each argument half the time from values that integrate and
+    half the time from huge or non-finite spans, epochs at and past the ends of the range, and
+    Earth-orientation values that are not finite: each call must return or raise `ValueError`, and
+    nothing else (S2).
+    """
+    import random
+
+    rng = random.Random(34)
+
+    def pick(good, bad):
+        return rng.choice(good if rng.random() < 0.5 else bad)
+
+    r0, v0 = circular_state(500e3, math.radians(51.6))
+    # The range ends sit at the calendar's int32 years, about 6.7768e25 ns either side of J2000.
+    epochs = ([0, 10**18], [67_767 * 10**21, 67_770 * 10**21, -67_770 * 10**21, 10**30])
+    spans = ([60.0, 120.0], [-60.0, 0.0, 1e17, -1e17, 1e300, math.inf, -math.inf, math.nan])
+    eop = ([0.0, 1e-6], [math.nan, math.inf, -math.inf])
+    j2 = 1.08262668e-3
+    calls = {
+        "propagate_geopotential_itrf_dense": lambda t1, tt, ut1, x: (
+            sl.propagate_geopotential_itrf_dense(r0, v0, t1, 4, tt, ut1, xp_rad=x)
+        ),
+        "propagate_j2_itrf_dense": lambda t1, tt, ut1, x: (
+            sl.propagate_j2_itrf_dense(r0, v0, t1, MU, j2, RE, tt, ut1, yp_rad=x)
+        ),
+        "propagate_geopotential_tide_dense": lambda t1, tt, ut1, x: (
+            sl.propagate_geopotential_tide_dense(r0, v0, t1, 4, tt, ut1, 0.0, dx_rad=x)
+        ),
+        "propagate_drag_nrlmsise00_dense": lambda t1, tt, ut1, x: (
+            sl.propagate_drag_nrlmsise00_dense(r0, v0, t1, tt, ut1, 80, 43200.0, 0.02, dy_rad=x)
+        ),
+        "propagate_drag_sdtm1_dense": lambda t1, tt, ut1, x: sl.propagate_drag_sdtm1_dense(
+            r0, v0, t1, tt, ut1, 80, 43200.0, 0.02, [5.0] * 8, xp_rad=x
+        ),
+        "propagate_drag_sdtm1_solar_wind_dense": lambda t1, tt, ut1, x: (
+            sl.propagate_drag_sdtm1_solar_wind_dense(
+                r0, v0, t1, tt, ut1, 80, 43200.0, 0.02, [5.0] * 3, [400.0] * 3, [0.0] * 3,
+                [0.0] * 3, yp_rad=x,
+            )
+        ),
+        # The series propagator moves UT1 by an interpolated dUT1, so the huge values go there; its
+        # times are binary-searched, so they also come out of order. `tt` is its UTC epoch.
+        "propagate_j2_itrf_eop_dense": lambda t1, tt, ut1, x: sl.propagate_j2_itrf_eop_dense(
+            r0, v0, t1, MU, j2, RE, tt,
+            pick([69.184], [1e17, -1e17]),
+            pick([[0.0, 60.0, 120.0]], [[0.0, 120.0, 60.0], [60.0, 0.0, -60.0]]),
+            [0.0] * 3, [0.0] * 3,
+            [pick([0.1], [1e17, -1e17, 1e300]), 0.0, 0.0],
+            [x] * 3, [0.0] * 3,
+        ),
+    }
+    for name, call in calls.items():
+        answered = refused = 0
+        for _ in range(160):
+            args = (pick(*spans), pick(*epochs), pick(*epochs), pick(*eop))
+            try:
+                call(*args)
+                answered += 1
+            except ValueError:
+                refused += 1
+        # Both halves happen, or the draw tested one side of the boundary only.
+        assert answered > 0 and refused > 0, (name, answered, refused)
+
+    # An arc past the range is refused by name, before anything integrates.
+    try:
+        sl.propagate_j2_itrf_dense(r0, v0, 1e17, MU, j2, RE, 0, 0)
+    except ValueError as refused:
+        assert "t1 = 100000000000000000 s" in str(refused), str(refused)
+    else:
+        raise AssertionError("an arc of 1e17 s was integrated")
 
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):

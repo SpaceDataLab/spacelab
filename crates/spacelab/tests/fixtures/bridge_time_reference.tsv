@@ -4,7 +4,7 @@
 #   source <name> <finals2000a|c04> <path from the repository root>
 #   status <first> <last step> <TAI-UTC from it> <list updated> <list expires> <continuous UTC from>, each date year month day
 #   span   <source> <first MJD> <last MJD>
-#   utc    <year month day hour minute second> <TAI> <TT> <TDB> | refused <kind>
+#   utc    <year month day hour minute second> <TAI> <TT> <TDB, or the kind of its refusal> | refused <kind>
 #   tai    <TAI, inside int64> <year month day hour minute second> | refused <kind>
 #   eop    <source> <MJD, UTC> <xp yp rad> <dUT1 LOD s> <dX dY rad> <final|predicted> <sigma xp yp rad> <sigma dUT1 s> | refused <kind>
 #   ut1    <source> <year month day hour minute second> <UT1> | refused <kind>
@@ -200,7 +200,7 @@ utc	2027	6	28	0	0	0000000000000000	867412837000000000	867412869184000000	8674128
 utc	2027	6	29	12	0	0000000000000000	867542437000000000	867542469184000000	867542469184157944
 utc	2100	1	1	0	0	0000000000000000	3155716837000000000	3155716869184000000	3155716869183910075
 utc	2200	1	1	0	0	0000000000000000	6311390437000000000	6311390469184000000	6311390469183798324
-utc	2300	1	1	0	0	0000000000000000	9467064037000000000	9467064069184000000	9467064069183794313
+utc	2300	1	1	0	0	0000000000000000	9467064037000000000	9467064069184000000	outside-tdb-series
 utc	2017	1	1	0	0	8000000000000000	536500837000000000	536500869184000000	536500869183950503
 utc	2017	2	29	0	0	0000000000000000	refused	calendar
 utc	2017	13	1	0	0	0000000000000000	refused	calendar

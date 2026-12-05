@@ -68,7 +68,7 @@ mod teme;
 
 pub use cio::{cirs_to_tirs, gcrf_to_cirs, gcrf_to_itrf, gcrf_to_itrf_into, tirs_to_itrf};
 #[cfg(any(feature = "std", test))]
-pub use cio_fast::CioInterpolator;
+pub use cio_fast::{CioError, CioInterpolator};
 pub use polar_motion::{pef_to_itrf, tio_locator};
 pub use rotation::{
     Cirs, Frame, Gcrf, Itrf, Pef, Position, Rotation, StateVector, Teme, Tirs, Transform, Velocity,

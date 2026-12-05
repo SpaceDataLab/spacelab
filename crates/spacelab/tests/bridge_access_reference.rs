@@ -318,6 +318,9 @@ fn kind(e: &AccessError) -> &'static str {
             EarthOrientationError::Leap(LeapError::BeforeIntegerSecondEra) => "before-1972",
             EarthOrientationError::Leap(LeapError::SpuriousLeapSecond) => "spurious-leap-second",
             EarthOrientationError::Leap(LeapError::OutsideCalendar) => "outside-calendar",
+            EarthOrientationError::Leap(LeapError::OutsideTdbSeries) => {
+                panic!("Earth orientation reads no TDB")
+            }
             EarthOrientationError::Eop(EopError::OutOfRange { .. }) => "out-of-range",
             EarthOrientationError::Eop(EopError::Gap { .. }) => "gap",
             EarthOrientationError::Eop(other) => panic!("a query cannot fail with {other:?}"),

@@ -134,7 +134,7 @@ use spacelab_estimation::{
     tdoa as estimation_tdoa, usage_violations as estimation_usage_violations,
 };
 use spacelab_frames::{
-    CioInterpolator, EARTH_ROTATION_RATE, Gcrf, Position, StateVector, Teme,
+    CioError, CioInterpolator, EARTH_ROTATION_RATE, Gcrf, Position, StateVector, Teme,
     gcrf_to_itrf as frames_gcrf_to_itrf, teme_to_itrf as frames_teme_to_itrf,
 };
 use spacelab_geomagnetism::igrf::field_ecef as gnss_igrf_field;
@@ -1202,6 +1202,9 @@ fn propagate_geopotential_dense(
 /// ns/rad bridge inputs — shared by the fixed-EOP ITRF propagators. The CIP series (~1600 nutation
 /// terms, ~40 µs) is gridded once and Lagrange-interpolated per stage, applying the exact ERA; the
 /// result matches the per-stage `frames_gcrf_to_itrf` to the f64 floor (sub-µm at LEO).
+///
+/// The grid covers `[min(0, span), max(0, span)]` and a margin, so every time the integrator asks
+/// for, which lies in `[0, t1]`, is answered ([`covered_rows`]).
 #[allow(clippy::too_many_arguments)] // two epochs, the span, and the four fixed EOP scalars
 fn cio_fast(
     epoch_tt_ns: i128,
@@ -1211,8 +1214,8 @@ fn cio_fast(
     yp_rad: f64,
     dx_rad: f64,
     dy_rad: f64,
-) -> Result<CioInterpolator, OutsideEpochRange> {
-    Ok(CioInterpolator::new(
+) -> Result<CioInterpolator, ArcRefused> {
+    CioInterpolator::new(
         epoch_in(epoch_ut1_ns, "epoch_ut1_ns")?,
         epoch_in(epoch_tt_ns, "epoch_tt_ns")?,
         span,
@@ -1221,7 +1224,45 @@ fn cio_fast(
         Angle::from_radians(dx_rad),
         Angle::from_radians(dy_rad),
         0.0,
-    ))
+    )
+    .map_err(|error| ArcRefused::Grid { span, error })
+}
+
+/// Why [`cio_fast`] built no interpolator: an epoch outside the range, or a span or Earth
+/// orientation the interpolator refuses. A plain Rust error, like [`OutsideEpochRange`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum ArcRefused {
+    Epoch(OutsideEpochRange),
+    Grid { span: f64, error: CioError },
+}
+
+impl From<OutsideEpochRange> for ArcRefused {
+    fn from(e: OutsideEpochRange) -> Self {
+        Self::Epoch(e)
+    }
+}
+
+impl core::fmt::Display for ArcRefused {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Epoch(e) => e.fmt(f),
+            Self::Grid { span, error } => write!(f, "an arc of t1 = {span} s: {error}"),
+        }
+    }
+}
+
+/// The GCRF→ITRF rows at a propagation time, for a force model's per-stage closure.
+///
+/// The integrator only asks for times in `[0, t1]`: it refuses `t1 <= 0` before its first stage
+/// and clamps its last step to `t1`. [`cio_fast`] covered that interval, and a covered time is
+/// always answered, so the refusal below is not reachable from the caller's input.
+#[expect(
+    clippy::expect_used,
+    reason = "a covered time is always answered; the integrator stays inside [0, t1]"
+)]
+fn covered_rows(cio: &CioInterpolator, t: f64) -> [[f64; 3]; 3] {
+    cio.rotation_rows(t)
+        .expect("the integrator stays inside [0, t1], which the grid covers")
 }
 
 /// A caller's nanosecond count outside the range an [`Epoch`] holds, the calendar's `i32` years.
@@ -1253,16 +1294,27 @@ fn epoch_in<S: TimeScale>(ns: i128, name: &'static str) -> Result<Epoch<S>, Outs
     })
 }
 
-/// `epoch` moved by `t` seconds, for a force model's per-stage closure, whose entry has checked the
-/// epoch.
+/// `epoch` moved by `t` seconds, for a force model's per-stage closure.
+///
+/// The entry of each propagator that builds such a closure has checked that every `t` its closure
+/// can be asked for keeps the epoch in range: through [`cio_fast`]'s grid, or through
+/// [`arc_in_range`]. So the refusal below is not reachable from the caller's input.
 #[expect(
     clippy::expect_used,
-    reason = "a propagation time is finite and spans years, not 10^9 of them"
+    reason = "the propagator's entry checked every time this closure can be asked for"
 )]
 fn moved<S: TimeScale>(epoch: Epoch<S>, t: f64) -> Epoch<S> {
     epoch
         .checked_add_seconds(t)
-        .expect("a propagation time keeps the epoch inside its range")
+        .expect("the entry checked that the arc keeps the epoch inside its range")
+}
+
+/// Whether `epoch` moved by every time in `[lo, hi]`, and a day either side, stays in the range an
+/// [`Epoch`] holds. The day covers the rounding of a time the closure sums from interpolated
+/// offsets, at most a few ulp of `|lo|` or `|hi|`: 64 s at the range's 1.4e17 s.
+fn arc_in_range<S: TimeScale>(epoch: Epoch<S>, lo: f64, hi: f64) -> bool {
+    const DAY: f64 = 86_400.0;
+    epoch.checked_add_seconds(lo - DAY).is_some() && epoch.checked_add_seconds(hi + DAY).is_some()
 }
 
 /// The geodetic point the drag atmospheres read at time `t`: the inertial position rotated into the
@@ -1270,7 +1322,7 @@ fn moved<S: TimeScale>(epoch: Epoch<S>, t: f64) -> Epoch<S> {
 /// closures take.
 fn geodetic_over(cio: CioInterpolator) -> impl Fn(f64, [f64; 3]) -> (f64, f64, f64) {
     move |t: f64, rf: [f64; 3]| {
-        let m = cio.rotation_rows(t);
+        let m = covered_rows(&cio, t);
         let r_itrf = [
             m[0][0] * rf[0] + m[0][1] * rf[1] + m[0][2] * rf[2],
             m[1][0] * rf[0] + m[1][1] * rf[1] + m[1][2] * rf[2],
@@ -1329,7 +1381,7 @@ fn propagate_geopotential_itrf_dense(
         dy_rad,
     )
     .map_err(value_err)?;
-    let rotate = move |t: f64| cio.rotation_rows(t);
+    let rotate = move |t: f64| covered_rows(&cio, t);
     let sys = Plain(Newtonian(BodyOriented { inner: geo, rotate }));
     let y0 = [r0[0], r0[1], r0[2], v0[0], v0[1], v0[2]];
     let h0 = (t1 / 1000.0).abs().max(1.0);
@@ -1387,7 +1439,7 @@ fn propagate_j2_itrf_dense(
         dy_rad,
     )
     .map_err(value_err)?;
-    let rotate = move |t: f64| cio.rotation_rows(t);
+    let rotate = move |t: f64| covered_rows(&cio, t);
     let sys = Plain(Newtonian((
         PointMass { mu },
         BodyOriented {
@@ -1417,6 +1469,8 @@ fn propagate_j2_itrf_dense(
 /// residual as the true pole drifts; this interpolates `xp, yp, dUT1, dX, dY` linearly from a supplied
 /// series (`eop_t` seconds from the epoch), so the frame tracks the pole exactly as the reference does.
 /// `epoch_utc_ns` is the UTC epoch (ns since J2000, leap-second-naive); `tt_minus_utc_s` = ΔAT + 32.184.
+/// Raises `ValueError` for series of unequal length or with a value that is not finite, for `eop_t`
+/// out of order, and for an arc that moves the epoch outside the range an epoch holds.
 #[pyfunction]
 #[pyo3(signature = (
     r0, v0, t1, mu, j2, re, epoch_utc_ns, tt_minus_utc_s,
@@ -1460,8 +1514,25 @@ fn propagate_j2_itrf_eop_dense(
             "tt_minus_utc_s and every EOP value must be finite",
         ));
     }
+    // `lerp_at` binary-searches the times, so they are in order or it reads past them.
+    if eop_t.windows(2).any(|w| w[1] < w[0]) {
+        return Err(PyValueError::new_err("eop_t must be non-decreasing"));
+    }
     let epoch_utc_tt = epoch_in::<Tt>(epoch_utc_ns, "epoch_utc_ns").map_err(value_err)?;
     let epoch_utc_ut1 = epoch_in::<Ut1>(epoch_utc_ns, "epoch_utc_ns").map_err(value_err)?;
+    // The closure moves TT by `t + tt_minus_utc_s` and UT1 by `t + dUT1(t)`, `t` in `[0, t1]` and
+    // `dUT1(t)` between the series' least and greatest value; every such move must stay in range.
+    let (t_lo, t_hi) = (t1.min(0.0), t1.max(0.0));
+    let dut1_lo = eop_dut1.iter().copied().fold(f64::INFINITY, f64::min);
+    let dut1_hi = eop_dut1.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    if !arc_in_range(epoch_utc_tt, t_lo + tt_minus_utc_s, t_hi + tt_minus_utc_s)
+        || !arc_in_range(epoch_utc_ut1, t_lo + dut1_lo, t_hi + dut1_hi)
+    {
+        return Err(PyValueError::new_err(format!(
+            "an arc of t1 = {t1} s from epoch_utc_ns = {epoch_utc_ns} ns, moved by tt_minus_utc_s \
+             and eop_dut1, leaves the range of an epoch, the calendar's i32 years"
+        )));
+    }
     let rotate = move |t: f64| {
         let xp = lerp_at(&eop_t, &eop_xp, t);
         let yp = lerp_at(&eop_t, &eop_yp, t);
@@ -1560,8 +1631,8 @@ fn propagate_geopotential_tide_dense(
         .map_err(value_err)?,
     );
     let cio_tide = std::sync::Arc::clone(&cio);
-    let rotate = move |t: f64| cio.rotation_rows(t);
-    let rotate_tide = move |t: f64| cio_tide.rotation_rows(t);
+    let rotate = move |t: f64| covered_rows(&cio, t);
+    let rotate_tide = move |t: f64| covered_rows(&cio_tide, t);
     let tide = SolidEarthTide {
         mu_earth: spacelab_propagation::geopotential_coeffs::MODEL_GM,
         re_earth: spacelab_propagation::geopotential_coeffs::MODEL_RE,
@@ -6438,14 +6509,18 @@ fn utc_to_tt(py: Python<'_>, utc: Vec<UtcLabel>) -> PyResult<Vec<i128>> {
 }
 
 /// UTC labels to TDB at the geocentre, integer nanoseconds since J2000: `utc_to_tt`, then the
-/// Fairhead–Bretagnon series. Raises as `utc_to_tai`.
+/// Fairhead–Bretagnon series. Raises as `utc_to_tai`, and `ValueError` for a label whose TT falls
+/// past 2200: the series is stated for the years 1600 to 2200 (IERS Conventions 2010, §10.1).
 #[pyfunction]
 fn utc_to_tdb(py: Python<'_>, utc: Vec<UtcLabel>) -> PyResult<Vec<i128>> {
     utc_batch(
         py,
         &utc,
         |u| spacelab_fa::utc_to_tdb(u).map(Epoch::ns_since_j2000),
-        |_, message| LeapSecondError::new_err(message),
+        |e, message| match e {
+            spacelab_fa::LeapError::OutsideTdbSeries => PyValueError::new_err(message),
+            _ => LeapSecondError::new_err(message),
+        },
     )
 }
 
@@ -7750,6 +7825,58 @@ mod tests {
     /// WGS-84 semi-minor axis, metres — `a(1 − f)` with `f = 1/298.257223563`, to the precision the
     /// defining constants give.
     const WGS84_B: f64 = 6_356_752.314_245_179;
+
+    /// `[lo, hi]` and a day either side must fit the epoch range: two days inside is answered, half
+    /// a day inside is refused, at either end.
+    #[test]
+    fn an_arc_is_in_range_up_to_a_day_from_either_end() {
+        const DAY: f64 = 86_400.0;
+        let at = Epoch::<Tt>::from_ns_since_j2000_i64(0);
+        let (lo, hi) = epoch_range_seconds();
+        assert!(arc_in_range(at, 0.0, hi - 2.0 * DAY));
+        assert!(!arc_in_range(at, 0.0, hi - DAY / 2.0));
+        assert!(arc_in_range(at, lo + 2.0 * DAY, 0.0));
+        assert!(!arc_in_range(at, lo + DAY / 2.0, 0.0));
+    }
+
+    /// A refused arc says which span and why; an epoch outside the range says what the epoch says.
+    #[test]
+    fn a_refused_arc_names_its_span_and_the_reason() {
+        let Err(grid) = cio_fast(0, 0, 1e17, 0.0, 0.0, 0.0, 0.0) else {
+            panic!("an arc of 1e17 s was gridded");
+        };
+        assert_eq!(
+            grid,
+            ArcRefused::Grid {
+                span: 1e17,
+                error: CioError::OutsideEpochRange
+            }
+        );
+        assert_eq!(
+            grid.to_string(),
+            format!(
+                "an arc of t1 = 100000000000000000 s: {}",
+                CioError::OutsideEpochRange
+            )
+        );
+        let Err(epoch @ ArcRefused::Epoch(inner)) =
+            cio_fast(i128::MAX, 0, 60.0, 0.0, 0.0, 0.0, 0.0)
+        else {
+            panic!("an epoch of i128::MAX ns was gridded or refused as a span");
+        };
+        assert_eq!(epoch.to_string(), inner.to_string());
+    }
+
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "the range ends are 7e16 s, 8 s an ulp, and the cases stand half a day off them"
+    )]
+    pub(crate) fn epoch_range_seconds() -> (f64, f64) {
+        (
+            Epoch::<Tt>::MIN.ns_since_j2000() as f64 / 1e9,
+            Epoch::<Tt>::MAX.ns_since_j2000() as f64 / 1e9,
+        )
+    }
 
     #[test]
     fn the_vector_conversion_keeps_its_component_order() {
@@ -9381,9 +9508,13 @@ mod tests {
         let (typed, geodetic) = (cio(), geodetic_over(cio()));
         let r = [4.1e6, 3.3e6, 3.8e6];
         for t in [0.0, 1_234.5, 3_600.0] {
-            let g =
-                earth_itrf_to_geodetic(typed.transform(t).position(Position::<Gcrf>::new(vec3(r))))
-                    .expect("the point is above the ellipsoid, so it has a geodetic position");
+            let g = earth_itrf_to_geodetic(
+                typed
+                    .transform(t)
+                    .unwrap()
+                    .position(Position::<Gcrf>::new(vec3(r))),
+            )
+            .expect("the point is above the ellipsoid, so it has a geodetic position");
             let (altitude_km, latitude_deg, longitude_deg) = geodetic(t, r);
             assert!(
                 (altitude_km - g.height.metres() / 1000.0).abs() < 1e-9
@@ -13373,6 +13504,76 @@ def one_row(x):
         });
     }
 
+    /// The EOP-series propagator checks the TT move `t + tt_minus_utc_s` and the UT1 move
+    /// `t + dUT1` up to a day from the epoch range, and `eop_t` for order, before it integrates.
+    /// Every case has `t1 <= 0`, which the integrator refuses before its first stage, so an arc the
+    /// entry lets through ends in that refusal instead of in an integration; the high end of `t1`
+    /// itself is `an_arc_is_in_range_up_to_a_day_from_either_end`'s, since an arc let through there
+    /// would be integrated. The range is not
+    /// symmetric about J2000, so `-(hi + 10 days)` is inside while `hi + 10 days` is not; that case
+    /// tells a sum from a difference.
+    #[test]
+    fn the_eop_series_propagator_checks_each_move_up_to_a_day_from_the_range() {
+        const DAY: f64 = 86_400.0;
+        let (lo, hi) = crate::tests::epoch_range_seconds();
+        assert!(lo < -(hi + 11.0 * DAY), "{lo} {hi}");
+        let run = |py: Python<'_>, t1: f64, tt_minus_utc: f64, eop_t: Vec<f64>, dut1: f64| {
+            let n = eop_t.len();
+            let Err(refused) = propagate_j2_itrf_eop_dense(
+                py,
+                [7_000e3, 0.0, 0.0],
+                [0.0, 7.546e3, 0.0],
+                t1,
+                MU_EARTH,
+                1.082_626_68e-3,
+                6_378_136.3,
+                0,
+                tt_minus_utc,
+                eop_t,
+                vec![0.0; n],
+                vec![0.0; n],
+                vec![dut1; n],
+                vec![0.0; n],
+                vec![0.0; n],
+                1e-9,
+            ) else {
+                panic!("t1 = {t1} s was propagated");
+            };
+            assert!(refused.is_instance_of::<PyValueError>(py), "{refused}");
+            refused.to_string()
+        };
+        Python::attach(|py| {
+            for (t1, tt_minus_utc, dut1, answered) in [
+                (0.0, 69.184, 0.3, true),
+                (lo + 2.0 * DAY, 0.0, 0.0, true),
+                (lo + DAY / 2.0, 0.0, 0.0, false),
+                (0.0, hi - 2.0 * DAY, 0.0, true),
+                (0.0, hi - DAY / 2.0, 0.0, false),
+                (0.0, lo + DAY / 2.0, 0.0, false),
+                (0.0, -(hi + 10.0 * DAY), 0.0, true),
+                (0.0, 0.0, hi - 2.0 * DAY, true),
+                (0.0, 0.0, hi - DAY / 2.0, false),
+                (0.0, 0.0, lo + DAY / 2.0, false),
+                (0.0, 0.0, -(hi + 10.0 * DAY), true),
+            ] {
+                let message = run(py, t1, tt_minus_utc, vec![0.0, 600.0], dut1);
+                let wanted = if answered {
+                    "dense propagation failed"
+                } else {
+                    "leaves the range of an epoch"
+                };
+                assert!(
+                    message.contains(wanted),
+                    "t1 {t1}, TT - UTC {tt_minus_utc}, dUT1 {dut1}: {message}"
+                );
+            }
+            let repeated = run(py, 0.0, 69.184, vec![0.0, 0.0, 600.0], 0.3);
+            assert!(repeated.contains("dense propagation failed"), "{repeated}");
+            let reversed = run(py, 0.0, 69.184, vec![600.0, 0.0], 0.3);
+            assert!(reversed.contains("must be non-decreasing"), "{reversed}");
+        });
+    }
+
     /// TT − UTC and the dUT1 column go into the epoch of every stage, where a NaN once rounded to
     /// zero seconds: an orbit on the wrong time scale instead of a refusal.
     #[test]
@@ -13424,7 +13625,9 @@ def one_row(x):
 
         let cio = cio_fast(epoch_tt, epoch_ut1, t1, xp, yp, dx, dy).unwrap();
         let geodetic = move |t: f64, rf: [f64; 3]| match earth_itrf_to_geodetic(
-            cio.transform(t).position(Position::<Gcrf>::new(vec3(rf))),
+            cio.transform(t)
+                .unwrap()
+                .position(Position::<Gcrf>::new(vec3(rf))),
         ) {
             Ok(g) => (
                 g.height.metres() / 1000.0,
@@ -13506,7 +13709,9 @@ def one_row(x):
 
         let cio = cio_fast(epoch_tt, epoch_ut1, t1, xp, yp, dx, dy).unwrap();
         let geodetic = move |t: f64, rf: [f64; 3]| match earth_itrf_to_geodetic(
-            cio.transform(t).position(Position::<Gcrf>::new(vec3(rf))),
+            cio.transform(t)
+                .unwrap()
+                .position(Position::<Gcrf>::new(vec3(rf))),
         ) {
             Ok(g) => (
                 g.height.metres() / 1000.0,
@@ -13716,7 +13921,9 @@ def one_row(x):
 
         let cio = cio_fast(epoch_tt, epoch_ut1, t1, xp, yp, dx, dy).unwrap();
         let geodetic = move |t: f64, rf: [f64; 3]| match earth_itrf_to_geodetic(
-            cio.transform(t).position(Position::<Gcrf>::new(vec3(rf))),
+            cio.transform(t)
+                .unwrap()
+                .position(Position::<Gcrf>::new(vec3(rf))),
         ) {
             Ok(g) => (
                 g.height.metres() / 1000.0,
@@ -13855,7 +14062,7 @@ def one_row(x):
             moon: AnalyticMoon {
                 epoch_j2000_seconds: epoch_j2000,
             },
-            rotate: move |t: f64| cio_tide.rotation_rows(t),
+            rotate: move |t: f64| cio_tide.rotation_rows(t).unwrap(),
             step2: move |t: f64| {
                 let dt_ns = (t * 1e9).round() as i128;
                 let tt = Epoch::<Tt>::from_ns_since_j2000(epoch_tt + dt_ns).unwrap();
@@ -13884,7 +14091,7 @@ def one_row(x):
         let sys = Plain(Newtonian((
             BodyOriented {
                 inner: geo,
-                rotate: move |t: f64| cio.rotation_rows(t),
+                rotate: move |t: f64| cio.rotation_rows(t).unwrap(),
             },
             tide,
         )));

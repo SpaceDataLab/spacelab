@@ -61,6 +61,7 @@ fn leap_kind(e: LeapError) -> &'static str {
         LeapError::BeforeIntegerSecondEra => "before-1972",
         LeapError::SpuriousLeapSecond => "spurious-leap-second",
         LeapError::OutsideCalendar => "outside-calendar",
+        LeapError::OutsideTdbSeries => "outside-tdb-series",
     }
 }
 
@@ -213,7 +214,8 @@ fn reference() -> String {
          #   status <first> <last step> <TAI-UTC from it> <list updated> <list expires> \
          <continuous UTC from>, each date year month day\n\
          #   span   <source> <first MJD> <last MJD>\n\
-         #   utc    <year month day hour minute second> <TAI> <TT> <TDB> | refused <kind>\n\
+         #   utc    <year month day hour minute second> <TAI> <TT> \
+         <TDB, or the kind of its refusal> | refused <kind>\n\
          #   tai    <TAI, inside int64> <year month day hour minute second> | refused <kind>\n\
          #   eop    <source> <MJD, UTC> <xp yp rad> <dUT1 LOD s> <dX dY rad> <final|predicted> \
          <sigma xp yp rad> <sigma dUT1 s> | refused <kind>\n\
@@ -247,12 +249,13 @@ fn reference() -> String {
         let result = calendar(l).map_err(|_| "calendar").and_then(|utc| {
             let tai = utc_to_tai(utc).map_err(leap_kind)?;
             let tt = utc_to_tt(utc).map_err(leap_kind)?;
-            let tdb = utc_to_tdb(utc).map_err(leap_kind)?;
-            Ok((
-                tai.ns_since_j2000(),
-                tt.ns_since_j2000(),
-                tdb.ns_since_j2000(),
-            ))
+            // TT past 2200 has no TDB while TAI and TT still answer: the TDB column then holds the
+            // refusal's kind in place of the epoch.
+            let tdb = utc_to_tdb(utc).map_or_else(
+                |e| leap_kind(e).to_owned(),
+                |tdb| tdb.ns_since_j2000().to_string(),
+            );
+            Ok((tai.ns_since_j2000(), tt.ns_since_j2000(), tdb))
         });
         match result {
             Ok((tai, tt, tdb)) => {

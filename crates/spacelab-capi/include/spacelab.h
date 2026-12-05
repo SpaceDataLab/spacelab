@@ -266,9 +266,11 @@ typedef struct {
  * exactly; TDB = TT + the Fairhead & Bretagnon series at the geocentre, which stays inside 1.7 ms.
  *
  * SL_ERR_DOMAIN, with nothing written, for a label before 1972-01-01 (TAI - UTC was fractional then
- * and is not modelled), for 23:59:60 on a day that had no leap second, and for an epoch an int64_t
- * cannot hold, from April 2292 on. The message names the first label refused. Every pointer must be
- * valid; `n` may be zero, and then nothing is written.
+ * and is not modelled), for 23:59:60 on a day that had no leap second, for an epoch an int64_t
+ * cannot hold, from April 2292 on, and, in sl_utc_to_tdb, for a label whose TT falls past 2200: the
+ * series is stated for the years 1600 to 2200 (IERS Conventions 2010, section 10.1) and is not read
+ * outside them. The message names the first label refused. Every pointer must be valid; `n` may
+ * be zero, and then nothing is written.
  */
 sl_status sl_utc_to_tai(const sl_utc_datetime *utc, size_t n, int64_t *out);
 sl_status sl_utc_to_tt(const sl_utc_datetime *utc, size_t n, int64_t *out);
@@ -629,6 +631,10 @@ sl_status sl_ephemeris_drag(const sl_state *in, double t1_seconds, uint32_t degr
  * propagators use is independent of LOD, which only scales the angular velocity they discard. A
  * field the library reads and ignores is worse than no field, because a caller who fills it in
  * believes something is happening. (The Python bridge does take one, and drops it.)
+ *
+ * An entry point that takes one answers SL_ERR_INVALID_ARGUMENT for a double field that is not
+ * finite, and SL_ERR_DOMAIN for an arc whose interpolation grid would carry an epoch outside the
+ * calendar's int32 years or cannot be allocated.
  */
 typedef struct sl_eop {
     int64_t epoch_tt_ns;  /* the arc's start on TT, nanoseconds since J2000 */
@@ -730,7 +736,8 @@ typedef struct sl_eop_sample {
  * EOP at every stage, which is what a multi-day arc needs. The series must be strictly increasing
  * in `t_seconds` and hold at least two rows, and every field of every row must be finite, as must
  * `tt_minus_utc_s`; a query outside it saturates at the nearest end rather than extrapolating a
- * quantity that is measured and not modelled.
+ * quantity that is measured and not modelled. An arc that `tt_minus_utc_s` or a `dut1_seconds`
+ * would carry within a day of either end of the calendar's int32 years answers SL_ERR_DOMAIN.
  */
 sl_status sl_ephemeris_j2_itrf_series(const sl_state *in, double t1_seconds, double mu, double j2,
                                       double earth_radius_m, int64_t epoch_utc_ns,

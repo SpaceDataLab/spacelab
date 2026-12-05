@@ -16,6 +16,14 @@
 //! that is slow: it is wrong without saying so. Outside the grid the four scalars are re-evaluated
 //! from the series, so every query is correct and only the uncovered ones are slow.
 //!
+//! **Input it cannot answer is refused, by a [`CioError`].** A span, a query time or an
+//! Earth-orientation value that is not finite, and a grid or query that moves either epoch past the
+//! range an [`Epoch`] holds (the calendar's `i32` years), have no rotation; the constructor and the
+//! queries return the error rather than panic or carry a NaN input through. A query inside the grid
+//! ([`CioInterpolator::covers`]) is always answered: the constructor has checked both of its ends.
+//! The CIP series has a narrower domain of its own, which it does not yet refuse: between 15 000
+//! and 20 000 years from J2000 its `X` passes 1 and the exact chain, and so this one, turns NaN.
+//!
 //! Polar motion `(xp, yp)`, the CIP offsets `(dx, dy)` and the length-of-day are held fixed over the
 //! span — that is the approximation this type does make, and it is the one that decides the answer
 //! (up to decimetres over a six-hour arc), not the interpolation. For a time-varying-EOP or
@@ -62,20 +70,45 @@ const STENCIL: usize = 8;
 /// spacing resolves it far below the f64 floor.
 const GRID_DT: f64 = 600.0;
 
+/// Why a [`CioInterpolator`] was not built, or a query not answered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CioError {
+    /// The span, a query time or an Earth-orientation value is NaN or infinite.
+    NotFinite,
+    /// The grid, or a query the grid does not reach, moves the arc's TT or UT1 epoch outside the
+    /// range an [`Epoch`] holds, the calendar's `i32` years.
+    OutsideEpochRange,
+    /// The grid's nodes, one per 600 s of the span, cannot be allocated.
+    GridTooLarge,
+}
+
+impl core::fmt::Display for CioError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(match self {
+            Self::NotFinite => "a span, query time or Earth-orientation value is not finite",
+            Self::OutsideEpochRange => {
+                "the arc moves its epoch outside the range an Epoch holds, the calendar's i32 years"
+            }
+            Self::GridTooLarge => "the interpolation grid over this span cannot be allocated",
+        })
+    }
+}
+
+impl core::error::Error for CioError {}
+
 /// `epoch` moved by `t` seconds, to the nearest nanosecond.
 ///
-/// # Panics
+/// # Errors
 ///
-/// If `t` is not finite or carries `epoch` outside the range an [`Epoch`] holds, the calendar's
-/// `i32` years: the documented panic of [`CioInterpolator`]'s constructor and queries.
-#[expect(
-    clippy::expect_used,
-    reason = "a propagation time is finite and spans years, not 10^9 of them"
-)]
-fn moved<S: TimeScale>(epoch: Epoch<S>, t: f64) -> Epoch<S> {
+/// [`CioError::NotFinite`] for a `t` that is not finite, [`CioError::OutsideEpochRange`] for one
+/// that carries `epoch` outside the range an [`Epoch`] holds.
+fn moved<S: TimeScale>(epoch: Epoch<S>, t: f64) -> Result<Epoch<S>, CioError> {
+    if !t.is_finite() {
+        return Err(CioError::NotFinite);
+    }
     epoch
         .checked_add_seconds(t)
-        .expect("a propagation time keeps the epoch inside its range")
+        .ok_or(CioError::OutsideEpochRange)
 }
 
 /// The four slow, TT-driven scalars of the CIO chain at one grid node.
@@ -99,7 +132,7 @@ struct Node {
 /// let tt = Epoch::<Tt>::from_ns_since_j2000_i64(788_400_000_000_000_000);
 /// let ut1 = Epoch::<Ut1>::from_ns_since_j2000(788_400_000_000_000_000 - 69_000_000_000).unwrap();
 /// let zero = Angle::from_radians(0.0);
-/// let fast = CioInterpolator::new(ut1, tt, 3_600.0, zero, zero, zero, zero, 0.0);
+/// let fast = CioInterpolator::new(ut1, tt, 3_600.0, zero, zero, zero, zero, 0.0).unwrap();
 /// // Off the 600 s nodes the truncation error is 1e-21 m at LEO (derivations/cio_interpolation.mac),
 /// // so the interpolant meets the exact chain at the f64 floor: an ulp or two of each unit entry.
 /// let dt = 1_234_500_000_000; // 1234.5 s, in nanoseconds
@@ -109,10 +142,12 @@ struct Node {
 ///     zero, zero, zero, zero, 0.0,
 /// );
 /// let rows = exact.rotation.matrix().rows;
-/// for (a, b) in fast.rotation_rows(1_234.5).iter().flatten().zip(rows.iter().flatten()) {
+/// for (a, b) in fast.rotation_rows(1_234.5).unwrap().iter().flatten().zip(rows.iter().flatten()) {
 ///     assert!((a - b).abs() < 1e-15);
 /// }
 /// assert!(fast.covers(1_234.5));
+/// // A query that is not a time is refused, not answered with NaN.
+/// assert_eq!(fast.rotation_rows(f64::NAN), Err(spacelab_frames::CioError::NotFinite));
 /// ```
 pub struct CioInterpolator {
     nodes: Vec<Node>,
@@ -134,11 +169,12 @@ impl CioInterpolator {
     /// motion, `dx`/`dy` the celestial-pole offsets, `lod_seconds` the length-of-day excess — all held
     /// fixed over the span.
     ///
-    /// # Panics
+    /// # Errors
     ///
-    /// If `span` is not finite, or the span and its margin carry `epoch_tt` outside the range an
-    /// [`Epoch`] holds; so do the queries below for such a `t`.
-    #[must_use]
+    /// [`CioError::NotFinite`] if `span` or any of the five Earth-orientation values is not finite;
+    /// [`CioError::OutsideEpochRange`] if the grid, the span and a stencil of margin at each end,
+    /// carries `epoch_tt` or `epoch_ut1` outside the range an [`Epoch`] holds;
+    /// [`CioError::GridTooLarge`] if its nodes cannot be allocated.
     #[allow(clippy::too_many_arguments)] // two epochs, the span, and the five fixed EOP scalars
     pub fn new(
         epoch_ut1: Epoch<Ut1>,
@@ -149,22 +185,42 @@ impl CioInterpolator {
         dx: Angle,
         dy: Angle,
         lod_seconds: f64,
-    ) -> Self {
+    ) -> Result<Self, CioError> {
+        let eop = [
+            xp.radians(),
+            yp.radians(),
+            dx.radians(),
+            dy.radians(),
+            lod_seconds,
+        ];
+        if !span.is_finite() || !eop.iter().all(|v| v.is_finite()) {
+            return Err(CioError::NotFinite);
+        }
         // Cover the arc plus a full stencil of margin at each end, so no query ever extrapolates.
         let margin = STENCIL as f64 * GRID_DT;
         let t_start = span.min(0.0) - margin;
-        let reach = span.abs() + 2.0 * margin;
-        let count = (reach / GRID_DT).ceil() as usize + 1;
-        let mut nodes = Vec::with_capacity(count);
+        let steps = ((span.abs() + 2.0 * margin) / GRID_DT).ceil();
+        // Both ends of the grid on both scales, before the node count is cast or allocated: inside
+        // them every node and every covered query moves its epoch by less, so stays in range.
+        for t in [t_start, t_start + steps * GRID_DT] {
+            moved(epoch_tt, t).map_err(|_| CioError::OutsideEpochRange)?;
+            moved(epoch_ut1, t).map_err(|_| CioError::OutsideEpochRange)?;
+        }
+        // Both ends are inside the range, so `steps` is below 2.3e14: the cast is exact.
+        let count = steps as usize + 1;
+        let mut nodes = Vec::new();
+        nodes
+            .try_reserve_exact(count)
+            .map_err(|_| CioError::GridTooLarge)?;
         for i in 0..count {
             let ti = t_start + i as f64 * GRID_DT;
-            let tt = moved(epoch_tt, ti);
+            let tt = moved(epoch_tt, ti)?;
             let (x, y) = cip_xy(tt);
             let s = cio_locator_s(tt, x, y);
             let sp = tio_locator(tt).radians();
             nodes.push(Node { x, y, s, sp });
         }
-        Self {
+        Ok(Self {
             nodes,
             t_start,
             epoch_ut1,
@@ -174,35 +230,48 @@ impl CioInterpolator {
             dx,
             dy,
             lod_seconds,
-        }
+        })
     }
 
     /// The GCRF→ITRF rotation at propagation time `t` seconds.
-    #[must_use]
-    pub fn rotation(&self, t: f64) -> Rotation<Gcrf, Itrf> {
-        let node = self.interpolate(t);
-        let ut1 = moved(self.epoch_ut1, t);
+    ///
+    /// # Errors
+    ///
+    /// [`CioError::NotFinite`] for a `t` that is not finite; [`CioError::OutsideEpochRange`] for a
+    /// `t` the grid does not reach that carries either epoch outside the range an [`Epoch`] holds.
+    /// A `t` the grid covers is always answered.
+    pub fn rotation(&self, t: f64) -> Result<Rotation<Gcrf, Itrf>, CioError> {
+        let node = self.interpolate(t)?;
+        let ut1 = moved(self.epoch_ut1, t)?;
         let q = gcrf_to_cirs(
             node.x + self.dx.radians(),
             node.y + self.dy.radians(),
             node.s,
         );
-        tirs_to_itrf(self.xp, self.yp, Angle::from_radians(node.sp)) * cirs_to_tirs(era(ut1)) * q
+        Ok(tirs_to_itrf(self.xp, self.yp, Angle::from_radians(node.sp))
+            * cirs_to_tirs(era(ut1))
+            * q)
     }
 
     /// The GCRF→ITRF rotation as row-major matrix rows at propagation time `t` seconds — the form a
     /// force model's `BodyOriented` closure consumes, without the caller reaching through
     /// [`Rotation::matrix`].
-    #[must_use]
-    pub fn rotation_rows(&self, t: f64) -> [[f64; 3]; 3] {
-        self.rotation(t).matrix().rows
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::rotation`].
+    pub fn rotation_rows(&self, t: f64) -> Result<[[f64; 3]; 3], CioError> {
+        Ok(self.rotation(t)?.matrix().rows)
     }
 
     /// The full GCRF→ITRF transform (rotation and angular velocity) at propagation time `t` seconds.
-    #[must_use]
-    pub fn transform(&self, t: f64) -> Transform<Gcrf, Itrf> {
-        let node = self.interpolate(t);
-        let ut1 = moved(self.epoch_ut1, t);
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::rotation`].
+    pub fn transform(&self, t: f64) -> Result<Transform<Gcrf, Itrf>, CioError> {
+        let node = self.interpolate(t)?;
+        let ut1 = moved(self.epoch_ut1, t)?;
         let q = gcrf_to_cirs(
             node.x + self.dx.radians(),
             node.y + self.dy.radians(),
@@ -213,7 +282,7 @@ impl CioInterpolator {
             * q;
         let rate = EARTH_ROTATION_RATE * (1.0 - self.lod_seconds / 86_400.0);
         let omega = q.inverse().matrix() * Vec3::new(0.0, 0.0, rate);
-        Transform::new(rotation, omega)
+        Ok(Transform::new(rotation, omega))
     }
 
     /// Whether propagation time `t` falls inside the precomputed grid.
@@ -235,15 +304,15 @@ impl CioInterpolator {
     }
 
     /// The four scalars evaluated from the series, for a query the grid does not reach.
-    fn exact_node(&self, t: f64) -> Node {
-        let tt = moved(self.epoch_tt, t);
+    fn exact_node(&self, t: f64) -> Result<Node, CioError> {
+        let tt = moved(self.epoch_tt, t)?;
         let (x, y) = cip_xy(tt);
-        Node {
+        Ok(Node {
             x,
             y,
             s: cio_locator_s(tt, x, y),
             sp: tio_locator(tt).radians(),
-        }
+        })
     }
 
     /// Degree-`(STENCIL−1)` Lagrange interpolation of the four scalars at propagation time `t`.
@@ -251,7 +320,7 @@ impl CioInterpolator {
     /// Outside the grid the stencil would have to be clamped and the polynomial evaluated beyond its
     /// nodes; a degree-7 extrapolation leaves the truth quickly and quietly. Those queries take the
     /// series instead, so this function interpolates or it is exact — it never extrapolates.
-    fn interpolate(&self, t: f64) -> Node {
+    fn interpolate(&self, t: f64) -> Result<Node, CioError> {
         let Some(u) = self.node_index(t) else {
             return self.exact_node(t);
         };
@@ -281,7 +350,7 @@ impl CioInterpolator {
             s += l * n.s;
             sp += l * n.sp;
         }
-        Node { x, y, s, sp }
+        Ok(Node { x, y, s, sp })
     }
 }
 
@@ -291,7 +360,19 @@ mod tests {
 
     use super::*;
     use crate::gcrf_to_itrf;
+    use proptest::prelude::*;
     use spacelab_testkit::nan_max;
+
+    const ZERO: Angle = Angle::from_radians(0.0);
+
+    /// An interpolator over `span` seconds from TT `tt_ns`, with UT1 69 s behind it.
+    fn built(tt_ns: i128, span: f64) -> Result<CioInterpolator, CioError> {
+        let (tt, ut1) = (
+            Epoch::<Tt>::from_ns_since_j2000(tt_ns).unwrap(),
+            Epoch::<Ut1>::from_ns_since_j2000(tt_ns - 69_000_000_000).unwrap(),
+        );
+        CioInterpolator::new(ut1, tt, span, ZERO, ZERO, ZERO, ZERO, 0.0)
+    }
 
     #[test]
     fn cio_interpolation_matches_the_exact_transform() {
@@ -304,7 +385,7 @@ mod tests {
         let zero = Angle::from_radians(0.0);
         let span = 6.0 * 3600.0; // 6-hour arc
 
-        let cio = CioInterpolator::new(epoch_ut1, epoch_tt, span, xp, yp, zero, zero, 0.0);
+        let cio = CioInterpolator::new(epoch_ut1, epoch_tt, span, xp, yp, zero, zero, 0.0).unwrap();
         // A LEO position to turn a rotation-matrix difference into metres.
         let r = Vec3::new(6_800e3, 1_200e3, 900e3);
 
@@ -323,7 +404,7 @@ mod tests {
                 .rotation
                 .matrix()
                 * r;
-            let interp = cio.rotation(t).matrix() * r;
+            let interp = cio.rotation(t).unwrap().matrix() * r;
             worst = nan_max(worst, (exact - interp).norm());
         }
         // Interpolation error is far below a micron at LEO — the CIP is polynomial-smooth on this arc.
@@ -350,7 +431,7 @@ mod tests {
         let zero = Angle::from_radians(0.0);
         let span = 6.0 * 3600.0;
 
-        let cio = CioInterpolator::new(epoch_ut1, epoch_tt, span, xp, yp, zero, zero, 0.0);
+        let cio = CioInterpolator::new(epoch_ut1, epoch_tt, span, xp, yp, zero, zero, 0.0).unwrap();
         let r = Vec3::new(6_800e3, 1_200e3, 900e3);
 
         assert!(cio.covers(0.0) && cio.covers(span), "the arc is covered");
@@ -372,7 +453,10 @@ mod tests {
                 .rotation
                 .matrix()
                 * r;
-            worst = nan_max(worst, (exact - cio.rotation(t).matrix() * r).norm());
+            worst = nan_max(
+                worst,
+                (exact - cio.rotation(t).unwrap().matrix() * r).norm(),
+            );
         }
         // Not "close to" the exact chain: the same arithmetic, so nanometres at LEO at worst.
         assert!(
@@ -391,16 +475,16 @@ mod tests {
         let yp = Angle::from_arcseconds(0.35);
         let zero = Angle::from_radians(0.0);
         let span = 6.0 * 3600.0;
-        let cio = CioInterpolator::new(epoch_ut1, epoch_tt, span, xp, yp, zero, zero, 0.0);
+        let cio = CioInterpolator::new(epoch_ut1, epoch_tt, span, xp, yp, zero, zero, 0.0).unwrap();
 
         let t = span * 0.37;
         // rotation_rows is exactly rotation().matrix().rows.
-        let rows = cio.rotation_rows(t);
-        assert_eq!(rows, cio.rotation(t).matrix().rows);
+        let rows = cio.rotation_rows(t).unwrap();
+        assert_eq!(rows, cio.rotation(t).unwrap().matrix().rows);
 
         // transform() carries the same rotation, and |omega| is the Earth rotation rate: a pure
         // rotation of (0, 0, rate), with lod = 0 here.
-        let tf = cio.transform(t);
+        let tf = cio.transform(t).unwrap();
         assert_eq!(tf.rotation.matrix().rows, rows);
         assert!((tf.omega.norm() - EARTH_ROTATION_RATE).abs() <= 1e-12 * EARTH_ROTATION_RATE);
 
@@ -439,7 +523,7 @@ mod tests {
         let span = 6.0 * 3600.0;
         let r = Vec3::new(6_800e3, 1_200e3, 900e3);
 
-        let cio = CioInterpolator::new(epoch_ut1, epoch_tt, span, xp, yp, dx, dy, 0.0);
+        let cio = CioInterpolator::new(epoch_ut1, epoch_tt, span, xp, yp, dx, dy, 0.0).unwrap();
         let mut worst = 0.0_f64;
         let mut offsets_are_worth = 0.0_f64;
         for k in 0..=48 {
@@ -454,10 +538,13 @@ mod tests {
                 * r;
             // `rotation` and `transform` each write the `X + dX`, `Y + dY` correction out for
             // themselves, so checking one leaves the other free to drift. Both, every sample.
-            worst = nan_max(worst, (exact - cio.rotation(t).matrix() * r).norm());
             worst = nan_max(
                 worst,
-                (exact - cio.transform(t).rotation.matrix() * r).norm(),
+                (exact - cio.rotation(t).unwrap().matrix() * r).norm(),
+            );
+            worst = nan_max(
+                worst,
+                (exact - cio.transform(t).unwrap().rotation.matrix() * r).norm(),
             );
             offsets_are_worth = nan_max(offsets_are_worth, (exact - zeroed).norm());
         }
@@ -486,7 +573,8 @@ mod tests {
             Epoch::<Ut1>::from_ns_since_j2000(788_400_000_000_000_000 - 69_000_000_000).unwrap();
         let zero = Angle::from_radians(0.0);
         let span = 6.0 * 3600.0;
-        let cio = CioInterpolator::new(epoch_ut1, epoch_tt, span, zero, zero, zero, zero, 0.0);
+        let cio =
+            CioInterpolator::new(epoch_ut1, epoch_tt, span, zero, zero, zero, zero, 0.0).unwrap();
 
         // The grid runs from `t_start` to the last node, both of which are a whole number of
         // `GRID_DT` steps from the construction span; nothing outside is covered.
@@ -526,7 +614,7 @@ mod tests {
                 .rotation
                 .matrix()
                 * r;
-            let gap = (exact - cio.rotation(t).matrix() * r).norm();
+            let gap = (exact - cio.rotation(t).unwrap().matrix() * r).norm();
             assert!(
                 gap == 0.0,
                 "node {i} at t = {t} is off the exact chain by {gap:.3e} m — the stencil that \
@@ -547,11 +635,12 @@ mod tests {
         let span = 6.0 * 3600.0;
 
         for lod in [0.0, 0.0018, -0.0005, 0.0035] {
-            let cio = CioInterpolator::new(epoch_ut1, epoch_tt, span, zero, zero, zero, zero, lod);
+            let cio = CioInterpolator::new(epoch_ut1, epoch_tt, span, zero, zero, zero, zero, lod)
+                .unwrap();
             let scalar = gcrf_to_itrf(epoch_ut1, epoch_tt, zero, zero, zero, zero, lod)
                 .omega
                 .norm();
-            let interpolated = cio.transform(span * 0.37).omega.norm();
+            let interpolated = cio.transform(span * 0.37).unwrap().omega.norm();
             assert!(
                 (interpolated - scalar).abs() < 1e-20,
                 "LOD {lod} s: interpolator |ω| = {interpolated:.20e}, scalar = {scalar:.20e}"
@@ -562,6 +651,138 @@ mod tests {
                     EARTH_ROTATION_RATE - interpolated > 0.5e-12,
                     "a positive LOD must slow the interpolated rate"
                 );
+            }
+        }
+    }
+
+    /// Each input the constructor cannot build from is refused by its kind (rule 23): a span or
+    /// any of the five Earth-orientation values that is not finite, a span that leaves the range,
+    /// and a grid too large to allocate — 1.3e17 s, the whole range, is 2.3e14 nodes or 7 PB.
+    #[test]
+    fn the_constructor_refuses_what_it_cannot_build_by_kind() {
+        let (tt, ut1) = (Epoch::<Tt>::J2000, Epoch::<Ut1>::J2000);
+        let a = Angle::from_radians;
+        for span in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert_eq!(
+                built(0, span).err(),
+                Some(CioError::NotFinite),
+                "span {span}"
+            );
+        }
+        for bad in [f64::NAN, f64::INFINITY] {
+            for eop in [
+                (a(bad), ZERO, ZERO, ZERO, 0.0),
+                (ZERO, a(bad), ZERO, ZERO, 0.0),
+                (ZERO, ZERO, a(bad), ZERO, 0.0),
+                (ZERO, ZERO, ZERO, a(bad), 0.0),
+                (ZERO, ZERO, ZERO, ZERO, bad),
+            ] {
+                let got = CioInterpolator::new(ut1, tt, 60.0, eop.0, eop.1, eop.2, eop.3, eop.4);
+                assert_eq!(got.err(), Some(CioError::NotFinite), "{eop:?}");
+            }
+        }
+        for span in [1e300, -1e300, 1.4e17, -1.4e17] {
+            assert_eq!(
+                built(0, span).err(),
+                Some(CioError::OutsideEpochRange),
+                "span {span}"
+            );
+        }
+        let first = Epoch::<Tt>::MIN.ns_since_j2000() + 69_000_000_000 + 10_000_000_000_000;
+        let whole = 1.3e17;
+        assert_eq!(built(first, whole).err(), Some(CioError::GridTooLarge));
+    }
+
+    /// The constructor's range check sits on the grid's last node, on each scale, to the
+    /// nanosecond: an arc of 3600 s has its last node 8400 s past the epoch (a stencil of margin,
+    /// rounded up to a whole 600 s step). One nanosecond later is refused, and a query past that
+    /// node is refused while every query the grid covers is answered.
+    #[test]
+    fn the_range_check_is_the_last_node_on_each_scale() {
+        let last_tt = Epoch::<Tt>::MAX.ns_since_j2000() - 8_400_000_000_000;
+        let cio = built(last_tt, 3_600.0).unwrap();
+        assert!(cio.covers(8_400.0) && !cio.covers(8_400.001));
+        assert!(cio.rotation(8_400.0).is_ok());
+        assert_eq!(
+            cio.rotation(8_400.001).err(),
+            Some(CioError::OutsideEpochRange)
+        );
+        assert_eq!(
+            built(last_tt + 1, 3_600.0).err(),
+            Some(CioError::OutsideEpochRange)
+        );
+
+        // UT1 sits below TT, so its end is the one the grid reaches first going back.
+        let first_ut1 = Epoch::<Ut1>::MIN.ns_since_j2000() + 4_800_000_000_000;
+        let tt_ns = first_ut1 + 69_000_000_000;
+        assert!(built(tt_ns, 3_600.0).is_ok());
+        assert_eq!(
+            built(tt_ns - 1, 3_600.0).err(),
+            Some(CioError::OutsideEpochRange)
+        );
+    }
+
+    /// A query that is not a time is refused, through every query.
+    #[test]
+    fn a_query_that_is_not_finite_is_refused() {
+        let cio = built(788_400_000_000_000_000, 3_600.0).unwrap();
+        for t in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert_eq!(cio.rotation(t).err(), Some(CioError::NotFinite));
+            assert_eq!(cio.rotation_rows(t).err(), Some(CioError::NotFinite));
+            assert_eq!(cio.transform(t).err(), Some(CioError::NotFinite));
+        }
+        assert_eq!(
+            cio.transform(1e300).err(),
+            Some(CioError::OutsideEpochRange)
+        );
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(64))]
+
+        /// Any epoch on the range, at its middle or within a day of either end; a span small enough
+        /// to build in a test, or past the whole range, or not finite; any query time: nothing
+        /// panics, a refused query is refused by kind, and every query the grid covers is answered
+        /// (S2, rule 23). A span between 2e4 s and 1.4e17 s builds a grid of up to 2.3e14 nodes,
+        /// which is the cost the constructor exists to pay, not a test input.
+        ///
+        /// The answer is finite within 32 years of J2000. At the ends of the range it is not: the
+        /// IAU 2006/2000A CIP series itself, which the exact chain sums too, leaves `|X| < 1`
+        /// between 15 000 and 20 000 years out, and `gcrf_to_itrf` returns NaN there. That is the
+        /// series' own domain, not this type's.
+        #[test]
+        fn nothing_panics_and_a_covered_query_is_always_answered(
+            tt_ns in prop_oneof![
+                Just(Epoch::<Tt>::MIN.ns_since_j2000() + 69_000_000_000)
+                    .prop_flat_map(|lo| lo..lo + 86_400_000_000_000),
+                (-1_000_000_000_000_000_000_i128..1_000_000_000_000_000_000),
+                Just(Epoch::<Tt>::MAX.ns_since_j2000())
+                    .prop_flat_map(|hi| hi - 86_400_000_000_000..=hi),
+            ],
+            span in prop_oneof![
+                -2e4..2e4_f64,
+                (1.4e17..f64::MAX).prop_flat_map(|x| prop_oneof![Just(x), Just(-x)]),
+                Just(f64::NAN),
+                Just(f64::INFINITY),
+            ],
+            t in prop_oneof![any::<f64>(), -3e4..3e4_f64],
+        ) {
+            match built(tt_ns, span) {
+                Ok(cio) => {
+                    let got = cio.rotation_rows(t);
+                    let near_j2000 = tt_ns.abs() <= 1_000_000_000_000_000_000;
+                    if cio.covers(t) {
+                        let rows = got.unwrap();
+                        prop_assert!(!near_j2000 || rows.iter().flatten().all(|v| v.is_finite()));
+                    } else if !t.is_finite() {
+                        prop_assert_eq!(got, Err(CioError::NotFinite));
+                    } else if got.is_err() {
+                        prop_assert_eq!(got, Err(CioError::OutsideEpochRange));
+                    }
+                    prop_assert_eq!(cio.transform(t).is_ok(), cio.rotation(t).is_ok());
+                }
+                Err(e) if !span.is_finite() => prop_assert_eq!(e, CioError::NotFinite),
+                Err(e) => prop_assert_eq!(e, CioError::OutsideEpochRange),
             }
         }
     }

@@ -709,6 +709,23 @@ each. `kani::any()` makes an `Epoch` only inside the range, as the constructors 
 `spacelab_sgp4::Satellite` stores its epoch label when it is built, so `Satellite::epoch` needs no
 conversion.
 
+Ф34.M applied rule 23 to the three places Ф32.O left. The TDB−TT series is read only at TT in the
+years 1600 to 2200, the span over which IERS Conventions 2010 (TN36) §10.1 states the
+Fairhead–Bretagnon model's accuracy against TE405; outside it `tdb_minus_tt`, `tt_to_tdb` and
+`tdb_to_tt` answer `None`, and `utc_to_tdb` the new `LeapError::OutsideTdbSeries` (a `ValueError`
+in Python, `SL_ERR_DOMAIN` in C). `CioInterpolator::new` and its three queries return a
+`CioError` instead of panicking on a span, query time or Earth-orientation value that is not
+finite, on a grid or query that leaves the epoch range, and on a grid that cannot be allocated; a
+query the grid covers is always answered. The bridges check each arc at the entry, so the force
+closures they build, which cannot return an error, are only asked for times the entry checked.
+`bridge_time_reference.tsv` writes a TDB refused while TAI and TT are answered as the refusal's
+kind in the TDB column (2300-01-01 UTC). The property tests are
+`tdb::tests::any_epoch_is_answered_inside_the_span_and_refused_outside`,
+`tdb::tests::any_label_is_converted_or_refused_by_name`,
+`cio_fast::tests::nothing_panics_and_a_covered_query_is_always_answered` and
+`bindings.py::test_the_itrf_propagators_refuse_an_arc_rather_than_panic` (seven entry points, 160
+seeded draws each).
+
 | Proof | Domain | Property, besides no overflow and no NaN |
 |---|---|---|
 | `calendar::days_from_civil_is_total` | every `i32` year, month `1..=12`, day `1..=31` | — |
@@ -5047,11 +5064,11 @@ are deliberately **self-checking rather than golden**: a copied constant agrees 
 argument, so instead each one either feeds a solver the answer to its own question, asserts an
 invariant only the correct wiring satisfies, or injects a bias the routine must recover exactly.
 
-There is now a Rust-side rung under them as well — 122 `#[test]` in `lib.rs`, written to the same
-rule and measured by mutation rather than by coverage. 53 of them need an interpreter in the
+There is now a Rust-side rung under them as well — 125 `#[test]` in `lib.rs`, written to the same
+rule and measured by mutation rather than by coverage. 54 of them need an interpreter in the
 test process and are gated behind `test-interpreter`, which is what
 `cargo test -p spacelab-python --no-default-features --features test-interpreter` turns on; the other
-69 run in an ordinary `cargo test --workspace`. One of the 53 also needs `onnx`, because
+71 run in an ordinary `cargo test --workspace`. One of the 54 also needs `onnx`, because
 `cloud_mask` is only compiled with it. What they reach and what they cannot is `spacelab-python`'s
 entry in §8.
 

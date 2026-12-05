@@ -128,7 +128,8 @@ fn build_arc(sp3_text: &str, eop_text: &str, sat: SatId, span: f64) -> Arc {
         Angle::from_radians(0.0),
         Angle::from_radians(0.0),
         e.orientation.lod_seconds,
-    );
+    )
+    .expect("the arc is in range and its Earth orientation finite");
 
     // The first five samples in GCRF, and the epoch velocity from the fourth-order one-sided
     // difference. Any bound orbit near the satellite's own serves: what is measured is a difference
@@ -137,7 +138,9 @@ fn build_arc(sp3_text: &str, eop_text: &str, sat: SatId, span: f64) -> Arc {
     let mut p = [[0.0; 3]; 5];
     for k in 0..5 {
         let itrf = positions[k].expect("the first samples are present");
-        let m = cio.rotation_rows(epochs[k] - epochs[0]);
+        let m = cio
+            .rotation_rows(epochs[k] - epochs[0])
+            .expect("the arc covers its samples");
         for i in 0..3 {
             p[k][i] = m[0][i] * itrf[0] + m[1][i] * itrf[1] + m[2][i] * itrf[2];
         }
@@ -232,7 +235,7 @@ fn model<'a>(
     Model {
         gravity: BodyOriented {
             inner: geopotential,
-            rotate: |t: f64| arc.cio.rotation_rows(t),
+            rotate: |t: f64| arc.cio.rotation_rows(t).expect("the arc covers t"),
         },
         sun: ThirdBody {
             mu: MU_SUN,
@@ -254,7 +257,7 @@ fn model<'a>(
             scale: SCALE,
             max_degree: degree,
             admittance: &[],
-            rotate: |t: f64| arc.cio.rotation_rows(t),
+            rotate: |t: f64| arc.cio.rotation_rows(t).expect("the arc covers t"),
             delaunay_gmst: move |t: f64| {
                 let ut1 = Epoch::<Ut1>::from_ns_since_j2000(epoch_ut1 + (t * 1e9).round() as i128)
                     .expect("an epoch inside the range");

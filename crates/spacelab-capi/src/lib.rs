@@ -134,8 +134,8 @@ use spacelab_fa::{
     utc_to_tai as fa_utc_to_tai, utc_to_tdb as fa_utc_to_tdb, utc_to_tt as fa_utc_to_tt,
 };
 use spacelab_frames::{
-    CioInterpolator, Gcrf, Position, StateVector, Teme, gcrf_to_itrf as frames_gcrf_to_itrf,
-    teme_to_itrf as frames_teme_to_itrf,
+    CioError, CioInterpolator, Gcrf, Position, StateVector, Teme,
+    gcrf_to_itrf as frames_gcrf_to_itrf, teme_to_itrf as frames_teme_to_itrf,
 };
 use spacelab_geomagnetism::igrf::field_ecef as igrf_field_ecef;
 use spacelab_gnss::higher_order_iono::second_order_group_delay_geodetic as gnss_hoi2;
@@ -7672,20 +7672,63 @@ fn check_eop_series(who: &str, rows: &[SlEopSample]) -> Result<(), i32> {
     Ok(())
 }
 
-/// `epoch` moved by `t` seconds, for a force model's per-stage closure. A panic here reaches the
-/// caller as `SL_ERR_PANIC`; an `i64` epoch and an arc of years cannot raise it.
+/// `epoch` moved by `t` seconds, for a force model's per-stage closure.
+///
+/// The entry of each propagator that builds such a closure has checked that every `t` its closure
+/// can be asked for keeps the epoch in range: through [`cio_over`]'s grid, or through
+/// [`check_eop_arc`]. So the refusal below is not reachable from the caller's input.
 #[expect(
     clippy::expect_used,
-    reason = "a propagation time is finite and spans years, not 10^9 of them"
+    reason = "the propagator's entry checked every time this closure can be asked for"
 )]
 fn moved<S: TimeScale>(epoch: Epoch<S>, t: f64) -> Epoch<S> {
     epoch
         .checked_add_seconds(t)
-        .expect("a propagation time keeps the epoch inside its range")
+        .expect("the entry checked that the arc keeps the epoch inside its range")
 }
 
-/// The interpolated GCRF→ITRF provider one `sl_eop` describes, over `[0, span]`.
-fn cio_over(eop: SlEop, span: f64) -> CioInterpolator {
+/// What the arc of an EOP-series propagator has to be before its closure can move the epoch: TT
+/// moved by `t + tt_minus_utc_s` and UT1 by `t + dUT1(t)`, for `t` in `[0, t1]` and `dUT1(t)`
+/// between the series' least and greatest value, stay in the range an [`Epoch`] holds, with a day
+/// of margin for the rounding of the interpolated offset (a few ulp, 64 s at the range's 1.4e17 s).
+/// `SL_ERR_DOMAIN` otherwise. A safe helper for the reason `check_eop_series` gives.
+fn check_eop_arc(
+    who: &str,
+    epoch_utc_ns: i64,
+    t1_seconds: f64,
+    tt_minus_utc_s: f64,
+    rows: &[SlEopSample],
+) -> Result<(), i32> {
+    const DAY: f64 = 86_400.0;
+    let (t_lo, t_hi) = (t1_seconds.min(0.0), t1_seconds.max(0.0));
+    let dut1 = rows.iter().map(|r| r.dut1_seconds);
+    let dut1_lo = dut1.clone().fold(f64::INFINITY, f64::min);
+    let dut1_hi = dut1.fold(f64::NEG_INFINITY, f64::max);
+    // TT and UT1 hold the same range, so one epoch checks both moves.
+    let epoch = Epoch::<Tt>::from_ns_since_j2000_i64(epoch_utc_ns);
+    let inside = |lo: f64, hi: f64| {
+        epoch.checked_add_seconds(lo - DAY).is_some()
+            && epoch.checked_add_seconds(hi + DAY).is_some()
+    };
+    if inside(t_lo + tt_minus_utc_s, t_hi + tt_minus_utc_s)
+        && inside(t_lo + dut1_lo, t_hi + dut1_hi)
+    {
+        Ok(())
+    } else {
+        Err(fail(
+            SL_ERR_DOMAIN,
+            format!(
+                "{who}: an arc of t1_seconds = {t1_seconds} from epoch_utc_ns = {epoch_utc_ns}, \
+                 moved by tt_minus_utc_s and dut1_seconds, leaves the range of an epoch"
+            ),
+        ))
+    }
+}
+
+/// The interpolated GCRF→ITRF provider one `sl_eop` describes, over `[0, span]`, or the refusal
+/// that says why there is none: `SL_ERR_INVALID_ARGUMENT` for an Earth-orientation value that is
+/// not finite, `SL_ERR_DOMAIN` for an arc that leaves the range of an epoch or cannot be gridded.
+fn cio_over(who: &str, eop: SlEop, span: f64) -> Result<CioInterpolator, i32> {
     CioInterpolator::new(
         Epoch::<Ut1>::from_ns_since_j2000_i64(eop.epoch_ut1_ns),
         Epoch::<Tt>::from_ns_since_j2000_i64(eop.epoch_tt_ns),
@@ -7696,6 +7739,27 @@ fn cio_over(eop: SlEop, span: f64) -> CioInterpolator {
         Angle::from_radians(eop.dy_rad),
         0.0,
     )
+    .map_err(|e| {
+        let status = match e {
+            CioError::NotFinite => SL_ERR_INVALID_ARGUMENT,
+            CioError::OutsideEpochRange | CioError::GridTooLarge => SL_ERR_DOMAIN,
+        };
+        fail(status, format!("{who}: an arc of t1_seconds = {span}: {e}"))
+    })
+}
+
+/// The GCRF→ITRF rows at a propagation time, for a force model's per-stage closure.
+///
+/// The integrator only asks for times in `[0, t1]`: it refuses `t1 <= 0` before its first stage
+/// and clamps its last step to `t1`. [`cio_over`] covered that interval, and a covered time is
+/// always answered, so the refusal below is not reachable from the caller's input.
+#[expect(
+    clippy::expect_used,
+    reason = "a covered time is always answered; the integrator stays inside [0, t1]"
+)]
+fn covered_rows(cio: &CioInterpolator, t: f64) -> [[f64; 3]; 3] {
+    cio.rotation_rows(t)
+        .expect("the integrator stays inside [0, t1], which the grid covers")
 }
 
 /// The geodetic point the drag atmospheres read at time `t`: the inertial position rotated into the
@@ -7703,7 +7767,7 @@ fn cio_over(eop: SlEop, span: f64) -> CioInterpolator {
 /// atmosphere closures take. A safe helper for the reason `check_eop_series` gives.
 fn geodetic_over(cio: CioInterpolator) -> impl Fn(f64, [f64; 3]) -> (f64, f64, f64) {
     move |t: f64, rf: [f64; 3]| {
-        let m = cio.rotation_rows(t);
+        let m = covered_rows(&cio, t);
         let r_itrf = Vec3::new(
             m[0][0] * rf[0] + m[0][1] * rf[1] + m[0][2] * rf[2],
             m[1][0] * rf[0] + m[1][1] * rf[1] + m[1][2] * rf[2],
@@ -7909,7 +7973,10 @@ pub unsafe extern "C" fn sl_ephemeris_drag_nrlmsise00(
         }
         // SAFETY: checked non-null; the caller states all three are initialised.
         let (y0, eop, d) = unsafe { (to_six(*r#in), *eop, *drag) };
-        let geodetic = geodetic_over(cio_over(eop, t1_seconds));
+        let geodetic = match cio_over(WHO, eop, t1_seconds) {
+            Ok(cio) => geodetic_over(cio),
+            Err(status) => return status,
+        };
         let sys = Plain(Newtonian((
             PointMass { mu: d.mu },
             Drag {
@@ -8130,6 +8197,10 @@ unsafe fn sdtm_drag(
     (field, storm): (&Thermosphere<SDTM1_HARMONICS>, f64),
     out: *mut *mut SlEphemeris,
 ) -> i32 {
+    let geodetic = match cio_over(who, *eop, t1_seconds) {
+        Ok(cio) => geodetic_over(cio),
+        Err(status) => return status,
+    };
     let sys = Plain(Newtonian((
         PointMass { mu: d.mu },
         Drag {
@@ -8144,7 +8215,7 @@ unsafe fn sdtm_drag(
                 },
                 doy0: d.doy,
                 sec0: d.seconds_of_day,
-                geodetic: geodetic_over(cio_over(*eop, t1_seconds)),
+                geodetic,
             },
             wind: NoWind,
         },
@@ -8197,8 +8268,11 @@ pub unsafe extern "C" fn sl_ephemeris_geopotential_itrf(
         };
         // SAFETY: checked non-null; the caller states both are initialised.
         let (y0, eop) = unsafe { (to_six(*r#in), *eop) };
-        let cio = cio_over(eop, t1_seconds);
-        let rotate = move |t: f64| cio.rotation_rows(t);
+        let cio = match cio_over(WHO, eop, t1_seconds) {
+            Ok(cio) => cio,
+            Err(status) => return status,
+        };
+        let rotate = move |t: f64| covered_rows(&cio, t);
         let sys = Plain(Newtonian(BodyOriented { inner: geo, rotate }));
         // SAFETY: `out` was checked non-null above.
         unsafe {
@@ -8256,10 +8330,13 @@ pub unsafe extern "C" fn sl_ephemeris_geopotential_tide(
         };
         // SAFETY: checked non-null; the caller states both are initialised.
         let (y0, eop) = unsafe { (to_six(*r#in), *eop) };
-        let cio = Rc::new(cio_over(eop, t1_seconds));
+        let cio = match cio_over(WHO, eop, t1_seconds) {
+            Ok(cio) => Rc::new(cio),
+            Err(status) => return status,
+        };
         let cio_tide = Rc::clone(&cio);
-        let rotate = move |t: f64| cio.rotation_rows(t);
-        let rotate_tide = move |t: f64| cio_tide.rotation_rows(t);
+        let rotate = move |t: f64| covered_rows(&cio, t);
+        let rotate_tide = move |t: f64| covered_rows(&cio_tide, t);
         let (epoch_tt, epoch_ut1) = (
             Epoch::<Tt>::from_ns_since_j2000_i64(eop.epoch_tt_ns),
             Epoch::<Ut1>::from_ns_since_j2000_i64(eop.epoch_ut1_ns),
@@ -8350,8 +8427,11 @@ pub unsafe extern "C" fn sl_ephemeris_j2_itrf(
         }
         // SAFETY: checked non-null; the caller states both are initialised.
         let (y0, eop) = unsafe { (to_six(*r#in), *eop) };
-        let cio = cio_over(eop, t1_seconds);
-        let rotate = move |t: f64| cio.rotation_rows(t);
+        let cio = match cio_over(WHO, eop, t1_seconds) {
+            Ok(cio) => cio,
+            Err(status) => return status,
+        };
+        let rotate = move |t: f64| covered_rows(&cio, t);
         let sys = Plain(Newtonian((
             PointMass { mu },
             BodyOriented {
@@ -8422,7 +8502,9 @@ pub unsafe extern "C" fn sl_ephemeris_j2_itrf_series(
         }
         // SAFETY: checked non-null; the caller states it is readable for `n` rows.
         let rows = unsafe { core::slice::from_raw_parts(series, n) }.to_vec();
-        if let Err(status) = check_eop_series(WHO, &rows) {
+        if let Err(status) = check_eop_series(WHO, &rows)
+            .and_then(|()| check_eop_arc(WHO, epoch_utc_ns, t1_seconds, tt_minus_utc_s, &rows))
+        {
             return status;
         }
         // SAFETY: checked non-null; the caller states it is initialised.
@@ -20772,6 +20854,158 @@ mod tests {
         }
     }
 
+    /// Rule 23 at the C boundary (Ф34.M): an arc the frame cannot rotate is refused by status
+    /// before anything integrates. A span past the epoch range reached a panic inside the
+    /// interpolator's constructor or the series closure, which the guard turned into
+    /// `SL_ERR_PANIC`; an Earth orientation that is not finite gave a NaN rotation.
+    #[test]
+    fn an_arc_the_frame_cannot_rotate_is_refused_by_status() {
+        let s0 = circular_state(7_000_000.0, 51.6_f64.to_radians());
+        let fixed = |t1: f64, eop: SlEop| {
+            sample_ephemeris(
+                // SAFETY: `s0` and `eop` are live locals, each as long as the call reads or
+                // writes; `sample_ephemeris` passes `out` writable for one handle.
+                |out| unsafe {
+                    sl_ephemeris_j2_itrf(
+                        &raw const s0,
+                        t1,
+                        MU_EARTH,
+                        1.082_626_68e-3,
+                        RE_EARTH,
+                        &raw const eop,
+                        1e-11,
+                        out,
+                    )
+                },
+                60.0,
+            )
+            .err()
+        };
+        assert_eq!(fixed(60.0, EOP), None);
+        for t1 in [1e17, -1e17, 1e300] {
+            assert_eq!(fixed(t1, EOP), Some(SL_ERR_DOMAIN), "t1 = {t1}");
+            assert!(
+                last_error().contains("outside the range"),
+                "{}",
+                last_error()
+            );
+        }
+        for eop in [
+            SlEop {
+                xp_rad: f64::NAN,
+                ..EOP
+            },
+            SlEop {
+                dy_rad: f64::INFINITY,
+                ..EOP
+            },
+        ] {
+            assert_eq!(fixed(60.0, eop), Some(SL_ERR_INVALID_ARGUMENT), "{eop:?}");
+            assert!(last_error().contains("not finite"), "{}", last_error());
+        }
+
+        let row = |t_seconds: f64, dut1_seconds: f64| SlEopSample {
+            t_seconds,
+            xp_rad: 0.0,
+            yp_rad: 0.0,
+            dut1_seconds,
+            dx_rad: 0.0,
+            dy_rad: 0.0,
+        };
+        let series = |t1: f64, tt_minus_utc_s: f64, rows: &[SlEopSample]| {
+            sample_ephemeris(
+                // SAFETY: `s0` and `rows` are live, each as long as the call reads or writes;
+                // `sample_ephemeris` passes `out` writable for one handle.
+                |out| unsafe {
+                    sl_ephemeris_j2_itrf_series(
+                        &raw const s0,
+                        t1,
+                        MU_EARTH,
+                        1.082_626_68e-3,
+                        RE_EARTH,
+                        0,
+                        tt_minus_utc_s,
+                        rows.as_ptr(),
+                        rows.len(),
+                        1e-11,
+                        out,
+                    )
+                },
+                60.0,
+            )
+            .err()
+        };
+        let quiet = [row(0.0, 0.1), row(120.0, 0.1)];
+        assert_eq!(series(60.0, 69.184, &quiet), None);
+        // TT moved by `t + tt_minus_utc_s`, UT1 by `t + dUT1`: a huge value in either, or a huge
+        // span, leaves the range of an epoch at some stage. The span comes last: without the check
+        // it is integrated for hours before a stage leaves the range, where the others fail at once.
+        for (t1, tt_minus_utc_s, dut1) in [
+            (60.0, 1e17, 0.1),
+            (60.0, -1e17, 0.1),
+            (60.0, 69.184, 1e17),
+            (60.0, 69.184, -1e300),
+            (1e17, 69.184, 0.1),
+        ] {
+            let rows = [row(0.0, 0.1), row(120.0, dut1)];
+            assert_eq!(
+                series(t1, tt_minus_utc_s, &rows),
+                Some(SL_ERR_DOMAIN),
+                "t1 {t1}, TT - UTC {tt_minus_utc_s}, dUT1 {dut1}"
+            );
+            assert!(
+                last_error().contains("leaves the range"),
+                "{}",
+                last_error()
+            );
+        }
+    }
+
+    /// The arc check's edge is the epoch range less a day, on each move: two days inside is
+    /// answered, half a day inside is refused. The range is not symmetric about J2000 (the
+    /// calendar's years are symmetric about year 0), so `-(hi + 10 days)` is inside at the low end
+    /// while `hi + 10 days` is not; that case tells a sum from a difference.
+    #[test]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "the range ends are 7e16 s, 8 s an ulp, and the cases stand half a day off them"
+    )]
+    fn the_arc_check_refuses_within_a_day_of_the_epoch_range() {
+        const DAY: f64 = 86_400.0;
+        let hi = Epoch::<Tt>::MAX.ns_since_j2000() as f64 / 1e9;
+        let lo = Epoch::<Tt>::MIN.ns_since_j2000() as f64 / 1e9;
+        assert!(lo < -(hi + 11.0 * DAY), "{lo} {hi}");
+        let row = |t_seconds: f64, dut1_seconds: f64| SlEopSample {
+            t_seconds,
+            xp_rad: 0.0,
+            yp_rad: 0.0,
+            dut1_seconds,
+            dx_rad: 0.0,
+            dy_rad: 0.0,
+        };
+        for (t1, tt_minus_utc_s, dut1, answered) in [
+            (hi - 2.0 * DAY, 0.0, 0.0, true),
+            (hi - DAY / 2.0, 0.0, 0.0, false),
+            (lo + 2.0 * DAY, 0.0, 0.0, true),
+            (lo + DAY / 2.0, 0.0, 0.0, false),
+            (0.0, hi - 2.0 * DAY, 0.0, true),
+            (0.0, hi - DAY / 2.0, 0.0, false),
+            (0.0, lo + DAY / 2.0, 0.0, false),
+            (0.0, -(hi + 10.0 * DAY), 0.0, true),
+            (0.0, 0.0, hi - 2.0 * DAY, true),
+            (0.0, 0.0, hi - DAY / 2.0, false),
+            (0.0, 0.0, -(hi + 10.0 * DAY), true),
+        ] {
+            let rows = [row(0.0, dut1), row(120.0, dut1)];
+            let verdict = check_eop_arc("test", 0, t1, tt_minus_utc_s, &rows);
+            assert_eq!(
+                verdict,
+                if answered { Ok(()) } else { Err(SL_ERR_DOMAIN) },
+                "t1 {t1}, TT - UTC {tt_minus_utc_s}, dUT1 {dut1}"
+            );
+        }
+    }
+
     #[test]
     fn every_added_force_moves_the_orbit_by_the_amount_it_is_worth() {
         let s0 = circular_state(7_000_000.0, 51.6_f64.to_radians());
@@ -20896,13 +21130,14 @@ mod tests {
     #[test]
     fn the_drag_geodetic_point_is_the_typed_frame_transforms() {
         let (cio, geodetic) = (
-            cio_over(EOP, 3_600.0),
-            geodetic_over(cio_over(EOP, 3_600.0)),
+            cio_over("test", EOP, 3_600.0).unwrap(),
+            geodetic_over(cio_over("test", EOP, 3_600.0).unwrap()),
         );
         let r = [4.1e6, 3.3e6, 3.8e6];
         for t in [0.0, 1_234.5, 3_600.0] {
             let g = earth_itrf_to_geodetic(
                 cio.transform(t)
+                    .unwrap()
                     .position(Position::<Gcrf>::new(Vec3::new(r[0], r[1], r[2]))),
             )
             .expect("the point is above the ellipsoid, so it has a geodetic position");
@@ -20980,7 +21215,7 @@ mod tests {
                     },
                     doy0: 172.0,
                     sec0: 29_000.0,
-                    geodetic: geodetic_over(cio_over(EOP, arc)),
+                    geodetic: geodetic_over(cio_over("test", EOP, arc).unwrap()),
                 },
                 wind: NoWind,
             },
@@ -21503,7 +21738,7 @@ mod tests {
                     },
                     doy0: 172.0,
                     sec0: 29_000.0,
-                    geodetic: geodetic_over(cio_over(EOP, arc)),
+                    geodetic: geodetic_over(cio_over("test", EOP, arc).unwrap()),
                 },
                 wind: NoWind,
             },

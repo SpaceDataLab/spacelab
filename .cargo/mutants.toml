@@ -260,8 +260,8 @@ exclude_re = [
     # whether the query is inside its own stencil, and that is asserted as an index by the
     # `debug_assert!` in `interpolate` — which is why the ±4 mutants die and these two do not.
     # Centring is a quality choice with no measurable consequence on this grid, not a tested property.
-    "cio_fast\\.rs:259:61: replace \\+ with - in CioInterpolator::interpolate",
-    "cio_fast\\.rs:259:61: replace \\+ with \\* in CioInterpolator::interpolate",
+    "cio_fast\\.rs:328:61: replace \\+ with - in CioInterpolator::interpolate",
+    "cio_fast\\.rs:328:61: replace \\+ with \\* in CioInterpolator::interpolate",
 
     # `mean_response_time: if span > 0.0 { span / 2.0 } else { 0.0 }` on the no-passes path. At
     # `span == 0` the two agree at `0.0 / 2.0 == 0.0`; below zero both take the else. The one
@@ -4154,15 +4154,15 @@ exclude_re = [
     "lib\\.rs:1092:18: replace / with \\* in propagate_dense",
     "lib\\.rs:1185:18: replace / with % in propagate_geopotential_dense",
     "lib\\.rs:1185:18: replace / with \\* in propagate_geopotential_dense",
-    "lib\\.rs:1335:18: replace / with % in propagate_geopotential_itrf_dense",
-    "lib\\.rs:1335:18: replace / with \\* in propagate_geopotential_itrf_dense",
-    "lib\\.rs:1399:18: replace / with % in propagate_j2_itrf_dense",
-    "lib\\.rs:1399:18: replace / with \\* in propagate_j2_itrf_dense",
-    "lib\\.rs:1675:18: replace / with % in propagate_relativistic_dense",
-    "lib\\.rs:2318:18: replace / with % in propagate_drag_dense",
-    "lib\\.rs:2318:18: replace / with \\* in propagate_drag_dense",
-    "lib\\.rs:2396:18: replace / with % in propagate_luni_solar_dense",
-    "lib\\.rs:2396:18: replace / with \\* in propagate_luni_solar_dense",
+    "lib\\.rs:1387:18: replace / with % in propagate_geopotential_itrf_dense",
+    "lib\\.rs:1387:18: replace / with \\* in propagate_geopotential_itrf_dense",
+    "lib\\.rs:1451:18: replace / with % in propagate_j2_itrf_dense",
+    "lib\\.rs:1451:18: replace / with \\* in propagate_j2_itrf_dense",
+    "lib\\.rs:1746:18: replace / with % in propagate_relativistic_dense",
+    "lib\\.rs:2389:18: replace / with % in propagate_drag_dense",
+    "lib\\.rs:2389:18: replace / with \\* in propagate_drag_dense",
+    "lib\\.rs:2467:18: replace / with % in propagate_luni_solar_dense",
+    "lib\\.rs:2467:18: replace / with \\* in propagate_luni_solar_dense",
 
     # --- `spacelab-capi`. Both patterns carry the crate path, unlike the `lib\.rs:` forms above:
     # --- two crates now have a mutated `lib.rs`, and a bare line:col would match either.

@@ -74,13 +74,14 @@ fn main() {
             dx,
             dy,
             0.0,
-        );
+        )
+        .expect("a six-hour arc inside the range, with finite Earth orientation");
         for _ in 0..1000 {
-            black_box(cio.rotation(black_box(0.0)));
+            black_box(cio.rotation(black_box(0.0)).ok());
         }
         let t1 = Instant::now();
         for i in 0..reps {
-            black_box(cio.rotation(black_box(f64::from(i) * 1e-3)));
+            black_box(cio.rotation(black_box(f64::from(i) * 1e-3)).ok());
         }
         let interp = t1.elapsed().as_secs_f64() / f64::from(reps);
         println!(

@@ -97,9 +97,12 @@ pub enum LeapError {
     /// A `23:59:60` label on a day that had no leap second.
     SpuriousLeapSecond,
     /// An instant past the range an [`Epoch`] holds: the TAI instant of a label in the last 69.184 s
-    /// of year `i32::MAX`, or a TDB instant the series moves past either end. A TAI epoch always
-    /// has a UTC label, so [`tai_to_utc`] never answers this (Kani proof `tai_to_utc_is_total`).
+    /// of year `i32::MAX`. A TAI epoch always has a UTC label, so [`tai_to_utc`] never answers this
+    /// (Kani proof `tai_to_utc_is_total`).
     OutsideCalendar,
+    /// A label whose TT falls past 2200, outside the years the `TDB − TT` series is stated for
+    /// ([`crate::tdb`], *Domain*). Only [`crate::utc_to_tdb`] answers this.
+    OutsideTdbSeries,
 }
 
 impl fmt::Display for LeapError {
@@ -114,6 +117,11 @@ impl fmt::Display for LeapError {
             Self::OutsideCalendar => {
                 write!(f, "this instant falls outside the calendar's i32 years")
             }
+            Self::OutsideTdbSeries => write!(
+                f,
+                "TT falls outside 1600-2200, the years the TDB-TT series is stated for \
+                 (IERS Conventions 2010, section 10.1)"
+            ),
         }
     }
 }

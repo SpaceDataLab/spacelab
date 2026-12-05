@@ -11066,7 +11066,7 @@ windows and 27-day blocks:
 | `nitric_flux` | −0.11 [−0.17, −0.06] | −0.05 [−0.10, +0.01] spans 0 | −1.41 [−1.91, −0.94] | −0.16 [−1.04, +0.72] spans 0 |
 | `nitric_flux_wang` | −0.06 [−0.09, −0.03] | −0.02 [−0.05, +0.00] spans 0 | −0.77 [−0.99, −0.57] | −0.45 [−0.83, −0.05] |
 
-§10.33's storm protocol and §10.34's named cases, held out by family (`--storms --rival`); 204 storms, 630
+§10.33's storm protocol and §10.34's named cases, held out by family (`--storms --rival`); 203 storms, 627
 comparisons. `⟨O/C⟩` is the geometric mean of measured over the debiased model, the model divided by its
 pre-storm level (§10.14), then its scatter `StD⟨O/C⟩`. Above 1 the model is below the measurement once its
 level is removed: the shipped field's 1.107 in main and recovery at `ap` ≥ 300 is a storm response about a
@@ -11074,10 +11074,10 @@ tenth low, not high (corrected 2026-11-24, Ф23.Z; §10.48 prints the split):
 
 | field | all | main and recovery | post-storm | post-storm `⟨O/C⟩` by peak `ap`: 80–100, 100–150, 150–200, 200–300, ≥ 300 | main and recovery, `ap` ≥ 300 |
 |---|---|---|---|---|---|
-| shipped | 1.024, 10.7 % | 1.013, 14.7 % | 1.033, 16.7 % | 1.037, 1.027, 1.012, 1.009, 1.083 | 1.107 |
-| composition | 1.030, 10.8 % | 1.023, 14.8 % | 1.041, 16.7 % | 1.040, 1.032, 1.029, 1.027, 1.126 | 1.149 |
-| `nitric_flux` | 1.031, 10.1 % | 1.026, 13.9 % | 1.030, 15.9 % | 1.032, 1.029, 1.003, 1.008, 1.086 | 1.172 |
-| `nitric_flux_wang` | 1.026, 10.3 % | 1.016, 14.0 % | 1.036, 16.2 % | 1.038, 1.031, 1.016, 1.018, 1.092 | 1.135 |
+| shipped | 1.023, 10.6 % | 1.012, 14.6 % | 1.032, 16.7 % | 1.037, 1.027, 1.004, 1.009, 1.083 | 1.107 |
+| composition | 1.029, 10.7 % | 1.021, 14.7 % | 1.040, 16.7 % | 1.040, 1.032, 1.021, 1.027, 1.126 | 1.149 |
+| `nitric_flux` | 1.030, 10.1 % | 1.025, 13.8 % | 1.029, 15.9 % | 1.032, 1.029, 0.995, 1.008, 1.086 | 1.172 |
+| `nitric_flux_wang` | 1.025, 10.2 % | 1.015, 13.9 % | 1.035, 16.2 % | 1.038, 1.031, 1.007, 1.018, 1.092 | 1.135 |
 
 | named case | measured | shipped | composition | `nitric_flux` | `nitric_flux_wang` |
 |---|---|---|---|---|---|
@@ -11102,10 +11102,24 @@ Findings:
   main and recovery `⟨O/C⟩` at `ap` ≥ 300 rises from 1.107 to 1.172. The bound stands in for another term.
 - **Held at Wang et al.'s value, the flux-scaled time is the one rival that wins every paired measure.** With no
   parameter added it buys −0.06 points on the families, −0.77 in main and recovery and −0.45 on the storm folds,
-  each interval clear of 0. It lowers the storm scatter (`StD⟨O/C⟩` 10.7 to 10.3 %) and moves every named case
+  each interval clear of 0. It lowers the storm scatter (`StD⟨O/C⟩` 10.6 to 10.2 %) and moves every named case
   toward the measured, by 0.9 to 2.7 points. Against the gate it moves the post-storm `⟨O/C⟩` up by 0.1 to 0.9
   points in every size bin and main and recovery at `ap` ≥ 300 from 1.107 to 1.135 (33 comparisons). A form change
   of the frozen field, a re-baseline and a ledger row, is a decision for the plan (D-35), not made here.
+
+*Correction (2026-12-05, Ф23.AJ): rerun with the refusal.* The two MAPE tables read no NRLMSISE-00 value:
+`tools/ablation-table.py` scores every held-out row of the harness's folds, 365 211 on the families, and pairs
+field with field. Rerun, it reproduces both tables digit for digit, so they stand. The storm protocol drops
+the window rows where NRLMSISE-00 has no answer from both models (§10.33), so the refusal takes the
+2005-09-11 storm, peak `ap` 179, out of it: 203 storms and 627 comparisons. Its four runs are rerun before
+and after `0b84338`. Each run before the refusal reproduces its row, and the named cases reach no refused
+day and do not move. The first run's values, where they differ: 204 storms and 630 comparisons; all
+comparisons 1.024, 10.7 %, 1.030, 10.8 %, 1.031 and 1.026, 10.3 %; main and recovery 1.013, 14.7 %,
+1.023, 14.8 %, 1.026, 13.9 % and 1.016, 14.0 %; post-storm 1.033, 1.041, 1.030 and 1.036; at peak `ap`
+150–200, post-storm, 1.012, 1.029, 1.003 and 1.016. One value crosses 1: `nitric_flux`'s post-storm
+`⟨O/C⟩` at 150–200 is now 0.995, a model above the measurement after those storms, where it read 1.003.
+No finding changes: composition still raises the post-storm `⟨O/C⟩` in every size bin, and the held `kn`
+still moves it up by 0.1 to 0.9 points in every bin.
 
 Run (the harness folds stay under `data/validation/sdtm-eval/`):
 

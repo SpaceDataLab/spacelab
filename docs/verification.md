@@ -905,7 +905,7 @@ reachable, and §10.10 is its verdict, its splits and its envelope.
 | SDTM-1 storm flux gain, shipped | Ф23.B step 6: `sdtm::StormGain`, the storm driver times `(F10.7a/150)^κ`, in the evaluator and the refitted field; its algebra against the CAS | `derivations/sdtm_storm_gain.mac` (9 identities, 30-digit values) and `.gp` at 60 digits; the §10.2 campaign; held-out coverage per regime | values to 1e-15; `κ` −1.2993; in sample 20.9 → 20.4 %, held out 21.5 → 20.8 %; campaign 21.9 → 21.5 %, storm time 33.5 → **28.5 %** (JB2008 31.0 %); Ф15.H peak error 39.3 → 26.2 % in sample (JB2008 23.7 %); campaign coverage 89.5 % pooled, high-flux storm cell **80.8 %** (§10.28) | src/sdtm/mod.rs, tools/fit-sdtm-corpus.py |
 | SDTM-1 where it is recommended | Ф23.H: D-5 recommends SDTM-1 inside its fitted envelope, so the envelope is data and the recommendation reachable from both bridges | `sdtm::coefficients::ENVELOPE`, written by `--emit` from the fitted rows; `Envelope::contains` at both closed ends and at NaN; the 64 reference rows inside it; each bridge's SDTM-1 drag constructor against `Drag<SdtmAtmosphere>` built from the crate's types | 224.660–545.488 km, F10.7a 65.8–231.9; the re-emitted field bit-identical; both constructors within 1e-6 m of the crate's system after an hour; `just capi` **12/12** (§10.29) | src/sdtm/mod.rs, tests/sdtm_reference.rs, spacelab-python/src/lib.rs, spacelab-capi/src/lib.rs |
 | SDTM-1 at the largest storms | Ф23.B step 7: the peak deficit at first-day mean `ap` ≥ 120 after §10.28, located before a remedy, then two storm states and an hourly driver held out on the same folds | the 630 comparisons by the storm's first-day mean `ap`, phase and satellite; nitric oxide driven by `mix·H + (1 − mix)·D` and a fast uncooled mode `(1 − w)·D + w·F`, each fitted and fixed, both reducing to the shipped form bit for bit; the cooling state on GFZ's hourly `ap60`; the mixed step against RK4 in Maxima | the deficit is at the **peak**: on time (1.5 h), phase 3 9–10 % under, peak 0.64 at ≥ 180; the satellites of one storm agree, the storms do not (medians 0.365–1.51); `mix` fits to 1.000 and the fast mode to its bound, and fixed neither moves ≥ 180 (0.630–0.642); `ap60` gives 0.71, 449 against 429 peaks within ±3 h, `Ap ≥ 50` 23.9 → 23.4 %, **not shipped** (D-26) (§10.30) | tools/fit-sdtm-corpus.py |
-| SDTM-1 driven by the solar wind | Ф23.B step 8: OMNI's hourly solar wind (CC0, IMF and plasma only) as the storm drive beside `ap60`, held out on §10.30's folds and storms | Newell's coupling mapped onto `ap60`'s distribution, its map checked against a second route on every hour; the drive `(1 − s)·ap60 + s·N` reducing to `--ap60` bit for bit at `s = 0`; `s` fitted and fixed at 1; the fit from two starts, chosen by training cost | `s` 0.478–0.524 in every fold; pooled 20.75 → **20.45 %**, peaks within ±25 % 367 → 375 and ±3 h 449 → 455, ≥ 180 0.71 → **0.94**, mean `|ln M/O|` lower in every bin; the plan's 16 **23.5 %** (JB2008 23.7 %); `Ap ≥ 50` 23.4 → 23.7 %; a second basin at nitric oxide 1 h, 1.2 % higher in cost; an opt-in reconstruction field (D-27, Ф23.I) (§10.31) | tools/fetch-omni.sh, tools/fit-sdtm-corpus.py |
+| SDTM-1 driven by the solar wind | Ф23.B step 8: OMNI's hourly solar wind (CC0, IMF and plasma only) as the storm drive beside `ap60`, held out on §10.30's folds and storms | Newell's coupling mapped onto `ap60`'s distribution, its map checked against a second route on every hour; the drive `(1 − s)·ap60 + s·N` reducing to `--ap60` bit for bit at `s = 0`; `s` fitted and fixed at 1; the fit from two starts, chosen by training cost | `s` 0.478–0.524 in every fold; pooled 20.75 → **20.45 %**, peaks within ±25 % 364 → 372 and ±3 h 446 → 455, ≥ 180 0.71 → **0.94**, mean `|ln M/O|` lower in every bin; the plan's 16 **23.5 %** (JB2008 23.7 %); `Ap ≥ 50` 23.4 → 23.7 %; a second basin at nitric oxide 1 h, 1.2 % higher in cost; an opt-in reconstruction field (D-27, Ф23.I) (§10.31) | tools/fetch-omni.sh, tools/fit-sdtm-corpus.py |
 | SDTM-1 solar-wind field, shipped | Ф23.I (D-27): §10.31's drive as a second, opt-in field for reconstruction and nowcasting; the 3-hourly field stays the default | a 34-knot quantile map a caller can evaluate, refitted on §10.31's folds; Rust against the generator on 64 field rows and 384 synthetic hours (gaps, both ends of the map, due north, a zero field); Newell's coupling against `derivations/sdtm_solar_wind.mac` (8 identities, 30-digit values) and `.gp` at 60 digits; both bridges against the crate's types, the history they quote held to `HISTORY` | pooled **20.45 %** held out, equal to §10.31; peaks within ±3 h 455 → 461; `s` 0.500, `κ` −1.2794, in sample 20.0 %; `HISTORY` 336 hours; σ narrower in every cell, the worst family covering **78.2 %** of the low-flux active cell; `T∞` 2.0e-15, ρ 1.0e-14, the hourly path 7.4e-16, the coupling against the CAS 7.8e-16; `just capi` **12/12**; mutation 61 + 159 + 307 caught, **0** missed after one boundary test (§10.32) | src/sdtm/solar_wind.rs, tests/sdtm_solar_wind_reference.rs, spacelab-python/src/lib.rs, spacelab-capi/src/lib.rs, tools/fit-sdtm-corpus.py |
 | SDTM-1 by storm phase, in Wang et al. (2026)'s form | Ф23.C: §10.14's protocol scored per phase — onset, main and recovery, post-storm — on Wang et al.'s storms and satellites, so the article can set SDTM-1 beside their CCMC assessment | `storm_assessment` per phase against Maxima at 40 digits on a synthetic multiple-peak storm; the scorecard against Maxima on 114 records; both shipped fields' whole-storm counts reproduced | worst **3.8e-16** relative, kept pairs identical; 165 storms, 291 comparisons, held out by family: main and recovery `⟨O/C⟩` **1.020** (solar wind 1.005) against NRLMSISE-00's 1.111, post-storm 1.035 against 0.999; Wang et al.'s MSIS finding (20–30 % and 10 % low) is not reproduced: `⟨O/C⟩` 1.111 and 0.999 (§10.33) | tools/fit-sdtm-corpus.py |
 | SDTM-1 on named storms and post-storm targets | Ф23.D: the storms and the post-storm overcooling the drag literature names (D9-5, D9-7) as rows of the gate, held out by family, beside NRLMSISE-00 at the same samples | `case_change` against Maxima at 40 digits on three satellites' samples; the named storms from §10.33's records, whose four families' tables these runs reproduce byte for byte | worst **1.2e-15**, orbits identical; 12 May 2024 Swarm A, C, B measured −27.4, −25.1, −12.7 % (Ranjan et al. 22, 23, 11.37 %): SDTM-1 −3.6 to −4.1 %, NRLMSISE-00 +13 to +17 %, neither overcools; Halloween 2003 recovery −28 to −33 %: SDTM-1 −3.1 to +0.4 % (its daily excess saturated), NRLMSISE-00 −25 to −26 %; Starlink 2022 (`ap` 56) +99 to +123 %: SDTM-1 +83 to +113 % (84–92 % of it), NRLMSISE-00 +48 to +58 % (about half), the solar-wind field +140 to +188 % (an overshoot); SDTM-1's post-storm `⟨O/C⟩` 1.004–1.083 in every bin of the storm's peak `ap`, so overcooling is an event, not that phase's average (§10.34) | tools/fit-sdtm-corpus.py |
@@ -9524,7 +9524,7 @@ route on every hour. Of three couplings, Newell's agrees best with `ap60` by the
 
 **A diagnostic first.** Over each storm's window, from 18 h before `t0` to 36 h after it, the mapped
 coupling's sum divided by `ap60`'s sum was ranked against the `ap60` model's peak ratio. Over all
-629 comparisons with a positive ratio the two correlate as expected: Spearman −0.29, so the model is
+626 comparisons with a positive ratio the two correlate as expected: Spearman −0.30, so the model is
 low where the solar wind is stronger than the index. Regressed out, the ratio narrows the spread of
 `ln M/O` from 0.421 to 0.400. At a first-day mean `ap` of 120 or more it shows nothing (+0.17, 31
 comparisons). A sum over a window can only rank storms; the fit can also use the timing.
@@ -9535,14 +9535,14 @@ bins are the median peak ratio, the model's peak enhancement over the measured o
 
 | storm drive | pooled | `Ap ≥ 50` | peak ±25 % | peak ±3 h | recovery ±6 h | < 80 | 80–120 | 120–180 | ≥ 180 | phase 3 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 3-hourly `ap`, shipped (§10.28) | 20.8 % | 23.9 % | 357 | 429 | 477/600 | 1.024 | 0.865 | 0.686 | 0.635 | 1.088 |
-| hourly `ap60` (§10.30) | 20.75 % | 23.4 % | 367 | 449 | 475/593 | 1.029 | 0.907 | 0.733 | 0.707 | 1.082 |
-| the solar wind alone, `s = 1` | 20.75 % | 25.0 % | 307 | 406 | 481/584 | 0.937 | 1.188 | 0.845 | 1.108 | 1.082 |
-| `s` fitted: 0.478–0.524 | 20.45 % | 23.7 % | 375 | 455 | 476/587 | 1.033 | 1.088 | 0.810 | 0.941 | 1.074 |
+| 3-hourly `ap`, shipped (§10.28) | 20.8 % | 23.9 % | 357 | 426 | 474/597 | 1.024 | 0.877 | 0.686 | 0.635 | 1.088 |
+| hourly `ap60` (§10.30) | 20.75 % | 23.4 % | 364 | 446 | 472/590 | 1.029 | 0.913 | 0.733 | 0.707 | 1.082 |
+| the solar wind alone, `s = 1` | 20.75 % | 25.0 % | 306 | 406 | 478/581 | 0.937 | 1.179 | 0.845 | 1.108 | 1.082 |
+| `s` fitted: 0.478–0.524 | 20.45 % | 23.7 % | 372 | 455 | 473/584 | 1.033 | 1.117 | 0.810 | 0.941 | 1.074 |
 
 Fitted, the share is a half in every fold: 0.478 with GRACE held out, 0.497 GRACE-FO, 0.500 CHAMP
 and GOCE, 0.524 Swarm. The corpus wants both drives. The peaks move closer in every bin: the mean
-`|ln M/O|` falls from 0.288 to 0.270 below 80, 0.434 to 0.393 at 80–120, 0.327 to 0.276 at 120–180
+`|ln M/O|` falls from 0.288 to 0.270 below 80, 0.442 to 0.407 at 80–120, 0.327 to 0.276 at 120–180
 and 0.379 to 0.252 at ≥ 180 (shipped 0.575). The worst storm of §10.30, 2004-07-27 (0.23–0.40
 shipped, 0.44–0.70 on `ap60`), reads 0.84–1.25. The early CHAMP storms that were already high go
 higher (2001-03-31 1.55 → 1.69, 2001-11-06 1.55 → 1.68). On the plan's 16 comparisons the mean error
@@ -9555,7 +9555,7 @@ What the solar wind does not improve is the storm-day rows. `Ap ≥ 50` goes fro
 CHAMP 19.5 → 19.1 %, Swarm 23.0 → 23.1 %, GRACE 25.5 → 26.2 %, GRACE-FO 25.9 → 26.6 %, GOCE 16.5 →
 18.0 % on 81 rows. The global storm state moves the peaks; it does not move the structure along an
 orbit on a storm day. The solar wind alone keeps the pooled error and loses on the storm days
-(25.0 %) and on the peaks (307 within ±25 %). On the 16 it reads 20.7 %, which says that the two
+(25.0 %) and on the peaks (306 within ±25 %). On the 16 it reads 20.7 %, which says that the two
 drives carry different storms, not that one is the better index.
 
 **The optimiser.** From the tool's start (6 h, 20 h, 300 ap) the fold that holds GRACE-FO out
@@ -9581,6 +9581,25 @@ fixed at 1, fixed at ½, and fitted from two starts. The rows above are the plan
 fitted and the solar wind alone; the second start is chosen by the training cost. The shipped
 coefficients and the Rust evaluator are unchanged.
 
+*Correction (2026-12-05, Ф23.AJ): rerun with the refusal.* The four drives are rerun on the 365 146 rows
+and 627 storm comparisons that NRLMSISE-00 answers (§10.21, §10.24), each before and after `0b84338`: the
+first two with the current tool, the solar wind's two with the tool of `3c70317`, which still builds the
+rank map (the current tool builds §10.32's knots). The fits do not move, and each run before the refusal
+reproduces its row. The refused storm, 2005-09-11, has a first-day mean `ap` of 81.4, so only the counts and
+the 80–120 bin move. Its three comparisons are within ±3 h on `ap` and on `ap60` and outside it with any
+solar wind in the drive, so the fitted share's 6 more peaks within ±3 h than `ap60` become 9; they are
+within ±25 % on `ap60` and with the share fitted, and one of them with the solar wind alone. The pooled
+errors do not move at their printed digits: the rows pooled give 20.83 % for the shipped field and 20.74 %
+on `ap60` before and after; the solar wind's 20.75 and 20.45 % are row-weighted from the families'
+one-decimal values, as before, and those do not move. `Ap ≥ 50` loses no row. The diagnostic's ratio was
+computed outside the tool. Re-implemented over the hours stamped inside each window, it reproduces −0.29 on
+629 comparisons, 0.421 → 0.400 and +0.17 before the refusal; after it, −0.2955 on 626 crosses the rounding
+edge to −0.30, and the other two stand. The first run's values, where they differ: 629 comparisons; 429 and
+477/600 for the shipped field; 367, 449 and 475/593 on `ap60`; 307 and 481/584 for the solar wind alone;
+375 and 476/587 with the share fitted; at 80–120 the medians 0.865, 0.907, 1.188 and 1.088 and the mean
+`|ln M/O|` 0.434 and 0.393. That mean counts the one comparison with a negative peak ratio, CHAMP on
+2001-11-24, at a floor of 0.001; the floor reproduces the first run's means. No reading changes.
+
 ### 10.32 The solar-wind field enters the repository, opt-in (Ф23.I)
 
 `plans/17` D-27 adds §10.31's drive to the library as a second SDTM-1 field, for reconstruction and
@@ -9597,7 +9616,7 @@ out by mission family:
 
 | map | pooled | `Ap ≥ 50` | peak ±25 % | peak ±3 h | recovery ±6 h | < 80 | 80–120 | 120–180 | ≥ 180 | phase 3 | the 16 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| ranks over the span (§10.31) | 20.45 % | 23.70 % | 375 | 455 | 476/587 | 1.033 | 1.088 | 0.810 | 0.941 | 1.074 | 23.5 %, 11 within ±25 % |
+| ranks over the span (§10.31) | 20.45 % | 23.70 % | 372 | 455 | 473/584 | 1.033 | 1.117 | 0.810 | 0.941 | 1.074 | 23.5 %, 11 within ±25 % |
 | 34 knots, shipped | 20.45 % | 23.61 % | 373 | 461 | 476/584 | 1.031 | 1.105 | 0.813 | 0.928 | 1.074 | 23.4 %, 11 |
 
 The plan's gate was the pooled error within 0.05 point of §10.31 and each storm count within ±5. The
@@ -9615,6 +9634,13 @@ families' one-decimal values; the rows pooled give 20.46 % before the refusal an
 they cannot be rerun here and stand on the first run's 365 211 rows and 630 comparisons. Against them the
 gate reads as before: the pooled error within 0.05 point, and one count outside the band, the 6 more peaks
 within ±3 h.
+
+*Correction (2026-12-05, Ф23.AJ): the rank-map row rerun too.* The tool of `3c70317` still builds the rank
+map, so §10.31's fitted share is rerun with it, before and after `0b84338`; the run before the refusal
+reproduces the row's first values. With the refusal the row reads 372 peaks within ±25 %, 473/584 recoveries
+within ±6 h and 1.117 at 80–120, where it read 375, 476/587 and 1.088 (§10.31). Against it the 34-knot row has
+1 more peak within ±25 %, 6 more within ±3 h and 3 more recoveries within ±6 h: one count is still outside the
+band, on the side of better, and the gate reads as before.
 
 **The field.** `tools/fit-sdtm-corpus.py --fit-sigma --cooling --ap60 --solar-wind fit
 --excess-saturation fit --storm-gain input-power --caps storm-log1-lin --emit`, on the same 365 214

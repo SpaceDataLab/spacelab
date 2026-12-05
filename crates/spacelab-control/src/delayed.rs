@@ -457,6 +457,30 @@ where
 /// # Errors
 ///
 /// As [`integrate_delayed_on_mesh`], plus [`DelayError::Mesh`] if `t1` is not after `t0`.
+///
+/// # Example
+///
+/// `x'(t) = −x(t − 1)` with `x ≡ 1` for `t ≤ 0`. By the method of steps `x = 1 − t` on `[0, 1]`
+/// and `x = t²/2 − 2t + 3/2` on `[1, 2]`, so `x(3/2) = −3/8` and `x(2) = −1/2` exactly.
+///
+/// ```
+/// use spacelab_control::delayed::{DelayedSystem, InitialValue, Past, integrate_delayed};
+/// use spacelab_propagation::{Dop853, Tolerance, driver::Controls};
+///
+/// struct Lagged([f64; 1]);
+/// impl DelayedSystem<1> for Lagged {
+///     fn delays(&self) -> &[f64] { &self.0 }
+///     fn derivative(&self, t: f64, _y: &[f64; 1], past: &impl Past<1>, dydt: &mut [f64; 1]) {
+///         dydt[0] = -past.at(t - self.0[0])[0];
+///     }
+/// }
+/// let controls = Controls::new(Tolerance::new(1e-13, 1e-13), 1e-12);
+/// let start = InitialValue::at_rest(0.0, [1.0]);
+/// let sol = integrate_delayed(&Dop853, &Lagged([1.0]), start, 2.0, 0.1, controls).unwrap();
+/// // The integrator's own tolerance is 1e-13; the arcs join on the breakpoint t = 1.
+/// assert!((sol.eval(1.5)[0] + 0.375).abs() < 1e-12);
+/// assert!((sol.final_state()[0] + 0.5).abs() < 1e-12);
+/// ```
 pub fn integrate_delayed<const N: usize, M, S, H>(
     method: &M,
     sys: &S,

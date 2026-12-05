@@ -54,6 +54,20 @@ pub fn consider_sensitivity<const X: usize, const C: usize>(
 /// The consider covariance `Pc = P + S·Pcc·Sᵀ` (`X × X`): the estimated-only covariance `P` inflated
 /// by the considered parameters' uncertainty `Pcc` (`C × C`) through the sensitivity `S`
 /// ([`consider_sensitivity`], `X × C`). `Pc ⪰ P`; `Pcc` itself is not modified.
+///
+/// ```
+/// use spacelab_estimation::{consider_covariance, consider_sensitivity};
+/// // One state, one ignored parameter, one measurement y = hx·x + hc·c + n with var(n) = r. The
+/// // estimate x̂ = y/hx is off by (hc·c + n)/hx, so its true variance is (hc²·Pcc + r)/hx².
+/// let (hx, hc, r, pcc) = (2.0, 3.0, 0.5, 4.0);
+/// let p = [[r / (hx * hx)]]; // estimated-only P = Λxx⁻¹
+/// let s = consider_sensitivity(&p, &[[hx * hc / r]]); // Λxc = hx·r⁻¹·hc
+/// assert!((s[0][0] + hc / hx).abs() < 1e-15); // ∂x̂/∂c = −hc/hx
+/// let pc = consider_covariance(&p, &s, &[[pcc]]);
+/// assert!((pc[0][0] - (hc * hc * pcc + r) / (hx * hx)).abs() < 1e-14);
+/// // With nothing considered the consider covariance is the estimated-only one, exactly.
+/// assert_eq!(consider_covariance(&p, &s, &[[0.0]]), p);
+/// ```
 #[must_use]
 pub fn consider_covariance<const X: usize, const C: usize>(
     estimated_covariance: &[[f64; X]; X],

@@ -13,6 +13,9 @@ keywords = ["gnc", "guidance", "control", "attitude", "spacecraft"]
 categories = ["aerospace", "science::robotics", "science"]
 exclude.workspace = true
 
+[package.metadata.docs.rs]
+all-features = true
+
 [features]
 default = ["std"]
 std = ["spacelab-propagation/std"]

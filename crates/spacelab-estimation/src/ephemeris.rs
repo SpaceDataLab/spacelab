@@ -91,6 +91,18 @@ impl Component {
 /// of the model: an ephemeris measurement adds information to one state direction at the epoch it
 /// is given, and the state transition matrix carries it back to the fit epoch like any other
 /// observation's partial.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_estimation::{Component, StateComponent, partials};
+/// let state = [7.0e6, 1.0e5, -2.0e5, 10.0, 7.5e3, 1.0];
+/// // Reading vy is the identity on slot 4: its value is that slot and its partial the unit row e₄.
+/// let p = partials(&StateComponent::new(Component::Vy), &state, &[]);
+/// assert_eq!(p.value, state[4]);
+/// assert_eq!(p.state, [0.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
+/// assert!(Component::Vy.is_velocity() && !Component::Z.is_velocity());
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct StateComponent {
     /// The component measured.

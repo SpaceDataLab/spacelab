@@ -438,6 +438,22 @@ pub fn range_modulus(lowest_ranging_component: i32) -> Result<f64, RadiometricEr
 /// # Errors
 ///
 /// Whatever [`RampTable::integral`] and [`range_modulus`] report.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_estimation::{Band, RampSegment, RampTable, sequential_range};
+/// // An S-band exciter at f₀ = 2 GHz climbing r = 1 kHz/s; the code leaves at 1 s, returns at 3 s.
+/// let (f0, r) = (2.0e9, 1.0e3);
+/// let ramp = [RampSegment { start: 0.0, end: 10.0, start_frequency: f0, rate: r }];
+/// let table = RampTable::new(&ramp)?;
+/// // ∫₁³ (f₀ + r t) dt = 2 f₀ + 4 r cycles, and for an S-band uplink 221/2d = 1/2.
+/// let exact = (2.0 * f0 + 4.0 * r) / 2.0;
+/// // C = 30 wraps at 2^36 RU, above this value; C = 20 wraps at 2^26.
+/// assert_eq!(sequential_range(&table, Band::S, 1.0, 3.0, 30)?, exact);
+/// assert_eq!(sequential_range(&table, Band::S, 1.0, 3.0, 20)?, exact % 2f64.powi(26));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn sequential_range<S: Scalar>(
     table: &RampTable<'_>,
     uplink: Band,

@@ -38,6 +38,24 @@ use crate::robust::{self, RobustOutcome, RobustPolicy};
 
 /// A Multiplicative EKF: reference quaternion + gyro bias, with a 6×6 error-state covariance
 /// `[δθ (rad), δb (rad/s)]`.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_estimation::{MultiplicativeEkf, UnitQuaternion};
+/// let mut ekf = MultiplicativeEkf::new(UnitQuaternion::identity(), [0.0; 3], [[0.0; 6]; 6]);
+/// let (dt, sv, su) = (0.5, 1e-3, 1e-5);
+/// ekf.predict([0.0; 3], dt, sv, su);
+/// // From a zero prior at zero rate, P is the gyro model integrated through the transition
+/// // Φ(s) = [[I, −sI], [0, I]]: ∫₀^dt [[σv² + σu² s², −σu² s], [−σu² s, σu²]] ds, per axis.
+/// let p = ekf.covariance();
+/// let close = |a: f64, b: f64| ((a - b) / b).abs() < 1e-15;
+/// assert!(close(p[0][0], sv * sv * dt + su * su * dt * dt * dt / 3.0));
+/// assert!(close(p[0][3], -su * su * dt * dt / 2.0));
+/// assert!(close(p[3][3], su * su * dt));
+/// // The gyro read zero, so the attitude did not move.
+/// assert_eq!(ekf.attitude(), UnitQuaternion::identity());
+/// ```
 #[derive(Clone, Copy, Debug)]
 pub struct MultiplicativeEkf {
     attitude: UnitQuaternion,

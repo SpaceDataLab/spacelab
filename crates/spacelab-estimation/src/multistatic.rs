@@ -299,6 +299,21 @@ fn causal(emitted: f64, received: f64) -> Result<(), MultistaticError> {
 /// The satellite state is the state at [`BistaticGeometry::bounce`]. Against Maxima at 40 digits
 /// (`derivations/multistatic_observables.mac`) this reproduces 3 163 500.191 334 347 76 m on the
 /// fixture geometry to **0 ulp**.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_estimation::{BistaticGeometry, SPEED_OF_LIGHT, Terminal, bistatic_range};
+/// // Transmitter and receiver co-located: the bistatic path is twice the monostatic range, and a
+/// // line of sight (3, 4, 12)·100 km is 1 300 km long.
+/// let site = [6.4e6, 0.0, 0.0];
+/// let sat = [6.7e6, 4.0e5, 1.2e6, 0.0, 7.5e3, 0.0];
+/// let tau = 1.3e6 / SPEED_OF_LIGHT;
+/// let tx = Terminal::fixed(site, 0.0);
+/// let geometry = BistaticGeometry::new(tx, tau, Terminal::fixed(site, 2.0 * tau))?;
+/// assert_eq!(bistatic_range(&sat, &geometry), 2.6e6); // every step exact in f64
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[must_use]
 pub fn bistatic_range<S: Scalar>(satellite: &[S; 6], geometry: &BistaticGeometry) -> S {
     range(satellite, &geometry.transmitter.station) + range(satellite, &geometry.receiver.station)

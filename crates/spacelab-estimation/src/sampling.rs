@@ -36,6 +36,23 @@
 /// Reproducible: the same seed and the same sequence of calls produce the same numbers, on every
 /// platform, because every operation is integer arithmetic and IEEE-754 double arithmetic with no
 /// libm call in the uniform path.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_estimation::Rng;
+/// // Seed 0's first draw: SplitMix64 then xoshiro256++ (Blackman & Vigna 2018), recomputed from
+/// // the published recurrences in derivations/sampling_transforms.mac and .gp (the module test's
+/// // fixture).
+/// assert_eq!(Rng::new(0).next_u64(), 0x5317_5d61_490b_23df);
+/// // The same seed replays the same stream, and a uniform draw lies in [0, 1).
+/// let (mut a, mut b) = (Rng::new(42), Rng::new(42));
+/// for _ in 0..100 {
+///     let u = a.unit();
+///     assert_eq!(u, b.unit());
+///     assert!((0.0..1.0).contains(&u));
+/// }
+/// ```
 #[derive(Debug, Clone)]
 pub struct Rng {
     state: [u64; 4],

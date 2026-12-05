@@ -36,6 +36,23 @@ use crate::robust::{self, RobustOutcome, RobustPolicy};
 
 /// An invariant EKF on `SO(3)`: reference attitude with a 3×3 covariance on the world-frame
 /// invariant error `ξ` (`R = Exp(ξ) · R̂`).
+///
+/// # Example
+///
+/// ```
+/// use spacelab_estimation::{InvariantEkf, UnitQuaternion};
+/// let eye = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+/// let mut ekf = InvariantEkf::new(UnitQuaternion::identity(), eye);
+/// // A noise-free sighting of the inertial z axis, taken at the estimated attitude.
+/// assert!(ekf.update([0.0, 0.0, 1.0], [0.0, 0.0, 1.0], 0.1));
+/// // Zero innovation: the estimate does not move.
+/// assert_eq!(ekf.attitude(), UnitQuaternion::identity());
+/// // H = [r]× sees only rotations across r, so with P = I and σ² = 0.01 the posterior is
+/// // (I + HᵀH/σ²)⁻¹ = diag(σ²/(1 + σ²), σ²/(1 + σ²), 1): the roll about z stays unobserved.
+/// let p = ekf.covariance();
+/// assert!((p[0][0] - 0.01 / 1.01).abs() < 1e-15 && (p[1][1] - 0.01 / 1.01).abs() < 1e-15);
+/// assert!((p[2][2] - 1.0).abs() < 1e-15);
+/// ```
 #[derive(Clone, Copy, Debug)]
 pub struct InvariantEkf {
     attitude: UnitQuaternion,

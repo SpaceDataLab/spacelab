@@ -37,6 +37,26 @@
 //! `t₀ + 2τ`, and so on: each delay interval smooths the solution by exactly one order. A fixed-step
 //! method walks over those breakpoints without noticing. An adaptive one must place a mesh point at
 //! each of them or it loses its order while its error estimate keeps saying the step was fine.
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_control::{History, Latency};
+//! // 0.05 + 2.9 + 0.7 = 3.65 s is 73 steps of 0.05 s in the reals; the f64 sum misses 73 · 0.05
+//! // by under one ulp, inside the four-ulp tolerance. 0.025 s at 0.01 s is 2.5 steps: refused.
+//! assert_eq!(Latency::new(0.05, 2.9, 0.7).unwrap().steps(0.05), Some(73));
+//! assert_eq!(Latency::new(0.025, 0.0, 0.0).unwrap().steps(0.01), None);
+//!
+//! // `k` steps back is the sample pushed `k` pushes ago; before that, the seeded history.
+//! let mut ring = History::<1, 4>::seeded([0.0]);
+//! for x in [1.0, 2.0, 3.0] {
+//!     ring.push([x]);
+//! }
+//! assert_eq!(ring.delayed(0), Some([3.0]));
+//! assert_eq!(ring.delayed(2), Some([1.0]));
+//! assert_eq!(ring.delayed(3), Some([0.0]));
+//! assert_eq!(ring.delayed(4), None); // k ≥ C is refused, never wrapped
+//! ```
 
 /// The three latencies of a control loop, in seconds.
 ///

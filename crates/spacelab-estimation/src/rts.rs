@@ -95,6 +95,30 @@ pub struct SmoothingStep<const N: usize> {
 ///
 /// Seeded at the last epoch, where the smoothed estimate *is* the filtered one because there is no
 /// future left to condition on, then stepped backwards one recorded interval at a time.
+///
+/// ```
+/// use spacelab_estimation::{RtsSmoother, SmoothingStep, SquareRootKalman};
+/// // Forward pass: a constant (Φ = 1, Q = 0, so the time update changes nothing) observed with
+/// // unit noise from a prior N(0, 100), recording the interval that leaves each of epochs 0–2.
+/// let mut kf = SquareRootKalman::<1>::new([0.0], [[10.0]]);
+/// let mut steps = Vec::new();
+/// for z in [1.0, 2.0, 3.0] {
+///     kf.measurement_update(&[1.0], z - kf.x[0], 1.0);
+///     let (x, s) = (kf.x, kf.covariance_sqrt());
+///     steps.push(SmoothingStep { filtered: x, filtered_sqrt: s, stm: [[1.0]],
+///         process_noise_sqrt: [[0.0]], predicted: x });
+/// }
+/// kf.measurement_update(&[1.0], 4.0 - kf.x[0], 1.0);
+/// // A constant is one number, so conditioned on all four points every epoch carries the final
+/// // posterior: 1/P = 1/100 + 4 = 4.01 and x̂ = Σz·P = 10/4.01 (the batch answer).
+/// let mut rts = RtsSmoother::new(kf.x, kf.covariance_sqrt());
+/// for step in steps.iter().rev() {
+///     rts.step(step)?;
+///     assert!((rts.state()[0] - 10.0 / 4.01).abs() < 1e-13);
+///     assert!((rts.covariance()[0][0] - 1.0 / 4.01).abs() < 1e-14);
+/// }
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Clone, Debug)]
 pub struct RtsSmoother<const N: usize> {
     x: [f64; N],

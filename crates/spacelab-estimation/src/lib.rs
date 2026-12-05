@@ -9,6 +9,28 @@
 //! This is the linear-algebra core. Wiring it to a measurement model (range, range-rate, angles) and
 //! the state transition matrix — which maps an observation's partials back to the epoch state — is
 //! the next layer; the STM it needs is built (`spacelab_propagation::variational`).
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_estimation::Srif;
+//!
+//! // Fit z = a + b·t to three unit-weight samples at t = −1, 0, 1 lying exactly on a = 2, b = 1/2.
+//! let mut srif = Srif::<2>::new();
+//! for t in [-1.0, 0.0, 1.0] {
+//!     srif.add_row(&[1.0, t], 2.0 + 0.5 * t, 1.0);
+//! }
+//! let x = srif.solve()?;
+//! assert!((x[0] - 2.0).abs() < 1e-14 && (x[1] - 0.5).abs() < 1e-14);
+//! let (residual_ss, rows) = srif.residual_stats();
+//! assert!(residual_ss < 1e-28 && rows == 3); // consistent data leave no residual
+//!
+//! // P = (HᵀWH)⁻¹, and HᵀH = diag(3, 2) for these sample times: P = diag(1/3, 1/2).
+//! let p = srif.covariance()?;
+//! assert!((p[0][0] - 1.0 / 3.0).abs() < 1e-14 && (p[1][1] - 0.5).abs() < 1e-14);
+//! assert!(p[0][1].abs() < 1e-14 && p[1][0].abs() < 1e-14);
+//! Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 
 #![cfg_attr(not(test), no_std)]
 
@@ -114,3 +136,8 @@ pub use se23::{ImuNoise, NavigationEkf, Se23};
 pub use srif::{Srif, SrifError};
 pub use srukf::SquareRootUnscentedKalman;
 pub use unscented::{UnscentedParams, unscented_transform};
+
+// The README's example, run by `cargo test --doc` as crates.io shows it (tools/gen-readme.py).
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

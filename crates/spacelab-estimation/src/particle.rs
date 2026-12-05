@@ -111,6 +111,22 @@ impl Resampling {
 }
 
 /// `M` particles of an `N`-dimensional state, with their weights.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_estimation::ParticleFilter;
+/// // Four particles on a line, uniformly weighted; observe z = 1.5 with unit variance.
+/// let mut pf = ParticleFilter::<1, 4>::from_particles([[0.0], [1.0], [2.0], [3.0]]);
+/// pf.update(|x| -0.5 * (x[0] - 1.5) * (x[0] - 1.5)).expect("the sample sees the observation");
+/// let w = pf.weights();
+/// // The posterior is normalised ...
+/// assert!((w.iter().sum::<f64>() - 1.0).abs() < 1e-15);
+/// // ... and its ratios are the likelihood ratios: exp(−0.125) / exp(−1.125) = e.
+/// assert!((w[1] / w[0] - core::f64::consts::E).abs() < 1e-14);
+/// // z sits midway in a symmetric sample, so the posterior mean is z.
+/// assert!((pf.mean()[0] - 1.5).abs() < 1e-14);
+/// ```
 #[derive(Debug, Clone)]
 pub struct ParticleFilter<const N: usize, const M: usize> {
     particles: [[f64; N]; M],

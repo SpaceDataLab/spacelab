@@ -488,6 +488,27 @@ impl UsageViolations {
 /// Every error of [`RectilinearEncounter::from_geometry`], [`CurvilinearEncounter::locate`] and
 /// [`UsageViolations::assess`]. The period is validated first, before the search spends a few
 /// hundred propagations on a request that cannot be answered.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_estimation::{ConjunctionGeometry, RelativeSample, usage_violations};
+/// let diag = |s: f64| [[s, 0.0, 0.0], [0.0, s, 0.0], [0.0, 0.0, s]];
+/// // A 50 m miss perpendicular to a 10 km/s relative velocity, (100 m)² per axis on each object.
+/// let (r, v) = ([50.0, 0.0, 0.0], [0.0, 1.0e4, 0.0]);
+/// let geometry = ConjunctionGeometry::new(r, v, diag(1.0e4), diag(1.0e4), 5.0, 5.0);
+/// // A trajectory that is rectilinear with a frozen joint covariance C₁ + C₂: the two curves are
+/// // then identical, so nothing is flagged and the correction factor F_c is 1.
+/// let straight = |t: f64| RelativeSample {
+///     position: [r[0], v[1] * t, 0.0],
+///     velocity: v,
+///     covariance: diag(2.0e4),
+/// };
+/// let violations = usage_violations(&geometry, 5_400.0, straight)?;
+/// assert!(!violations.any());
+/// assert!((violations.correction_factor() - 1.0).abs() < 1e-9); // the frozen-sampler test's bound
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn usage_violations<F>(
     geometry: &ConjunctionGeometry,
     minimum_period: f64,

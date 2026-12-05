@@ -153,6 +153,22 @@ pub(crate) fn inv3(m: &M3) -> Option<M3> {
 }
 
 /// A unit quaternion (Hamilton, scalar-first `w + xi + yj + zk`) representing an attitude.
+///
+/// # Example
+///
+/// ```
+/// use core::f64::consts::FRAC_PI_2;
+/// use spacelab_estimation::UnitQuaternion;
+/// // A body frame turned +90° about z sees the inertial x axis along its own −y: A(q) is passive.
+/// let q = UnitQuaternion::from_rotation_vector([0.0, 0.0, FRAC_PI_2]);
+/// let v = q.rotate([1.0, 0.0, 0.0]);
+/// // cos²(π/4) − sin²(π/4) = 0 and 2 sin(π/4) cos(π/4) = 1, each to a few ulp.
+/// assert!(v[0].abs() < 1e-15 && (v[1] + 1.0).abs() < 1e-15 && v[2].abs() < 1e-15);
+/// // log ∘ exp is the identity on rotation vectors shorter than π (round trip, ~1e-14).
+/// let phi = [0.3, -0.2, 0.5];
+/// let back = UnitQuaternion::from_rotation_vector(phi).to_rotation_vector();
+/// assert!((0..3).all(|i| (back[i] - phi[i]).abs() < 1e-14));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct UnitQuaternion {
     /// Scalar part.

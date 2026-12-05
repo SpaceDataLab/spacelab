@@ -126,6 +126,19 @@ use crate::SquareRootKalman;
 use crate::consistency::chi_square_mean_interval;
 
 /// How an observation whose innovation is too large for its covariance should be admitted.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_estimation::RobustPolicy;
+/// // Inside the tuning constant, |ν| ≤ c√(p + R), Huber admits the observation at its nominal R.
+/// let huber = RobustPolicy::Huber { tuning: 1.345 };
+/// assert_eq!(huber.effective_variance(4.0, 1.0, 1.0), Some(1.0));
+/// // Outside it, with a certain prior (p = 0), the fixed point w³ν² = c²R is a cube root:
+/// // c = 1, R = 1/4, ν = 5 give w = ∛(1/100), admitted as R_eff = R/w.
+/// let r_eff = RobustPolicy::Huber { tuning: 1.0 }.effective_variance(0.0, 0.25, 5.0).unwrap();
+/// assert!((0.25 / r_eff - 0.01_f64.cbrt()).abs() < 1e-15);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum RobustPolicy {
     /// No robustness — the plain Kalman update. The control case, and the right choice when the

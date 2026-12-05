@@ -98,6 +98,31 @@ pub struct Sample {
 }
 
 /// A rigid-body attitude loop at a fixed rate and a fixed latency.
+///
+/// # Example
+///
+/// A critically damped PD loop, 0.5° off about z and at rest. At small angles it is
+/// `I θ̈ + P θ̇ + (K/2) θ = 0` at `ζ = 1`, whose solution is `θ₀(1 + ωₙt)e^{−ωₙt}`.
+///
+/// ```
+/// use spacelab_control::{AttitudeLoop, AttitudeState, Latency, QuaternionPd};
+/// use spacelab_propagation::attitude::{Inertia, exp_so3};
+/// # let identity = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+/// let law = QuaternionPd::critically_damped(0.4, 10.0).unwrap();
+/// let wn = law.natural_frequency(10.0);
+/// let theta0 = 0.5_f64.to_radians();
+/// let start = AttitudeState::new(exp_so3([0.0, 0.0, theta0]), [0.0; 3]);
+/// let ring = AttitudeLoop::new(law, Latency::none(), 0.01).unwrap();
+/// let mut worst = 0.0_f64;
+/// let inertia = Inertia::principal([10.0; 3]).unwrap();
+/// ring.run::<4>(start, start, &identity, &inertia, 3000, |s| {
+///     let exact = theta0 * (1.0 + wn * s.time) * (-wn * s.time).exp();
+///     worst = worst.max((s.error.angle() - exact).abs() / theta0);
+/// }).unwrap();
+/// // The gap is the torque held over each 10 ms step, O(ωₙΔt) ≈ 1.4e-3, and the
+/// // sin(θ/2) ≈ θ/2 truncation, θ₀²/24 ≈ 3e-6.
+/// assert!(worst < 5e-3);
+/// ```
 #[derive(Debug, Clone, Copy)]
 pub struct AttitudeLoop<C> {
     law: C,

@@ -151,6 +151,23 @@ fn norm(a: &[f64; 3]) -> f64 {
 /// propagating a NaN into a bracket: an ephemeris that stops covering the span is a fact about the
 /// input, and continuing past it would invent approaches out of comparisons against NaN. Whatever
 /// was emitted before that epoch is still the caller's to keep.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_estimation::{CloseApproach, closest_approaches};
+/// // Straight-line relative motion Δr(t) = (v t − x₀, d, 0): closest at t = x₀/v, at distance d.
+/// let (d, v, x0) = (1_500.0, 12_000.0, 600_000.0);
+/// let relative = |t: f64| ([v * t - x0, d, 0.0], [v, 0.0, 0.0]);
+/// let mut found: Vec<CloseApproach> = Vec::new();
+/// closest_approaches(relative, 0.0, 120.0, 5.0, 1e-9, &mut |c| found.push(c))?;
+/// assert_eq!(found.len(), 1);
+/// assert!((found[0].tca - x0 / v).abs() < 1e-9); // bisected below the 1e-9 s tolerance
+/// // A timing error δ moves the distance by only (v δ)²/2d, far below this bound.
+/// assert!((found[0].distance - d).abs() < 1e-6);
+/// assert_eq!(found[0].relative_speed, v);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn closest_approaches<F>(
     relative: F,
     start: f64,

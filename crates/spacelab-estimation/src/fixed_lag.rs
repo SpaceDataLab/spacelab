@@ -81,6 +81,28 @@ use crate::rts::{RtsError, RtsSmoother, SmoothingStep};
 /// `LAG` intervals behind the one the caller is filtering now. Before the ring fills, the lag is
 /// whatever history exists — see [`depth`](Self::depth) — so the smoother is useful from the second
 /// epoch rather than from the `LAG`-th.
+///
+/// ```
+/// use spacelab_estimation::{FixedLagSmoother, SmoothingStep, SquareRootKalman};
+/// // A constant (Φ = 1, Q = 0) observed with unit noise from a prior N(0, 100), at lag 2. Each
+/// // later epoch pushes the interval leaving the previous one, then folds in its own measurement.
+/// let mut kf = SquareRootKalman::<1>::new([0.0], [[10.0]]);
+/// let mut lag = FixedLagSmoother::<1, 2>::new();
+/// kf.measurement_update(&[1.0], 1.0, 1.0);
+/// for z in [2.0, 3.0, 4.0] {
+///     let (x, s) = (kf.x, kf.covariance_sqrt());
+///     lag.push(SmoothingStep { filtered: x, filtered_sqrt: s, stm: [[1.0]],
+///         process_noise_sqrt: [[0.0]], predicted: x });
+///     kf.measurement_update(&[1.0], z - kf.x[0], 1.0);
+/// }
+/// // Epoch 1, two back, conditioned on all four points: a constant is one number, so it carries
+/// // the final posterior, 1/P = 1/100 + 4 = 4.01 and x̂ = Σz·P = 10/4.01.
+/// let (x, s) = lag.smooth(&kf.x, &kf.covariance_sqrt())?;
+/// assert_eq!(lag.depth(), 2);
+/// assert!((x[0] - 10.0 / 4.01).abs() < 1e-13);
+/// assert!((s[0][0] * s[0][0] - 1.0 / 4.01).abs() < 1e-14);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Clone, Debug)]
 pub struct FixedLagSmoother<const N: usize, const LAG: usize> {
     window: [SmoothingStep<N>; LAG],

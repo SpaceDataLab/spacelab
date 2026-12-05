@@ -95,6 +95,21 @@ fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
 /// answer rather than from zero, and both of those iterates are pinned to the ulp by tests written
 /// against ILRS normal points. Sharing an iteration between the two would change which iterate is
 /// returned, which is a verified number, to save nine lines.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_estimation::{SPEED_OF_LIGHT as C, down_leg};
+/// // An emitter receding along x, at ρ₀ + v t, seen from the origin at t = 0. It was nearer when
+/// // the light left: c τ = ρ₀ − v τ, so τ = ρ₀ / (c + v) exactly.
+/// let (rho0, v) = (1.0e6, 7.5e3);
+/// let leg = down_leg(0.0, [0.0; 3], |t| Some([rho0 + v * t, 0.0, 0.0]), 1e-16, 10).unwrap();
+/// let exact = rho0 / (C + v);
+/// assert!((leg.delay - exact).abs() < 1e-14 * exact); // a contraction with ratio v/c ≈ 2.5e-5
+/// assert_eq!(leg.emit, -leg.delay);
+/// // c τ is the distance flown: to where the emitter was at t = −τ.
+/// assert!((leg.path() - (rho0 - v * leg.delay)).abs() < 1e-8);
+/// ```
 pub fn down_leg<E>(
     receive: f64,
     receiver: [f64; 3],

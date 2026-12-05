@@ -42,6 +42,27 @@
 //! latency is not a whole number of steps cannot be simulated end to end with the estimator in it.
 //! Neither of the two delay results published so far needs that — both linearise to a plant the DDE
 //! integrator drives directly — so it is a gap and not yet a limitation.
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_control::{Latency, QuaternionPd, SecondOrderLoop};
+//!
+//! // Wie's PD law, critically damped on a 10 kg·m² principal axis (P = √(2IK)).
+//! let law = QuaternionPd::critically_damped(0.4, 10.0).unwrap();
+//! let axis = SecondOrderLoop::of(&law, 10.0).unwrap();
+//! // q_v ≈ δθ/2, so the small-angle loop has stiffness K/2: ωₙ = √(K/2I), ζ = 1.
+//! assert!((axis.natural_frequency() - (0.4_f64 / 20.0).sqrt()).abs() < 1e-15);
+//! assert!((axis.damping_ratio() - 1.0).abs() < 1e-14);
+//!
+//! // At ζ = 1, ω_c = ωₙ √(2 + √5) and τ_max ωₙ = atan(2√(2 + √5)) / √(2 + √5) ≈ 0.6474.
+//! let r = (2.0 + 5.0_f64.sqrt()).sqrt();
+//! assert!((axis.normalised_delay_margin() - (2.0 * r).atan() / r).abs() < 1e-14);
+//!
+//! // 50 ms on the star tracker, 20 ms deciding and 30 ms on the wheels: inside the margin.
+//! let latency = Latency::new(0.05, 0.02, 0.03).unwrap();
+//! assert!(latency.total() < axis.delay_margin().seconds());
+//! ```
 
 #![cfg_attr(not(feature = "std"), no_std)]
 
@@ -68,3 +89,8 @@ pub use margin::{DelayMargin, SecondOrderLoop, SmallAngleGains, worst_principal_
 #[cfg(feature = "std")]
 pub use orbit::ElementFeedback;
 pub use orbit::{Lqr, LqrError, clohessy_wiltshire_plant, lqr};
+
+// The README's example, run by `cargo test --doc` as crates.io shows it (tools/gen-readme.py).
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

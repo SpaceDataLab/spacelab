@@ -273,6 +273,25 @@ impl DelayBound {
 }
 
 /// A consensus law running on a graph, over links that deliver `delay` seconds late.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_control::{ConsensusNetwork, DelayBound, Graph, Protocol};
+/// use core::f64::consts::PI;
+/// // The path 1 — 2 — 3 at unit gain: L = [[1, −1, 0], [−1, 2, −1], [0, −1, 1]], spectrum {0, 1, 3}.
+/// let path = Graph::new([[0.0, 1.0, 0.0], [1.0, 0.0, 1.0], [0.0, 1.0, 0.0]]).unwrap();
+/// for (got, exact) in path.laplacian_spectrum().into_iter().zip([0.0, 1.0, 3.0]) {
+///     assert!((got - exact).abs() < 1e-13); // Jacobi converges to rounding
+/// }
+/// // Olfati-Saber & Murray (2004): τ_max = π / (2 λ_max) = π/6 s for the relative protocol …
+/// let relative = ConsensusNetwork::new(path, Protocol::DelayedRelative, 0.5).unwrap();
+/// assert!((relative.delay_bound().seconds() - PI / 6.0).abs() < 1e-13);
+/// assert!(relative.within_bound()); // 0.5 s < π/6 ≈ 0.524 s
+/// // … and none when the agent's own state is current.
+/// let current = ConsensusNetwork::new(path, Protocol::CurrentSelf, 0.5).unwrap();
+/// assert_eq!(current.delay_bound(), DelayBound::Unbounded);
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ConsensusNetwork<const N: usize> {
     graph: Graph<N>,

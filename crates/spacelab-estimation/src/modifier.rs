@@ -120,6 +120,24 @@ pub trait Modifier<const K: usize> {
 /// The sum is taken in application order. Floating-point addition is not associative, so the order
 /// a caller writes the chain in is the order it is summed in, and a chain reproduces a hand-written
 /// composition of the same terms in the same order to the bit.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_estimation::{Bias, EstimatedBias, Modified, Range, Station, partials};
+/// // A satellite 500 km straight above the station: the geometric range is the height.
+/// let station = Station::fixed([6.4e6, 0.0, 0.0]);
+/// let sat = [6.9e6, 0.0, 0.0, 0.0, 7.6e3, 0.0];
+/// let observable = Modified::new(Range { station }, Bias { value: 1.5 })
+///     .with(EstimatedBias::<1>::new(0).unwrap());
+/// let p = partials(&observable, &sat, &[0.25]);
+/// // The corrections add in order, the estimated bias with partial exactly 1.
+/// assert_eq!(p.value, 5.0e5 + 1.5 + 0.25);
+/// assert_eq!(p.parameters, [1.0]);
+/// // ∂ρ/∂r is the unit line of sight, here +x; the velocity does not enter a range.
+/// assert!((p.state[0] - 1.0).abs() < 4.0 * f64::EPSILON);
+/// assert_eq!(&p.state[1..], &[0.0; 5]);
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Modified<O, M> {
     /// The decorated observable.

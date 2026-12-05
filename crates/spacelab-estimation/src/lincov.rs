@@ -85,6 +85,20 @@
 /// [`measurement_update`](Self::measurement_update), and read through
 /// [`true_covariance`](Self::true_covariance) and
 /// [`filter_covariance`](Self::filter_covariance) — the pair whose divergence is the product.
+///
+/// ```
+/// use spacelab_estimation::LinearCovariance;
+/// // A scalar state estimated directly (T = 1, H = Ĥ = 1) from P̂₀ = Cee₀ = 1. The sensor has
+/// // R = 1 but the filter is told R̂ = 1/4, so its gain is K = P̂/(P̂ + R̂) = 4/5.
+/// let mut lincov = LinearCovariance::<1, 1>::new([[1.0]], [[4.0]], [[1.0]]);
+/// let f = lincov.measurement_update(&[1.0], &[1.0], 1.0, 0.25);
+/// assert!((f - 1.25).abs() < 1e-15); // the filter's innovation variance ĤP̂Ĥᵀ + R̂
+/// // The error after the update is (1 − K)e − K v: variance (1 − K)²·1 + K²·R = 0.04 + 0.64,
+/// // while the filter claims (1 − K)²·1 + K²·R̂ = 0.04 + 0.16. Tolerance: a few roundings of 0.8.
+/// assert!((lincov.true_covariance()[0][0] - 0.68).abs() < 1e-14);
+/// assert!((lincov.filter_covariance()[0][0] - 0.2).abs() < 1e-14);
+/// assert!((lincov.optimism()[0] - 3.4_f64.sqrt()).abs() < 1e-14); // √(0.68/0.2)
+/// ```
 #[derive(Debug, Clone)]
 pub struct LinearCovariance<const N: usize, const M: usize> {
     /// Which truth quantity each filter state estimates (`M × N`). Constant over the scenario.

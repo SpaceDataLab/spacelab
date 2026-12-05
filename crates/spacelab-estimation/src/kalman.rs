@@ -40,6 +40,21 @@
 /// The estimate [`x`](Self::x) is public: the caller advances it by its own dynamics between steps
 /// (nonlinearly, for an extended filter), while [`time_update`](Self::time_update) advances the
 /// covariance through the corresponding state-transition matrix.
+///
+/// ```
+/// use spacelab_estimation::SquareRootKalman;
+/// // A constant observed directly (h = 1) four times with noise variance R = 1, from a prior
+/// // N(0, P₀ = 100), so S₀ = 10.
+/// let mut kf = SquareRootKalman::<1>::new([0.0], [[10.0]]);
+/// for z in [1.0, 2.0, 3.0, 4.0] {
+///     let f = kf.measurement_update(&[1.0], z - kf.x[0], 1.0);
+///     assert!(f > 1.0); // innovation variance h P⁻ hᵀ + R
+/// }
+/// // Gaussian conjugacy: information adds, 1/P = 1/P₀ + n/R = 4.01, and the mean is the
+/// // information-weighted data, x̂ = P·(0/P₀ + Σz/R) = 10/4.01. Tolerance: rounding of four steps.
+/// assert!((kf.covariance()[0][0] - 1.0 / 4.01).abs() < 1e-14);
+/// assert!((kf.x[0] - 10.0 / 4.01).abs() < 1e-13);
+/// ```
 #[derive(Debug, Clone)]
 pub struct SquareRootKalman<const N: usize> {
     /// The state estimate. Propagated by the caller's dynamics; corrected by

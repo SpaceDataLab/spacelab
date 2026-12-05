@@ -153,6 +153,24 @@ impl core::error::Error for HInfinityError {}
 /// [`x`](Self::x) is the estimate at the current epoch *given measurements through the previous one* —
 /// the one-step predictor convention the recursion is written in. Each [`step`](Self::step) consumes
 /// one measurement and advances both.
+///
+/// ```
+/// use spacelab_estimation::{HInfinityError, HInfinityFilter};
+/// // A scalar constant (F = 1, W = 0) measured directly (H = 1, V = 1) from x̂ = 0, P = 1, Q̄ = 1,
+/// // with z = 3. One step: M = 1/P − γ + 1/V, P⁺ = 1/M, gain 1/(M V), so x̂⁺ = 3/M.
+/// for (gamma, m) in [(0.0, 2.0), (0.5, 1.5)] {
+///     let mut hinf = HInfinityFilter::<1>::new([0.0], [[1.0]], [[1.0]], gamma)?;
+///     let nu = hinf.step::<1>(&[[1.0]], &[[1.0]], &[3.0], &[[1.0]], &[[0.0]])?;
+///     assert_eq!(nu, [3.0]); // z − H x̂
+///     assert!((hinf.covariance()[0][0] - 1.0 / m).abs() < 1e-14);
+///     assert!((hinf.x[0] - 3.0 / m).abs() < 1e-14);
+/// }
+/// // γ = 0 is the Kalman filter (P⁺ = 1/2); γ = 1/2 pays for its bound with P⁺ = 2/3. At γ ≥ 1/P₀,
+/// // P₀⁻¹ − γ Q̄ is not positive-definite: no minimax solution exists, and none is returned.
+/// let refused = HInfinityFilter::<1>::new([0.0], [[1.0]], [[1.0]], 2.0);
+/// assert_eq!(refused.err(), Some(HInfinityError::UnattainableBound { direction: 0 }));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Debug, Clone)]
 pub struct HInfinityFilter<const N: usize> {
     /// The state estimate at the current epoch, given every measurement before it.

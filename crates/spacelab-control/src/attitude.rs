@@ -247,6 +247,25 @@ pub trait ControlLaw {
 /// and [`QuaternionPd::critically_damped`] inverts the second of those. That relation is the
 /// module's sharpest test: the simulated response has to match the analytic second-order solution
 /// pointwise, not merely settle somewhere reasonable.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_control::{AttitudeError, ControlLaw, QuaternionPd};
+/// use spacelab_propagation::attitude::{Inertia, exp_so3};
+/// # let identity = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+/// // The body 60° about +z from the reference, at rest: q = (cos 30°, 0, 0, sin 30°).
+/// let theta = core::f64::consts::FRAC_PI_3;
+/// let error = AttitudeError::new(&exp_so3([0.0, 0.0, theta]), &identity, [0.0; 3], [0.0; 3]);
+/// assert!((error.angle() - theta).abs() < 1e-13);
+/// // K = 2, I = 10 kg·m²: ωₙ = √(K/2I) = √0.1, and P = √(2IK) puts the axis at ζ = 1.
+/// let law = QuaternionPd::critically_damped(2.0, 10.0).unwrap();
+/// assert!((law.natural_frequency(10.0) - 0.1_f64.sqrt()).abs() < 1e-15);
+/// assert!((law.damping_ratio(10.0) - 1.0).abs() < 1e-14);
+/// // With no rate error u = −K q_v = −2 sin 30° = −1 N·m, about z only.
+/// let u = law.torque(&error, &Inertia::principal([10.0; 3]).unwrap());
+/// assert!(u[0].abs() < 1e-14 && u[1].abs() < 1e-14 && (u[2] + 1.0).abs() < 1e-14);
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct QuaternionPd {
     proportional: f64,

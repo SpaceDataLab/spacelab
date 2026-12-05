@@ -73,6 +73,22 @@ pub enum EnsembleError {
 /// `M ≥ 2` is checked at compile time: the sample covariance divides by `M−1`, and a one-member
 /// "ensemble" is a point estimate with a division by zero attached. Rejecting it in the type system
 /// rather than at runtime keeps the error enum to failures the caller can actually act on.
+///
+/// ```
+/// use spacelab_estimation::{EnsembleKalman, Rng};
+/// // Four members of a scalar state: mean 3, sample variance Σ(x − 3)²/(M − 1) = 14/3.
+/// let analysed_mean = |z: f64| {
+///     let mut enkf = EnsembleKalman::<1, 4>::from_members([[1.0], [2.0], [3.0], [6.0]]);
+///     let mut rng = Rng::new(2024); // same seed: the same observation perturbations each call
+///     enkf.update(&[z], |x| [x[0]], &[[0.5]], &mut rng).expect("R = 1/4 is positive-definite");
+///     enkf.mean()[0]
+/// };
+/// // Every member moves by K(z + εᵢ − yᵢ), so between two observations the perturbations cancel
+/// // and the mean moves by the Kalman gain of the sample covariance times the shift:
+/// // K = P̂/(P̂ + R) = (14/3)/(14/3 + 1/4) = 56/59. Tolerance: rounding of means near 10.
+/// let gain = (analysed_mean(10.0) - analysed_mean(4.0)) / 6.0;
+/// assert!((gain - 56.0 / 59.0).abs() < 1e-13);
+/// ```
 #[derive(Debug, Clone)]
 pub struct EnsembleKalman<const N: usize, const M: usize> {
     members: [[f64; N]; M],

@@ -35,6 +35,21 @@
 //!   observable here into a decorator chain: the Shapiro delay and measurement biases are
 //!   implemented there, and the atmospheric models (`spacelab_gnss`) attach through its
 //!   [`SlantDelay`](crate::modifier::SlantDelay) trait.
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_estimation::{Station, Topocentric, elevation, range, range_rate};
+//! // A satellite 500 km straight above an equatorial station, moving horizontally (east).
+//! let (r, h) = (6.4e6, 5.0e5);
+//! let sat = [r + h, 0.0, 0.0, 0.0, 7.6e3, 0.0];
+//! let station = Station::fixed([r, 0.0, 0.0]);
+//! assert_eq!(range(&sat, &station), h); // overhead, the slant range is the height
+//! assert_eq!(range_rate(&sat, &station), 0.0); // the velocity is ⟂ to the line of sight
+//! // At latitude 0, longitude 0 the local up is +x, so the satellite is at the zenith.
+//! let topo = Topocentric::from_geodetic([r, 0.0, 0.0], 0.0, 0.0);
+//! assert!((elevation(&sat, &topo) - core::f64::consts::FRAC_PI_2).abs() < 1e-15);
+//! ```
 
 use spacelab_autodiff::Scalar;
 

@@ -37,6 +37,24 @@ fn neg3(a: V3) -> V3 {
 }
 
 /// An extended pose in `SE₂(3)`: rotation `R` (body→world), velocity `v`, position `p`.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_estimation::Se23;
+/// let (phi, nu_v, nu_p) = ([0.1, -0.4, 0.2], [1.0, 2.0, -3.0], [10.0, -5.0, 2.0]);
+/// let g = Se23::exp(phi, nu_v, nu_p);
+/// // Log ∘ Exp is the identity for a rotation angle below π (round trip, ~1e-12).
+/// let (phi2, v2, p2) = g.log();
+/// for i in 0..3 {
+///     assert!((phi2[i] - phi[i]).abs() < 1e-12);
+///     assert!((v2[i] - nu_v[i]).abs() < 1e-12 && (p2[i] - nu_p[i]).abs() < 1e-12);
+/// }
+/// // g · g⁻¹ is the identity element: R = I, no velocity, no position.
+/// let e = g.compose(&g.inverse());
+/// assert!((0..3).all(|i| (e.rotation()[i][i] - 1.0).abs() < 1e-14));
+/// assert!((0..3).all(|i| e.velocity()[i].abs() < 1e-12 && e.position()[i].abs() < 1e-12));
+/// ```
 #[derive(Clone, Copy, Debug)]
 pub struct Se23 {
     rotation: M3,

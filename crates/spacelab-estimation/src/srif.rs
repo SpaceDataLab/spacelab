@@ -32,6 +32,24 @@
 ///
 /// Accumulates whitened measurement rows into the upper-triangular factor `r` and the transformed
 /// right-hand side `d`. Solve at any point; keep adding rows and solve again.
+///
+/// ```
+/// use spacelab_estimation::Srif;
+/// // Fit z = a + b·t to three unit-weight points at t = −1, 0, 1. The design is orthogonal, so the
+/// // least-squares solution is a = Σz/3, b = Σtz/Σt², with P = (HᵀH)⁻¹ = diag(1/3, 1/2).
+/// let mut srif = Srif::<2>::new();
+/// for (t, z) in [(-1.0, 0.0), (0.0, 1.0), (1.0, 5.0)] {
+///     srif.add_row(&[1.0, t], z, 1.0);
+/// }
+/// let (x, p) = (srif.solve()?, srif.covariance()?);
+/// assert!((x[0] - 2.0).abs() < 1e-14 && (x[1] - 2.5).abs() < 1e-14);
+/// assert!((p[0][0] - 1.0 / 3.0).abs() < 1e-14 && (p[1][1] - 0.5).abs() < 1e-14);
+/// assert!(p[0][1].abs() < 1e-14);
+/// // Post-fit residuals (0.5, −1, 0.5): sum of squares 1.5 over three rows.
+/// let (ss, rows) = srif.residual_stats();
+/// assert!((ss - 1.5).abs() < 1e-14 && rows == 3);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Debug, Clone)]
 pub struct Srif<const N: usize> {
     /// Upper-triangular information square root; `r[i][j]` for `j >= i`, zero below.

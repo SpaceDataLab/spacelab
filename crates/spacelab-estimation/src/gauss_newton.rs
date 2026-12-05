@@ -29,6 +29,29 @@ pub trait ResidualModel<const N: usize> {
 }
 
 /// Stopping criteria and damping schedule for [`GaussNewton`].
+///
+/// ```
+/// use spacelab_estimation::{GaussNewton, ResidualModel};
+/// // Fit z = a + b·t to (0, 1), (1, 2), (2, 4): the residual a + b·t − z is linear in (a, b).
+/// struct Line;
+/// impl ResidualModel<2> for Line {
+///     fn residuals(&self, x: &[f64; 2], emit: &mut dyn FnMut(&[f64; 2], f64, f64)) {
+///         for (t, z) in [(0.0, 1.0), (1.0, 2.0), (2.0, 4.0)] {
+///             emit(&[1.0, t], x[0] + x[1] * t - z, 1.0);
+///         }
+///     }
+/// }
+/// // One undamped step solves a linear problem exactly: AᵀA = [[3, 3], [3, 5]], Aᵀz = (7, 10),
+/// // so x = (AᵀA)⁻¹Aᵀz = (5/6, 3/2), P = (AᵀA)⁻¹ = [[5, −3], [−3, 3]]/6, and the residuals
+/// // (−1/6, 1/3, −1/6) cost 1/6.
+/// let gn = GaussNewton { max_iterations: 1, initial_lambda: 0.0, ..GaussNewton::default() };
+/// let (x, p, report) = gn.solve(&Line, &[0.0, 0.0])?;
+/// assert!((x[0] - 5.0 / 6.0).abs() < 1e-14 && (x[1] - 1.5).abs() < 1e-14);
+/// assert!((p[0][0] - 5.0 / 6.0).abs() < 1e-14 && (p[0][1] + 0.5).abs() < 1e-14);
+/// assert!((p[1][1] - 0.5).abs() < 1e-14);
+/// assert!(report.iterations == 1 && (report.cost - 1.0 / 6.0).abs() < 1e-14);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Debug, Clone, Copy)]
 pub struct GaussNewton {
     /// Maximum iterations.

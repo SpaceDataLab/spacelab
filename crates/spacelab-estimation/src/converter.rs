@@ -112,6 +112,35 @@ pub trait PropagatorBuilder<const N: usize> {
 ///
 /// The sigmas are weights, not claims: with one uniform position sigma the solution is plain least
 /// squares and the sigma only rescales the reported covariance.
+///
+/// # Example
+///
+/// ```
+/// # use spacelab_estimation::{PropagatorBuilder, PropagatorConverter, SampledPropagator};
+/// # use spacelab_estimation::TrajectorySample;
+/// # struct Line;
+/// # struct Arc([f64; 2]);
+/// # impl PropagatorBuilder<2> for Line {
+/// #     type Propagator = Arc;
+/// #     fn build(&self, p: &[f64; 2]) -> Option<Arc> { Some(Arc(*p)) }
+/// # }
+/// // A two-parameter model, uniform motion along x: x(t) = x₀ + vₓt (`Line` builds an `Arc`).
+/// impl SampledPropagator for Arc {
+///     fn state_at(&self, t: f64) -> Option<[f64; 6]> {
+///         Some([self.0[0] + self.0[1] * t, 0.0, 0.0, self.0[1], 0.0, 0.0])
+///     }
+/// }
+/// // Exact samples of x₀ = 7, vₓ = −3, fitted from a zero guess.
+/// let samples: Vec<_> = (0_u8..10).map(f64::from)
+///     .map(|t| TrajectorySample { t, state: Arc([7.0, -3.0]).state_at(t).unwrap() }).collect();
+/// let fit = PropagatorConverter::default()
+///     .fit_by_finite_difference(&Line, &samples, &[0.0, 0.0], &[1e-3, 1e-3])?;
+/// // The model is linear and reproduces the samples, so least squares returns the truth with zero
+/// // residual — to the solver's relative step tolerance (1e-12), with margin.
+/// assert!((fit.parameters[0] - 7.0).abs() < 1e-9 && (fit.parameters[1] + 3.0).abs() < 1e-9);
+/// assert!(fit.residuals.position_rms < 1e-9);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Debug, Clone, Copy)]
 pub struct PropagatorConverter {
     /// The nonlinear solver — iteration cap, tolerances and Levenberg-Marquardt damping.

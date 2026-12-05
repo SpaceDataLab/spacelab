@@ -201,6 +201,21 @@ pub fn left_jacobian_inv(phi: V3) -> M3 {
 }
 
 /// A rigid motion in `SE(3)`: rotation `R` (active rotation matrix) and translation `t`.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_estimation::Se3;
+/// let (rho, phi) = ([1.0, -2.0, 0.5], [0.3, 0.2, -0.4]);
+/// let g = Se3::exp(rho, phi);
+/// // Log ∘ Exp is the identity on twists whose rotation angle is below π (round trip, ~1e-12).
+/// let (rho2, phi2) = g.log();
+/// assert!((0..3).all(|i| (rho2[i] - rho[i]).abs() < 1e-12 && (phi2[i] - phi[i]).abs() < 1e-12));
+/// // The group inverse undoes the motion: g⁻¹(g(p)) = p.
+/// let p = [3.0, 4.0, 5.0];
+/// let back = g.inverse().act(g.act(p));
+/// assert!((0..3).all(|i| (back[i] - p[i]).abs() < 1e-12));
+/// ```
 #[derive(Clone, Copy, Debug)]
 pub struct Se3 {
     rotation: M3,

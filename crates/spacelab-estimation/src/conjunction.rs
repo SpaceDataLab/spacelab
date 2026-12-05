@@ -77,6 +77,21 @@ use core::f64::consts::TAU;
 /// Holding the two objects separately — rather than a pre-summed covariance and a pre-differenced
 /// state — keeps the collision-independence assumption (`C = C₁ + C₂`) explicit and the combined
 /// radius (`R = R₁ + R₂`) impossible to forget.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_estimation::ConjunctionGeometry;
+/// // A dead-centre pass (zero miss), each object 1 250 m² per axis, radii 10 m + 10 m.
+/// let c = [[1250.0, 0.0, 0.0], [0.0, 1250.0, 0.0], [0.0, 0.0, 1250.0]];
+/// let geometry = ConjunctionGeometry::new([0.0; 3], [0.0, 0.0, 7.5e3], c, c, 10.0, 10.0);
+/// let plane = geometry.project()?;
+/// // Combined σ² = 2500 m² and R = 20 m: the centred closed form is Pc = 1 − exp(−R²/2σ²).
+/// let exact = -(-400.0_f64 / 5000.0).exp_m1();
+/// // The angular sum adds 1 024 equal terms in turn: rounding stays well below 1e-12 relative.
+/// assert!((plane.probability_foster() - exact).abs() < 1e-12 * exact);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ConjunctionGeometry {
     /// Relative position `r₂ − r₁` at TCA, metres, in the common inertial frame.

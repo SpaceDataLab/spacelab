@@ -3141,7 +3141,7 @@ exclude_re = [
     # The module documents the choice as free: "any two orthonormal in-plane axes suffice (the disk is
     # rotationally symmetric)", and every observable -- all four probabilities, `|miss|`, `det C`,
     # `tr C` -- is invariant to it. Pinning an orientation in a test would contradict that contract.
-    "conjunction\\.rs:138:43: replace < with <= in ConjunctionGeometry::project",
+    "conjunction\\.rs:153:43: replace < with <= in ConjunctionGeometry::project",
 
     # Both angular quadratures are periodic midpoint rules, `φ_k = (k + ½)·2π/n` over `k < n`.
     # Shifting the grid by one whole step maps it onto itself modulo `2π`: the mutated set
@@ -3149,22 +3149,22 @@ exclude_re = [
     # `−½dφ` against `2π − ½dφ`, which is the same angle. What changes is the argument reduction of
     # one `cos` and one `sin`, and the position of that term in the sum -- a few ulps in one of at
     # least 1024 samples.
-    "conjunction\\.rs:278:40: replace \\+ with - in EncounterPlane::probability_foster",
-    "conjunction\\.rs:349:38: replace \\+ with - in EncounterPlane::probability_patera",
+    "conjunction\\.rs:293:40: replace \\+ with - in EncounterPlane::probability_foster",
+    "conjunction\\.rs:364:38: replace \\+ with - in EncounterPlane::probability_patera",
 
     # `r2 < 1e-8` tied to `<=`, the switch onto the series form of `h`. `1e-8` is a tolerance, not a
     # boundary: at `x = 1e-8` the series `½ − x/8 + x²/48` truncates at `x³/192 = 5e-27` relative,
     # and the direct `−expm1(−x/2)/x` is within libm's ulp of `expm1` and one division of it. The
     # mutant moves exactly one point -- `x` bit-equal to `1e-8` -- between two forms that agree to
     # about an ulp, under the quadrature's own `2.2e-14`, so no test can tell them apart.
-    "conjunction\\.rs:360:27: replace < with <= in EncounterPlane::probability_patera",
+    "conjunction\\.rs:375:27: replace < with <= in EncounterPlane::probability_patera",
 
     # The `x²/48` term of that series is at most `2.1e-18` over the branch (`x < 1e-8`), under a
     # quarter of an ulp of the `½ − x/8` it corrects, so flipping its sign is *bit-identical*:
     # measured over 200k `x` drawn from the branch plus both endpoints, not one sample changed a
     # single bit. (Which also says the term is dead weight at its own coefficient; it stays because it
     # is the series the doc comment quotes.)
-    "conjunction\\.rs:361:32: replace \\+ with - in EncounterPlane::probability_patera",
+    "conjunction\\.rs:376:32: replace \\+ with - in EncounterPlane::probability_patera",
 
     # The same term with its divisor mutated is no longer below an ulp, but is still below the noise
     # floor of what consumes it. Over the same 200k samples: `/48 → %48` is a no-op on `x² < 48`, so
@@ -3172,8 +3172,8 @@ exclude_re = [
     # by at most 86 ulp, `1.9e-14`. The quadrature that sums 1024 such terms accumulates `2.2e-14` of
     # its own rounding against the closed form (the test above prints it), so separating either
     # mutant would mean asserting that accumulation.
-    "conjunction\\.rs:361:42: replace / with % in EncounterPlane::probability_patera",
-    "conjunction\\.rs:361:42: replace / with \\* in EncounterPlane::probability_patera",
+    "conjunction\\.rs:376:42: replace / with % in EncounterPlane::probability_patera",
+    "conjunction\\.rs:376:42: replace / with \\* in EncounterPlane::probability_patera",
 
     # Chan's early exit, `if fi > b && term < 1e-18·pc { break }`, in all five mutated forms. Two
     # facts settle them. (1) `term_i = Poisson(b)(i) · P(J ≤ i−1)` is a product of two factors both
@@ -3185,11 +3185,11 @@ exclude_re = [
     # the running total and decaying super-exponentially past the mode. That is the code's own
     # documented justification for having the break at all, so the mutant computes the *more*
     # complete sum. `<` → `<=` differs only at exact equality and drops the same tail.
-    "conjunction\\.rs:418:19: replace > with >= in EncounterPlane::probability_chan",
-    "conjunction\\.rs:418:19: replace > with < in EncounterPlane::probability_chan",
-    "conjunction\\.rs:418:19: replace > with == in EncounterPlane::probability_chan",
-    "conjunction\\.rs:418:31: replace < with <= in EncounterPlane::probability_chan",
-    "conjunction\\.rs:418:31: replace < with == in EncounterPlane::probability_chan",
+    "conjunction\\.rs:433:19: replace > with >= in EncounterPlane::probability_chan",
+    "conjunction\\.rs:433:19: replace > with < in EncounterPlane::probability_chan",
+    "conjunction\\.rs:433:19: replace > with == in EncounterPlane::probability_chan",
+    "conjunction\\.rs:433:31: replace < with <= in EncounterPlane::probability_chan",
+    "conjunction\\.rs:433:31: replace < with == in EncounterPlane::probability_chan",
 
     # `if f > best_f` tied to `>=` in the 48-point coarse scan: which of two equally good grid points
     # is handed to the refinement. `best_f` is identical either way, and so is the answer, because the
@@ -3198,27 +3198,27 @@ exclude_re = [
     # tie is a saturation rather than a coincidence between two samples of a smooth unimodal
     # function: every sample underflowed to `0.0`, or the flat top is `clamp_unit`'s `1.0` (a centred
     # conjunction at small `k`), and golden section on a constant returns `best_f` unchanged.
-    "conjunction\\.rs:454:18: replace > with >= in EncounterPlane::probability_max",
+    "conjunction\\.rs:469:18: replace > with >= in EncounterPlane::probability_max",
 
     # `width = (hi − lo)/steps` tied to `%`: `50 % 48 = 2` instead of `50/48 = 1.0417`. `width` only
     # sets the bracket `[best_x − width, best_x + width]` handed to the golden section, whose one
     # requirement is to contain the peak -- and the peak is within one grid step of the coarse argmax,
     # so a wider bracket is as valid as the exact one. Golden section on a unimodal `eval` converges
     # from either to the same peak within the same `1e-10` in `log k`, where `Pc` is stationary.
-    "conjunction\\.rs:460:31: replace / with % in EncounterPlane::probability_max",
+    "conjunction\\.rs:475:31: replace / with % in EncounterPlane::probability_max",
 
     # `if fc > fd` tied to `>=`, the golden-section branch. On a tie both retained brackets, `[a, d]`
     # and `[c, b]`, contain `[c, d]` and hence the peak, so both stay valid golden brackets and
     # converge to it. Ties arise only where `eval` is flat -- the same two saturations as above.
-    "conjunction\\.rs:466:19: replace > with >= in EncounterPlane::probability_max",
+    "conjunction\\.rs:481:19: replace > with >= in EncounterPlane::probability_max",
 
     # The convergence test `|b − a| < 1e-10`, tied to `<=` (accepting a bracket of exactly the
     # declared convergence width, at most one iteration earlier) and to `==` (never true, so all 64
     # iterations run). The loop is bounded at 64 either way and running it out only narrows the
     # bracket further, to `2.08·0.618⁶⁴ ≈ 9e-14`, so `max(fc, fd)` moves by `O(Δ²·f″)` at a
     # stationary point.
-    "conjunction\\.rs:479:34: replace < with <= in EncounterPlane::probability_max",
-    "conjunction\\.rs:479:34: replace < with == in EncounterPlane::probability_max",
+    "conjunction\\.rs:494:34: replace < with <= in EncounterPlane::probability_max",
+    "conjunction\\.rs:494:34: replace < with == in EncounterPlane::probability_max",
 
     # The same test with `b − a` mutated to `b + a`: a test on the bracket's *midpoint* rather than
     # its width. Write `a = best_x + width·α`, `b = best_x + width·β` with `α, β ∈ [−1, 1]` (the
@@ -3229,7 +3229,7 @@ exclude_re = [
     # `α + β → 2(p − best_x)/width`: the break fires only once the bracket has centred on the peak
     # `p ≈ best_x`, which is the state the original break detects, and where the coarse point *is* the
     # peak so `best_f` already equals the maximum. Otherwise it never fires and all 64 iterations run.
-    "conjunction\\.rs:479:29: replace - with \\+ in EncounterPlane::probability_max",
+    "conjunction\\.rs:494:29: replace - with \\+ in EncounterPlane::probability_max",
 
     # `poisson_terms` is a safety margin -- "the mean plus a wide margin in standard deviations" --
     # whose contract is to be an upper bound, not a formula, and every mutated form is still one.
@@ -3239,9 +3239,9 @@ exclude_re = [
     # `(mean + 50√(mean+1))·64` by ≥ 3194. Past `b ≈ 1e6` the `1 << 20` cap binds for every form
     # including the original. A test that told them apart would be asserting the size of the margin,
     # which is the one thing about it that carries no meaning.
-    "conjunction\\.rs:561:18: replace \\+ with \\* in poisson_terms",
-    "conjunction\\.rs:561:43: replace \\+ with \\* in poisson_terms",
-    "conjunction\\.rs:561:50: replace \\+ with \\* in poisson_terms",
+    "conjunction\\.rs:576:18: replace \\+ with \\* in poisson_terms",
+    "conjunction\\.rs:576:43: replace \\+ with \\* in poisson_terms",
+    "conjunction\\.rs:576:50: replace \\+ with \\* in poisson_terms",
 
     # --- spacelab-estimation: rts.rs ------------------------------------------------------------
     #
@@ -3255,7 +3255,7 @@ exclude_re = [
     #
     # Measured over 200 random systems, N = 2..6: the gain matrix agreed in every entry to 0.0e0,
     # not to a tolerance.
-    "rts\\.rs:188:29: replace \\+ with \\* in RtsSmoother<N>::step",
+    "rts\\.rs:212:29: replace \\+ with \\* in RtsSmoother<N>::step",
 
     # `right[i][j] = Σ gain[i][k] · Ŝₖ₊₁[k][j]` accumulated with `-=` yields exactly `−C Ŝₖ₊₁`, and
     # that block enters only as the right half of `[ Y | C Ŝ ]`, which the sweep below triangularises
@@ -3268,7 +3268,7 @@ exclude_re = [
     # invariant holds bit-for-bit and `self.s = left` is unreachable from `right`'s sign.
     #
     # Measured over the same 200 random systems: the smoothed factor agreed to 0.0e0 relative.
-    "rts\\.rs:152:25: replace \\+= with -= in RtsSmoother<N>::step",
+    "rts\\.rs:176:25: replace \\+= with -= in RtsSmoother<N>::step",
 
     # --- spacelab-propagation: density_data.rs --------------------------------------------------
     #
@@ -3427,7 +3427,7 @@ exclude_re = [
     # divides by `sqrt(1 + |φ|²/4) = 1.0` exactly, so no downstream value carries the sign either.
     # `the_exponential_matches_the_half_angle_closed_form_across_the_small_angle_threshold` pins the
     # whole branch at zero ulps, including `|φ| = 9.999999e-9`, and still cannot see this one.
-    "lie\\.rs:270:24: replace - with \\+ in UnitQuaternion::from_rotation_vector",
+    "lie\\.rs:286:24: replace - with \\+ in UnitQuaternion::from_rotation_vector",
 
     # The two small-angle thresholds, at the single argument where `<` and `<=` disagree.
     #
@@ -3436,8 +3436,8 @@ exclude_re = [
     # branches return the same bits. Symmetrically in the log: at `|v| = 1e-8` on a unit quaternion
     # `w` rounds to 1, `2·atan2(1e-8, 1)` to `2e-8`, and the scale factor to exactly 2.0, which is
     # what the series branch applies. Both were checked against the branch each mutant selects.
-    "lie\\.rs:267:18: replace < with <= in UnitQuaternion::from_rotation_vector",
-    "lie\\.rs:304:21: replace < with <= in UnitQuaternion::to_rotation_vector",
+    "lie\\.rs:283:18: replace < with <= in UnitQuaternion::from_rotation_vector",
+    "lie\\.rs:320:21: replace < with <= in UnitQuaternion::to_rotation_vector",
 
     # Which of the two logs of a half-turn to return, at the one quaternion that has two.
     #
@@ -3447,7 +3447,7 @@ exclude_re = [
     # representative of a rotation the function's contract does not order. Every `w != 0` is
     # unaffected, and `the_logarithm_takes_the_short_way_round_from_a_negative_scalar_part` covers
     # the reachable half.
-    "lie\\.rs:291:27: replace < with <= in UnitQuaternion::to_rotation_vector",
+    "lie\\.rs:307:27: replace < with <= in UnitQuaternion::to_rotation_vector",
 
     # Whether to add damping rows of weight zero, which are not rows.
     #
@@ -3457,7 +3457,7 @@ exclude_re = [
     # row by `sqrt(0)` and then skips every column on `if a[k] == 0.0 { continue; }`: the information
     # matrix and the RHS are untouched. Negative `lambda` would distinguish them, through a `sqrt` of
     # a negative number, but the field's contract has no negative branch.
-    "gauss_newton\\.rs:112:23: replace > with >= in GaussNewton::solve",
+    "gauss_newton\\.rs:135:23: replace > with >= in GaussNewton::solve",
 
     # Whether a step that improves nothing counts as an improvement.
     #
@@ -3468,7 +3468,7 @@ exclude_re = [
     # it saturates at 1e12. Only `report.iterations` differs (1 against ~16), and pinning that would
     # be codifying the damping schedule's wasted work as a requirement. Noted as an inefficiency at
     # the optimum rather than excluded as unreachable.
-    "gauss_newton\\.rs:127:27: replace < with <= in GaussNewton::solve",
+    "gauss_newton\\.rs:150:27: replace < with <= in GaussNewton::solve",
 
     # A guard on a square root, at the one argument where the guard and the root agree.
     #
@@ -3512,8 +3512,8 @@ exclude_re = [
     # `i`th slot. Mutating `i + 1` to `i * 1` starts the sum at `j = i`, whose factor — `x[i]` in
     # `solve`, `rinv[i][col]` in `covariance` — is still the `0.0` the array was initialised with at
     # that moment. The extra term is exactly zero for every `i` and every column.
-    "srif\\.rs:136:25: replace \\+ with \\* in Srif<N>::solve",
-    "srif\\.rs:158:29: replace \\+ with \\* in Srif<N>::covariance",
+    "srif\\.rs:154:25: replace \\+ with \\* in Srif<N>::solve",
+    "srif\\.rs:176:29: replace \\+ with \\* in Srif<N>::covariance",
 
     # Negating the pre-array's left block leaves the triangularised factor where it was.
     #
@@ -3524,7 +3524,7 @@ exclude_re = [
     # lower-triangular factor of the same matrix, which is unique. Its shape is pinned by
     # `both_updates_leave_the_factor_lower_triangular_with_a_non_negative_diagonal`; the covariance it
     # multiplies out to, by `the_time_update_reproduces_phi_p_phi_transpose_plus_q`.
-    "kalman\\.rs:99:25: replace \\+= with -= in SquareRootKalman<N>::time_update",
+    "kalman\\.rs:114:25: replace \\+= with -= in SquareRootKalman<N>::time_update",
 
     # Where a leap-second classifier's boundary sits, in a gap no ΔUT1 series can land in.
     #
@@ -3880,7 +3880,7 @@ exclude_re = [
     # there — the step has reached the size the caller called converged — and the iteration has
     # already accepted the step and lowered the cost before the test runs, so the returned solution
     # is the same one either way; only whether one further step is attempted differs.
-    "gauss_newton\\.rs:134:30: replace < with <= in GaussNewton::solve",
+    "gauss_newton\\.rs:157:30: replace < with <= in GaussNewton::solve",
 
     # --- `gnss/dop.rs`. A gap in the reals, a self-comparison, and two ties.
     #
@@ -4583,16 +4583,16 @@ exclude_re = [
     # branch, and the returned `0.5(lo + hi)` is `1 − 2⁻⁶¹`, which rounds to exactly `1.0`. Searched
     # 300 000 draws over `p, R ∈ [1e-8, 1e4]`, `ν ∈ ±[1e-4, 1e3]` and `c ∈ {0.5, 1.345, 2, 3}`: zero
     # differing results, worst `|Δw| = 0`.
-    "robust\\.rs:306:25: replace \\+ with - in huber_weight",
+    "robust\\.rs:319:25: replace \\+ with - in huber_weight",
 
     # `normalized > threshold` -> `>=` in `ChiSquareInflation`. The two branches differ only where
     # `normalized == threshold`, and there the taken branch computes `normalized / threshold`, which is
     # `1.0` — the same factor the `else` supplies. The mutant is the same function.
-    "robust\\.rs:396:37: replace > with >= in RobustPolicy::effective_variance",
+    "robust\\.rs:409:37: replace > with >= in RobustPolicy::effective_variance",
 
     # `*component += weight * value` -> `-=` while accumulating `projected = Sᵀh`. The only consumer is
     # `prior = Σ projected²` on the next line, so negating every component leaves it identical.
-    "robust\\.rs:505:24: replace \\+= with -= in robust_update",
+    "robust\\.rs:518:24: replace \\+= with -= in robust_update",
 
     # `acc += k[a][c] * sy[c][j]` -> `-=` while forming `U = K S_y`. Each column of `U` is passed to
     # `cholupdate(&mut self.s, &col, -1.0)`, whose effect is the rank-1 downdate `S Sᵀ − col colᵀ`:
@@ -4643,7 +4643,7 @@ exclude_re = [
     # gamma = 0.1: `P` and `S` identical to the last bit, so no assertion on the filter's output can
     # separate the two. The other three survivors of `seal-hinf` were a genuine blind spot and are
     # closed by `the_recursion_holds_in_three_dimensions_with_no_symmetry_to_hide_behind`.
-    "hinf\\.rs:348:25: replace \\+= with -= in HInfinityFilter<N>::step",
+    "hinf\\.rs:366:25: replace \\+= with -= in HInfinityFilter<N>::step",
 
     # --- `seal-imm`: the model bank's log-domain maximum (#272) -----------------------------------
     #
@@ -4859,13 +4859,13 @@ exclude_re = [
     # forecast measurement sample, and it feeds `P_xy` and `P_yy` alike — in both the companion factor
     # is centred, so both sums are unchanged. What separates the mutant in `f64` is the rounding of
     # the mean pass, which enters the unmutated sum at the same size.
-    "ensemble\\.rs:142:36: replace - with \\+ in EnsembleKalman<N, M>::covariance",
-    "ensemble\\.rs:144:50: replace - with \\+ in EnsembleKalman<N, M>::covariance",
-    "ensemble\\.rs:213:31: replace - with \\+ in EnsembleKalman<N, M>::update",
-    "ensemble\\.rs:215:45: replace - with \\+ in EnsembleKalman<N, M>::update",
-    "ensemble\\.rs:218:45: replace - with \\+ in EnsembleKalman<N, M>::update",
-    "particle\\.rs:309:38: replace - with \\+ in ParticleFilter<N, M>::covariance",
-    "particle\\.rs:311:56: replace - with \\+ in ParticleFilter<N, M>::covariance",
+    "ensemble\\.rs:158:36: replace - with \\+ in EnsembleKalman<N, M>::covariance",
+    "ensemble\\.rs:160:50: replace - with \\+ in EnsembleKalman<N, M>::covariance",
+    "ensemble\\.rs:229:31: replace - with \\+ in EnsembleKalman<N, M>::update",
+    "ensemble\\.rs:231:45: replace - with \\+ in EnsembleKalman<N, M>::update",
+    "ensemble\\.rs:234:45: replace - with \\+ in EnsembleKalman<N, M>::update",
+    "particle\\.rs:325:38: replace - with \\+ in ParticleFilter<N, M>::covariance",
+    "particle\\.rs:327:56: replace - with \\+ in ParticleFilter<N, M>::covariance",
 
     # A symmetric draw, negated, is the same draw. `ξ ~ N(0, I)` gives `−ξ ~ N(0, I)`, and the draws
     # are independent across members and independent of the state they are added to, so the mutated
@@ -4878,28 +4878,28 @@ exclude_re = [
     # output — `Rng::correlated_normal` — and there it is pinned by
     # `the_correlated_draw_is_the_factor_times_the_standard_draws`, so a flipped factor is caught at
     # the source even though it is invisible at every consumer.
-    "ensemble\\.rs:103:37: replace \\+ with - in EnsembleKalman<N, M>::from_mean_and_covariance_sqrt",
-    "ensemble\\.rs:173:43: replace \\+ with - in EnsembleKalman<N, M>::predict",
-    "ensemble\\.rs:246:48: replace \\+ with - in EnsembleKalman<N, M>::update",
-    "particle\\.rs:147:39: replace \\+ with - in ParticleFilter<N, M>::from_mean_and_covariance_sqrt",
-    "particle\\.rs:183:45: replace \\+ with - in ParticleFilter<N, M>::predict",
+    "ensemble\\.rs:119:37: replace \\+ with - in EnsembleKalman<N, M>::from_mean_and_covariance_sqrt",
+    "ensemble\\.rs:189:43: replace \\+ with - in EnsembleKalman<N, M>::predict",
+    "ensemble\\.rs:262:48: replace \\+ with - in EnsembleKalman<N, M>::update",
+    "particle\\.rs:163:39: replace \\+ with - in ParticleFilter<N, M>::from_mean_and_covariance_sqrt",
+    "particle\\.rs:199:45: replace \\+ with - in ParticleFilter<N, M>::predict",
 
     # `if value > peak { peak = value }` with `>=` assigns the value that is already there. The NaN
     # case, where the two forms could differ, is consumed by the `is_nan` test two lines above.
-    "particle\\.rs:216:22: replace > with >= in ParticleFilter<N, M>::update",
+    "particle\\.rs:232:22: replace > with >= in ParticleFilter<N, M>::update",
 
     # A back substitution's extra iteration, reading a not-yet-written zero: `(i + 1)..D` mutated to
     # `(i * 1)..D` adds the term `factor[i][i] · u[i]`, and `u[i]` is still its initialised `0.0` at
     # that point, so `sum -= 0.0` — bit-identical, not close. The same shape as the `srukf.rs` entry
     # `reseal-robust-vector` argued.
-    "ensemble\\.rs:277:21: replace \\+ with \\* in solve_spd",
+    "ensemble\\.rs:293:21: replace \\+ with \\* in solve_spd",
 
     # `cumulative` pins `cdf[M−1]` to exactly 1, and every comb point is `(i + u)/M` with `u < 1` and
     # `i ≤ M−1`, hence strictly below 1. So the `take_while` stops at the last edge whether the slice
     # ends at `M − 1` or at `M`, and the cursor cannot leave the particle set either way. The bound is
     # still load-bearing — without it a point of exactly 1 would index one past the end — but no draw
     # this generator produces reaches it.
-    "particle\\.rs:342:33: replace - with / in comb",
+    "particle\\.rs:358:33: replace - with / in comb",
 
     # --- `earthvision/image_quality.rs`. A modulus cannot see the phase, or the sign, of its sum.
     #
@@ -5105,7 +5105,7 @@ exclude_re = [
     # `f64` bits. Measured over four chained backward steps on a 3-state chain with a full,
     # asymmetric seed factor: `state()` and `covariance_sqrt()` agree bit for bit, all twelve
     # words. No assertion on any observable can separate them.
-    "rts\\.rs:216:25: replace \\+= with -= in RtsSmoother<N>::step",
+    "rts\\.rs:240:25: replace \\+= with -= in RtsSmoother<N>::step",
 
     # `if mid <= low || mid >= high { break }` in `lifetime::refine` — the guard that stops the
     # bisection when the bracket has run out of `f64` rather than out of tolerance. With `&&` the
@@ -5325,14 +5325,14 @@ exclude_re = [
     # move is anything `UsageViolations::assess` reads: the minimum by 1.8e-15 and the width by
     # 1.4e-15, both machine noise. `CurvilinearEncounter::time_of_minimum` is an accessor no check
     # consumes.
-    "crates/spacelab-estimation/src/conjunction_domain\\.rs:602:22: replace < with <= in bracket_minimum",
-    "crates/spacelab-estimation/src/conjunction_domain\\.rs:628:19: replace < with <= in golden_minimum",
-    "crates/spacelab-estimation/src/conjunction_domain\\.rs:641:36: replace \\* with / in golden_minimum",
-    "crates/spacelab-estimation/src/conjunction_domain\\.rs:645:15: replace < with == in golden_minimum",
-    "crates/spacelab-estimation/src/conjunction_domain\\.rs:645:15: replace < with > in golden_minimum",
-    "crates/spacelab-estimation/src/conjunction_domain\\.rs:645:15: replace < with <= in golden_minimum",
-    "crates/spacelab-estimation/src/conjunction_domain\\.rs:678:22: replace \\|\\| with && in unit_rise",
-    "crates/spacelab-estimation/src/conjunction_domain\\.rs:681:55: replace < with <= in unit_rise",
+    "crates/spacelab-estimation/src/conjunction_domain\\.rs:623:22: replace < with <= in bracket_minimum",
+    "crates/spacelab-estimation/src/conjunction_domain\\.rs:649:19: replace < with <= in golden_minimum",
+    "crates/spacelab-estimation/src/conjunction_domain\\.rs:662:36: replace \\* with / in golden_minimum",
+    "crates/spacelab-estimation/src/conjunction_domain\\.rs:666:15: replace < with == in golden_minimum",
+    "crates/spacelab-estimation/src/conjunction_domain\\.rs:666:15: replace < with > in golden_minimum",
+    "crates/spacelab-estimation/src/conjunction_domain\\.rs:666:15: replace < with <= in golden_minimum",
+    "crates/spacelab-estimation/src/conjunction_domain\\.rs:699:22: replace \\|\\| with && in unit_rise",
+    "crates/spacelab-estimation/src/conjunction_domain\\.rs:702:55: replace < with <= in unit_rise",
 
     # radiometric.rs — two survivors of `reseal-radiometric`, both proved rather than measured
     # against a tolerance.
@@ -5358,7 +5358,7 @@ exclude_re = [
     # **5.909e-16**, three orders of magnitude inside the 1e-14 the closed-form cross-check asserts.
     # An assertion that separated them would be pinning a summation order, not an integral.
     "crates/spacelab-estimation/src/radiometric\\.rs:389:77: replace < with <= in RampTable<'a>::integral",
-    "crates/spacelab-estimation/src/radiometric\\.rs:950:28: replace \\+ with - in tanh_sinh_cosine_power_integral",
+    "crates/spacelab-estimation/src/radiometric\\.rs:966:28: replace \\+ with - in tanh_sinh_cosine_power_integral",
 
     # `damped_step`'s Cholesky pivot guard, `sum <= 0.0 || sum.is_nan()` -> `&&`. The guard is an
     # early exit, not the only exit: the function's last act is `delta.iter().any(|d| !d.is_finite())
@@ -5440,7 +5440,7 @@ exclude_re = [
     # `let tol = 4.0 * f64::EPSILON * if total > dt { total } else { dt }` — the larger of the two,
     # written as a branch. At `total == dt` the branches return the same number, which is the only
     # input on which `>` and `>=` can disagree.
-    "crates/spacelab-control/src/latency\\.rs:120:49: replace > with >= in Latency::steps",
+    "crates/spacelab-control/src/latency\\.rs:140:49: replace > with >= in Latency::steps",
 
     # `self.head = (self.head + 1) % C` in the ring buffer. `head` is read in exactly two places,
     # `push`'s own `self.buf[(self.head + C - 1) % C]` and `delayed`'s
@@ -5448,7 +5448,7 @@ exclude_re = [
     # and `(h + 1) % C` name the same slot after `p` pushes, since `p(C+1) ≡ p (mod C)`. The two
     # come apart only when `head` overflows `usize`, which needs `2⁶⁴/(C+1)` pushes. The `%` stays
     # because `head ∈ 0..C` is the invariant the field is documented to hold.
-    "crates/spacelab-control/src/latency\\.rs:167:37: replace % with \\+ in History<N, C>::push",
+    "crates/spacelab-control/src/latency\\.rs:187:37: replace % with \\+ in History<N, C>::push",
 
     # The Higham norm-scaling switch, `if change > 1e-2`. `change` is `‖S − S⁻¹‖_F`, a computed
     # float, so `>` and `>=` differ only where it is bit-exactly `1e-2`. Measured on both plants the

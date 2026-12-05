@@ -32,6 +32,18 @@
 /// With `r = x − x̂` (true minus estimate) and `sqrt` the filter's covariance root, this is the NEES;
 /// with `r` an innovation and `sqrt` the innovation-covariance root it is the NIS. `sqrt` must be a
 /// nonsingular lower-triangular factor (as [`crate::SquareRootKalman::covariance_sqrt`] returns).
+///
+/// ```
+/// use spacelab_estimation::{is_consistent, normalized_squared};
+/// // L = [[2, 0], [1, 3]] is a square root of P = L Lᵀ = [[4, 2], [2, 10]], so
+/// // P⁻¹ = [[10, −2], [−2, 4]]/36 and r = (1, 1) has rᵀP⁻¹r = (10 − 2 − 2 + 4)/36 = 10/36.
+/// let nees = normalized_squared(&[[2.0, 0.0], [1.0, 3.0]], &[1.0, 1.0]);
+/// assert!((nees - 10.0 / 36.0).abs() < 4.0 * f64::EPSILON);
+/// // Over 50 runs of a 2-dof statistic the 95 % band for the mean is the χ²(100) quantiles over
+/// // 50, 74.22/50 to 129.56/50 (derivations/chi_square_quantiles.gp): a mean equal to the dof
+/// // is consistent, and 2.5 times it is not.
+/// assert!(is_consistent(2.0, 2, 50, 1.96) && !is_consistent(5.0, 2, 50, 1.96));
+/// ```
 #[must_use]
 pub fn normalized_squared<const M: usize>(sqrt: &[[f64; M]; M], residual: &[f64; M]) -> f64 {
     let mut acc = 0.0;

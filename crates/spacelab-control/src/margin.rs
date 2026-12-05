@@ -58,6 +58,24 @@ pub trait SmallAngleGains {
 }
 
 /// One principal axis of a rate-and-angle feedback loop, linearised.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_control::SecondOrderLoop;
+/// let (j, k_theta, k_omega) = (1.0, 1.0, 1.0);
+/// let m = SecondOrderLoop::new(j, k_theta, k_omega).unwrap().delay_margin();
+/// let (w, tau) = (m.crossing_frequency(), m.seconds());
+/// // ω_c² = (k_ω² + √(k_ω⁴ + 4J²k_θ²)) / 2J² = (1 + √5)/2 here, the golden ratio.
+/// assert!((w * w - (1.0 + 5.0_f64.sqrt()) / 2.0).abs() < 2e-15); // a few ulps of φ ≈ 1.618
+/// // λ = jω_c is a root of J λ² + (k_ω λ + k_θ) e^{−λτ} = 0: real and imaginary parts vanish.
+/// let re = -j * w * w + k_theta * (w * tau).cos() + k_omega * w * (w * tau).sin();
+/// let im = k_omega * w * (w * tau).cos() - k_theta * (w * tau).sin();
+/// assert!(re.hypot(im) < 1e-14 * j * w * w); // rounding of a handful of operations
+/// // With no rate feedback the loop is marginally stable, and any delay destabilises it.
+/// let undamped = SecondOrderLoop::new(1.0, 1.0, 0.0).unwrap();
+/// assert_eq!(undamped.delay_margin().seconds(), 0.0);
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SecondOrderLoop {
     moment: f64,

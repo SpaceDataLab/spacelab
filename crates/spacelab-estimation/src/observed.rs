@@ -184,6 +184,24 @@ impl Observed {
 /// rotation during the transit as a fictitious term — the Sagnac correction, about 1.5 m at the
 /// horizon for a LEO pass, which is the same size as the effect being solved for. Rotating the
 /// station into an inertial frame at its own epoch is the same computation done once and openly.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_estimation::{Range, SPEED_OF_LIGHT as C, Signal, Station};
+/// use spacelab_estimation::{partials_at_emission, reduce};
+/// // A satellite receding radially from the station at v, at ρ₀ when the signal arrives (t = 0).
+/// let (rho0, v) = (1.0e6, 7.5e3);
+/// let station = Station::fixed([0.0; 3]);
+/// let ephemeris = |t: f64| Some([rho0 + v * t, 0.0, 0.0, v, 0.0, 0.0]);
+/// let observed = reduce(Signal::down_leg(), 0.0, &station, ephemeris).unwrap();
+/// // The light left when c τ = ρ₀ − v τ.
+/// let tau = rho0 / (C + v);
+/// assert!((observed.transit().delay - tau).abs() < 1e-14 * tau);
+/// // For a range, the flight-time correction scales the row by 1 / (1 + ρ̇/c) = c / (c + v).
+/// let p = partials_at_emission(&Range { station }, &observed, [0.0; 3], &[]);
+/// assert!((p.state[0] - C / (C + v)).abs() < 1e-15); // a few ulp
+/// ```
 pub fn reduce<E>(signal: Signal, receive: f64, station: &Station, ephemeris: E) -> Option<Observed>
 where
     E: Fn(f64) -> Option<[f64; 6]>,

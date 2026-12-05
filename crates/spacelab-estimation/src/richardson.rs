@@ -50,6 +50,19 @@ pub fn richardson2<const N: usize>(
 /// Returns the extrapolated estimate (the tableau diagonal `T_{M,M}`, order `M` in the node scale) and
 /// an error estimate `‖T_{M,M} − T_{M,M−1}‖₂` — the change from the previous order, the usual
 /// convergence gauge.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_estimation::richardson_extrapolate;
+/// // f(h) = 5 + 3h + 7h²: three nodes cancel both bias terms and return the h → 0 limit, 5.
+/// let f = |h: f64| [5.0 + 3.0 * h + 7.0 * h * h];
+/// let (limit, gauge) = richardson_extrapolate(&[4.0, 2.0, 1.0], &[f(4.0), f(2.0), f(1.0)], 1.0);
+/// // Nodes 4, 2, 1 make every Neville denominator 1 or 3, so the tableau is in integers.
+/// assert!((limit[0] - 5.0).abs() < 1e-12);
+/// // The gauge is |T₂,₂ − T₂,₁| = |5 − (5 − 2·7)| = 14.
+/// assert!((gauge - 14.0).abs() < 1e-12);
+/// ```
 #[must_use]
 pub fn richardson_extrapolate<const N: usize, const M: usize>(
     nodes: &[f64; M],

@@ -31,6 +31,34 @@
 //!
 //! Karney, C. F. F. (2013), *Algorithms for geodesics*, Journal of Geodesy 87,
 //! 43–55.
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_core::{Angle, Length};
+//! use spacelab_earth::{EQUATORIAL_RADIUS, FLATTENING, Geodetic, POLAR_RADIUS};
+//! use spacelab_earth::{geodetic_to_itrf, itrf_to_geodetic};
+//!
+//! // WGS 84 defining constants (NGA TR8350.2): a = 6378137 m and 1/f = 298.257223563.
+//! assert_eq!(EQUATORIAL_RADIUS, 6_378_137.0);
+//! assert!((1.0 / FLATTENING - 298.257_223_563).abs() < 1e-12);
+//! let at = |lat: f64, lon: f64, h: f64| Geodetic {
+//!     latitude: Angle::from_degrees(lat),
+//!     longitude: Angle::from_degrees(lon),
+//!     height: Length::from_metres(h),
+//! };
+//! // The north pole lies on the axis at the semi-minor axis, b = a(1 − f).
+//! let pole = geodetic_to_itrf(at(90.0, 0.0, 0.0)).vector;
+//! assert!(pole.x.abs() < 1e-9 && (pole.z - POLAR_RADIUS).abs() < 1e-8);
+//!
+//! // Geodetic → ITRF → geodetic is the identity: a station at 45° N, 10° E, 500 m up.
+//! let station = at(45.0, 10.0, 500.0);
+//! let back = itrf_to_geodetic(geodetic_to_itrf(station))?;
+//! assert!((back.latitude.radians() - station.latitude.radians()).abs() < 1e-15);
+//! assert!((back.longitude.radians() - station.longitude.radians()).abs() < 1e-15);
+//! assert!((back.height.metres() - 500.0).abs() < 1e-8); // a few ulps of 6.4e6 m
+//! Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 
 #![cfg_attr(not(test), no_std)]
 
@@ -46,3 +74,8 @@ pub use wgs84::{
     EQUATORIAL_RADIUS, FLATTENING, Geodetic, GeodeticError, POLAR_RADIUS, geodetic_nadir,
     geodetic_to_itrf, itrf_to_geodetic, itrf_to_geodetic_into,
 };
+
+// The README's example, run by `cargo test --doc` as crates.io shows it (tools/gen-readme.py).
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

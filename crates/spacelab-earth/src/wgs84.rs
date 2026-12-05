@@ -95,6 +95,27 @@ pub fn geodetic_to_itrf(g: Geodetic) -> Position<Itrf> {
 ///
 /// [`GeodeticError::NearGeocentre`] inside the singular lens around the Earth's
 /// centre, which is 43 km across and contains nothing.
+///
+/// # Example
+///
+/// ```
+/// use core::f64::consts::FRAC_PI_2;
+/// use spacelab_core::Vec3;
+/// use spacelab_earth::{EQUATORIAL_RADIUS, GeodeticError, POLAR_RADIUS, itrf_to_geodetic};
+/// use spacelab_frames::Position;
+///
+/// // On the equator the height is r − a; on the polar axis it is z − b, at latitude 90°.
+/// let equator = itrf_to_geodetic(Position::new(Vec3::new(EQUATORIAL_RADIUS + 7e5, 0.0, 0.0)))?;
+/// assert!(equator.latitude.radians().abs() < 1e-15);
+/// assert!((equator.height.metres() - 7e5).abs() < 1e-8);
+/// let pole = itrf_to_geodetic(Position::new(Vec3::new(0.0, 0.0, POLAR_RADIUS + 7e5)))?;
+/// assert!((pole.latitude.radians() - FRAC_PI_2).abs() < 1e-15);
+/// assert!((pole.height.metres() - 7e5).abs() < 1e-8);
+/// // The geocentre has no geodetic coordinates.
+/// let centre = itrf_to_geodetic(Position::new(Vec3::ZERO));
+/// assert_eq!(centre, Err(GeodeticError::NearGeocentre));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 // The single-letter names below are Vermeille's own. Renaming them to something a
 // linter prefers would sever the correspondence with the published derivation,
 // which is the only thing making this sequence of square roots reviewable.

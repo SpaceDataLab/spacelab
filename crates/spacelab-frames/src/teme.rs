@@ -31,6 +31,25 @@ pub const EARTH_ROTATION_RATE: f64 = 7.292_115_146_706_979e-5;
 /// The same paper's Eq. (1) rotates by GMST alone, and its Appendix C example follows (C-1); the
 /// authors confirmed (2026-10-28) that (C-1) is the intended transform. The two differ by
 /// 0.0027″ at most, 8 cm at LEO radius. `tt` is the time argument of the lunar node in those terms.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_core::{Epoch, Tt, Ut1, Vec3};
+/// use spacelab_fa::{equinox_kinematic_1982, gmst82};
+/// use spacelab_frames::{Position, Teme, teme_to_pef};
+///
+/// let ut1 = Epoch::<Ut1>::from_ns_since_j2000(1_000_000_000_000_000);
+/// let tt = Epoch::<Tt>::from_ns_since_j2000(1_000_064_184_000_000); // UT1 + 64.184 s
+/// let r = teme_to_pef(ut1, tt);
+/// // Eq. (C-1): a frame rotation about the pole by θ = GMST82 + EqEq82_kin. The pole stays put,
+/// // and TEME's x̂ lands at (cos θ, −sin θ, 0) in PEF: the frame turns, not the vector.
+/// let theta = gmst82(ut1).radians() + equinox_kinematic_1982(tt).radians();
+/// let x = (r * Position::<Teme>::new(Vec3::new(1.0, 0.0, 0.0))).vector;
+/// let z = (r * Position::<Teme>::new(Vec3::new(0.0, 0.0, 1.0))).vector;
+/// assert!((x.x - theta.cos()).abs() < 1e-15 && (x.y + theta.sin()).abs() < 1e-15);
+/// assert_eq!(z, Vec3::new(0.0, 0.0, 1.0));
+/// ```
 #[must_use]
 pub fn teme_to_pef(ut1: Epoch<Ut1>, tt: Epoch<Tt>) -> Rotation<Teme, Pef> {
     let angle = gmst82(ut1).radians() + equinox_kinematic_1982(tt).radians();

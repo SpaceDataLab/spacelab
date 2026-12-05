@@ -11,6 +11,24 @@ use crate::{Dual, HyperDual};
 /// partials). A function generic over `Scalar` is one source that yields the value when instantiated
 /// at `f64` and the Jacobian when instantiated at `Dual<N>` — they cannot drift apart because they
 /// are the same code.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_autodiff::{Dual, Scalar};
+///
+/// // The Euclidean norm, written once.
+/// fn norm<S: Scalar>(x: S, y: S) -> S {
+///     (x * x + y * y).sqrt()
+/// }
+///
+/// // At f64 it is the value: the 3-4-5 triangle, exact.
+/// assert_eq!(norm(3.0_f64, 4.0), 5.0);
+/// // At Dual<2> the same source also gives the gradient (x, y)/r = (0.6, 0.8).
+/// let r = norm(Dual::<2>::variable(3.0, 0), Dual::<2>::variable(4.0, 1));
+/// assert_eq!(r.value(), 5.0);
+/// assert!((r.grad()[0] - 0.6).abs() < 1e-15 && (r.grad()[1] - 0.8).abs() < 1e-15);
+/// ```
 pub trait Scalar:
     Copy
     + Add<Output = Self>

@@ -13,6 +13,9 @@ keywords = ["sofa", "iau", "precession", "nutation", "time-scales"]
 categories = ["aerospace", "science", "date-and-time", "no-std"]
 exclude.workspace = true
 
+[package.metadata.docs.rs]
+all-features = true
+
 [lints]
 workspace = true
 

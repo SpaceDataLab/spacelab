@@ -33,6 +33,29 @@
 //! is evaluated 10⁵ times, not 10⁹, provided it is hoisted. [`teme_to_itrf_into`]
 //! writes into a caller-provided slice for exactly that reason: the four orders of
 //! magnitude are won by a `Vec`, before any thread or lane is considered.
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_core::{Angle, Epoch, Tt, Ut1, Vec3};
+//! use spacelab_frames::{EARTH_ROTATION_RATE, StateVector, Teme, teme_to_itrf};
+//!
+//! let zero = Angle::from_radians(0.0);
+//! let ut1 = Epoch::<Ut1>::J2000;
+//! let tt = Epoch::<Tt>::from_ns_since_j2000(64_184_000_000);
+//! let to_itrf = teme_to_itrf(ut1, tt, zero, zero, 0.0);
+//!
+//! // A point 7000 km out on the equator, at rest in TEME.
+//! let s = StateVector::<Teme>::new(Vec3::new(7.0e6, 0.0, 0.0), Vec3::ZERO);
+//! let itrf = to_itrf.state(s);
+//! // The rotation keeps |r|, and the ω × r term moves the point at ω|r| over the turning Earth.
+//! assert!((itrf.position.vector.norm() - 7.0e6).abs() < 1e-8);
+//! assert!((itrf.velocity.vector.norm() - EARTH_ROTATION_RATE * 7.0e6).abs() < 1e-11);
+//! // The inverse transform restores the state (derivations/frame_transform.mac).
+//! let back = to_itrf.inverse().state(itrf);
+//! assert!((back.position.vector - s.position.vector).norm() < 1e-8);
+//! assert!(back.velocity.vector.norm() < 1e-11);
+//! ```
 
 #![cfg_attr(not(any(test, feature = "std")), no_std)]
 
@@ -51,3 +74,8 @@ pub use rotation::{
     Cirs, Frame, Gcrf, Itrf, Pef, Position, Rotation, StateVector, Teme, Tirs, Transform, Velocity,
 };
 pub use teme::{EARTH_ROTATION_RATE, Orientation, teme_to_itrf, teme_to_itrf_into, teme_to_pef};
+
+// The README's example, run by `cargo test --doc` as crates.io shows it (tools/gen-readme.py).
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

@@ -8,6 +8,20 @@ use core::ops::{Add, Div, Mul, Neg, Sub};
 ///
 /// `Copy` and stack-allocated: a Jacobian of a 6-state force model costs `Dual<6>` (56 bytes) per
 /// intermediate, no allocation, and the derivative is exact to the same rounding as the value.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_autodiff::Dual;
+///
+/// // f(x, y) = x·y + sin x has ∂f/∂x = y + cos x and ∂f/∂y = x.
+/// let (x0, y0) = (0.5_f64, 3.0_f64);
+/// let (x, y) = (Dual::<2>::variable(x0, 0), Dual::<2>::variable(y0, 1));
+/// let f = x * y + x.sin();
+/// assert!((f.value() - (x0 * y0 + x0.sin())).abs() < 1e-15);
+/// assert!((f.grad()[0] - (y0 + x0.cos())).abs() < 1e-15);
+/// assert_eq!(f.grad()[1], x0); // 0·3 + 0.5·1 + cos(0.5)·0, exact
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Dual<const N: usize> {
     value: f64,

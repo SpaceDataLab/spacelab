@@ -41,6 +41,23 @@ use crate::Scalar;
 /// The invariant `|lo| ≤ ½ ulp(hi)` makes the representation canonical, so the derived `PartialEq` /
 /// `PartialOrd` — which compare `(hi, lo)` lexicographically — compare the mathematical value.
 /// `Copy`, 16 bytes, no allocation.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_autodiff::{DoubleDouble, Scalar};
+///
+/// let tiny = 1.0 / (1_u64 << 60) as f64; // 2⁻⁶⁰, exact
+/// // In f64, 1 + 2⁻⁶⁰ rounds to 1 and the difference is lost.
+/// assert_eq!((1.0 + tiny) - 1.0, 0.0);
+/// // In double-double the low word holds it, and the difference is exact.
+/// let one = DoubleDouble::from(1.0);
+/// let sum = one + DoubleDouble::from(tiny);
+/// assert_eq!((sum - one).value(), tiny);
+/// // √2 · √2 = 2 to ~32 digits: the residual is far below f64's 2⁻⁵² ≈ 2.2e-16.
+/// let root2 = DoubleDouble::from(2.0).sqrt();
+/// assert!((root2 * root2 - DoubleDouble::from(2.0)).value().abs() < 1e-30);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
 pub struct DoubleDouble {
     hi: f64,

@@ -64,6 +64,29 @@ pub fn tio_locator(tt: Epoch<Tt>) -> Angle {
 /// dangerous candidate is a product of the two pole coordinates and does not involve
 /// `s′` at all — 9e-12 at `|x_p| = |y_p| = 3 µrad`, which is where the fixture's
 /// measured `6.2e-12` comes from.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_core::{Angle, Epoch, Mat3, Tt, Vec3};
+/// use spacelab_frames::{Pef, Position, pef_to_itrf, tio_locator};
+///
+/// // s′ = −47 µas per Julian century of TT (IERS Conventions 2010, eq 5.13).
+/// let century = Epoch::<Tt>::from_ns_since_j2000(36_525 * 86_400_000_000_000);
+/// assert!((tio_locator(century).arcseconds() + 47e-6).abs() < 1e-18);
+///
+/// // No polar motion: the identity.
+/// let zero = Angle::from_radians(0.0);
+/// assert_eq!(pef_to_itrf(zero, zero, zero).matrix(), Mat3::IDENTITY);
+///
+/// // The pole lies at (x_p, −y_p) in the ITRF, y_p counted toward 90° W:
+/// // Wᵀẑ = (sin x_p, −sin y_p cos x_p, cos y_p cos x_p).
+/// let (xp, yp) = (Angle::from_arcseconds(0.16), Angle::from_arcseconds(0.35));
+/// let pole = (pef_to_itrf(xp, yp, zero) * Position::<Pef>::new(Vec3::new(0.0, 0.0, 1.0))).vector;
+/// let (x, y) = (xp.radians(), yp.radians());
+/// assert!((pole.x - x.sin()).abs() < 1e-20);
+/// assert!((pole.y + y.sin() * x.cos()).abs() < 1e-20);
+/// ```
 #[must_use]
 pub fn pef_to_itrf(xp: Angle, yp: Angle, sp: Angle) -> Rotation<Pef, Itrf> {
     Rotation::from_matrix(

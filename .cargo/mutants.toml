@@ -260,8 +260,8 @@ exclude_re = [
     # whether the query is inside its own stencil, and that is asserted as an index by the
     # `debug_assert!` in `interpolate` — which is why the ±4 mutants die and these two do not.
     # Centring is a quality choice with no measurable consequence on this grid, not a tested property.
-    "cio_fast\\.rs:220:61: replace \\+ with - in CioInterpolator::interpolate",
-    "cio_fast\\.rs:220:61: replace \\+ with \\* in CioInterpolator::interpolate",
+    "cio_fast\\.rs:245:61: replace \\+ with - in CioInterpolator::interpolate",
+    "cio_fast\\.rs:245:61: replace \\+ with \\* in CioInterpolator::interpolate",
 
     # `mean_response_time: if span > 0.0 { span / 2.0 } else { 0.0 }` on the no-passes path. At
     # `span == 0` the two agree at `0.0 / 2.0 == 0.0`; below zero both take the else. The one
@@ -3403,8 +3403,8 @@ exclude_re = [
     # a negative one, so `f < 0.0` is false always and the body under it is unreachable. (The high
     # half *is* reachable — a tiny negative `turns` rounds `f` up to exactly `1.0` — and
     # `the_turns_reduction_leaves_no_angle_outside_one_turn` kills those mutants.)
-    "cio\\.rs:179:11: replace \\+= with -= in reduce_turns_to_radians",
-    "cio\\.rs:179:11: replace \\+= with \\*= in reduce_turns_to_radians",
+    "cio\\.rs:197:11: replace \\+= with -= in reduce_turns_to_radians",
+    "cio\\.rs:197:11: replace \\+= with \\*= in reduce_turns_to_radians",
 
     # Same shape in `reduce_seconds_to_radians`, where the multiply by 86400 does make a negative
     # residue possible in principle — and only in principle. `reduced < 0` needs `86400·floor(q)` to
@@ -3416,8 +3416,8 @@ exclude_re = [
     # so its sum is either exactly zero or larger than 1e-11 in magnitude. `-1e-13` and its
     # neighbours reach the *high* half, which is what
     # `the_reduction_puts_a_day_boundary_at_the_start_of_the_day_not_the_end` pins.
-    "earth_rotation\\.rs:128:17: replace \\+= with -= in reduce_seconds_to_radians",
-    "earth_rotation\\.rs:128:17: replace \\+= with \\*= in reduce_seconds_to_radians",
+    "earth_rotation\\.rs:146:17: replace \\+= with -= in reduce_seconds_to_radians",
+    "earth_rotation\\.rs:146:17: replace \\+= with \\*= in reduce_seconds_to_radians",
 
     # The sign of a second-order term that rounding erases before anyone can read it.
     #
@@ -3538,7 +3538,7 @@ exclude_re = [
     # `destep_dut1_undoes_a_jump_below_the_base_by_moving_the_earlier_days`.
     "finals\\.rs:249:23: replace > with >= in destep_dut1",
     "finals\\.rs:256:23: replace > with >= in destep_dut1",
-    "finals\\.rs:457:31: replace > with >= in EopSeries::at_mjd",
+    "finals\\.rs:477:31: replace > with >= in EopSeries::at_mjd",
 
     # The same shape one level up: where the daily/hole boundary sits, between 1 and 2 days.
     #
@@ -3547,7 +3547,7 @@ exclude_re = [
     # exists to separate them; a series spaced exactly 1.5 days apart is not a thing the format can
     # produce, and at the tie interpolating and refusing are equally honest. That a 2-day hole *is*
     # refused is pinned by `a_hole_in_the_series_is_refused_not_interpolated`.
-    "finals\\.rs:401:28: replace > with >= in EopSeries::at_mjd",
+    "finals\\.rs:421:28: replace > with >= in EopSeries::at_mjd",
 
     # Range reductions in front of a sine, replaced by a shift of exactly one full turn.
     #
@@ -3962,34 +3962,34 @@ exclude_re = [
     # `sin_series(0)` stops on its first term (`0 <= 0·EPS`) and returns `+0`; `sin_cos(0)` reduces
     # to `n = q = 0`, `sin_t = 0`, `cos_t = sqrt(1 - 0) = 1`, octant 0, giving `(0, 1)`; and `exp(0)`
     # reduces to `m = 0` and its series returns exactly `1.0`. All three agree bit for bit.
-    "double_double\\.rs:136:32: replace == with != in DoubleDouble::sin_series",
-    "double_double\\.rs:169:38: replace == with != in DoubleDouble::sin_cos",
-    "double_double\\.rs:344:38: replace == with != in <impl Scalar for DoubleDouble>::exp",
+    "double_double\\.rs:153:32: replace == with != in DoubleDouble::sin_series",
+    "double_double\\.rs:186:38: replace == with != in DoubleDouble::sin_cos",
+    "double_double\\.rs:361:38: replace == with != in <impl Scalar for DoubleDouble>::exp",
 
     # The octant classifier compares an *integer* against half-integers. `q` is `libm::floor(...)`,
     # so `octant = q - 4·floor(q·0.25)` is exactly one of {0, 1, 2, 3} (the arithmetic is exact for
     # `|q| < 2^50`, far beyond any reachable argument). The thresholds 0.5, 1.5 and 2.5 lie strictly
     # between consecutive octants and are never attained, so `<` and `<=` select the same branch.
-    "double_double\\.rs:189:19: replace < with <= in DoubleDouble::sin_cos",
-    "double_double\\.rs:191:26: replace < with <= in DoubleDouble::sin_cos",
-    "double_double\\.rs:193:26: replace < with <= in DoubleDouble::sin_cos",
+    "double_double\\.rs:206:19: replace < with <= in DoubleDouble::sin_cos",
+    "double_double\\.rs:208:26: replace < with <= in DoubleDouble::sin_cos",
+    "double_double\\.rs:210:26: replace < with <= in DoubleDouble::sin_cos",
 
     # Four sign tests inside `atan2`'s fast paths, each reached only after the corresponding zero was
     # already returned: `y.hi > 0.0` at 397 runs after the inner `y == 0` test at 394, and at 410 and
     # 417 after the `y == 0` branch at 399; `x.hi > 0.0` at 404 runs after the `x == 0` branch at 393.
     # Since `-0.0 == 0.0` holds in IEEE-754, those branches catch a negative zero too, so the operand's
     # `hi` at each of the four is genuinely non-zero — and there `>` and `>=` agree.
-    "double_double\\.rs:403:28: replace > with >= in <impl Scalar for DoubleDouble>::atan2",
-    "double_double\\.rs:410:21: replace > with >= in <impl Scalar for DoubleDouble>::atan2",
-    "double_double\\.rs:416:28: replace > with >= in <impl Scalar for DoubleDouble>::atan2",
-    "double_double\\.rs:423:28: replace > with >= in <impl Scalar for DoubleDouble>::atan2",
+    "double_double\\.rs:420:28: replace > with >= in <impl Scalar for DoubleDouble>::atan2",
+    "double_double\\.rs:427:21: replace > with >= in <impl Scalar for DoubleDouble>::atan2",
+    "double_double\\.rs:433:28: replace > with >= in <impl Scalar for DoubleDouble>::atan2",
+    "double_double\\.rs:440:28: replace > with >= in <impl Scalar for DoubleDouble>::atan2",
 
     # `|xx.hi| > |yy.hi|` chooses the better-conditioned of two Newton equations; `>=` differs only
     # where the two are bit-equal, i.e. `|x|` and `|y|` agree to within one rounding of `x/r`. That is
     # within an ulp of 45 degrees, where both equations have the same condition number sqrt(2) and
     # either refines to the same double-double; the exactly-diagonal inputs are served by the `x = ±y`
     # fast paths above and never reach this line at all.
-    "double_double\\.rs:444:30: replace > with >= in <impl Scalar for DoubleDouble>::atan2",
+    "double_double\\.rs:461:30: replace > with >= in <impl Scalar for DoubleDouble>::atan2",
 
     # `exp` reduces as `exp(a) = 2^m · exp(a − m·ln2)`, and that identity holds for *every* integer
     # `m` — the `+ 0.5` only picks the nearest one. The mutant rounds to the integer below instead,
@@ -4005,7 +4005,7 @@ exclude_re = [
     # the 106-bit format and never an `f64` bit. Round-to-nearest is still the better choice and
     # stays; a test that separated the two would be pinning the last bit of a rounding path, not a
     # property of `exp`.
-    "double_double\\.rs:347:46: replace \\+ with - in <impl Scalar for DoubleDouble>::exp",
+    "double_double\\.rs:364:46: replace \\+ with - in <impl Scalar for DoubleDouble>::exp",
 
     # --- `earth/wgs84.rs`. Vermeille's `t` and `1/t` give the same geodetic point.
     #
@@ -4016,7 +4016,7 @@ exclude_re = [
     # difference 2.2e-16 rad (1 ulp) and worst height difference 7.5e-9 m, against test tolerances of
     # 1e-10 rad and 1e-6 m. (The subtractive form does lose accuracy for `s > 1e5`; the reachable
     # domain has `s <= 6.0e-4`.)
-    "wgs84\\.rs:117:32: replace \\+ with - in itrf_to_geodetic",
+    "wgs84\\.rs:138:32: replace \\+ with - in itrf_to_geodetic",
 
     # `year % 100 != 0 || year % 400 == 0`, the century half of the Gregorian leap rule in
     # `parse_epoch`. SINEX carries a **two-digit** year and pivots on `yy < 50`, so the years this

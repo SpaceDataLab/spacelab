@@ -73,6 +73,31 @@ struct Node {
 
 /// A GCRF→ITRF transform provider that interpolates the slow precession-nutation geometry from a grid
 /// precomputed over the propagation span, applying the exact Earth Rotation Angle per query.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_core::{Angle, Epoch, Tt, Ut1};
+/// use spacelab_frames::{CioInterpolator, gcrf_to_itrf};
+///
+/// let tt = Epoch::<Tt>::from_ns_since_j2000(788_400_000_000_000_000);
+/// let ut1 = Epoch::<Ut1>::from_ns_since_j2000(788_400_000_000_000_000 - 69_000_000_000);
+/// let zero = Angle::from_radians(0.0);
+/// let fast = CioInterpolator::new(ut1, tt, 3_600.0, zero, zero, zero, zero, 0.0);
+/// // Off the 600 s nodes the truncation error is 1e-21 m at LEO (derivations/cio_interpolation.mac),
+/// // so the interpolant meets the exact chain at the f64 floor: an ulp or two of each unit entry.
+/// let dt = 1_234_500_000_000; // 1234.5 s, in nanoseconds
+/// let exact = gcrf_to_itrf(
+///     Epoch::from_ns_since_j2000(ut1.ns_since_j2000() + dt),
+///     Epoch::from_ns_since_j2000(tt.ns_since_j2000() + dt),
+///     zero, zero, zero, zero, 0.0,
+/// );
+/// let rows = exact.rotation.matrix().rows;
+/// for (a, b) in fast.rotation_rows(1_234.5).iter().flatten().zip(rows.iter().flatten()) {
+///     assert!((a - b).abs() < 1e-15);
+/// }
+/// assert!(fast.covers(1_234.5));
+/// ```
 pub struct CioInterpolator {
     nodes: Vec<Node>,
     /// Propagation time (s) of node 0; `≤ 0` so backward arcs are covered.

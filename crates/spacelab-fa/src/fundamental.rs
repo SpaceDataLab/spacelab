@@ -19,6 +19,19 @@
 //! `derivations/fundamental_arguments.mac` holds every coefficient to the published
 //! decimal and writes the exact values the tests hold each function to; `pyerfa`
 //! (ERFA, BSD-3-Clause) is a comparator.
+//!
+//! # Example
+//!
+//! ```
+//! use core::f64::consts::PI;
+//! use spacelab_fa::fundamental::{fae03, faom03, fapa03};
+//!
+//! // At J2000.0 (t = 0) each polynomial is its constant term, IERS Conventions (2010) eqs (5.43)
+//! // and (5.44); p_A has no constant term.
+//! assert!((faom03(0.0) - 450_160.398_036 * PI / 648_000.0).abs() < 1e-15); // Ω₀, eq (5.43)
+//! assert!((fae03(0.0) - 1.753_470_314).abs() < 1e-15); // λ_E, eq (5.44)
+//! assert_eq!(fapa03(0.0), 0.0);
+//! ```
 
 use spacelab_core::Angle;
 

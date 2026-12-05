@@ -79,6 +79,28 @@ pub fn tirs_to_itrf(xp: Angle, yp: Angle, sp: Angle) -> Rotation<Tirs, Itrf> {
 /// whose `z` already approximates the pole, GCRF's does not, and using it would tilt
 /// `ω` by the precession-nutation angle. The rate is the instantaneous
 /// `ω₀·(1 − LOD/86400)`; pass `0` for the nominal rate.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_core::{Angle, Epoch, Tt, Ut1};
+/// use spacelab_fa::cip_xy;
+/// use spacelab_frames::{EARTH_ROTATION_RATE, gcrf_to_itrf};
+///
+/// let tt = Epoch::<Tt>::from_ns_since_j2000(788_400_000_000_000_000); // 9125 days after J2000
+/// let ut1 = Epoch::<Ut1>::from_ns_since_j2000(788_400_000_000_000_000 - 69_000_000_000);
+/// let zero = Angle::from_radians(0.0);
+/// let t = gcrf_to_itrf(ut1, tt, zero, zero, zero, zero, 0.0);
+/// // The Earth spins about the CIP, (X, Y, √(1 − X² − Y²)) in the GCRS (IERS 2010 Eq. 5.10). The
+/// // module's G1 bound on the GCRS→CIRS matrix, 4.5e-16, times ω is 3.3e-20 rad/s.
+/// let (x, y) = cip_xy(tt);
+/// let cip = [x, y, (1.0 - x * x - y * y).sqrt()];
+/// for (w, c) in [t.omega.x, t.omega.y, t.omega.z].into_iter().zip(cip) {
+///     assert!((w - EARTH_ROTATION_RATE * c).abs() < 1e-19);
+/// }
+/// // And the whole chain is a proper rotation.
+/// assert!((t.rotation.matrix().determinant() - 1.0).abs() < 1e-15);
+/// ```
 #[must_use]
 pub fn gcrf_to_itrf(
     ut1: Epoch<Ut1>,

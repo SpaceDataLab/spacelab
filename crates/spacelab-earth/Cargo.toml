@@ -13,6 +13,9 @@ keywords = ["wgs84", "geodesy", "ellipsoid", "geodetic", "ecef"]
 categories = ["science::geo", "aerospace"]
 exclude.workspace = true
 
+[package.metadata.docs.rs]
+all-features = true
+
 [lints]
 workspace = true
 

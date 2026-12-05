@@ -104,6 +104,25 @@ fn schmidt_legendre(colatitude: f64) -> ([[f64; 14]; 14], [[f64; 14]; 14]) {
 /// On the polar axis (`|sin θ| ≤ 1.5e-154`, the square root of the smallest normal double) `B_φ`
 /// takes the limit of `(m/sin θ)·Pⁿₘ`:
 /// `cos θ·dPⁿ₁/dθ` for m = 1 and 0 for m ≥ 2 (`derivations/igrf_synthesis.mac` §6).
+///
+/// # Example
+///
+/// ```
+/// use spacelab_geomagnetism::igrf::{field_ecef, field_geocentric};
+///
+/// // −∇V of the IGRF-14 potential at 40 digits from the IAGA decimals, at colatitude 1 rad,
+/// // longitude 0.5 rad, r = 6771.25 km, 2025.0 (derivations/igrf_synthesis.mac).
+/// let want = [-27_456.913_016_326_098, -24_377.518_236_578_928, 1_810.361_034_812_790_7];
+/// let b = field_geocentric(1.0, 0.5, 6_771.25, 2025.0);
+/// for (got, want) in b.into_iter().zip(want) {
+///     assert!((got - want).abs() < 1e-10);
+/// }
+/// // In ECEF it is the same vector, rotated: the same length, in tesla.
+/// let (r, th, ph) = (6_771_250.0_f64, 1.0_f64, 0.5_f64);
+/// let e = field_ecef([r * th.sin() * ph.cos(), r * th.sin() * ph.sin(), r * th.cos()], 2025.0);
+/// let norm = |v: [f64; 3]| (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+/// assert!((norm(e) * 1e9 - norm(b)).abs() < 1e-9);
+/// ```
 #[must_use]
 pub fn field_geocentric(colatitude: f64, longitude: f64, radius_km: f64, year: f64) -> [f64; 3] {
     let dt = year - REFERENCE_EPOCH;

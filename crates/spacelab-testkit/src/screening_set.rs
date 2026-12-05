@@ -267,6 +267,27 @@ impl Score {
 /// # Errors
 ///
 /// [`ParseError`] if the committed file does not parse, which its own tests rule out.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_testkit::screening_set::{PairKind, screening_set};
+///
+/// let set = screening_set()?;
+/// assert_eq!((set.objects.len(), set.pairs.len(), set.events.len()), (100, 797, 179));
+/// // A coplanar pair comes closest at alignment, so its least distance is the radius gap.
+/// for p in set.pairs.iter().filter(|p| p.kind == PairKind::Coplanar) {
+///     assert_eq!(p.least_distance, (set.objects[p.b].radius - set.objects[p.a].radius).abs());
+/// }
+/// // Every object moves on a circle: |r| is its radius, r ⟂ v, and |v| = √(μ/r).
+/// let object = set.objects[0];
+/// let (r, v) = object.orbit(set.mu).state(1_234.5);
+/// let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+/// assert!((dot(r, r).sqrt() / object.radius - 1.0).abs() < 1e-15);
+/// assert!(dot(r, v).abs() / (object.radius * dot(v, v).sqrt()) < 1e-15);
+/// assert!((dot(v, v).sqrt() / (set.mu / object.radius).sqrt() - 1.0).abs() < 1e-15);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn screening_set() -> Result<ScreeningSet, ParseError> {
     ScreeningSet::parse(SCREENING_SET)
 }

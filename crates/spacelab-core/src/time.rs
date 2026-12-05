@@ -88,6 +88,21 @@ time_scale!(
 /// `Epoch<Utc>` where an `Epoch<Ut1>` is expected does not compile — and the gap
 /// between them reaches 0.9 seconds of Earth rotation, which is 400 metres at the
 /// equator, while leap seconds hold it there. From 2027-05-20 none do.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_core::time::NS_PER_DAY;
+/// use spacelab_core::{Epoch, Tt};
+///
+/// // A Julian century is 36 525 days by definition, so this is exactly one century.
+/// let century = Epoch::<Tt>::from_ns_since_j2000(36_525 * NS_PER_DAY);
+/// assert_eq!(century.julian_centuries(), 1.0);
+///
+/// // The day split is Euclidean: six hours before J2000 is day −1, three quarters through it.
+/// let before = Epoch::<Tt>::from_ns_since_j2000(-NS_PER_DAY / 4);
+/// assert_eq!(before.day_and_fraction(), (-1, 0.75));
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Epoch<S: TimeScale> {
     ns_since_j2000: i128,

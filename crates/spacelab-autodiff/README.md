@@ -12,6 +12,28 @@ another code's output is a comparison, never the proof. This crate is verified i
 - API documentation: <https://docs.rs/spacelab-autodiff>
 - Homepage: <https://spacedatalab.org>
 
+## Example
+
+```rust
+use spacelab_autodiff::{Dual, Scalar, jacobian};
+
+// Polar to Cartesian, written once over `Scalar`: (r, θ) ↦ (r cos θ, r sin θ).
+fn polar<S: Scalar>(r: S, theta: S) -> [S; 2] {
+    [r * theta.cos(), r * theta.sin()]
+}
+
+let (r, theta) = (2.0_f64, 0.7_f64);
+let (xy, jac) = jacobian(|v: &[Dual<2>; 2]| polar(v[0], v[1]), &[r, theta]);
+// jac[n][m] = ∂fₘ/∂xₙ. Closed forms: ∂x/∂r = cos θ, ∂x/∂θ = −r sin θ, ∂y/∂θ = r cos θ.
+assert!((jac[0][0] - theta.cos()).abs() < 1e-15);
+assert!((jac[1][0] + r * theta.sin()).abs() < 1e-15);
+assert!((jac[1][1] - r * theta.cos()).abs() < 1e-15);
+// The Jacobian determinant of the polar map is r.
+assert!((jac[0][0] * jac[1][1] - jac[1][0] * jac[0][1] - r).abs() < 1e-15);
+// The same source in plain f64 gives the same value, bit for bit.
+assert_eq!(polar(r, theta), xy);
+```
+
 ## Licence
 
 Licensed under either of [Apache-2.0](https://github.com/SpaceDataLab/spacelab/blob/main/LICENSE-APACHE) or

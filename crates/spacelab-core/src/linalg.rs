@@ -107,6 +107,26 @@ impl Neg for Vec3 {
 ///
 /// Row-major because every use here is `M · v`, and a row-major layout puts each
 /// dot product in one contiguous run of memory.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_core::{Mat3, Vec3};
+///
+/// // A product of axis rotations is a proper rotation: R·Rᵀ = I and det R = +1.
+/// let r = Mat3::rot3(1.2) * Mat3::rot2(-0.3) * Mat3::rot1(0.8);
+/// let rrt = r * r.transpose();
+/// for (i, row) in rrt.rows.iter().enumerate() {
+///     for (j, &x) in row.iter().enumerate() {
+///         assert!((x - if i == j { 1.0 } else { 0.0 }).abs() < 1e-15);
+///     }
+/// }
+/// assert!((r.determinant() - 1.0).abs() < 1e-15);
+///
+/// // `rot3` turns the frame, not the vector: +90° about z carries x̂ onto −ŷ.
+/// let x = Mat3::rot3(core::f64::consts::FRAC_PI_2) * Vec3::new(1.0, 0.0, 0.0);
+/// assert!(x.x.abs() < 1e-15 && (x.y + 1.0).abs() < 1e-15 && x.z == 0.0);
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[repr(C)]
 pub struct Mat3 {

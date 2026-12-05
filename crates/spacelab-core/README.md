@@ -12,6 +12,29 @@ another code's output is a comparison, never the proof. This crate is verified i
 - API documentation: <https://docs.rs/spacelab-core>
 - Homepage: <https://spacedatalab.org>
 
+## Example
+
+```rust
+use spacelab_core::time::{tai_to_tt, tt_to_tai};
+use spacelab_core::{Angle, Epoch, Tai, UtcDateTime};
+
+// J2000.0 is JD 2451545.0, which is MJD 51544.5: noon on 2000-01-01, the origin of every epoch.
+let noon = UtcDateTime::new(2000, 1, 1, 12, 0, 0.0)?;
+assert_eq!(noon.modified_julian_date(), 51_544.5); // 51544 + 43200/86400, exact in binary
+assert_eq!(noon.naive_ns_since_j2000(), 0);
+
+// TT = TAI + 32.184 s exactly, by definition, so the conversion is integer and invertible.
+let tai = Epoch::<Tai>::from_ns_since_j2000(1_234_567_891_011);
+let tt = tai_to_tt(tai);
+assert_eq!(tt.ns_since_j2000() - tai.ns_since_j2000(), 32_184_000_000);
+assert_eq!(tt_to_tai(tt), tai);
+
+// Degrees exist only at the boundary: 180° is π rad, and 1° is 3600″.
+assert!((Angle::from_degrees(180.0).radians() - core::f64::consts::PI).abs() < 1e-15);
+assert!((Angle::from_degrees(1.0).arcseconds() - 3600.0).abs() < 1e-12);
+Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 ## Licence
 
 Licensed under either of [Apache-2.0](https://github.com/SpaceDataLab/spacelab/blob/main/LICENSE-APACHE) or

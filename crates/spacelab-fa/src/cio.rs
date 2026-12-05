@@ -159,6 +159,24 @@ pub fn cio_locator_s(tt: Epoch<Tt>, x: f64, y: f64) -> f64 {
 /// the number of UT1 days since J2000.0 (Capitaine et al. 2000). The
 /// unit coefficient on `Tu` contributes only whole turns, so the exact day fraction
 /// carries it and the large day count never enters the reduced angle.
+///
+/// # Example
+///
+/// ```
+/// use core::f64::consts::TAU;
+/// use spacelab_core::{Epoch, Ut1};
+/// use spacelab_fa::era;
+///
+/// let at_j2000 = era(Epoch::<Ut1>::J2000).radians();
+/// // At Tu = 0 the defining formula leaves 2π · 0.7790572732640 (Capitaine et al. 2000).
+/// assert!((at_j2000 - TAU * 0.779_057_273_264_0).abs() < 1e-15);
+///
+/// let next = era(Epoch::<Ut1>::from_ns_since_j2000(86_400_000_000_000)).radians();
+/// let advance = (next - at_j2000).rem_euclid(TAU);
+/// // A UT1 day later the unit coefficient has added a whole turn, leaving
+/// // 2π · 0.00273781191135448 (Capitaine et al. 2000): the excess of a sidereal rotation.
+/// assert!((advance - TAU * 0.002_737_811_911_354_48).abs() < 1e-14);
+/// ```
 #[must_use]
 pub fn era(ut1: Epoch<Ut1>) -> Angle {
     let (day, frac) = ut1.day_and_fraction();

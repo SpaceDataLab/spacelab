@@ -13,6 +13,9 @@ keywords = ["igrf", "geomagnetism", "magnetic-field", "space-weather", "geophysi
 categories = ["science::geo", "aerospace"]
 exclude.workspace = true
 
+[package.metadata.docs.rs]
+all-features = true
+
 [dependencies]
 libm = "0.2"
 

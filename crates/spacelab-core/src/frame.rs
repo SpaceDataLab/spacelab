@@ -74,6 +74,22 @@ impl ReferenceFrame {
     /// [`ReferenceFrame::Unstated`] agrees with nothing, including itself: a product that does not
     /// say what frame it is in has not said it agrees with anything, and answering `true` there
     /// would be the silent default this type exists to remove.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use spacelab_core::{Itrs, ReferenceFrame};
+    ///
+    /// let igs20 = ReferenceFrame::Itrs(Itrs::Igs20);
+    /// let itrf2020 = ReferenceFrame::Itrs(Itrs::Itrf2020);
+    /// // IGS20 realizes ITRF2020, so the two agree, in either order.
+    /// assert!(igs20.agrees_with(itrf2020) && itrf2020.agrees_with(igs20));
+    /// // Another ITRF solution, or another datum, does not.
+    /// assert!(!igs20.agrees_with(ReferenceFrame::Itrs(Itrs::Igs14)));
+    /// assert!(!igs20.agrees_with(ReferenceFrame::Pz90));
+    /// // An unstated frame agrees with nothing, itself included.
+    /// assert!(!ReferenceFrame::Unstated.agrees_with(ReferenceFrame::Unstated));
+    /// ```
     #[must_use]
     pub const fn agrees_with(self, other: Self) -> bool {
         match (self, other) {

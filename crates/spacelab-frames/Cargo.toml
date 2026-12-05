@@ -14,7 +14,7 @@ categories = ["aerospace", "science"]
 exclude.workspace = true
 
 [package.metadata.docs.rs]
-features = ["std"]
+all-features = true
 
 [features]
 # `std` enables the CIO-frame interpolator (`CioInterpolator`), which precomputes a grid and so

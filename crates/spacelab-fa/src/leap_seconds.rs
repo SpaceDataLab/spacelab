@@ -182,6 +182,25 @@ fn day_ends_with_leap_second(utc: UtcDateTime) -> bool {
 ///
 /// [`LeapError`], including [`LeapError::SpuriousLeapSecond`] for a `:60` label on
 /// a day that had none.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_core::UtcDateTime;
+/// use spacelab_fa::{delta_at, tai_to_utc, utc_to_tai};
+///
+/// // IERS Bulletin C: a leap second ended 2016, taking TAI − UTC from 36 s to 37 s.
+/// let leap = UtcDateTime::new(2016, 12, 31, 23, 59, 60.0)?;
+/// let new_year = UtcDateTime::from_date(2017, 1, 1)?;
+/// assert_eq!((delta_at(leap)?, delta_at(new_year)?), (36, 37));
+/// // 23:59:60 is one whole TAI second before midnight, and TAI → UTC gives the label back.
+/// let (a, b) = (utc_to_tai(leap)?, utc_to_tai(new_year)?);
+/// assert_eq!(b.ns_since_j2000() - a.ns_since_j2000(), 1_000_000_000);
+/// assert_eq!(tai_to_utc(a)?, leap);
+/// // 2018 ended without one, so its 23:59:60 is refused.
+/// assert!(utc_to_tai(UtcDateTime::new(2018, 12, 31, 23, 59, 60.0)?).is_err());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn utc_to_tai(utc: UtcDateTime) -> Result<Epoch<Tai>, LeapError> {
     if utc.is_leap_second_label() && !day_ends_with_leap_second(utc) {
         return Err(LeapError::SpuriousLeapSecond);

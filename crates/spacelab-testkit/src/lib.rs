@@ -23,6 +23,24 @@
 //! corrupted, all six of its out-of-grid queries returned NaN and the assertion still passed.
 //!
 //! [`nan_max`] is the same reduction with the trap removed.
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_testkit::{fnv1a_f64, nan_max, sha256_hex, ulps_between};
+//!
+//! // IEEE 754 maxNum drops a NaN; `nan_max` keeps it, so a `worst < tol` assertion fails.
+//! assert_eq!(f64::max(3.0, f64::NAN), 3.0);
+//! assert!(nan_max(3.0, f64::NAN).is_nan());
+//! // 1 + 2⁻⁵² is the next double after 1, and the two zeros are one point.
+//! assert_eq!(ulps_between(1.0, 1.0 + f64::EPSILON), 1);
+//! assert_eq!(ulps_between(0.0, -0.0), 0);
+//! // The empty FNV-1a fold is the 64-bit offset basis the FNV specification publishes.
+//! assert_eq!(fnv1a_f64([]), 0xcbf2_9ce4_8422_2325);
+//! // FIPS 180-2, Appendix B.1: SHA-256 of "abc".
+//! let abc = b"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+//! assert_eq!(&sha256_hex(b"abc"), abc);
+//! ```
 
 #![no_std]
 

@@ -270,6 +270,26 @@ impl EopSeries {
     ///
     /// [`EopError::Field`] on a malformed number, [`EopError::NotMonotonic`] if the
     /// days are out of order, [`EopError::Empty`] if nothing usable remains.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use spacelab_core::UtcDateTime;
+    /// use spacelab_eop::EopSeries;
+    ///
+    /// // 2000-01-01 of IERS finals2000A, from tests/fixtures/finals2000A_excerpt.txt.
+    /// let row = " 0 1 1 51544.00 I  0.043301 0.000092  0.377867 0.000099  I 0.3554779 0.0000099  0.9333 0.0076  I    -0.135    0.315    -0.204    0.298   .043190   .377700   .3554990    -0.252    -0.119";
+    /// let sample = EopSeries::parse_finals2000a(row)?.samples()[0];
+    /// // Rows are tabulated at 0h UTC, and 2000-01-01 00:00 is MJD 51544.
+    /// assert_eq!(sample.mjd, UtcDateTime::from_date(2000, 1, 1)?.modified_julian_date());
+    /// // Both bulletins come back as printed: A in columns 17–134, B in 135–185.
+    /// let (a, b) = (sample.bulletin_a, sample.bulletin_b.ok_or("no Bulletin B")?);
+    /// assert_eq!((a.dut1_seconds, b.dut1_seconds), (0.355_477_9, 0.355_499_0));
+    /// assert!((a.xp.arcseconds() - 0.043_301).abs() < 1e-16); // arcsec → rad → arcsec
+    /// assert!((b.xp.arcseconds() - 0.043_190).abs() < 1e-16);
+    /// assert!((a.lod_seconds - 0.933_3e-3).abs() < 1e-18); // published in milliseconds
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn parse_finals2000a(text: &str) -> Result<Self, EopError> {
         let mut samples: Vec<EopSample> = Vec::new();
 

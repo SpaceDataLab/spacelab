@@ -203,6 +203,19 @@ fn ortho_eop(mjd: f64) -> (f64, f64, f64) {
 ///
 /// Ocean tides (`ortho_eop`) plus libration (`pmsdnut2` in the pole, `utlibr` in UT1/LOD),
 /// converted to `Angle` and seconds. Add to an interpolated [`crate::Eop`].
+///
+/// # Example
+///
+/// ```
+/// use spacelab_eop::subdaily_correction;
+///
+/// // The LOD correction is the libration model alone (IERS Conventions 2010, Table 5.1b). The
+/// // "Test case" block of the IERS routine UTLIBR.F prints DLOD = -14.78971247349449492 µs/day at
+/// // MJD 44239.1, and 27.39445826599846967 µs/day at MJD 55227.4.
+/// let dlod = |mjd: f64| subdaily_correction(mjd).dlod_seconds;
+/// assert!((dlod(44_239.1) - -14.789_712_473_494_495e-6).abs() < 1e-12);
+/// assert!((dlod(55_227.4) - 27.394_458_265_998_47e-6).abs() < 1e-12);
+/// ```
 #[must_use]
 pub fn subdaily_correction(mjd: f64) -> SubdailyCorrection {
     let (ox, oy, odut1_us) = ortho_eop(mjd);

@@ -77,6 +77,19 @@ impl core::error::Error for CalendarError {}
 /// Exact for every year in `i32`, with no division by a non-constant and no table. The
 /// arithmetic runs in `i64`, where no intermediate passes 8 × 10¹¹ (Kani proof
 /// `days_from_civil_is_total`).
+///
+/// # Example
+///
+/// ```
+/// use spacelab_core::calendar::{civil_from_days, days_from_civil};
+///
+/// // 1970 to 2000 is thirty years holding seven leap days, 1972 to 1996.
+/// assert_eq!(days_from_civil(2000, 1, 1), 30 * 365 + 7);
+/// // 2000 is divisible by 400, so it is a leap year: 29 February exists and round-trips.
+/// assert_eq!(civil_from_days(days_from_civil(2000, 2, 29)), Some((2000, 2, 29)));
+/// // 1900 is divisible by 100 but not by 400: 1 March follows 28 February directly.
+/// assert_eq!(days_from_civil(1900, 3, 1) - days_from_civil(1900, 2, 28), 1);
+/// ```
 #[must_use]
 pub const fn days_from_civil(year: i32, month: u8, day: u8) -> i64 {
     let y = year as i64 - if month <= 2 { 1 } else { 0 };

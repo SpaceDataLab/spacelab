@@ -216,6 +216,22 @@ impl<F: Frame> StateVector<F> {
 /// Carries the angular velocity of `To` with respect to `From`, expressed in
 /// `From`. A [`Rotation`] alone is enough for a [`Position`]; only this is enough
 /// for a [`StateVector`].
+///
+/// # Example
+///
+/// ```
+/// use spacelab_core::{Mat3, Vec3};
+/// use spacelab_frames::{Gcrf, Itrf, Rotation, StateVector, Transform};
+///
+/// // For any proper rotation and any angular velocity the inverse undoes the state transform
+/// // exactly in real arithmetic (derivations/frame_transform.mac); only rounding is left.
+/// let r = Mat3::rot3(1.2) * Mat3::rot2(-0.3) * Mat3::rot1(0.8);
+/// let t = Transform::new(Rotation::<Gcrf, Itrf>::from_matrix(r), Vec3::new(1e-5, -2e-5, 7e-5));
+/// let (pos, vel) = (Vec3::new(7.0e6, -1.0e6, 2.0e6), Vec3::new(1.0e3, 7.0e3, -2.0e3));
+/// let back = t.inverse().state(t.state(StateVector::<Gcrf>::new(pos, vel)));
+/// assert!((back.position.vector - pos).norm() < 1e-8); // a few ulps of 7e6 m
+/// assert!((back.velocity.vector - vel).norm() < 1e-11); // a few ulps of 7e3 m/s
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Transform<From: Frame, To: Frame> {
     /// The rotation part.

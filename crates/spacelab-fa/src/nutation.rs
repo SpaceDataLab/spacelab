@@ -102,6 +102,23 @@ fn planetary_args(t: f64) -> [f64; 13] {
 /// The MHB2000 model referred to the ecliptic and mean equinox of date, free core
 /// nutation omitted (IERS Conventions 2010, §5.5). Each series is summed from its
 /// smallest term upward, as the published algorithm prescribes.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_core::{Epoch, Tt, time::NS_PER_DAY};
+/// use spacelab_fa::{nutation_00a, nutation_06a};
+///
+/// let tt = Epoch::<Tt>::from_ns_since_j2000(4_383 * NS_PER_DAY / 2); // TT JD 2400000.5 + 53736.0
+/// let (dpsi, deps) = nutation_00a(tt);
+/// // Both series summed in 40-digit arithmetic over IERS Conventions (2010) Tables 5.3a and 5.3b
+/// // (derivations/cio_nutation_series.mac), at t = 0.06:
+/// let (want_dpsi, want_deps) = (-9.630_909_107_115_593e-6, 4.063_239_174_001_677e-5);
+/// assert!((dpsi - want_dpsi).abs() < 1e-16 && (deps - want_deps).abs() < 1e-16);
+/// // IAU 2006 rescales Δε by 1 + f_J2, f_J2 = −2.7774e-6·t (Wallace & Capitaine 2006).
+/// let (_, deps_06) = nutation_06a(tt);
+/// assert!((deps_06 - deps * (1.0 - 2.7774e-6 * 0.06)).abs() < 1e-19);
+/// ```
 #[allow(clippy::many_single_char_names)] // IERS notation: t, m, s (sin), c (cos)
 #[must_use]
 pub fn nutation_00a(tt: Epoch<Tt>) -> (f64, f64) {

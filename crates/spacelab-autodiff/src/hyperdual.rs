@@ -21,6 +21,20 @@ use core::ops::{Add, Div, Mul, Neg, Sub};
 /// second-order chain rule.
 ///
 /// The Hessian block is symmetric by construction (see the module docs).
+///
+/// # Example
+///
+/// ```
+/// use spacelab_autodiff::HyperDual;
+///
+/// // f(x, y) = x³·y: ∂²f/∂x² = 6xy, ∂²f/∂x∂y = 3x², ∂²f/∂y² = 0. At (2, 3): 36, 12, 0.
+/// let (x, y) = (HyperDual::<2>::variable(2.0, 0), HyperDual::<2>::variable(3.0, 1));
+/// let f = x * x * x * y;
+/// assert_eq!(f.value(), 24.0);
+/// assert_eq!(f.grad(), [36.0, 8.0]); // 3x²y and x³
+/// // Small integers throughout, so every product is exact and the comparison can be too.
+/// assert_eq!(f.hess(), [[36.0, 12.0], [12.0, 0.0]]);
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct HyperDual<const N: usize> {
     value: f64,

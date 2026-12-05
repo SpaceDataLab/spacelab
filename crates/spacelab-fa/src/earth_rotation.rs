@@ -82,6 +82,24 @@ const C3: f64 = -6.2e-6;
 /// the exact value (50-digit mpmath, all within half an ulp). Their bit patterns
 /// are asserted in the tests, so a mistyped digit fails there rather than quietly
 /// moving the Earth.
+///
+/// # Example
+///
+/// ```
+/// use core::f64::consts::TAU;
+/// use spacelab_core::{Epoch, Ut1};
+/// use spacelab_fa::gmst82;
+///
+/// let at_j2000 = gmst82(Epoch::<Ut1>::J2000).radians();
+/// // At T = 0 only the constant term of Eq. 3-47 is left: 18ʰ41ᵐ50.54841ˢ = 67310.54841 s of time.
+/// assert!((at_j2000 - 67_310.548_41 * TAU / 86_400.0).abs() < 1e-15);
+///
+/// let next = gmst82(Epoch::<Ut1>::from_ns_since_j2000(86_400_000_000_000)).radians();
+/// let advance = (next - at_j2000).rem_euclid(TAU);
+/// // One UT1 day on, the 876600ʰ·T term is a whole turn, so GMST has advanced by the linear
+/// // term alone, 8640184.812866 s / 36525 (Aoki et al. 1982); the T² term adds 5e-15 rad.
+/// assert!((advance - 8_640_184.812_866 / 36_525.0 * TAU / 86_400.0).abs() < 1e-13);
+/// ```
 #[must_use]
 pub fn gmst82(t: Epoch<Ut1>) -> Angle {
     let (_day, frac) = t.day_and_fraction();

@@ -573,6 +573,32 @@ fn astroid(x: f64, y: f64) -> f64 {
 ///
 /// [`GeodesicError::NonFinite`] or [`GeodesicError::LatitudeOutOfRange`] for an input outside the
 /// domain.
+///
+/// # Example
+///
+/// ```
+/// use core::f64::consts::FRAC_PI_2;
+/// use spacelab_core::Angle;
+/// use spacelab_earth::{EQUATORIAL_RADIUS, SurfacePoint, geodesic_direct, geodesic_inverse};
+///
+/// let at = |lat: f64, lon: f64| SurfacePoint {
+///     latitude: Angle::from_radians(lat),
+///     longitude: Angle::from_radians(lon),
+/// };
+/// // Short of its conjugate point (1 − f)π the equator is the geodesic: a quarter of it is a·π/2,
+/// // heading due east.
+/// let quarter = geodesic_inverse(at(0.0, 0.0), at(0.0, FRAC_PI_2))?;
+/// let expected = EQUATORIAL_RADIUS * FRAC_PI_2;
+/// assert!((quarter.distance.metres() - expected).abs() <= 2.0 * f64::EPSILON * expected);
+/// assert_eq!(quarter.azimuth1.radians(), FRAC_PI_2);
+/// // The direct problem inverts the inverse: from p, along azimuth1 for the distance, lands on q.
+/// let (p, q) = (at(0.7, -1.2), at(-0.3, 1.9));
+/// let g = geodesic_inverse(p, q)?;
+/// let end = geodesic_direct(p, g.azimuth1, g.distance)?.point;
+/// assert!((end.latitude.radians() - q.latitude.radians()).abs() < 1e-14);
+/// assert!((end.longitude.radians() - q.longitude.radians()).abs() < 1e-14);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 // Coincident points are the same two doubles; nothing near them is special.
 #[expect(
     clippy::float_cmp,

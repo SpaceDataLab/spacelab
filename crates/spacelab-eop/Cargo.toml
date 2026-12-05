@@ -13,6 +13,9 @@ keywords = ["iers", "eop", "earth-orientation", "polar-motion", "ut1"]
 categories = ["aerospace", "science::geo", "parser-implementations"]
 exclude.workspace = true
 
+[package.metadata.docs.rs]
+all-features = true
+
 [lints]
 workspace = true
 

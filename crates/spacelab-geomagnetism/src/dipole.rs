@@ -37,6 +37,23 @@ use crate::igrf14_coeffs::{G_2025, G_SV, H_2025, H_SV};
 pub const REFERENCE_EPOCH: f64 = 2025.0;
 
 /// The centred dipole at one epoch.
+///
+/// # Example
+///
+/// ```
+/// use core::f64::consts::FRAC_PI_2;
+/// use spacelab_geomagnetism::dipole::CentredDipole;
+///
+/// let d = CentredDipole::at_year(2025.0);
+/// // M = √(g₁⁰² + g₁¹² + h₁¹²), IAGA IGRF-14 at 2025.0: g₁⁰ = −29350.0, g₁¹ = −1410.3, h₁¹ = 4545.5 nT.
+/// let m = (29_350.0_f64 * 29_350.0 + 1_410.3 * 1_410.3 + 4_545.5 * 4_545.5).sqrt();
+/// assert!((d.moment_nt() - m).abs() < 1e-11);
+/// // The north geomagnetic pole is at magnetic latitude +90°.
+/// let (lat, lon) = d.pole();
+/// assert!((d.magnetic_latitude(lat, lon) - FRAC_PI_2).abs() < 1e-15);
+/// // Noon is the Sun's magnetic meridian: the sub-solar point is at 12 h magnetic local time.
+/// assert_eq!(d.magnetic_local_time(0.3, 1.0, 0.3, 1.0), 12.0);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CentredDipole {
     /// Unit vector toward the north geomagnetic pole, Earth-fixed Cartesian.

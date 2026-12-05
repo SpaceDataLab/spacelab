@@ -13,6 +13,27 @@
 //! reachable only by deriving from the mathematics.
 //!
 //! See `plans/07-symbolic-derivation.md`.
+//!
+//! # Example
+//!
+//! ```
+//! use spacelab_core::UtcDateTime;
+//! use spacelab_fa::{delta_at, tdb_to_tt, tt_to_tdb, utc_to_tt};
+//!
+//! // IERS Bulletin C: TAI − UTC = 37 s from 2017-01-01, and 32 s from 1999-01-01 to 2006-01-01.
+//! assert_eq!(delta_at(UtcDateTime::from_date(2024, 3, 1)?)?, 37);
+//!
+//! // So 2000-01-01 12:00 UTC is TAI = J2000 + 32 s, and with TT = TAI + 32.184 s (exact by
+//! // definition) TT is J2000.0 plus 64.184 s, to the nanosecond.
+//! let tt = utc_to_tt(UtcDateTime::new(2000, 1, 1, 12, 0, 0.0)?)?;
+//! assert_eq!(tt.ns_since_j2000(), 64_184_000_000);
+//!
+//! // TDB − TT is a periodic relativistic term below 2 ms, and the conversion inverts exactly.
+//! let tdb = tt_to_tdb(tt);
+//! assert!((tdb.ns_since_j2000() - tt.ns_since_j2000()).abs() < 2_000_000);
+//! assert_eq!(tdb_to_tt(tdb), tt);
+//! Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 
 #![cfg_attr(not(test), no_std)]
 
@@ -33,3 +54,8 @@ pub use leap_seconds::{
 };
 pub use nutation::{nutation_00a, nutation_06a};
 pub use tdb::{tdb_minus_tt, tdb_to_tt, tt_to_tdb, utc_to_tdb};
+
+// The README's example, run by `cargo test --doc` as crates.io shows it (tools/gen-readme.py).
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

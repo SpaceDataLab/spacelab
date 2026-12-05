@@ -12,6 +12,29 @@ another code's output is a comparison, never the proof. This crate is verified i
 - API documentation: <https://docs.rs/spacelab-frames>
 - Homepage: <https://spacedatalab.org>
 
+## Example
+
+```rust
+use spacelab_core::{Angle, Epoch, Tt, Ut1, Vec3};
+use spacelab_frames::{EARTH_ROTATION_RATE, StateVector, Teme, teme_to_itrf};
+
+let zero = Angle::from_radians(0.0);
+let ut1 = Epoch::<Ut1>::J2000;
+let tt = Epoch::<Tt>::from_ns_since_j2000(64_184_000_000);
+let to_itrf = teme_to_itrf(ut1, tt, zero, zero, 0.0);
+
+// A point 7000 km out on the equator, at rest in TEME.
+let s = StateVector::<Teme>::new(Vec3::new(7.0e6, 0.0, 0.0), Vec3::ZERO);
+let itrf = to_itrf.state(s);
+// The rotation keeps |r|, and the ω × r term moves the point at ω|r| over the turning Earth.
+assert!((itrf.position.vector.norm() - 7.0e6).abs() < 1e-8);
+assert!((itrf.velocity.vector.norm() - EARTH_ROTATION_RATE * 7.0e6).abs() < 1e-11);
+// The inverse transform restores the state (derivations/frame_transform.mac).
+let back = to_itrf.inverse().state(itrf);
+assert!((back.position.vector - s.position.vector).norm() < 1e-8);
+assert!(back.velocity.vector.norm() < 1e-11);
+```
+
 ## Licence
 
 Licensed under either of [Apache-2.0](https://github.com/SpaceDataLab/spacelab/blob/main/LICENSE-APACHE) or

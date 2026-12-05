@@ -51,6 +51,21 @@ const NS_PER_SECOND: f64 = 1e9;
 /// rather than TDB is what every implementation of this model does and what the model
 /// is defined for: the two arguments differ by at most 1.7 ms, and the series changes
 /// by `< 1e-13` s over that interval.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_core::{Epoch, Tt, time::NS_PER_DAY};
+/// use spacelab_fa::{tdb_minus_tt, tt_to_tdb};
+///
+/// let tt = Epoch::<Tt>::from_ns_since_j2000(4_383 * NS_PER_DAY / 2); // TT JD 2400000.5 + 53736.0
+/// let offset = tdb_minus_tt(tt);
+/// // The series summed there in 40-digit arithmetic (derivations/tdb_series.mac):
+/// assert!((offset - -5.541_284_160_984_534e-5).abs() < 1e-15);
+/// // `tt_to_tdb` moves the epoch by exactly that offset, rounded to the nanosecond it stores.
+/// let moved = tt_to_tdb(tt).ns_since_j2000() - tt.ns_since_j2000();
+/// assert_eq!(moved, (offset * 1e9).round() as i128);
+/// ```
 #[must_use]
 pub fn tdb_minus_tt(tt: Epoch<Tt>) -> f64 {
     let (day, frac) = tt.day_and_fraction();

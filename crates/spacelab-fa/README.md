@@ -12,6 +12,27 @@ another code's output is a comparison, never the proof. This crate is verified i
 - API documentation: <https://docs.rs/spacelab-fa>
 - Homepage: <https://spacedatalab.org>
 
+## Example
+
+```rust
+use spacelab_core::UtcDateTime;
+use spacelab_fa::{delta_at, tdb_to_tt, tt_to_tdb, utc_to_tt};
+
+// IERS Bulletin C: TAI − UTC = 37 s from 2017-01-01, and 32 s from 1999-01-01 to 2006-01-01.
+assert_eq!(delta_at(UtcDateTime::from_date(2024, 3, 1)?)?, 37);
+
+// So 2000-01-01 12:00 UTC is TAI = J2000 + 32 s, and with TT = TAI + 32.184 s (exact by
+// definition) TT is J2000.0 plus 64.184 s, to the nanosecond.
+let tt = utc_to_tt(UtcDateTime::new(2000, 1, 1, 12, 0, 0.0)?)?;
+assert_eq!(tt.ns_since_j2000(), 64_184_000_000);
+
+// TDB − TT is a periodic relativistic term below 2 ms, and the conversion inverts exactly.
+let tdb = tt_to_tdb(tt);
+assert!((tdb.ns_since_j2000() - tt.ns_since_j2000()).abs() < 2_000_000);
+assert_eq!(tdb_to_tt(tdb), tt);
+Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 ## Licence
 
 Licensed under either of [Apache-2.0](https://github.com/SpaceDataLab/spacelab/blob/main/LICENSE-APACHE) or

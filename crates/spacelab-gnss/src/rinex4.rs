@@ -1008,6 +1008,15 @@ fn decode_cnav(header: &Header, body: &[&str]) -> Option<CnavEphemeris> {
     // The third orbit line's first column is `t_op` on every message in this family except NavIC
     // L1NV, where Table A31 puts `IODEC` there and the message carries no prediction epoch at all.
     let t_op = (header.message != NavMessage::L1nv).then_some(o3[0]);
+    // BeiDou's CNAV-1, CNAV-2 and CNAV-3 carry signal-in-space accuracy indices on the sixth orbit
+    // line, where the other messages carry the health word, and the health word next to SISMAI: on
+    // the eighth line of CNAV-1 and CNAV-2, the seventh of CNAV-3. Read from the sixth, an accuracy
+    // index of -2 was cast to 0, "healthy".
+    let health_word = match (system, header.message) {
+        (GnssSystem::Beidou, NavMessage::Cnv1 | NavMessage::Cnv2) => orbit_fields(body[8])?[1],
+        (GnssSystem::Beidou, NavMessage::Cnv3) => orbit_fields(body[7])?[1],
+        _ => o6[1],
+    };
     // `wn_op` sits on the last line of CNAV and CNAV-2; CNAV-3 and L1NV do not carry it.
     let week = match header.message {
         NavMessage::Cnav | NavMessage::Cnv2 => orbit_fields(body[body.len() - 1])
@@ -1043,7 +1052,7 @@ fn decode_cnav(header: &Header, body: &[&str]) -> Option<CnavEphemeris> {
         af0,
         af1,
         af2,
-        health: o6[1] as u8,
+        health: health_word as u8,
         tgd: o6[2],
         week,
     })

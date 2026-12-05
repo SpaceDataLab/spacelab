@@ -132,6 +132,43 @@ fn each_ephemeris_lands_in_its_constellations_orbit_band() {
 /// The fixture's `S27` is the one SBAS record in the day's product with a non-zero hour and a
 /// non-zero value in all twelve state columns. That matters: two thirds of the day's SBAS records
 /// broadcast a zero velocity and a zero acceleration, and a scale error is invisible on a zero.
+/// BeiDou's CNAV-1, CNAV-2 and CNAV-3 carry their health word beside SISMAI, not on the sixth orbit
+/// line.
+///
+/// The sixth orbit line of these messages holds four signal-in-space accuracy indices; the other
+/// CNAV messages hold URAI, health, TGD and URAI there. Read from the sixth line, the product's C06
+/// records reported the accuracy index `-2` as their health, and a cast made it `0`. Here the second
+/// accuracy index is set to 5 and the health word to 1, so only the health column can produce 1. The
+/// health word is the second field of the eighth orbit line in CNAV-1 and CNAV-2 and of the seventh
+/// in CNAV-3.
+#[test]
+fn a_beidou_cnav_health_word_is_read_from_its_own_column() {
+    let second_field = |line: &str, value: &str| format!("{}{value}{}", &line[..23], &line[42..]);
+    let lines: Vec<&str> = FILE.lines().collect();
+    let mut edited: Vec<String> = lines.iter().map(|l| (*l).to_owned()).collect();
+    for (i, line) in lines.iter().enumerate() {
+        let health_line = match line.strip_prefix("> EPH C") {
+            Some(rest) if rest.ends_with("CNV1") || rest.ends_with("CNV2") => i + 9,
+            Some(rest) if rest.ends_with("CNV3") => i + 8,
+            _ => continue,
+        };
+        edited[i + 7] = second_field(lines[i + 7], " 5.000000000000e+00");
+        edited[health_line] = second_field(lines[health_line], " 1.000000000000e+00");
+    }
+    let edited = edited.join("\n") + "\n";
+    assert_ne!(edited, FILE);
+    let nav = parse(&edited).expect("the edited product");
+    let beidou: Vec<_> = nav
+        .cnav
+        .iter()
+        .filter(|c| c.system == GnssSystem::Beidou)
+        .collect();
+    assert_eq!(beidou.len(), 3, "C CNV1, CNV2 and CNV3");
+    for c in beidou {
+        assert_eq!(c.health, 1, "{:?}", c.message);
+    }
+}
+
 #[test]
 fn the_sbas_record_is_a_geostationary_state_in_metres() {
     let nav = parse(FILE).expect("a real RINEX 4.02 navigation file");

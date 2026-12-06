@@ -59,9 +59,9 @@ eight forms. Six are rows 3–7 above or their limits, read again by §10.36. `c
 flux, which row 9 also rejects, and `bins6` is the shipped uncertainty. Since then it has read 20 fields of the
 density and 3 rival uncertainties. Two ablation rungs, `two_constant` and `nitric`, restate the two sides of row 3.
 The harness read them on the eleven storm-out folds as well, which row 3 never had, so they count again here. The
-table adds to rows 1–8's "at least 25", and so the paper's statement of the forks is at least 25 + 23 = 48 forms
-read on the same five families. Eleven of the 34 are Ф23.AA's batch (R4), not read yet: their date is the day they
-entered `FIELDS`, ahead of any fold, and their first read replaces it. The 48 stands until then.
+table adds to rows 1–8's "at least 25", and so the paper's statement of the forks is at least 25 + 34 = 59 forms
+read on the same five families. Eleven of the 34 are Ф23.AA's batch (R4), first read on 2026-12-06 (§10.63); until
+then the statement was 25 + 23 = 48.
 
 | form | registry | first read | where | read on | what it chose |
 |---|---|---|---|---|---|
@@ -96,17 +96,17 @@ entered `FIELDS`, ahead of any fold, and their first read replaces it. The 48 st
 | `continuous` | `uncertainty-scores.py` | 2026-11-12 | §10.50, `9c77a80` | family | The better forecast by log score and CRPS, short of the target; Ф30.Q ships it opt-in (D-36), so it is chosen on these folds |
 | `conformal_bins` | `uncertainty-scores.py` | 2026-11-12 | §10.50, `9c77a80` | family | Nothing: buys nothing |
 | `conformal_continuous` | `uncertainty-scores.py` | 2026-11-12 | §10.50, `9c77a80` | family | Nothing: buys nothing |
-| `nitric_flux_wang_k2` | `evaluate-sdtm.py` | 2026-12-05 | §10.62, registered, not read | — | Not read: R4 1 |
-| `flux_memory_k2` | `evaluate-sdtm.py` | 2026-12-05 | §10.62, registered, not read | — | Not read: R4 2 |
-| `nitric_wang_memory_k2` | `evaluate-sdtm.py` | 2026-12-05 | §10.62, registered, not read | — | Not read: R4 3 |
-| `excess_two_scales` | `evaluate-sdtm.py` | 2026-12-05 | §10.62, registered, not read | — | Not read: R4 4 |
-| `storm_kelvin` | `evaluate-sdtm.py` | 2026-12-05 | §10.62, registered, not read | — | Not read: R4 5 |
-| `storm_kelvin_weimer` | `evaluate-sdtm.py` | 2026-12-05 | §10.62, registered, not read | — | Not read: R4 6 |
-| `season_flux` | `evaluate-sdtm.py` | 2026-12-05 | §10.62, registered, not read | — | Not read: R4 7 |
-| `sigma_flux` | `evaluate-sdtm.py` | 2026-12-05 | §10.62, registered, not read | — | Not read: R4 8 |
-| `level_reference` | `evaluate-sdtm.py` | 2026-12-05 | §10.62, registered, not read | — | Not read: R4 9; fits nothing, reads `default`'s folds |
-| `goce_zero` | `evaluate-sdtm.py` | 2026-12-05 | §10.62, registered, not read | — | Not read: R4 10 |
-| `lyman_alpha` | `evaluate-sdtm.py` | 2026-12-05 | §10.62, registered, not read | — | Not read: R4 11 |
+| `nitric_flux_wang_k2` | `evaluate-sdtm.py` | 2026-12-06 | §10.63 | family, storm, storm protocol, spheres | Selected by the batch rule among m = 11 (B7); its confirmation is a blind row; Ф30.Q ports it |
+| `flux_memory_k2` | `evaluate-sdtm.py` | 2026-12-06 | §10.63 | family, storm, storm protocol, spheres | Nothing: fails (1) against `default` (B3) |
+| `nitric_wang_memory_k2` | `evaluate-sdtm.py` | 2026-12-06 | §10.63 | family, storm, storm protocol, spheres | Nothing: passes against `default`, fails (1) against the two forms it nests (B6) |
+| `excess_two_scales` | `evaluate-sdtm.py` | 2026-12-06 | §10.63 | family, storm, storm protocol, spheres | Nothing: fails (1) (B3) |
+| `storm_kelvin` | `evaluate-sdtm.py` | 2026-12-06 | §10.63 | family, storm, storm protocol, spheres | Nothing: fails (1) (B3) |
+| `storm_kelvin_weimer` | `evaluate-sdtm.py` | 2026-12-06 | §10.63 | family, storm, storm protocol, spheres | Nothing: fails (1) and (2) (B3, B4) |
+| `season_flux` | `evaluate-sdtm.py` | 2026-12-06 | §10.63 | family, storm, storm protocol, spheres | Nothing: fails (1) and (2) (B3, B4) |
+| `sigma_flux` | `evaluate-sdtm.py` | 2026-12-06 | §10.63 | family, storm, storm protocol, spheres | Nothing: fails (1) and (2) (B3, B4) |
+| `level_reference` | `evaluate-sdtm.py` | 2026-12-06 | §10.63 | family, storm, storm protocol, spheres | Nothing: fails (1) (B3); fits nothing, reads `default`'s folds |
+| `goce_zero` | `evaluate-sdtm.py` | 2026-12-06 | §10.63 | family, storm, storm protocol, spheres | Nothing: fails (1) (B3) |
+| `lyman_alpha` | `evaluate-sdtm.py` | 2026-12-06 | §10.63 | family, storm, storm protocol, spheres | Nothing: fails (1) and (2) (B3, B4); Ф23.AF's target not met |
 
 **Read on the folds, but not a form.** `default-legacy` is the shipped form under the fit tool's penalty, a
 reproduction of rows 1–8 (§10.36). §10.47's thinnings fit the shipped form on every 5th and every 15th row; the

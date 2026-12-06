@@ -12640,6 +12640,119 @@ intervals of the real feed from 1957 it errs by up to 4.7e-4 for the shipped fie
 Planted, each check fails: `for_candidate` ignoring the flag, the whole feed's state one interval late,
 `field_history` ignoring the flag (refused at 4.9e-4), and `worker_field` dropping it.
 
+
+### 10.63 Ф23.AA's batch, read: the rule selects `nitric_flux_wang_k2`
+
+This section reads R4's eleven candidates with the batch rule (ledger rows R3, R5 and R6) and prints every
+number the rule read. Nothing here changes the shipped field: Ф30.Q ports the selected form, with a ledger row
+and a new baseline of its own.
+
+**What ran.** Each candidate was fitted on the five family folds, the eleven storm-out folds and `frozen-2020`,
+and run through §10.33's storm protocol held out by family: 186 fits and 60 storm tables, 246 jobs, 12 at a
+time, on 2026-12-06. One fold, `nitric_wang_memory_k2` on `family-CHAMP`, is the timing run of the night
+before; no fit code changed between the two. `default`'s 16 family and storm-out folds dated from 2026-11-01,
+before a fold kept its training satellites, so `level_reference` could not check that it reuses the right
+fold; it now refuses such a fold by name (`fb04a0e`). Rerun on the current code, all 16 are bit for bit the
+2026-11-01 arrays, so the pairing below compares fits of one code. `export` wrote 17 fields: `default`'s
+`frozen-2020` and five family folds, and each candidate's `frozen-2020`. `lifetime_campaign --check-export
+--whole-history` holds each to its generator: at most 3.9e-15 in `T∞`, 2.1e-14 in `ρ` and 3.6e-15 in the
+storm state, and each planted change is refused. The sphere arm ran on all 17 with `--whole-history` (R6).
+
+**Clause (1).** `tools/cluster-intervals.py --field c --against b`, group "all rows", MAPE difference `c − b`
+in percentage points with its 95 % interval; a cell passes when its printed upper end is below zero (B3):
+
+| candidate | against | family folds, family level | family folds, storm level | storm folds, family level | storm folds, storm level |
+|---|---|---|---|---|---|
+| `nitric_flux_wang_k2` | `default` | −0.06 [−0.06, −0.05] | −0.06 [−0.09, −0.03] | −0.45 [−0.56, −0.26] | −0.45 [−0.83, −0.04] |
+| `flux_memory_k2` | `default` | −0.07 [−0.12, −0.01] | −0.07 [−0.13, −0.01] | −0.79 [−1.03, −0.49] | −0.79 [−1.84, **+0.09**] |
+| `nitric_wang_memory_k2` | `default` | −0.13 [−0.18, −0.06] | −0.13 [−0.20, −0.06] | −1.10 [−1.45, −0.62] | −1.10 [−2.28, −0.08] |
+| | `nitric_flux_wang_k2` | −0.07 [−0.12, **−0.00**] | −0.07 [−0.13, −0.01] | −0.65 [−0.89, −0.35] | −0.65 [−1.63, **+0.14**] |
+| | `flux_memory_k2` | −0.06 [−0.07, −0.04] | −0.06 [−0.09, −0.03] | −0.31 [−0.44, −0.10] | −0.31 [−0.70, **+0.11**] |
+| `excess_two_scales` | `default` | +0.25 [−0.09, **+0.50**] | +0.25 [+0.08, **+0.44**] | +0.37 [−0.91, **+1.66**] | +0.37 [−0.91, **+1.89**] |
+| `storm_kelvin` | `default` | −0.04 [−0.05, **+0.01**] | −0.04 [−0.07, **−0.00**] | −0.31 [−0.85, **+0.23**] | −0.31 [−1.03, **+0.43**] |
+| `storm_kelvin_weimer` | `default` | −0.11 [−0.24, −0.01] | −0.11 [−0.26, **+0.04**] | +1.12 [−2.24, **+4.66**] | +1.12 [−2.44, **+5.43**] |
+| | `storm_kelvin` | −0.07 [−0.22, **+0.03**] | −0.07 [−0.22, **+0.08**] | +1.43 [−1.39, **+4.70**] | +1.43 [−1.83, **+5.42**] |
+| `season_flux` | `default` | −0.14 [−0.23, **+0.12**] | −0.14 [−0.31, **+0.03**] | −0.17 [−0.53, **+0.31**] | −0.17 [−1.22, **+0.56**] |
+| `sigma_flux` | `default` | +0.99 [−0.25, **+3.45**] | +0.99 [+0.63, **+1.35**] | +0.13 [−2.37, **+3.81**] | +0.13 [−1.47, **+1.92**] |
+| `level_reference` | `default` | +0.60 [−0.07, **+1.05**] | +0.60 [+0.32, **+0.87**] | 0.00 [0.00, **0.00**] | 0.00 [0.00, **0.00**] |
+| `goce_zero` | `default` | +0.01 [−0.32, **+0.62**] | +0.01 [−0.08, **+0.10**] | −0.11 [−0.31, **+0.19**] | −0.11 [−0.24, **+0.03**] |
+| `lyman_alpha` | `default` | −0.12 [−0.41, **+0.18**] | −0.12 [−0.44, **+0.18**] | −1.83 [−3.10, −0.89] | −1.83 [−4.54, **+0.66**] |
+
+A bold upper end fails. `level_reference`'s storm-out cells are 0 by construction, as R4 says.
+
+**Clause (2).** `tools/batch-rule.py quantities` draws R5's two quantities. The peak ratio at `peak_ap` ≥ 300
+is the median over 33 comparisons on 11 storms, §10.22's 33; the baseline's 95 % interval is from 4 000 draws
+of whole storms. The `C_d` each arm needs is its median under the field; the baseline's band is the smallest
+and the largest of its six fields. Both are rounded inward for the baseline, to nearest for a candidate:
+
+| form | peak ratio, `ap` ≥ 300 | `C_d` GFZ-1 | `C_d` ODERACS | `C_d` Starshine 3 | `C_d` ANDE |
+|---|---|---|---|---|---|
+| target | 1 | 2.23–2.37 | 2.23–2.37 | 2.18–2.30 | 2.23–2.31 |
+| `default`, interval or band | 0.633 [0.554, 0.878] | [2.866, 3.261] | [2.821, 3.162] | [2.197, 2.488] | [2.522, 2.857] |
+| `nitric_flux_wang_k2` | 0.593 | 3.093 | 3.128 | 2.466 | 2.831 |
+| `flux_memory_k2` | 0.695 | 3.092 | 3.133 | 2.454 | 2.833 |
+| `nitric_wang_memory_k2` | 0.632 | 3.091 | 3.137 | 2.453 | 2.835 |
+| `excess_two_scales` | 0.677 | 3.091 | 3.103 | 2.454 | 2.812 |
+| `storm_kelvin` | 0.824 | 3.092 | 3.114 | 2.461 | 2.827 |
+| `storm_kelvin_weimer` | 1.069 | 3.077 | 3.138 | **2.558** | **2.898** |
+| `season_flux` | 0.629 | 3.148 | **3.173** | **2.525** | 2.853 |
+| `sigma_flux` | 0.653 | 2.360 | 3.160 | 2.139 | **3.021** |
+| `level_reference` | 0.633 | 3.094 | 3.127 | 2.466 | 2.829 |
+| `goce_zero` | 0.629 | 3.002 | 2.852 | 2.196 | 2.670 |
+| `lyman_alpha` | 0.866 | 3.202 | 3.112 | 2.462 | **2.880** |
+
+A bold value lies on the worse side of the baseline's interval or band (B4). The baseline's own six arm medians
+at GFZ-1 run from 2.865 (`family-CHAMP`) to 3.261 (`family-GRACE`); its `frozen-2020` needs 3.094.
+
+**The verdict** (`tools/batch-rule.py decide`, m = 11). `nitric_flux_wang_k2` passes (1) and (2) against
+`default` and nests no candidate, so it enters, and as the one entrant it is selected. `nitric_wang_memory_k2`
+passes both against `default` but fails (1) against the two forms it nests: against `nitric_flux_wang_k2` the
+family folds' family-level upper end prints `−0.00`, which B3 reads as zero, and the storm folds' storm level
+reaches +0.14; against `flux_memory_k2` the storm folds' storm level reaches +0.11. `flux_memory_k2` fails
+(1) on that same cell, +0.09. The other eight fail (1); `storm_kelvin_weimer`, `season_flux`, `sigma_flux` and
+`lyman_alpha` also fail (2).
+
+**What the selection is.** It is a selection among m = 11, and its confirmation is a blind row (B7). The gain
+is small and steady: 0.06 percentage points of MAPE on the family folds, about 0.3 % of the 20.8 %, with the
+whole interval below zero at both levels, and 0.45 points on the storm-out folds. It does not mend the peak:
+at `peak_ap` ≥ 300 the median peak ratio is 0.593, further from 1 than `default`'s 0.633. B4 lets it in
+because 0.593 lies inside the baseline's own interval [0.554, 0.878], drawn over 11 storms. Nor does
+any candidate mend the low altitudes: every field needs a `C_d` of about 3.1 at GFZ-1 and ODERACS against a
+smooth sphere's 2.23–2.37 (§10.43). No profile rival entered, so R1's lifetime row does not run. Ф30.Q ports
+`nitric_flux_wang_k2`, with its two sub-steps (§10.41), to the shipped field.
+
+**Printed for each candidate, deciding nothing (R4).** The median peak ratio by the storm's `peak_ap`, over the
+627 held-out comparisons of the five family tables (comparisons in brackets), and the mean `|peak M/O − 1|`
+over all 627 and on §10.14's eight storms and two satellites, GRACE-FO and Swarm A, 16 comparisons. §10.14
+held those out by calendar month; here they are held out by family.
+
+| form | 80–100 | 100–150 | 150–200 | 200–300 | ≥ 300 | mean peak error, 627 | on §10.14's 16 |
+|---|---|---|---|---|---|---|---|
+| `default` | 0.997 (360) | 1.085 (138) | 1.036 (60) | 1.033 (36) | 0.633 (33) | 0.347 | 0.267 |
+| `nitric_flux_wang_k2` | 0.994 | 1.046 | 0.995 | 0.971 | 0.593 | 0.336 | 0.298 |
+| `flux_memory_k2` | 0.995 | 1.140 | 1.041 | 1.031 | 0.695 | 0.358 | 0.250 |
+| `nitric_wang_memory_k2` | 0.978 | 1.053 | 0.999 | 0.935 | 0.632 | 0.341 | 0.284 |
+| `excess_two_scales` | 0.990 | 1.093 | 1.004 | 1.234 | 0.677 | 0.361 | 0.281 |
+| `storm_kelvin` | 1.132 | 1.282 | 1.357 | 1.350 | 0.824 | 0.442 | 0.302 |
+| `storm_kelvin_weimer` | 1.139 | 1.268 | 1.304 | 1.444 | 1.069 | 0.477 | 0.367 |
+| `season_flux` | 0.992 | 1.114 | 1.035 | 1.017 | 0.629 | 0.346 | 0.276 |
+| `sigma_flux` | 0.976 | 1.082 | 1.008 | 0.998 | 0.653 | 0.341 | 0.278 |
+| `level_reference` | 0.997 | 1.085 | 1.036 | 1.033 | 0.633 | 0.347 | 0.267 |
+| `goce_zero` | 0.992 | 1.081 | 1.027 | 1.026 | 0.629 | 0.344 | 0.270 |
+| `lyman_alpha` | 1.074 | 1.169 | 1.105 | 1.137 | 0.866 | 0.354 | 0.203 |
+
+The kelvin forms lift the largest storms' peak toward 1 and overshoot every smaller bin by 13–44 %.
+
+Ф23.AF's target for `lyman_alpha`, regime 5's coverage on the campaign rows with each family's table built
+without it (`tools/regime-coverage.py`), is 88 % or more: it is **84.4 %, not met**, the same as `default`'s
+84.4 %. Of its 25 regime-5 misses, 24 have a pre-storm level, and 6 of the 21 with the model above the
+measurement fall inside the band once the level is removed, against 17 of 21 for `default` (§10.48).
+
+**Two defects the read found in its own tools, both fixed before the verdict.** `batch-rule.py quantities`
+first rounded the baseline's interval inward from the float's exact binary value, so a band at 2.6 printed
+as [2.601, 2.600]. It now rounds from the float's shortest decimal, as a table prints it, and refuses an
+interval that rounding inward would empty (`04ff43a`). And `level_reference`'s `KeyError` above.
+
 ---
 
 ## 11 · Published errata as a second opinion

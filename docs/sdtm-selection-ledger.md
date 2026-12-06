@@ -132,6 +132,31 @@ printed whatever it shows, and it is never edited after its read: its outcome go
 | R4 | Ф23.AA | B1's list: the batch of Ф23.AA is the eleven candidates of "Ф23.AA's batch" below, each a key of `tools/evaluate-sdtm.py`'s `FIELDS`, with the nesting that table fixes. m = 11 | Every number B2–B4 name, for each of the eleven, as R3 reads them; and, deciding nothing, the rows the table names as printed | B1–B7 of R3, on this list and this nesting, with nothing added | Ф23.AA, `docs/verification.md` |
 | R5 | Ф23.AA, for B4 | How B4's two baseline intervals are drawn, and the candidate value each is read against. Written before any fit of R4's batch, as B4 asks | See "B4's two quantities, drawn (row R5)" below | B4 as written, on these numbers | Ф23.AA, `docs/verification.md` |
 | R6 | Ф23.AA, for B4 and R1 | The fields of R4's batch and the baseline are read in the sphere and lifetime arms on drivers built one way, so that a difference between two fields is the fields' and not their histories'. Written before any fit of R4's batch, on the user's decision of 2026-12-06 | See "The storm state's history in the arms (row R6)" below | Every field those arms read for B4 and R1, `default` included, runs its storm state once over the whole feed | Ф23.AA, `docs/verification.md` |
+| R7 | Ф23.N, for Ф30.Q | The solar-wind field's coupling map holds its last knot's `ap60` above the sample (§10.31). A saturating tail above the last knot lifts the largest storms where the drive outruns the sample (Love et al. 2026) and shrinks the field's February 2022 overshoot (§10.34). Written on 2026-12-07, before any fit with the tail | See "The coupling map's tail (row R7)" below | The tail ships with the solar-wind field's re-emit when (i) and (ii) are not larger with it than without and (iii) is smaller with it on each of the four satellites. Otherwise the field is re-emitted without it | Ф23.N, Ф30.Q, `docs/verification.md` |
+
+## The coupling map's tail (row R7)
+
+Row R7 registers this on 2026-12-07, before any fit with the tail and in a commit of its own (rule 24). It is
+`plans/18` Ф23.N, which rides with Ф30.Q's re-emit of the solar-wind field.
+
+- *The form.* Above the last knot `(x_K, y_K)` of the coupling map, whose last segment has the slope `s_K > 0`,
+  the map reads `t(x) = y_K + A (1 − exp(−s_K (x − x_K)/A))`. Its value and slope are continuous at the knot; it
+  rises, is concave and stays below `y_K + A`; at `A → 0` it is today's hold of `y_K`, and at `A → ∞` the last
+  segment carried on. Below the last knot the map is unchanged. `A` is fitted in each fold, in [0, 1000] in
+  `ap60`'s units, every other parameter as the shipped solar-wind field's emit fits it. Its derivation and
+  gradient go into `derivations/` with a second engine before the first fit.
+- *The fits.* The solar-wind field with the tail and without it, both on the current code: the five family
+  folds and §10.33's storm protocol held out by family, as §10.31 and §10.34 ran it.
+- *The statistics.* (i) The mean `|peak M/O − 1|` on §10.14's 16 comparisons, as §10.31 prints it. (ii) The mean
+  `|ln M/O|` in §10.31's bin of first-day mean `ap` ≥ 180. (iii) §10.34's case "February 2022 Starlink", on each
+  of its four satellites, GRACE-FO C and Swarm A, B and C: `|c_model − c_measured|`, `c` the case's change.
+- *The predicate.* The tail ships when (i) and (ii), each printed at three decimals, are not larger with the
+  tail than without, and (iii), printed at one decimal of a percentage point, is smaller with the tail on all
+  four satellites. A tie in (iii) is not smaller (rule 13). Otherwise the solar-wind field is re-emitted
+  without the tail. Either way the outcome and its numbers go to `docs/verification.md`.
+- *What it can show.* The tail moves only an hour whose coupling lies above its fold's last knot. If no hour
+  that the case's reference, window or storm-state history reads lies there, (iii) cannot move and the tail
+  cannot ship; that is printed as the reason.
 
 ## The batch rule (Ф30.P)
 

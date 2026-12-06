@@ -603,6 +603,11 @@ def reused(
     if not path.exists():
         sys.exit(f"{split['name']}: run --field {source} first")
     saved = np.load(path)
+    # A fold saved before `command_run` kept its training satellites cannot show that it trained on these.
+    if "train_sats" not in saved.files:
+        sys.exit(
+            f"{split['name']}: {source}'s fold keeps no training satellites; run --field {source} again"
+        )
     if (
         tuple(saved["train_sats"]) != train_sats
         or saved["parameters"].size != model.pack.size

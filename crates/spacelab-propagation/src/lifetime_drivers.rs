@@ -190,7 +190,12 @@ impl DriverHistory {
     /// the shipped length would cut it short; the generator runs it from rest at least 120 days before
     /// each row. The day before's flux is filtered over the whole feed from its first day, and the slow
     /// part and the Lyman-α means are the generator's running-sum differences. At
-    /// [`CandidateForm::SHIPPED`] it is [`Self::from_days`].
+    /// [`CandidateForm::SHIPPED`] without `whole_feed` it is [`Self::from_days`].
+    ///
+    /// `whole_feed` runs a form that keeps the shipped storm state the same way, once over the whole
+    /// feed, so that every field of the batch's arms reads drivers built one way
+    /// (`docs/sdtm-selection-ledger.md` R6). At [`CandidateForm::SHIPPED`] that is the shipped
+    /// response's own recurrence started at the feed's first interval, bit for bit.
     ///
     /// `None` where [`Self::from_days`] refuses, for a form that is not one, for a form that moves the
     /// storm state of a response other than the nitric-oxide cooling, and for the Lyman-α arm without
@@ -205,13 +210,14 @@ impl DriverHistory {
         form: &CandidateForm,
         warmup: usize,
         lyman_alpha: Option<&DailySeries>,
+        whole_feed: bool,
     ) -> Option<Self> {
         let mut history = Self::from_days(days, storm, warmup)?;
         if !form.terms_usable() || (form.lyman_alpha && lyman_alpha.is_none()) {
             return None;
         }
         let skip = warm_days(warmup);
-        if !form.shipped_state() {
+        if whole_feed || !form.shipped_state() {
             let StormResponse::Cooling(cooling) = storm else {
                 return None;
             };
@@ -578,7 +584,7 @@ mod tests {
     )]
 
     use super::*;
-    use crate::sdtm::coefficients::{ENVELOPE, FIELD, HARMONICS};
+    use crate::sdtm::coefficients::{ENVELOPE, FIELD, HARMONICS, HISTORY};
 
     fn feed(count: usize) -> Vec<SpaceWeatherDay> {
         (0..count)
@@ -1098,14 +1104,84 @@ mod tests {
     fn the_shipped_candidate_is_the_shipped_history() {
         let days = long_feed(120);
         let shipped = DriverHistory::from_days(&days, FIELD.storm(), 16).unwrap();
-        let candidate =
-            DriverHistory::for_candidate(&days, FIELD.storm(), &CandidateForm::SHIPPED, 16, None)
-                .unwrap();
+        let candidate = DriverHistory::for_candidate(
+            &days,
+            FIELD.storm(),
+            &CandidateForm::SHIPPED,
+            16,
+            None,
+            false,
+        )
+        .unwrap();
         for t in times(&days) {
             assert_eq!(candidate.state(t), shipped.state(t));
             let (drivers, shift) = candidate.state(t).sdtm_drivers();
             assert_eq!((drivers.f107, shift), (shipped.state(t).f107, 0.0));
         }
+    }
+
+    /// R6 (`docs/sdtm-selection-ledger.md`): over the whole feed the shipped form's state at every
+    /// interval is the shipped response, the call `from_days` makes, with its warm-up reaching back to
+    /// the feed's first interval, bit for bit. One recurrence with the same operations in the same
+    /// order, started earlier: `storm_states` at one step, no `kn` and no Weimer. At each day's first
+    /// interval it is `from_days` itself, its warm-up the whole feed before that day.
+    #[test]
+    fn the_whole_feed_is_the_shipped_response_started_at_the_feed_s_first_interval() {
+        let days = long_feed(365);
+        let ap: Vec<f64> = days.iter().flat_map(|d| d.ap3h).collect();
+        let storm = FIELD.storm();
+        let whole =
+            DriverHistory::for_candidate(&days, storm, &CandidateForm::SHIPPED, 16, None, true)
+                .unwrap();
+        let first = warm_days(16) * INTERVALS_PER_DAY;
+        assert_eq!(whole.storm.len(), ap.len() - first);
+        for k in first..ap.len() {
+            let t =
+                whole.first_day * SECONDS_PER_DAY + (k - first) as f64 * THREE_HOURLY_CADENCE + 1.0;
+            let got = whole.state(t).storm;
+            let want = storm.response(&ap[..k], THREE_HOURLY_CADENCE);
+            assert_eq!(got.to_bits(), want.to_bits(), "interval {k}");
+            if k % INTERVALS_PER_DAY == 0 {
+                let day = k / INTERVALS_PER_DAY;
+                let from_days = DriverHistory::from_days(&days[..=day], storm, k).unwrap();
+                assert_eq!(
+                    from_days.state(t).storm.to_bits(),
+                    got.to_bits(),
+                    "day {day}"
+                );
+            }
+        }
+    }
+
+    /// What R6 takes out of a comparison: the shipped window of [`HISTORY`] intervals from rest errs
+    /// against the whole feed by the transient its cut leaves, printed as a fraction of
+    /// max(|D|, 1 ap) on a year with a 60 ap storm every 37 intervals (R6 cites 4.9e-4 on the real
+    /// `default`). The generator's 120 days leave it at rounding: after 960 intervals the cut's
+    /// transient is below `e^(−2880 h/τ_NO)` ≈ 1e-38, and the two runs agree to the bit on this year;
+    /// the bound allows 45 ulp.
+    #[test]
+    fn the_shipped_window_errs_by_its_cut_transient_and_the_generator_s_does_not() {
+        let days = long_feed(365);
+        let worst = |warmup: usize| {
+            let window = DriverHistory::from_days(&days, FIELD.storm(), warmup).unwrap();
+            let shipped = CandidateForm::SHIPPED;
+            let whole =
+                DriverHistory::for_candidate(&days, FIELD.storm(), &shipped, warmup, None, true)
+                    .unwrap();
+            window
+                .storm
+                .iter()
+                .zip(&whole.storm)
+                .map(|(w, x)| (w - x).abs() / x.abs().max(1.0))
+                .fold(0.0, f64::max)
+        };
+        let (shipped, generator) = (worst(HISTORY), worst(120 * INTERVALS_PER_DAY));
+        println!(
+            "against the whole feed, of max(|D|, 1 ap): the window of {HISTORY} intervals errs by up \
+             to {shipped:.1e}, the generator's 120 days by {generator:.1e}"
+        );
+        assert!(shipped > 0.0, "the whole feed is the window");
+        assert!(generator < 1e-14, "{generator:e}");
     }
 
     #[test]
@@ -1124,7 +1200,7 @@ mod tests {
             }),
             ..CandidateForm::SHIPPED
         };
-        let h = DriverHistory::for_candidate(&days, FIELD.storm(), &form, 16, None).unwrap();
+        let h = DriverHistory::for_candidate(&days, FIELD.storm(), &form, 16, None, false).unwrap();
         let ap: Vec<f64> = days.iter().flat_map(|d| d.ap3h).collect();
         let flux: Vec<f64> = days.iter().flat_map(|d| [d.f107_last81; 8]).collect();
         let daily: Vec<f64> = days.iter().map(|d| d.f107_observed).collect();
@@ -1157,7 +1233,9 @@ mod tests {
             lyman_alpha: true,
             ..CandidateForm::SHIPPED
         };
-        assert!(DriverHistory::for_candidate(&days, FIELD.storm(), &form, 16, None).is_none());
+        assert!(
+            DriverHistory::for_candidate(&days, FIELD.storm(), &form, 16, None, false).is_none()
+        );
         let first = days_from_civil(2000, 12, 1);
         let series = DailySeries {
             epoch: (2000, 11, 1),
@@ -1166,8 +1244,8 @@ mod tests {
                 .map(|i| 6.0e-3 + 1.0e-5 * f64::from(i % 13))
                 .collect(),
         };
-        let h =
-            DriverHistory::for_candidate(&days, FIELD.storm(), &form, 16, Some(&series)).unwrap();
+        let h = DriverHistory::for_candidate(&days, FIELD.storm(), &form, 16, Some(&series), false)
+            .unwrap();
         let sum = candidate::running_sum(&series.values);
         for j in [10_usize, 60, 149] {
             let d = &days[j];
@@ -1192,13 +1270,17 @@ mod tests {
             substeps: 2,
             ..CandidateForm::SHIPPED
         };
-        assert!(DriverHistory::for_candidate(&days, &kernel, &steps, 16, None).is_none());
-        assert!(DriverHistory::for_candidate(&days, FIELD.storm(), &steps, 16, None).is_some());
+        assert!(DriverHistory::for_candidate(&days, &kernel, &steps, 16, None, false).is_none());
+        assert!(
+            DriverHistory::for_candidate(&days, FIELD.storm(), &steps, 16, None, false).is_some()
+        );
         let none = CandidateForm {
             substeps: 0,
             ..CandidateForm::SHIPPED
         };
-        assert!(DriverHistory::for_candidate(&days, FIELD.storm(), &none, 16, None).is_none());
+        assert!(
+            DriverHistory::for_candidate(&days, FIELD.storm(), &none, 16, None, false).is_none()
+        );
     }
 
     #[test]
@@ -1210,7 +1292,8 @@ mod tests {
             kelvin: Some([1.0, 0.1, 0.0, 0.0]),
             ..CandidateForm::SHIPPED
         };
-        let history = DriverHistory::for_candidate(&days, FIELD.storm(), &form, 16, None).unwrap();
+        let history =
+            DriverHistory::for_candidate(&days, FIELD.storm(), &form, 16, None, false).unwrap();
         let epoch = days_from_civil(2001, 3, 3) as f64 * SECONDS_PER_DAY + 3_600.0;
         let a = ScenarioAtmosphere {
             history: &history,
@@ -1238,7 +1321,7 @@ mod tests {
             }),
             ..CandidateForm::SHIPPED
         };
-        let h = DriverHistory::for_candidate(&days, FIELD.storm(), &form, 16, None).unwrap();
+        let h = DriverHistory::for_candidate(&days, FIELD.storm(), &form, 16, None, false).unwrap();
         let epoch = days_from_civil(2001, 6, 1) as f64 * SECONDS_PER_DAY;
         let scenario = Scenario::Analog {
             shift_days: 5.0,

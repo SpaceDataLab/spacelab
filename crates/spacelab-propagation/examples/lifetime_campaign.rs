@@ -1,8 +1,8 @@
 //! One worker of `tools/lifetime-campaign.py`: fits a ballistic coefficient to an observed decay, then
 //! runs each driver scenario of an object through [`spacelab_propagation::lifetime::lifetime`].
 //!
-//! Usage: `lifetime_campaign SW-All.csv [tolerance] [--field FIELD] [--lyman-alpha PATH] < jobs`. A job is one
-//! tab-separated line:
+//! Usage: `lifetime_campaign SW-All.csv [tolerance] [--field FIELD] [--lyman-alpha PATH] [--whole-history] < jobs`.
+//! A job is one tab-separated line:
 //!
 //! ```text
 //! id  model  t_h  a e i raan argp M  t0  a e i raan argp M  horizon_s  members
@@ -31,10 +31,20 @@
 //! no `gain_exponent`), `weimer_floor_k`, `sigma_flux_exponent` and `lyman_alpha`. The worker then runs the
 //! form's storm state and flux over the same history; `--lyman-alpha PATH` is LISIRD's composite
 //! (`composite_lyman_alpha.csv`), which the last key reads.
-//! `lifetime_campaign --check-export FIELD FIXTURE SW-All.csv [--lyman-alpha PATH]` holds such a field to
-//! the generator's own values at the 64 rows `tools/evaluate-sdtm.py export` wrote beside it: the field
-//! alone on the generator's drivers, and the field on the drivers this worker builds from the feed.
+//! `lifetime_campaign --check-export FIELD FIXTURE SW-All.csv [--lyman-alpha PATH] [--whole-history]` holds
+//! such a field to the generator's own values at the 64 rows `tools/evaluate-sdtm.py export` wrote
+//! beside it: the field alone on the generator's drivers, and the field on the drivers this worker
+//! builds from the feed.
 //! It shows, on the same rows, that a defect planted in each of the form's terms is refused.
+//!
+//! **Every field over the whole feed.** `--whole-history` runs every form's storm state once over the
+//! whole feed from its first interval, [`CandidateForm::SHIPPED`]'s too, as
+//! `DriverHistory::for_candidate` runs a form that moves the state. B4's sphere arm and R1's lifetime
+//! row read every field so (`docs/sdtm-selection-ledger.md` R6): a difference between two fields is
+//! then the fields', not their histories'. At the shipped form it is the shipped response started at
+//! the feed's first interval, bit for bit. Without the flag the shipped form keeps the shipped
+//! `HISTORY` window and the worker is the shipped one. With it, `--check-export` also holds the
+//! worker's own history to the generator at the fixture's rows.
 
 #![allow(clippy::expect_used)]
 
@@ -466,6 +476,13 @@ fn field_argument(args: &mut Vec<String>) -> (Thermosphere<HARMONICS>, Candidate
     parse_field(&text, &path)
 }
 
+/// Whether `flag` is in `args`, taken out of them.
+fn take_flag(args: &mut Vec<String>, flag: &str) -> bool {
+    let before = args.len();
+    args.retain(|a| a != flag);
+    args.len() < before
+}
+
 /// The value after `flag`, both taken out of `args`.
 fn take_option(args: &mut Vec<String>, flag: &str) -> Option<String> {
     let k = args.iter().position(|a| a == flag)?;
@@ -519,22 +536,24 @@ fn read_lyman_alpha(path: &str) -> DailySeries {
     }
 }
 
-/// The history the worker reads `field` over: the shipped one's, or its candidate's.
+/// The history the worker reads `field` over: the shipped one's, or its candidate's. `whole_history`
+/// runs every form's storm state over the whole feed, the shipped one's too (R6).
 fn field_history(
     days: &[SpaceWeatherDay],
     field: &Thermosphere<HARMONICS>,
     form: &CandidateForm,
     warmup: usize,
     lyman: Option<&DailySeries>,
+    whole_history: bool,
 ) -> DriverHistory {
-    if *form == CandidateForm::SHIPPED {
+    if *form == CandidateForm::SHIPPED && !whole_history {
         DriverHistory::from_days(days, field.storm(), warmup).expect("a contiguous feed")
     } else {
         assert!(
             !form.lyman_alpha || lyman.is_some(),
             "the Lyman-α arm needs --lyman-alpha"
         );
-        DriverHistory::for_candidate(days, field.storm(), form, warmup, lyman)
+        DriverHistory::for_candidate(days, field.storm(), form, warmup, lyman, whole_history)
             .expect("a contiguous feed, and a cooling field for a form that moves its storm state")
     }
 }
@@ -738,9 +757,11 @@ fn planted(form: &CandidateForm) -> Vec<(&'static str, CandidateForm)> {
 /// its numbers at six digits, does not.
 fn check_export(args: &mut Vec<String>) {
     let lyman = take_option(args, "--lyman-alpha").map(|path| read_lyman_alpha(&path));
+    let whole_history = take_flag(args, "--whole-history");
     let [field_path, fixture_path, feed_path] = &args[..] else {
         panic!(
-            "usage: lifetime_campaign --check-export FIELD FIXTURE SW-All.csv [--lyman-alpha PATH]"
+            "usage: lifetime_campaign --check-export FIELD FIXTURE SW-All.csv [--lyman-alpha PATH] \
+             [--whole-history]"
         );
     };
     let text = std::fs::read_to_string(field_path).unwrap_or_else(|e| panic!("{field_path}: {e}"));
@@ -748,8 +769,9 @@ fn check_export(args: &mut Vec<String>) {
     let rows = read_fixture(fixture_path);
     let feed = std::fs::read_to_string(feed_path).unwrap_or_else(|e| panic!("{feed_path}: {e}"));
     let days = parse_space_weather(&feed);
-    let history =
-        |form: &CandidateForm| field_history(&days, &field, form, CHECK_WARMUP, lyman.as_ref());
+    let history = |form: &CandidateForm| {
+        field_history(&days, &field, form, CHECK_WARMUP, lyman.as_ref(), false)
+    };
     let show = |w: &[f64; 7]| {
         format!(
             "field alone: T_inf {:.1e}, rho {:.1e}; from the feed: storm {:.1e}, flux {:.1e}, slow part {:.1e}, \
@@ -764,12 +786,23 @@ fn check_export(args: &mut Vec<String>) {
         &rows,
         &field,
         &form,
-        &field_history(&days, &field, &form, HISTORY, lyman.as_ref()),
+        &field_history(&days, &field, &form, HISTORY, lyman.as_ref(), whole_history),
     );
-    println!(
-        "at the worker's own warm-up of {HISTORY} intervals, the storm state errs by up to {:.1e} of max(|storm|, 1 ap)",
-        at_worker[2]
-    );
+    if whole_history {
+        println!(
+            "the worker's own history over the whole feed: {}",
+            show(&at_worker)
+        );
+        assert!(
+            reproduces(&at_worker),
+            "the worker's whole-feed history does not reproduce the generator"
+        );
+    } else {
+        println!(
+            "at the worker's own warm-up of {HISTORY} intervals, the storm state errs by up to {:.1e} of max(|storm|, 1 ap)",
+            at_worker[2]
+        );
+    }
     assert!(
         rows.len() >= CHECK_ROWS && reproduces(&worst),
         "the exported field does not reproduce the generator"
@@ -833,8 +866,10 @@ fn main() {
     }
     let (field, form) = field_argument(&mut args);
     let lyman = take_option(&mut args, "--lyman-alpha").map(|path| read_lyman_alpha(&path));
+    let whole_history = take_flag(&mut args, "--whole-history");
     let path = args.first().expect(
-        "usage: lifetime_campaign SW-All.csv [tolerance] [--field FIELD] [--lyman-alpha PATH]",
+        "usage: lifetime_campaign SW-All.csv [tolerance] [--field FIELD] [--lyman-alpha PATH] \
+         [--whole-history]",
     );
     // A second argument tightens the tolerance, for the convergence check.
     let tolerance = args.get(1).map_or(SCENARIO_TOLERANCE, |text| {
@@ -843,7 +878,7 @@ fn main() {
     });
     let text = std::fs::read_to_string(path).expect("the space-weather file");
     let days = parse_space_weather(&text);
-    let history = field_history(&days, &field, &form, HISTORY, lyman.as_ref());
+    let history = field_history(&days, &field, &form, HISTORY, lyman.as_ref(), whole_history);
     let j: Vec<f64> = (2..)
         .zip(C_BAR)
         .map(|(n, c): (u32, f64)| -f64::from(2 * n + 1).sqrt() * c)

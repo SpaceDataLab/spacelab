@@ -131,6 +131,7 @@ printed whatever it shows, and it is never edited after its read: its outcome go
 | R3 | Ф30.P, for Ф23.AA | Ф23.AA's batch holds a form that is better than the frozen baseline on held-out data. The rule chooses among the batch's m candidates: it is a selection, not a test. The folds chose the winner, so its numbers stay validation numbers; its confirmation is a blind row (`docs/sdtm1-blind-protocol.md` A5), not a fold | The printed numbers that "The batch rule" below names, and no other: `tools/cluster-intervals.py`'s paired differences on two fold sets at two levels; the peak ratio at first-peak `ap` ≥ 300; the `C_d` each sphere arm needs. `tools/batch-rule.py` reads them | Clauses B1–B7 of "The batch rule" below | Ф23.AA, `docs/verification.md` |
 | R4 | Ф23.AA | B1's list: the batch of Ф23.AA is the eleven candidates of "Ф23.AA's batch" below, each a key of `tools/evaluate-sdtm.py`'s `FIELDS`, with the nesting that table fixes. m = 11 | Every number B2–B4 name, for each of the eleven, as R3 reads them; and, deciding nothing, the rows the table names as printed | B1–B7 of R3, on this list and this nesting, with nothing added | Ф23.AA, `docs/verification.md` |
 | R5 | Ф23.AA, for B4 | How B4's two baseline intervals are drawn, and the candidate value each is read against. Written before any fit of R4's batch, as B4 asks | See "B4's two quantities, drawn (row R5)" below | B4 as written, on these numbers | Ф23.AA, `docs/verification.md` |
+| R6 | Ф23.AA, for B4 and R1 | The fields of R4's batch and the baseline are read in the sphere and lifetime arms on drivers built one way, so that a difference between two fields is the fields' and not their histories'. Written before any fit of R4's batch, on the user's decision of 2026-12-06 | See "The storm state's history in the arms (row R6)" below | Every field those arms read for B4 and R1, `default` included, runs its storm state once over the whole feed | Ф23.AA, `docs/verification.md` |
 
 ## The batch rule (Ф30.P)
 
@@ -289,3 +290,29 @@ clause (2)'s sphere part is decided by this rule.
 
 **What R5 leaves as B4 has it.** A candidate whose field the lifetime worker cannot read prints no sphere value,
 and by B4 it fails (2). Today the worker reads only the frozen form's keys (§10.58).
+
+## The storm state's history in the arms (row R6)
+
+Row R6 registers this on 2026-12-06, before any fit of R4's batch and in a commit of its own (rule 24). The user
+took the choice on 2026-12-06.
+
+- *The asymmetry it removes.* Since `d89d244` the lifetime worker reads every candidate of R4 (§10.62). A form
+  that moves the storm state (the sub-steps, `kn`, Weimer's loss) runs that state once over the whole feed from
+  its first interval, as the generator's grid runs it. A form that keeps the shipped state, `default` among
+  them, ran it from rest over the shipped window, `coefficients::HISTORY` = 120 three-hourly intervals, as the
+  shipped worker does. On the exports of §10.62 the window put the state off by up to 4.9e-4 of
+  max(|D|, 1 ap) on the real `default` and 2.8e-3 on a smoke fold of `sigma_flux`, and the whole feed by
+  4.4e-15. So two fields of one batch were read on drivers built two ways.
+- *The rule.* In the sphere arm of B4 (R5's six `default` fields and each candidate's `frozen-2020` field) and in
+  R1's lifetime row, every field runs its storm state once over the whole feed from its first interval, the way
+  `DriverHistory::for_candidate` runs a form that moves the state. That holds for `default` and for a candidate
+  whose state is the shipped one. The shipped worker, the frozen field and the numbers §10.43 and §10.58 printed
+  keep the window: they are not arms of this batch.
+- *Why.* The comparison is between fields. The whole feed is the generator's own history and is exact against
+  it; the window is an approximation the shipped field was sized for (worst 0.0063 ap over the corpus span),
+  not a property of any form. Building every field's drivers one way takes the history out of the difference.
+- *Rejected.* Each form on its own path, as it stood: the difference between `default` and a candidate that
+  moves the state would carry the window's error on one side only.
+
+R5's last sentence, "Today the worker reads only the frozen form's keys (§10.58)", described the worker before
+`d89d244`. Since that commit it reads every candidate of R4, so (2) can be read for each of them.

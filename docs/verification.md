@@ -12753,6 +12753,27 @@ first rounded the baseline's interval inward from the float's exact binary value
 as [2.601, 2.600]. It now rounds from the float's shortest decimal, as a table prints it, and refuses an
 interval that rounding inward would empty (`04ff43a`). And `level_reference`'s `KeyError` above.
 
+### 10.64 The coupling map's tail (Ф23.N): above the last knot there is one hour
+
+Ledger row R7 registered a saturating tail above the solar-wind map's last knot, and its predicate, before any
+fit (`0fff9e1`). Its last clause says that the tail can move only an hour whose coupling lies above the knot.
+`tools/coupling-tail-reach.py` builds the map over every hour both series have, as the field's fits do, and
+reads no fit:
+
+| | largest coupling, share of the last knot | hours above it |
+|---|---|---|
+| 1999-2026, every hour with the solar wind | 1.109, on 2000-07-15 at 20 h | 1 of 241 531 |
+| February 2022: 15 days of history, the reference and the window | 0.221 | 0 |
+| Halloween 2003, 28 October to 3 November | 0.141 | 0 |
+| May 2024, 10 to 12 May | 0.610 | 0 |
+
+The last knot sits at coupling 120 847.6, `ap60` 534, the mid-probability of the largest class. The one hour above
+it is the Bastille Day storm; there the tail could add at most `s_K (x − x_K)` = 42 to `ap60`, at `A → ∞`. No hour
+that the February 2022 case reads comes within a factor of 4.5 of the knot, so (iii) cannot move. By R7's own
+clause the tail cannot ship, and no fit was run for it: the solar-wind field is re-emitted without it. The
+overshoot of February 2022 is a storm of `ap` 56 read through the map's middle, not through its end; whatever
+mends it is in the map's body or in the field, and Ф23.N does not reach it.
+
 ---
 
 ## 11 · Published errata as a second opinion

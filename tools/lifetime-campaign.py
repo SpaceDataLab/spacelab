@@ -16,7 +16,7 @@ way to know the truth, and it means the coverage below is of objects that did co
     tools/lifetime-campaign.py score    # prints the tables
     tools/lifetime-campaign.py cases    # the three named cases
     tools/lifetime-campaign.py spheres  # Ф23.T: spheres of known area-to-mass, no fitted coefficient
-    tools/lifetime-campaign.py halves   # Ф23.S (1): B above and below 225 km on the calibration decays
+    tools/lifetime-campaign.py halves [--whole-history]   # Ф23.S (1): B above and below 225 km on the calibration decays
 
 `tools/evaluate-sdtm.py spheres` and `lifetimes` run the spheres and the calibration part for any exported
 field, through `sphere_needs` and `calibration_scores` (Ф30.O).
@@ -1152,7 +1152,8 @@ def halves(args) -> int:
     95 % interval clear of zero on both its mean and its median; a negative sign means SDTM-1 is too
     dense below the split relative to above it. A change of `C_d` with height enters both models
     alike, so only the difference is free of it; each model's own ratio is printed beside it.
-    Calibration objects only: §10.37's test part stays closed.
+    Calibration objects only: §10.37's test part stays closed. `--whole-history` runs SDTM-1's storm
+    state over the whole feed, as R1's row reads it (`docs/sdtm-selection-ledger.md` R6).
     """
     catalogue = read_catalogue()
     feed = Feed(FEED)
@@ -1178,12 +1179,8 @@ def halves(args) -> int:
     print(f"{len(windows)} objects, {len(jobs)} fits", flush=True)
     for reason, count in sorted(reasons.items(), key=lambda kv: -kv[1]):
         print(f"  left out: {reason}: {count}")
-    with concurrent.futures.ProcessPoolExecutor(args.processes) as pool:
-        lines = [
-            line.split("\t")
-            for chunk in pool.map(run_chunk, ([job] for job in jobs))
-            for line in chunk.splitlines()
-        ]
+    extra = ("--whole-history",) if args.whole_history else ()
+    lines = run_jobs(jobs, args.processes, extra)
     fitted: dict[tuple[int, str, str], float] = {}
     for line in lines:
         number, half, model = line[0].split("|")
@@ -1310,6 +1307,11 @@ def main() -> int:
     sphere.set_defaults(func=spheres)
     split = sub.add_parser("halves")
     split.add_argument("--processes", type=int, default=(os.cpu_count() or 2) // 2)
+    split.add_argument(
+        "--whole-history",
+        action="store_true",
+        help="run SDTM-1's storm state over the whole feed: docs/sdtm-selection-ledger.md R6",
+    )
     split.set_defaults(func=halves)
     args = parser.parse_args()
     return args.func(args)

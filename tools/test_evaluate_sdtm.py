@@ -10,10 +10,12 @@ not reach the fold's own.
 
 from __future__ import annotations
 
+import argparse
 import datetime as dt
 import importlib.util
 import pathlib
 import sys
+import tempfile
 
 import numpy as np
 
@@ -550,6 +552,19 @@ def test_the_cap_sets_of_the_lowest_rungs_are_nested_in_the_shipped_one() -> Non
         np.delete(harmonics, storm, axis=0), np.delete(shipped, storm, axis=0)
     )
     assert (bates <= harmonics).all() and bates.sum() == 4 and bates[:4, 0].all()
+
+
+def test_the_whole_history_flag_reaches_the_worker_with_or_without_a_field_file() -> None:
+    # `docs/sdtm-selection-ledger.md` R6: the arms run every field's storm state over the whole feed,
+    # the shipped field compiled in among them; without the flag the worker's arguments are as before.
+    with tempfile.TemporaryDirectory() as directory:
+        path = pathlib.Path(directory) / "default.field"
+        path.write_text("sigma 3.3e-05\n")
+        field = ("--field", str(path.resolve()))
+        for field_file, before in ((None, ()), (path, field)):
+            for whole, flag in ((False, ()), (True, ("--whole-history",))):
+                args = argparse.Namespace(field_file=field_file, whole_history=whole)
+                assert harness.worker_field(args) == before + flag, (field_file, whole)
 
 
 if __name__ == "__main__":

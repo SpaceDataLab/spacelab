@@ -38,8 +38,12 @@ reconstruction: every fold reads the measured indices, as `plans/17` rule 12 say
     tools/evaluate-sdtm.py run --kind origin [--field solar_wind]
     tools/evaluate-sdtm.py summary [--field default]
     tools/evaluate-sdtm.py export --split frozen-2020 [--field solar_wind]   # for a Rust caller (Ф30.H, J)
-    tools/evaluate-sdtm.py spheres [--field-file F] [--msis] [--out T]    # needs the lifetime worker built
-    tools/evaluate-sdtm.py lifetimes [--field-file F] [--msis] [--against T] [--out T]
+    tools/evaluate-sdtm.py spheres [--field-file F] [--msis] [--whole-history] [--out T]    # needs the lifetime worker built
+    tools/evaluate-sdtm.py lifetimes [--field-file F] [--msis] [--whole-history] [--against T] [--out T]
+
+`--whole-history` hands the worker its flag of the same name: every field, the shipped one included, runs its
+storm state once over the whole feed, as the arms of Ф23.AA's batch read it (`docs/sdtm-selection-ledger.md`
+R6). Without it a field whose storm state is the shipped one runs it over the shipped 120-interval window.
 
 Run under `uv run --project tools --locked python -I`. Results stay under
 `data/`, which is never committed.
@@ -822,10 +826,12 @@ MODEL_NAMES = {"sdtm": "SDTM-1", "msis": "NRLMSISE-00"}
 
 def worker_field(args) -> tuple[str, ...]:
     """The worker's arguments that read `--field-file`; none for the shipped field. A field of the Lyman-alpha
-    arm (`lyman_alpha`) also gets the composite its flux reads."""
+    arm (`lyman_alpha`) also gets the composite its flux reads. `--whole-history` passes through, for the
+    shipped field too."""
+    whole = ("--whole-history",) if args.whole_history else ()
     if args.field_file is None:
-        return ()
-    extra = ("--field", str(args.field_file.resolve()))
+        return whole
+    extra = ("--field", str(args.field_file.resolve()), *whole)
     keys = {
         line.split()[0]
         for line in args.field_file.read_text().splitlines()
@@ -839,11 +845,12 @@ def worker_field(args) -> tuple[str, ...]:
 
 
 def field_label(args) -> str:
-    return (
+    label = (
         "the shipped field, compiled in"
         if args.field_file is None
         else str(args.field_file)
     )
+    return label + (", its storm state over the whole feed" if args.whole_history else "")
 
 
 def sphere_rows(lc, chosen, models, processes, extra) -> list[dict[str, Any]]:
@@ -1037,6 +1044,11 @@ def main() -> int:
             "--out", type=pathlib.Path, help="write the rows as a tab-separated table"
         )
         kind.add_argument("--processes", type=int, default=4)
+        kind.add_argument(
+            "--whole-history",
+            action="store_true",
+            help="run every field's storm state over the whole feed, the shipped one's too: docs/sdtm-selection-ledger.md R6",
+        )
         kind.set_defaults(func=command)
     sub.choices["spheres"].add_argument(
         "--objects",

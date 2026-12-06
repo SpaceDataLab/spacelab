@@ -12626,6 +12626,20 @@ A form whose storm state is the shipped one keeps the shipped worker's 120-inter
 exports above, its error is up to 2.8e-3 of max(|D|, 1 ap) (`sigma_flux`, smoke). On the real `default`
 fold it is 4.9e-4. A form that moves the state has no window, and its error is at rounding.
 
+**Every field over the whole feed (ledger row R6).** `lifetime_campaign --whole-history` runs every form's
+storm state once over the whole feed, `CandidateForm::SHIPPED`'s too; `tools/evaluate-sdtm.py spheres` and
+`lifetimes` and `tools/lifetime-campaign.py halves` pass the flag to the worker. Without it nothing changes:
+`--check-field`, `--check-export` on the 15 exports above, and the worker's lines for four calibration jobs
+under three fields are the same bytes as before. At one step, with no `kn` and no Weimer, `storm_states` is
+the shipped response's recurrence in the same operations, started at the feed's first interval. A unit test
+holds this bit for bit at each of the 2 904 intervals of a synthetic year, and against `from_days` itself at
+each day's first interval. On that year the window errs by up to 6.7e-5 of max(|D|, 1 ap); over the 201 440
+intervals of the real feed from 1957 it errs by up to 4.7e-4 for the shipped field. With the flag,
+`--check-export` also asserts that the worker's own history reproduces the generator: the storm state errs by
+3.3e-16 on the real `default`, against 4.9e-4 at the window, and by at most 4.4e-15 over the 15 exports.
+Planted, each check fails: `for_candidate` ignoring the flag, the whole feed's state one interval late,
+`field_history` ignoring the flag (refused at 4.9e-4), and `worker_field` dropping it.
+
 ---
 
 ## 11 · Published errata as a second opinion

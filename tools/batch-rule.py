@@ -24,7 +24,12 @@ Inputs, tab-separated with a header row, an empty field where nothing was printe
   The baseline's rows carry `low` and `high`, a candidate's row carries `value`.
 
     tools/batch-rule.py intervals --folds family PRINTED...  > differences.tsv   # from cluster-intervals.py
-    tools/batch-rule.py decide --candidates C --differences D --quantities Q [--baseline default]
+    tools/batch-rule.py quantities --form F --storm-tables T*5 --spheres S [--baseline]  > F.tsv   # row R5
+    tools/batch-rule.py decide --candidates C --differences D --quantities Q... [--baseline default]
+
+`quantities` draws B4's two quantities as row R5 fixes them, from a form's five storm tables
+(`fit-sdtm-corpus.py --storms --folds FAMILY --storm-table T`) and its sphere tables (`evaluate-sdtm.py spheres
+--whole-history --out S`, row R6): the baseline's six fields, a candidate's `frozen-2020` field.
 
 Run under `uv run --project tools --locked python -I`.
 """
@@ -35,8 +40,9 @@ import argparse
 import re
 import sys
 from dataclasses import dataclass, field
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal, InvalidOperation
 
+import numpy as np
 import polars as pl
 
 FOLDS = ("family", "storm")
@@ -66,6 +72,22 @@ COLUMNS = {
 }
 CELL = re.compile(r"([+-]?\d+\.\d+) \[([+-]?\d+\.\d+), ([+-]?\d+\.\d+)\](?: spans 0)?")
 ZERO = Decimal(0)
+# Row R5: the peak ratio's rows, its draws and its seed.
+HELD_OUT = "SDTM-1 held-out-mission"
+PEAK_AP = 300.0
+DRAWS = 4000
+SEED = 20261205
+STORM_TABLES = 5
+BASELINE_FIELDS = 6
+THOUSANDTH = Decimal("0.001")
+# B4's sphere arms (§10.43) by catalogue number, as `tools/evaluate-sdtm.py`'s `SPHERE_ARMS` holds them, and
+# each arm's smooth-sphere band (Moe & Bowman 2005).
+ARMS = {
+    "GFZ-1": ((23558,), "2.23", "2.37"),
+    "ODERACS": ((22994, 22995, 23471, 22990, 22991, 23472), "2.23", "2.37"),
+    "Starshine-3": ((26929,), "2.18", "2.30"),
+    "ANDE": ((29664, 29667, 35694, 35693), "2.23", "2.31"),
+}
 
 
 class InputError(ValueError):
@@ -331,6 +353,135 @@ def report(verdict: Verdict) -> list[str]:
     return lines
 
 
+def nearest(value: float) -> str:
+    """R5's value at three decimals, rounded to nearest as `evaluate-sdtm.py` prints it."""
+    return f"{value:.3f}"
+
+
+def inward(name: str, low: float, high: float) -> tuple[str, str]:
+    """R5's interval at three decimals, rounded inward from each end's shortest decimal, as a table prints
+    it: the exact binary value would carry 2.6 up to 2.601. An interval inside a single thousandth would
+    come out empty, which B4 cannot read as a reach, so it is refused."""
+    up = Decimal(repr(float(low))).quantize(THOUSANDTH, rounding=ROUND_CEILING)
+    down = Decimal(repr(float(high))).quantize(THOUSANDTH, rounding=ROUND_FLOOR)
+    if up > down:
+        raise InputError(
+            f"{name}: [{low!r}, {high!r}] rounded inward is empty: [{up}, {down}]"
+        )
+    return str(up), str(down)
+
+
+def peak_comparisons(paths: list[str]) -> pl.DataFrame:
+    """R5's rows: one a comparison, a storm seen by one satellite, pooled over the five held-out families.
+
+    A storm table carries one row a scored phase; the comparison's `peak_ap` and peak ratio repeat on each.
+    """
+    if len(paths) != STORM_TABLES:
+        raise InputError(f"R5 pools {STORM_TABLES} storm tables, not {len(paths)}")
+    frames = []
+    for path in paths:
+        table = pl.read_csv(
+            path,
+            schema_overrides={
+                "t0": pl.String,
+                "mission": pl.String,
+                "peak_ap": pl.Float64,
+                "peak": pl.Float64,
+            },
+        ).filter(pl.col("model") == HELD_OUT)
+        if table.is_empty():
+            raise InputError(f"{path}: no {HELD_OUT} row")
+        one = table.group_by("t0", "mission").agg(
+            pl.col("peak_ap").n_unique().alias("n_ap"),
+            pl.col("peak").n_unique().alias("n_peak"),
+            pl.col("peak_ap").first(),
+            pl.col("peak").first(),
+        )
+        if one.filter((pl.col("n_ap") != 1) | (pl.col("n_peak") != 1)).height:
+            raise InputError(
+                f"{path}: a comparison with two peak ratios or two peak ap"
+            )
+        frames.append(one.drop("n_ap", "n_peak"))
+    pooled = pl.concat(frames)
+    unique(pooled, ["t0", "mission"], "storm tables")
+    return pooled.filter(
+        (pl.col("peak_ap") >= PEAK_AP) & pl.col("peak").is_finite()
+    ).sort("t0", "mission")
+
+
+def peak_quantity(form: str, paths: list[str], baseline: bool) -> dict[str, str | None]:
+    """B4's peak ratio at `peak_ap` >= 300: the median; for the baseline, the storms drawn with replacement."""
+    rows = peak_comparisons(paths)
+    out: dict[str, str | None] = dict.fromkeys(COLUMNS["quantities"])
+    out |= {"form": form, "quantity": PEAK, "target_low": "1", "target_high": "1"}
+    if rows.is_empty():
+        return out
+    ratios = rows["peak"].to_numpy()
+    out["value"] = nearest(float(np.median(ratios)))
+    if baseline:
+        storm = rows["t0"].rank("dense").cast(pl.Int64).to_numpy() - 1
+        groups = [ratios[storm == j] for j in range(int(storm.max()) + 1)]
+        rng = np.random.default_rng(SEED)
+        medians = np.empty(DRAWS)
+        for i in range(DRAWS):
+            pick = rng.integers(0, len(groups), len(groups))
+            medians[i] = np.median(np.concatenate([groups[j] for j in pick]))
+        low, high = np.percentile(medians, [2.5, 97.5])
+        out["low"], out["high"] = inward(f"{form} {PEAK}", float(low), float(high))
+    return out
+
+
+def arm_medians(path: str) -> dict[str, float | None]:
+    """Each arm's median `C_d` over its spheres and leads, as `evaluate-sdtm.py spheres` prints it; a lead
+    whose needed `C_d` falls outside the worker's bracket is an empty cell and is left out, as there."""
+    table = pl.read_csv(
+        path, separator="\t", schema_overrides={"number": pl.Int64, "sdtm": pl.Float64}
+    )
+    if not {"number", "lead", "sdtm"} <= set(table.columns):
+        raise InputError(f"{path}: not a spheres --out table")
+    out: dict[str, float | None] = {}
+    for arm, (numbers, _, _) in ARMS.items():
+        needed = (
+            table.filter(pl.col("number").is_in(numbers))["sdtm"]
+            .drop_nulls()
+            .to_numpy()
+        )
+        out[arm] = float(np.median(needed)) if needed.size else None
+    return out
+
+
+def sphere_quantities(
+    form: str, paths: list[str], baseline: bool
+) -> list[dict[str, str | None]]:
+    """B4's `C_d` per arm: a candidate's median under its one field; for the baseline, the band R5 draws
+    over its six fields, the smallest and the largest arm median."""
+    want = BASELINE_FIELDS if baseline else 1
+    if len(paths) != want:
+        raise InputError(
+            f"R5 reads {want} sphere table(s) for this form, not {len(paths)}"
+        )
+    medians = [arm_medians(p) for p in paths]
+    rows = []
+    for arm, (_, target_low, target_high) in ARMS.items():
+        out: dict[str, str | None] = dict.fromkeys(COLUMNS["quantities"])
+        out |= {
+            "form": form,
+            "quantity": f"{SPHERES}{arm}",
+            "target_low": target_low,
+            "target_high": target_high,
+        }
+        values = [m[arm] for m in medians if m[arm] is not None]
+        if len(values) == len(medians):
+            if baseline:
+                out["low"], out["high"] = inward(
+                    f"{form} {out['quantity']}", min(values), max(values)
+                )
+            else:
+                out["value"] = nearest(values[0])
+        rows.append(out)
+    return rows
+
+
 def parse_intervals(text: str, folds: str) -> list[dict[str, str]]:
     """B2's four cells from one `cluster-intervals.py` printout: the group "all rows", levels family and storm."""
     lines = text.splitlines()
@@ -378,10 +529,19 @@ def main() -> int:
     )
     intervals.add_argument("--folds", required=True, choices=FOLDS)
     intervals.add_argument("printed", nargs="+")
+    drawn = sub.add_parser(
+        "quantities", help="a form's B4 quantities, drawn as row R5 fixes them"
+    )
+    drawn.add_argument("--form", required=True)
+    drawn.add_argument("--storm-tables", nargs="+", required=True)
+    drawn.add_argument("--spheres", nargs="+", required=True)
+    drawn.add_argument(
+        "--baseline", action="store_true", help="draw the baseline's interval and band"
+    )
     run = sub.add_parser("decide", help="apply clauses B1-B7")
     run.add_argument("--candidates", required=True)
     run.add_argument("--differences", required=True)
-    run.add_argument("--quantities", required=True)
+    run.add_argument("--quantities", nargs="+", required=True)
     run.add_argument("--baseline", default="default")
     args = parser.parse_args()
     try:
@@ -394,10 +554,19 @@ def main() -> int:
                 sys.stdout, separator="\t"
             )
             return 0
+        if args.command == "quantities":
+            rows = [
+                peak_quantity(args.form, args.storm_tables, args.baseline),
+                *sphere_quantities(args.form, args.spheres, args.baseline),
+            ]
+            pl.DataFrame(
+                rows, schema=dict.fromkeys(COLUMNS["quantities"], pl.String)
+            ).write_csv(sys.stdout, separator="\t")
+            return 0
         verdict = decide(
             read(args.candidates, "candidates"),
             read(args.differences, "differences"),
-            read(args.quantities, "quantities"),
+            pl.concat([read(p, "quantities") for p in args.quantities]),
             args.baseline,
         )
     except InputError as error:

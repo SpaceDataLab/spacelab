@@ -7,13 +7,15 @@ Every input is synthetic and written as it would be printed. The batch holds a w
 storm-out storm-level cell spans zero; a loser at a printed `-0.00`; a candidate that passes (1) and fails
 (2) on the peak ratio, on the peak ratio past 1 and on a sphere arm's `C_d`; and a nested pair, the larger
 failing (1) against the smaller. Then the same batch with the larger passing it, two entrants that nest
-neither other, a missing cell, and a cluster-intervals printout read back to its cells.
+neither other, a missing cell, and a cluster-intervals printout read back to its cells. Last, row R5's draw of
+B4's two quantities from storm tables and sphere tables.
 """
 
 from __future__ import annotations
 
 import importlib.util
 import sys
+import tempfile
 from pathlib import Path
 
 import polars as pl
@@ -153,6 +155,175 @@ def batch(larger_beats_smaller: bool):
 
 def entered(verdict) -> set[str]:
     return {o.candidate for o in verdict.outcomes if o.enters}
+
+
+HELD = rule.HELD_OUT
+STORM = ["t0", "peak_ap", "mission", "phase", "peak", "model"]
+
+
+def storm_tables(root: Path, name: str, tables: list[list[tuple]]) -> list[str]:
+    """Five storm tables, each row `(t0, peak_ap, mission, peak)` written once a scored phase, and one
+    NRLMSISE-00 row a comparison at a peak ratio the rule must not read."""
+    paths = []
+    for i, comparisons in enumerate(tables):
+        rows = []
+        for t0, peak_ap, mission, peak in comparisons:
+            for phase in (2, 3, 4):
+                rows.append([t0, str(peak_ap), mission, str(phase), peak, HELD])
+            rows.append([t0, str(peak_ap), mission, "2", "9.0", "NRLMSISE-00 ap[]"])
+        path = root / f"{name}-{i}.csv"
+        pl.DataFrame(rows, schema=STORM, orient="row").write_csv(path)
+        paths.append(str(path))
+    return paths
+
+
+def sphere_table(root: Path, name: str, needed: dict[int, list[str]]) -> str:
+    rows = [
+        [str(number), f"sphere {number}", str(30 * (k + 1)), "100.0", value or None]
+        for number, values in needed.items()
+        for k, value in enumerate(values)
+    ]
+    path = root / f"{name}.tsv"
+    pl.DataFrame(
+        rows, schema=["number", "sphere", "lead", "true_d", "sdtm"], orient="row"
+    ).write_csv(path, separator="\t")
+    return str(path)
+
+
+def refused(call) -> None:
+    try:
+        call()
+    except rule.InputError as error:
+        print(f"refused: {error}")
+    else:
+        raise AssertionError("a malformed input was drawn")
+
+
+def drawn_quantities(root: Path) -> None:
+    """Row R5: the rows the peak ratio reads, its storm-clustered interval, and the sphere band."""
+    a, b, c, d = (
+        "2003-10-29 07:30:00",
+        "2004-11-08 01:30:00",
+        "2005-05-15 06:00:00",
+        "2024-05-10 18:00:00",
+    )
+    # 300 enters and 299 does not; a missing ratio does not; one storm seen by two satellites is two rows.
+    tables = [
+        [(a, 400.0, "CH", "0.5"), (b, 300.0, "CH", "0.9"), (c, 299.0, "CH", "5.0")],
+        [(a, 400.0, "GO", ""), (c, 299.0, "GO", "0.1")],
+        [(a, 400.0, "GA", "1.2"), (a, 400.0, "GB", "1.4"), (b, 300.0, "GA", "0.7")],
+        [(d, 450.0, "GC", "0.8")],
+        [(d, 450.0, "SA", "1.1"), (d, 450.0, "SB", "1.0"), (d, 450.0, "SC", "1.05")],
+    ]
+    paths = storm_tables(root, "mixed", tables)
+    rows = rule.peak_comparisons(paths)
+    assert rows.height == 9, rows
+    peak = rule.peak_quantity("c", paths, baseline=False)
+    assert (peak["value"], peak["low"], peak["high"]) == ("1.000", None, None), peak
+    base = rule.peak_quantity("default", paths, baseline=True)
+    assert base == rule.peak_quantity("default", paths[::-1], baseline=True), base
+    # The storm is the cluster: storm 1 holds 0.25 and 0.75, storm 2 holds 1.5. Whole storms drawn give
+    # medians 0.5, 0.75 and 1.5 only; rows drawn alone would reach 0.25 on (0.25, 0.25, 0.25).
+    clustered = [
+        [(a, 400.0, "CH", "0.25"), (a, 400.0, "GO", "0.75")],
+        [(b, 320.0, "GA", "1.5")],
+        [(c, 100.0, "GC", "0.1")],
+        [(c, 100.0, "SA", "0.1")],
+        [(c, 100.0, "SB", "0.1")],
+    ]
+    base = rule.peak_quantity("default", storm_tables(root, "two", clustered), True)
+    assert (base["value"], base["low"], base["high"]) == ("0.750", "0.500", "1.500"), (
+        base
+    )
+    refused(lambda: rule.peak_comparisons(paths[:4]))
+    refused(lambda: rule.peak_comparisons([paths[0], *paths[:4]]))
+    split = storm_tables(root, "split", [[(a, 400.0, "CH", "0.5")], *tables[1:]])
+    frame_ = pl.read_csv(split[0])
+    frame_.with_columns(
+        pl.when(pl.col("phase") == 4).then(pl.lit(0.6)).otherwise("peak").alias("peak")
+    ).write_csv(split[0])
+    refused(lambda: rule.peak_comparisons(split))
+
+    # The sphere arms: a candidate's arm median at three decimals; the baseline's band over six fields,
+    # rounded inward; Starshine 1 and 2 are no arm of B4; an arm with no printed C_d prints nothing.
+    gfz, oderacs, star3, ande, star1 = 23558, 22994, 26929, 29664, 25769
+    one = sphere_table(
+        root,
+        "candidate",
+        {
+            gfz: ["2.3", "2.5"],
+            oderacs: ["2.0", "2.1", "2.9"],
+            star3: ["2.2"],
+            ande: ["", ""],
+            star1: ["9"],
+        },
+    )
+    drawn = {
+        r["quantity"]: r for r in rule.sphere_quantities("c", [one], baseline=False)
+    }
+    assert set(drawn) == {"cd_GFZ-1", "cd_ODERACS", "cd_Starshine-3", "cd_ANDE"}, drawn
+    assert [
+        drawn[q]["value"]
+        for q in ("cd_GFZ-1", "cd_ODERACS", "cd_Starshine-3", "cd_ANDE")
+    ] == [
+        "2.400",
+        "2.100",
+        "2.200",
+        None,
+    ], drawn
+    six = [
+        sphere_table(
+            root, f"base{i}", {gfz: [g], oderacs: ["2.6"], star3: ["2.2"], ande: [e]}
+        )
+        for i, (g, e) in enumerate(
+            [
+                ("2.3001", "2.3"),
+                ("2.4", "2.3"),
+                ("2.5009", "2.3"),
+                ("2.4", "2.3"),
+                ("2.4", "2.3"),
+                ("2.4", ""),
+            ]
+        )
+    ]
+    band = {
+        r["quantity"]: r for r in rule.sphere_quantities("default", six, baseline=True)
+    }
+    assert (band["cd_GFZ-1"]["low"], band["cd_GFZ-1"]["high"]) == ("2.301", "2.500"), (
+        band
+    )
+    assert (band["cd_ODERACS"]["low"], band["cd_ODERACS"]["high"]) == (
+        "2.600",
+        "2.600",
+    ), band
+    assert (band["cd_ANDE"]["low"], band["cd_ANDE"]["high"]) == (None, None), band
+    narrow = [
+        sphere_table(
+            root,
+            f"narrow{i}",
+            {gfz: [g], oderacs: ["2.6"], star3: ["2.2"], ande: ["2.3"]},
+        )
+        for i, g in enumerate(
+            ["2.6004", "2.6008", "2.6005", "2.6006", "2.6007", "2.6004"]
+        )
+    ]
+    refused(lambda: rule.sphere_quantities("default", narrow, baseline=True))
+    refused(lambda: rule.sphere_quantities("default", six[:5], baseline=True))
+    refused(lambda: rule.sphere_quantities("c", six[:2], baseline=False))
+
+    # The arms are evaluate-sdtm.py's, by catalogue number.
+    spec_ = importlib.util.spec_from_file_location(
+        "evaluate_sdtm", Path(__file__).with_name("evaluate-sdtm.py")
+    )
+    assert spec_ is not None and spec_.loader is not None
+    evaluate = importlib.util.module_from_spec(spec_)
+    sys.modules["evaluate_sdtm"] = evaluate
+    spec_.loader.exec_module(evaluate)
+    for arm, (numbers, _, _) in rule.ARMS.items():
+        (key,) = [
+            k for k in evaluate.SPHERE_ARMS if k.split(",")[0].replace(" ", "-") == arm
+        ]
+        assert evaluate.SPHERE_ARMS[key] == numbers, (arm, key)
 
 
 def main() -> int:
@@ -359,8 +530,12 @@ family | 5 | 20.0 [1, 2] | 1 [1, 2] | 20.0 [1, 2] | -0.50 [-0.90, -0.10] | 9
     else:
         raise AssertionError("a printout without 'all rows' was read")
 
+    with tempfile.TemporaryDirectory() as root:
+        drawn_quantities(Path(root))
+
     print(
-        "\ntools/batch-rule.py: the planted winner enters; every planted loser is refused, each by its clause"
+        "\ntools/batch-rule.py: the planted winner enters; every planted loser is refused, each by its clause;"
+        " R5's quantities are drawn as registered"
     )
     return 0
 

@@ -319,3 +319,32 @@ the register; the register's TianMu-1 record (`tianmu-ngms`) is composition of O
 a blind month. They are removed from this test.
 Another source enters only by a protocol of its own, registered and tagged before its first file is fetched
 (§2).
+
+**A9 (2026-12-07). R1, the second model of A5.** `plans/18` Ф30.P's rule, written and registered before the
+batch was fitted (`docs/sdtm-selection-ledger.md` R3), selected one form of Ф23.AA's batch on data before
+`FROZEN_END`: `nitric_flux_wang_k2` (`docs/verification.md` §10.63). In it the nitric oxide's time is scaled
+by `(F̄81/150)^-kn`, with `kn` held at Wang et al.'s ratio, and each 3-hour interval is taken in two frozen
+steps. `plans/18` Ф30.Q ported it and emitted it at `fffabad` as R1 (`docs/verification.md` §10.65). The
+solar-wind field keeps the baseline's form; its re-emit reproduced every number and both fixtures bit for bit.
+No blind file has been fetched or read at this date.
+
+- **The frozen baseline stays registered as written.** B1 to B5 are read on it as §5 and A1 to A4 say. After
+  R1's emit the library no longer holds its fields, so the runner scores them from
+  `docs/sdtm1-baseline-fields/`. Those files were written at `7c66468`, before the emit, by
+  `tools/export-shipped-fields.py` from the tables of `e06f607`. On 400 rows from 2002 to 2025,
+  `examples/blind_rows.rs` printed the same bits with them as with the tables. `docs/sdtm1-baseline.json` pins
+  them by sha256 beside R1's tables.
+- **R1 gets its own copies, B1′ to B5′.** Each copy has its original's metric, rule, looks and bounds, with R1
+  in place of SDTM-1. B5′'s rival is the same fitted `flux_boundary_latitude`.
+- **B6 (new): R1 minus the frozen baseline,** on MAPE over all rows, by A2's group-sequential rule at the
+  registered bounds. It is read at A2's looks.
+- **A7's tripwire reads B1′.** D-5′ recommends the model the library ships, and from `fffabad` on that is R1;
+  so the withdrawal A7 describes is read on B1′ alone, with A7's three outcomes. B1, on the frozen baseline,
+  is printed beside it and moves no recommendation. One read and not two: a tripwire on a model that is not
+  shipped would add a chance of a false withdrawal, which A7 guards against, and no evidence about the one
+  that is.
+- **§1 and §7 as amended.** "SDTM-1 as shipped" in §1 is the frozen baseline of `e06f607`, scored from its
+  files. R1 is the shipped field from `fffabad` on. The runner scores both, and its commit is `fffabad`.
+- **The time stamp.** The tag `sdtm1-blind-protocol-2` marks the commit that adds A9, with this file and
+  `docs/sdtm1-baseline.json` as they stand there. It is pushed to the public repository before any blind file
+  is fetched; A6's rule applies to it as to the first tag.

@@ -5501,6 +5501,19 @@ exclude_re = [
     # `the_storm_kernel_has_unit_gain_a_delayed_onset_and_the_peak_the_algebra_gives`.
     "crates/spacelab-propagation/src/sdtm/mod\\.rs:236:16: replace < with <= in StormKernel::weight",
 
+    # `if drivers.storm < 0.0 { 0.0 } else { drivers.storm }` in `ContinuousUncertainty::terms`,
+    # rewritten to `<=`. The two differ only at a zero storm state, and at `+0.0` both give `+0.0`;
+    # at `-0.0` the unmutated branch keeps `-0.0` and the mutant returns `+0.0`. `log1p(∓0/15)` is
+    # `∓0`, so the terms `a` and `a·f` differ in the sign of a zero and in nothing else, and they
+    # compare equal. `log_sigma` multiplies each term by a finite coefficient and sums, and adding a
+    # zero of either sign to a non-zero sum returns that sum exactly; if the whole sum is a zero,
+    # `exp` turns `±0` into exactly `1.0`. So σ and the interval are the same to the bit. Measured
+    # 2026-12-07 at 505 827 points: F̄81 at 65, 70, 100, 149.999, 150, 150.001, 200, 250 and NaN,
+    # 150 to 900 km every 25 km, every 5° of latitude, every half hour of local time. Under the
+    # shipped `UNCERTAINTY_CONTINUOUS`, `terms` differed in its bits at every point and compared
+    # equal at every point; `log_sigma` and `interval` differed at none.
+    "crates/spacelab-propagation/src/sdtm/uncertainty\\.rs:198:38: replace < with <= in ContinuousUncertainty::terms",
+
     # `self.heights.locate(height_km, 0, self.heights.count - 1)` in `WamIpeField::density`, the
     # upper node rewritten to `count + 1` or `count / 1`. `density` has already returned `None`
     # for a height above the last node, so the scaled position is at most `count - 1` either way;

@@ -259,17 +259,17 @@ scope:
   nitric-oxide cooling (§10.24), driven by 3-hourly `ap` over thirty-one days of history
   (`coefficients::HISTORY`: the nitric oxide's time grows as the 81-day flux falls, §10.65), and
   scaled by `(F10.7a/150)^κ`, `κ` = −1.15 (`sdtm::StormGain`, §10.27–§10.28): a storm counts 2.2
-  times as much at F10.7a = 75 as at 150. The storm numbers that follow are the frozen baseline's
-  (`e06f607`), not yet re-read for the shipped R1 field (`plans/18` Ф30.Q, §10.65); R1's peak ratio at
-  `ap` ≥ 300 is 0.593 against the baseline's 0.633 (§10.63). Scored on Bruinsma &
-  Laurens (2024)'s protocol over the 203 storms the corpus covers since 2000, each satellite by the
-  fit that held its family out (627 comparisons), the peak is within ±25 % on 57 %, with median peak
-  ratio 1.00 and 1.03 for single-peak storms; the onset is within ±3 h on 68 % and the recovery within
-  ±6 h on 79 %. By phase, in Wang et al. (2026)'s form, the measured density is 5.5 % above the
-  debiased model in the onset, 2.0 % in main and recovery and 3.5 % after the storm (165 storms of
-  2001–2023, §10.33). The largest storms (`ap` ≥ 300) reach only 0.63 of the observed peak
-  enhancement: 2024-05-10 0.58–0.69. **A drag prediction through a severe storm should be expected
-  to run low at the peak by about two fifths with R1 (a third with the baseline).** JB2008, driven by hourly `Dst`, remains the reference on storm peaks in the
+  times as much at F10.7a = 75 as at 150. Scored on Bruinsma & Laurens (2024)'s protocol over the
+  203 storms the corpus covers since 2000, each satellite by the fit that held its family out (627
+  comparisons), R1's peak is within ±25 % on 58 % (the frozen baseline of `e06f607`: 57 %), with
+  median peak ratio 0.99 and 1.03 for single-peak storms (1.00 and 1.03); the onset is within ±3 h
+  on 68 % (68 %) and the recovery within ±6 h on 81 % (79 %) (§10.65). By phase, in Wang et al.
+  (2026)'s form, the measured density is 5.4 % above the debiased model in the onset, 1.9 % in main
+  and recovery and 3.6 % after the storm (165 storms of 2001–2023; the baseline's 5.5, 2.0 and
+  3.5 %, §10.33). The largest storms (`ap` ≥ 300) reach only 0.59 of the observed peak enhancement
+  (0.63): 2024-05-10 0.50–0.58 (0.58–0.69). **A drag prediction through a severe storm should be
+  expected to run low at the peak by about two fifths.** The numbers that follow in this item are
+  the baseline's (§10.30–§10.32). JB2008, driven by hourly `Dst`, remains the reference on storm peaks in the
   published assessment (23.7 % mean error; SDTM-1 26.2 % on the same 16 comparisons, in sample).
   SDTM-1's deficit is at the peak, not in the timing or the storm's mean: the model's peak comes a
   median 1.5 h after the measured one, and over the storm it is a tenth low. Between storms that `ap`

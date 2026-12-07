@@ -12859,6 +12859,28 @@ regime 4.
 synthetic intervals, the flux rising from 65 to 250, and over the 49 windows the generator scored: worst
 3.1e-16 relative. It evaluates `UNCERTAINTY_CONTINUOUS` at the reference fixture's 64 rows: worst 5.1e-16.
 
+**Storms, held out.** Ф23.AA's batch ran R1's five family folds with `--storms`, and their fits print the
+emit's fold lines to the last digit (heating, nitric-oxide time, saturation, κ, MAPE). The batch wrote one storm
+table a fold (`data/validation/sdtm-eval/storm-tables-aa/`). `tools/fit-sdtm-corpus.py --scorecard` pools the
+five tables, and the whole-storm counts are summed over the five fold logs. The same pooling of the baseline's
+five reproduces §10.28's 357, 426 and 474 of 597, §10.33's three phase rows, its five satellites and
+2024-05-10's 0.58–0.69, each to the printed digit:
+
+| 627 comparisons of 203 storms | baseline | R1 |
+|---|---|---|
+| peak within ±25 % | 357 (57 %) | 363 (58 %) |
+| median peak ratio, all; single-peak storms (378) | 1.00; 1.03 | 0.99; 1.03 |
+| onset within ±3 h | 426 (68 %) | 428 (68 %) |
+| recovery half-time within ±6 h | 474 of 597 (79 %) | 481 of 594 (81 %) |
+| median peak ratio at `peak_ap` ≥ 300 (33 comparisons) | 0.633 | 0.593 |
+| 2024-05-10, GRACE-FO C and Swarm A, B, C | 0.58–0.69 | 0.50–0.58 |
+| Wang et al.'s scope (165 storms, 291), `⟨O/C⟩` onset / main and recovery / post-storm | 1.055 / 1.020 / 1.035 | 1.054 / 1.019 / 1.036 |
+| the same, StD `⟨O/C⟩` | 8.4 / 14.0 / 15.8 % | 8.4 / 13.4 / 15.4 % |
+
+R1 times storms as the baseline does and holds the phases' level. Its storm-to-storm spread is a little smaller
+in main and recovery and after the storm. It is lower at the peaks of the largest storms: 0.593 is inside the
+baseline's interval [0.554, 0.878], which is all §10.63's clause (2) asked, and it is not a mended peak.
+
 ---
 
 ## 11 · Published errata as a second opinion

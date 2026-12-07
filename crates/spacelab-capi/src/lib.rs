@@ -18932,7 +18932,7 @@ mod tests {
         field
             .iter()
             .take_while(|&&b| b != 0)
-            .map(|&b| char::from(b.cast_unsigned()))
+            .map(|&b| char::from(b.to_ne_bytes()[0]))
             .collect()
     }
 
@@ -18957,7 +18957,7 @@ mod tests {
             unsafe { sl_rinex_obs_header(text.as_ptr().cast(), text.len(), &raw mut header) };
         assert_eq!(status, SL_OK);
         assert!((header.version - 3.05).abs() < 1e-12, "{}", header.version);
-        assert_eq!(char::from(header.file_system.cast_unsigned()), 'M');
+        assert_eq!(char::from(header.file_system.to_ne_bytes()[0]), 'M');
         assert_eq!(read_fixed(&header.marker_name), "");
         assert!(
             (header.interval - 30.0).abs() < 1e-12,
@@ -18982,7 +18982,7 @@ mod tests {
                 sl_rinex_obs_descriptors(
                     text.as_ptr().cast(),
                     text.len(),
-                    b'G'.cast_signed(),
+                    c_char::from_ne_bytes(*b"G"),
                     out,
                     cap,
                     len,
@@ -19003,7 +19003,7 @@ mod tests {
                 sl_rinex_obs_descriptors(
                     text.as_ptr().cast(),
                     text.len(),
-                    b'E'.cast_signed(),
+                    c_char::from_ne_bytes(*b"E"),
                     out,
                     cap,
                     len,
@@ -19026,7 +19026,7 @@ mod tests {
                     sl_rinex_obs_series(
                         text.as_ptr().cast(),
                         text.len(),
-                        system.cast_signed(),
+                        c_char::from_ne_bytes([system]),
                         prn,
                         code.as_ptr(),
                         out,
@@ -19144,7 +19144,7 @@ mod tests {
             unsafe { sl_rinex_obs_header(text.as_ptr().cast(), text.len(), &raw mut header) };
         assert_eq!(status, SL_OK);
         assert_eq!(read_fixed(&header.marker_name), "ONSA");
-        assert_eq!(char::from(header.file_system.cast_unsigned()), 'R');
+        assert_eq!(char::from(header.file_system.to_ne_bytes()[0]), 'R');
         assert_eq!(header.antenna_delta_hen, [0.001, 0.002, 0.003]);
         assert_eq!(header.time_system, TIME_SYSTEM_GLO);
         // This file declares no INTERVAL and no APPROX POSITION, and absent is NaN either way.
@@ -19167,7 +19167,7 @@ mod tests {
 
         // A column wider than the byte it is written into is refused rather than truncated onto a
         // constellation letter that means something else.
-        assert_eq!(ascii_column('G'), b'G'.cast_signed());
+        assert_eq!(ascii_column('G'), c_char::from_ne_bytes(*b"G"));
         assert_eq!(ascii_column('é'), 0);
     }
 

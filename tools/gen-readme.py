@@ -102,9 +102,12 @@ def rows_per_crate() -> dict[str, dict[int, int]]:
     heads = sections()
     starts = [line for line, _, _ in heads]
     counts: dict[str, dict[int, int]] = {}
-    for i, line in enumerate(VERIFICATION.read_text().splitlines(), 1):
+    lines = VERIFICATION.read_text().splitlines()
+    for i, line in enumerate(lines, 1):
         m = re.match(r"\| ([a-z0-9-]+) \|", line)
-        if not m:
+        # A table's header row is not a row of it: §10's `| scenario | ... |` heads a table of
+        # density scenarios and would otherwise count as a row of `spacelab-scenario`.
+        if not m or (i < len(lines) and lines[i].startswith("|---")):
             continue
         section = heads[bisect.bisect_right(starts, i) - 1][1]
         counts.setdefault(m.group(1), {}).setdefault(section, 0)

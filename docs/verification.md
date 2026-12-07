@@ -444,7 +444,7 @@ FPTaylor is out of tree (D-21). It is never linked and never a dependency. The b
 0.9.4+dev, soarlab/FPTaylor commit `b5a77cae348400f21f83512210d9f43c4bffb381` (2024-09-01, MIT),
 with source tarball sha256 `262cb1fc723ce17f0414a85a31e29749c0041d62e0e3919d0a67cc715f8005ed`. It
 uses OCaml's `num` 1.6 (sha256 `b5cce325449aac746d5ca963d84688a627cca5b38d41e636cf71c68b60495b3e`)
-and OCaml 5.4.0. It is built in user space under `~/.local/src/fptaylor-b5a77ca.*` and runs as
+and OCaml 5.5.1. It is built in user space under `~/.local/src/fptaylor-b5a77ca.*` and runs as
 `~/.local/bin/fptaylor`. The build needs two patches. `Pervasives` becomes `Stdlib` for OCaml 5. The
 INTERVAL C library is compiled with `-std=gnu11 -fPIC`, because glibc's C23 headers conflict with it.
 

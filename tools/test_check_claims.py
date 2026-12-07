@@ -147,11 +147,30 @@ def test_a_job_that_starts_on_its_own_must_name_the_public_repository() -> None:
     """Rule 16: without the condition, every copy of the tree would run the gate on a push."""
     fast = raw(FAST)
     guard = "    if: github.repository == 'SpaceDataLab/spacelab' || github.event_name == 'workflow_dispatch'\n"
-    assert fast.count(guard) == 1
-    for weaker in ("", "    if: github.event_name != 'schedule'\n"):
-        found = planted({FAST: fast.replace(guard, weaker)}, same_tree=False)
-        assert claims_of(found) == PUSH_GATE, found
-        assert all("job `gate`" in p for p in found), found
+    jobs = tool.jobs(fast, FAST)
+    assert jobs == ["gate", "msrv"] and fast.count(guard) == len(jobs), jobs
+    for name in jobs:
+        cut = fast.index(guard, fast.index(f"\n  {name}:\n"))
+        for weaker in ("", "    if: github.event_name != 'schedule'\n"):
+            text = fast[:cut] + weaker + fast[cut + len(guard) :]
+            found = planted({FAST: text}, same_tree=False)
+            assert claims_of(found) == PUSH_GATE, found
+            assert all(f"job `{name}`" in p for p in found), found
+
+
+def test_the_msrv_jobs_build_at_one_toolchain_of_rust_version() -> None:
+    """Rule 16: a second copy of the MSRV drifts from the first, or both from the manifest."""
+    pin = 'RUSTUP_TOOLCHAIN: "1.94.0"'
+    fast, ci = raw(FAST), raw(tool.CI)
+    assert fast.count(pin) == 1 and ci.count(pin) == 1
+    drifted = fast.replace(pin, 'RUSTUP_TOOLCHAIN: "1.95.0"')
+    found = planted({FAST: drifted}, same_tree=False)
+    assert claims_of(found) == [("msrv-job", tool.LEDGER)], found
+    assert "different toolchains" in found[0], found
+    both = {FAST: drifted, tool.CI: ci.replace(pin, 'RUSTUP_TOOLCHAIN: "1.95.0"')}
+    found = planted(both, same_tree=False)
+    assert claims_of(found) == [("msrv-job", tool.LEDGER)], found
+    assert "`rust-version` is 1.94" in found[0], found
 
 
 def test_a_second_workflow_on_push_breaks_the_push_gate_claims() -> None:
@@ -194,7 +213,7 @@ def test_the_tree_moving_under_a_sentence_makes_it_stale() -> None:
         return sorted(p.split(":")[0] for p in found)
 
     found = moved(tool.MANIFEST, 'rust-version = "1.94"', 'rust-version = "1.95"')
-    assert names(found) == ["msrv-badge"], found
+    assert names(found) == ["msrv-badge", "msrv-job"], found
     found = moved(tool.CI, "packages: -p spacelab-estimation\n", "packages: ''\n")
     assert names(found) == ["mutation-gate", "mutation-gate"], found
     found = moved(

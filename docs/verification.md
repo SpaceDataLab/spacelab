@@ -5325,13 +5325,14 @@ check it carries; and an advisories verdict that refreshed without a commit.
 
 **Two other workflows start on their own, and only in `SpaceDataLab/spacelab`**, where standard
 runners on a public repository cost nothing. There a push or a pull request starts `fast.yml` and
-nothing else. Its one job runs the format check, clippy, the suite under nextest, the doc tests, the
-build of every example, `just no-std`, every row of `just gates` but the signature of `HEAD` (a
+nothing else. Its `gate` job runs the format check, clippy, the suite under nextest, the doc tests,
+the build of every example, `just no-std`, every row of `just gates` but the signature of `HEAD` (a
 runner holds no key to verify it with, and a pull request's `HEAD` is GitHub's merge commit), and
-the mutation ledger against the event's base commit with `--since`. `scheduled.yml` runs `cargo
-deny` and `cargo audit` each Monday, so the advisories verdict refreshes without a commit again.
-Each job's condition names that repository, so in any other copy of the tree the event starts the
-workflow and skips the job before a runner is assigned, and a dispatch runs it anywhere.
+the mutation ledger against the event's base commit with `--since`; its `msrv` job builds the
+workspace at the MSRV. `scheduled.yml` runs `cargo deny` and `cargo audit` each Monday, so the
+advisories verdict refreshes without a commit again. Each job's condition names that repository, so
+in any other copy of the tree the event starts the workflow and skips the job before a runner is
+assigned, and a dispatch runs it anywhere.
 `tools/check-claims.py` fails on a job of a workflow that starts on its own without that condition.
 
 Two jobs, because they fail in opposite directions.
@@ -13617,9 +13618,11 @@ build on that compiler, and it had never been built at. `cargo check --workspace
 
 So the floor is `h3o`'s, not ours: our own code needs 1.93, the workspace needs 1.94, and the two
 releases between 1.94 and the declared 1.96 were a promise the project was keeping nobody to. It is
-now built at rather than asserted — `ci.yml`'s `msrv` job, `RUSTUP_TOOLCHAIN: "1.94.0"` because
-`rust-toolchain.toml` pins a newer release and the environment variable beats it where an installed default
-would not. Rehearsed locally with the job's own `RUSTFLAGS: -D warnings` before it was written.
+now built at rather than asserted — the `msrv` jobs of `fast.yml`, on every push, and of `ci.yml`,
+`RUSTUP_TOOLCHAIN: "1.94.0"` because `rust-toolchain.toml` pins a newer release and the environment
+variable beats it where an installed default would not. `ci.yml`'s job was rehearsed locally with
+its own `RUSTFLAGS: -D warnings` before it was written. `tools/check-claims.py` holds the two jobs
+to one toolchain and to `rust-version`.
 
 **The workspace could not be published, and nothing said so.** `cargo package --workspace` — which
 builds every crate from the tarball it would upload — stopped at the second crate: `spacelab-testkit`

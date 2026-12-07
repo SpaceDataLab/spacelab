@@ -12,7 +12,9 @@ states, and reads the same values off the tree. `--check` fails when:
   * a README badge shows a workflow of this repository that no push starts, so the badge reports a
     run somebody chose to dispatch, not `main`;
   * a job of a workflow that starts on its own -- a push, a pull request, a schedule -- does not name
-    the public repository in its `if:`, so every other copy of the tree would run it too.
+    the public repository in its `if:`, so every other copy of the tree would run it too;
+  * the `msrv` jobs of `fast.yml` and `ci.yml` build at different toolchains, or at one that is not
+    the release `rust-version` names.
 
 Everything is read in the public view: the lines the public cut keeps, and no file under a root that
 `docs/provenance.md`'s release block excludes. So one sentence holds in both trees, and a count only the
@@ -413,9 +415,21 @@ def toolchain(v: View) -> tuple[str]:
 
 
 def msrv_job(v: View) -> tuple[str]:
-    return (
-        one(r'RUSTUP_TOOLCHAIN: "([^"]+)"', job(v.text(CI), "msrv", CI), CI).group(1),
-    )
+    """The `msrv` jobs' toolchain: one in both workflows, of the release `rust-version` names."""
+    built = {
+        rel: one(
+            r'RUSTUP_TOOLCHAIN: "([^"]+)"', job(v.text(rel), "msrv", rel), rel
+        ).group(1)
+        for rel in (FAST, CI)
+    }
+    if len(set(built.values())) > 1:
+        raise Stale(f"the `msrv` jobs build at different toolchains: {built}")
+    toolchain = built[FAST]
+    if toolchain.rsplit(".", 1)[0] != rust_version(v)[0]:
+        raise Stale(
+            f"the `msrv` jobs build at {toolchain}, but `rust-version` is {rust_version(v)[0]}"
+        )
+    return (toolchain,)
 
 
 def unpublished(v: View) -> tuple[int]:

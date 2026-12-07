@@ -15,8 +15,8 @@ edition = "2024"
 # 1.93: the floor it sets is `str::floor_char_boundary`, used by the SINEX-bias proptest to cut a
 # fixture at an arbitrary byte, and that stabilised in 1.93.
 # So the workspace promise is one release above what the workspace itself needs, and a `h3o` bump
-# can move it again with no commit here doing it -- which is why `ci.yml`'s `msrv` job builds at
-# exactly this version rather than trusting the number.
+# can move it again with no commit here doing it -- which is why the `msrv` jobs of `fast.yml`, on
+# every push, and of `ci.yml` build at exactly this version rather than trusting the number.
 rust-version = "1.94"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/SpaceDataLab/spacelab"

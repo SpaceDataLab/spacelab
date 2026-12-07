@@ -58,8 +58,8 @@ use spacelab_propagation::lifetime_drivers::{
 };
 use spacelab_propagation::sdtm::coefficients::{ENVELOPE, HARMONICS, HISTORY};
 use spacelab_propagation::sdtm::{
-    DRIVERS, FluxExcess, NitricOxideCooling, SdtmDrivers, SdtmPoint, StormGain, StormResponse,
-    Thermosphere,
+    DRIVERS, FluxExcess, NitricFlux, NitricOxideCooling, SdtmDrivers, SdtmPoint, StormGain,
+    StormResponse, Thermosphere,
 };
 use spacelab_propagation::space_weather::{SpaceWeatherDay, parse_space_weather};
 use spacelab_propagation::variational::{ScalarSystem, Variational, augment, split};
@@ -136,6 +136,8 @@ fn read_field(path: &str) -> Field {
             heating: get("heating_s"),
             nitric_oxide: get("nitric_oxide_s"),
             saturation: get("saturation"),
+            nitric_flux: NitricFlux::Constant,
+            substeps: 1,
         }),
     )
     .and_then(|f| {

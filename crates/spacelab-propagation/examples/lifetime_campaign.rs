@@ -64,8 +64,8 @@ use spacelab_propagation::lifetime_drivers::{
 };
 use spacelab_propagation::sdtm::coefficients::{ENVELOPE, FIELD, HARMONICS, HISTORY};
 use spacelab_propagation::sdtm::{
-    DRIVERS, Envelope, FluxExcess, NitricOxideCooling, SdtmDrivers, SdtmPoint, StormGain,
-    StormResponse, Thermosphere,
+    DRIVERS, Envelope, FluxExcess, NitricFlux, NitricOxideCooling, SdtmDrivers, SdtmPoint,
+    StormGain, StormResponse, Thermosphere,
 };
 use spacelab_propagation::sdtm_candidate::{
     CandidateForm, DailySeries, TwoScaleExcess, WeimerLoss,
@@ -193,6 +193,8 @@ fn parse_field(text: &str, path: &str) -> (Thermosphere<HARMONICS>, CandidateFor
             heating: get("heating_s"),
             nitric_oxide: get("nitric_oxide_s"),
             saturation: get("saturation"),
+            nitric_flux: NitricFlux::Constant,
+            substeps: 1,
         }),
     )
     // The two-scale form saturates the fast part itself, so its field's own excess stays linear.
@@ -221,7 +223,7 @@ fn candidate_form(
     excess_scale: f64,
     path: &str,
 ) -> CandidateForm {
-    let substeps = optional("substeps").map_or(1, |k| {
+    let substeps = optional("substeps").map(|k| {
         assert!(
             k.fract() == 0.0 && (1.0..=64.0).contains(&k),
             "{path}: substeps is a whole number from 1 to 64"
@@ -266,8 +268,17 @@ fn candidate_form(
 
 /// `field` in [`parse_field`]'s format, every number as `write` writes it: [`shortest`] for a file.
 fn field_text(field: &Thermosphere<HARMONICS>, write: fn(f64) -> String) -> String {
-    let StormResponse::Cooling(cooling) = field.storm() else {
-        panic!("the format holds the nitric-oxide cooling state only");
+    let StormResponse::Cooling(
+        cooling @ NitricOxideCooling {
+            nitric_flux: NitricFlux::Constant,
+            substeps: 1,
+            ..
+        },
+    ) = field.storm()
+    else {
+        panic!(
+            "the format holds the nitric-oxide cooling state at a constant time and one step only"
+        );
     };
     let FluxExcess::Saturated { scale } = field.flux_excess() else {
         panic!("the format holds the saturated flux excess only");
@@ -668,11 +679,13 @@ fn reproduces(worst: &[f64; 7]) -> bool {
 /// Each term of `form` with a defect planted in it, by name: a sign, a constant or the term dropped.
 fn planted(form: &CandidateForm) -> Vec<(&'static str, CandidateForm)> {
     let mut out = Vec::new();
-    if form.substeps > 1 {
+    if form.substeps.is_some_and(|k| k > 1) {
         out.push((
             "one step for the sub-steps",
+            // The parsed field's own step is one, and `None` keeps the shipped state's path where
+            // the form has no other storm term, as the planted form took it before.
             CandidateForm {
-                substeps: 1,
+                substeps: None,
                 ..*form
             },
         ));

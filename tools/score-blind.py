@@ -85,6 +85,11 @@ VERDICT_LEVELS = ("day", "storm")
 MIN_CLUSTERS = 10
 LEVEL_BAND = (0.95, 1.05)
 RIVAL = "flux_boundary_latitude"
+# §9 A9: the re-baseline R1 (`plans/18` Ф30.Q) ships in the library; the frozen baseline of §1 is scored from
+# the field files `tools/export-shipped-fields.py` wrote from its tables before R1's emit.
+R1 = "SDTM-1 R1"
+R1_FIELD = "nitric_flux_wang_k2"
+BASELINE_FIELDS = ROOT / "docs" / "sdtm1-baseline-fields"
 ONSET = 1
 HIGH_MLAT, LOW_MLAT = 60.0, 40.0
 DAYSIDE = (9.0, 15.0)
@@ -127,6 +132,10 @@ MODELS = {
     "SDTM-1 with the solar wind": (
         "as above, with hourly ap60 and OMNI's hourly solar wind",
         "ours, OMNI CC0: public",
+    ),
+    R1: (
+        "as SDTM-1; the nitric oxide's time follows the 81-day flux, two steps an interval",
+        "ours: public",
     ),
     "NRLMSISE-00": (
         "F10.7 of the day before, its centred 81-day mean, the storm-time ap[]",
@@ -512,12 +521,14 @@ def score(
     fit,
     intervals,
     every_interval: bool = False,
+    subjects: tuple[str, ...] = ("SDTM-1",),
 ) -> tuple[np.ndarray, dict, dict[str, np.ndarray]]:
     """§4's table and the paired differences at every level; the rows every model answered, each
     difference's day and storm cells, and the clusters, for the verdicts.
 
     A level of fewer than `MIN_CLUSTERS` prints its count and no interval (§4), unless `every_interval`:
-    §10.38 printed its seven years, and the cut reproduces them."""
+    §10.38 printed its seven years, and the cut reproduces them. Each of `subjects` is differenced
+    against every other model; a cell of `found` is keyed by the subject first (§9 A9)."""
     every = np.logical_and.reduce([np.isfinite(v) for v in series.values()])
     storm = daily_ap(rows, drivers, g) >= STORM_AP
     sat = rows["sat"].to_numpy()
@@ -554,50 +565,53 @@ def score(
         intervals.storm_numbers(t[every], storm_windows(rows, drivers, g)),
     )
     names = list(series)
-    sdtm = series["SDTM-1"][every]
     metrics = {
         "MAPE": intervals.absolute_percent,
         "100 |ln|": lambda r: 100.0 * np.abs(r),
     }
-    print(
-        "\nSDTM-1 minus | rows | metric | difference | "
-        + " | ".join(f"{level} [95 %]" for level in ("day", "year", "storm"))
-    )
-    found: dict[tuple[str, str, str], list[tuple[float, float, float, int]]] = {}
-    for (part, selected), name, (metric, transform) in itertools.product(
-        (
-            ("all", np.ones(every.sum(), dtype=bool)),
-            (f"Ap >= {STORM_AP:.0f}", storm[every]),
-        ),
-        names[1:],
-        metrics.items(),
-    ):
-        if selected.sum() == 0:
-            continue
-        other = series[name][every]
-        cells = {
-            level: paired(
-                intervals,
-                clusters[level][selected],
-                sdtm[selected],
-                other[selected],
-                transform,
-            )
-            for level in ("day", "year", "storm")
-        }
-        found[name, part, metric] = [cells[level] for level in VERDICT_LEVELS]
-        point = next(iter(cells.values()))[0]
+    found: dict[tuple[str, str, str, str], list[tuple[float, float, float, int]]] = {}
+    for subject in subjects:
+        sdtm = series[subject][every]
         print(
-            f"{name} | {part} | {metric} | {point:+.2f} | "
-            + " | ".join(
-                f"[{low:+.2f}, {high:+.2f}] of {n}"
-                if n >= MIN_CLUSTERS or every_interval
-                else f"n = {n}, too few clusters"
-                for _, low, high, n in cells.values()
-            )
+            f"\n{subject} minus | rows | metric | difference | "
+            + " | ".join(f"{level} [95 %]" for level in ("day", "year", "storm"))
         )
-    if JB2008 not in series:
-        print(f"{JB2008} | {JB2008_SKIP}")
+        for (part, selected), name, (metric, transform) in itertools.product(
+            (
+                ("all", np.ones(every.sum(), dtype=bool)),
+                (f"Ap >= {STORM_AP:.0f}", storm[every]),
+            ),
+            [n for n in names if n != subject],
+            metrics.items(),
+        ):
+            if selected.sum() == 0:
+                continue
+            other = series[name][every]
+            cells = {
+                level: paired(
+                    intervals,
+                    clusters[level][selected],
+                    sdtm[selected],
+                    other[selected],
+                    transform,
+                )
+                for level in ("day", "year", "storm")
+            }
+            found[subject, name, part, metric] = [
+                cells[level] for level in VERDICT_LEVELS
+            ]
+            point = next(iter(cells.values()))[0]
+            print(
+                f"{name} | {part} | {metric} | {point:+.2f} | "
+                + " | ".join(
+                    f"[{low:+.2f}, {high:+.2f}] of {n}"
+                    if n >= MIN_CLUSTERS or every_interval
+                    else f"n = {n}, too few clusters"
+                    for _, low, high, n in cells.values()
+                )
+            )
+        if JB2008 not in series:
+            print(f"{JB2008} | {JB2008_SKIP}")
 
     return every, found, clusters
 
@@ -669,10 +683,11 @@ def onset_dayside(
     return "not shown"
 
 
-def storm_folds(harness) -> str:
-    """The rival's storm-out folds beside the shipped form's, pooled, where both have been run."""
+def storm_folds(harness, form: str = "default") -> str:
+    """The rival's storm-out folds beside those of `form`, the subject's harness field, pooled, where both
+    have been run."""
     pooled = {}
-    for field in ("default", RIVAL):
+    for field in (form, RIVAL):
         parts = [
             np.load(path)["residual"]
             for s in harness.read_splits()
@@ -682,12 +697,12 @@ def storm_folds(harness) -> str:
         if not parts:
             return f"storm-out folds of {field} not run"
         pooled[field] = np.concatenate(parts)
-    if pooled["default"].size != pooled[RIVAL].size:
+    if pooled[form].size != pooled[RIVAL].size:
         return "the two fields' storm-out folds hold different rows"
     g = harness.g
     return (
         f"storm-out folds, {pooled[RIVAL].size} rows: {RIVAL} {g.mape(pooled[RIVAL]):.2f} %, "
-        f"the shipped form {g.mape(pooled['default']):.2f} %"
+        f"{form} {g.mape(pooled[form]):.2f} %"
     )
 
 
@@ -719,38 +734,45 @@ def read_verdicts(
     clusters: dict[str, np.ndarray],
     harness,
     intervals,
+    subject: str = "SDTM-1",
 ) -> None:
     """§5 as amended (§9): B1 and B3 once there are `VERDICT_DAYS` days of blind rows, B4 at
-    `B4_STORMS` storms with onset rows, B2 and B5 at each complete look of the group-sequential rule."""
+    `B4_STORMS` storms with onset rows, B2 and B5 at each complete look of the group-sequential rule.
+    For `R1` they are §9 A9's copies, marked with a prime, and B6 follows: R1 minus the frozen baseline."""
     t = rows["t"].to_numpy()
     days = np.unique(t[every].astype("datetime64[D]")).size
     looks = complete_looks(t[every], rows["sat"].to_numpy()[every])
-    sdtm = series["SDTM-1"]
+    sdtm = series[subject]
+    mark = "′" if subject == R1 else ""
+    print(f"\nThe verdicts of {subject}" + (" (§9 A9's copies)" if mark else ""))
     if days < VERDICT_DAYS:
         print(
-            f"\nB1 and B3 not read: {days} days of blind rows, the protocol reads them at {VERDICT_DAYS}"
+            f"\nB1{mark} and B3{mark} not read: {days} days of blind rows, the protocol reads them at "
+            f"{VERDICT_DAYS}"
         )
     else:
         print(
-            f"\nB1 and B3 (§5), on {days} days; B1 holds when the interval lies below zero at "
-            f"{', '.join(VERDICT_LEVELS)}"
+            f"\nB1{mark} and B3{mark} (§5), on {days} days; B1{mark} holds when the interval lies below zero "
+            f"at {', '.join(VERDICT_LEVELS)}"
         )
         print(
-            f"B1, SDTM-1 against NRLMSISE-00, MAPE, all rows: {verdict(found['NRLMSISE-00', 'all', 'MAPE'])}"
+            f"B1{mark}, {subject} against NRLMSISE-00, MAPE, all rows: "
+            f"{verdict(found[subject, 'NRLMSISE-00', 'all', 'MAPE'])}"
         )
         level = float(np.exp(np.median(sdtm[every])))
         inside = LEVEL_BAND[0] <= level <= LEVEL_BAND[1]
         print(
-            f"B3, SDTM-1's pooled median M/O {level:.3f} in [{LEVEL_BAND[0]}, {LEVEL_BAND[1]}]: "
+            f"B3{mark}, {subject}'s pooled median M/O {level:.3f} in [{LEVEL_BAND[0]}, {LEVEL_BAND[1]}]: "
             f"{'holds' if inside else 'fails'}"
         )
-    print("B4, SDTM-1 at storm onset, x 100, storms resampled:")
+    print(f"B4{mark}, {subject} at storm onset, x 100, storms resampled:")
     final = looks == len(LOOK_ENDS)
     print(
-        f"B4: {onset_dayside(rows, drivers, sdtm, every, harness.g, intervals, final)}"
+        f"B4{mark}: {onset_dayside(rows, drivers, sdtm, every, harness.g, intervals, final)}"
     )
     print(
-        f"\nB2 and B5 by the group-sequential rule (§9 A2): {looks} of {len(LOOK_ENDS)} looks complete"
+        f"\nB2{mark} and B5{mark} by the group-sequential rule (§9 A2): {looks} of {len(LOOK_ENDS)} looks "
+        "complete"
     )
     if looks == 0:
         print(f"no look complete; the first reads the rows before {LOOK_ENDS[0]}")
@@ -758,7 +780,7 @@ def read_verdicts(
     labels = {level: clusters[level] for level in VERDICT_LEVELS}
     if JB2008 in series:
         look_table(
-            f"B2, SDTM-1 minus the {JB2008}, MAPE, all rows",
+            f"B2{mark}, {subject} minus the {JB2008}, MAPE, all rows",
             t[every],
             intervals.absolute_percent(sdtm[every])
             - intervals.absolute_percent(series[JB2008][every]),
@@ -766,11 +788,11 @@ def read_verdicts(
             looks,
         )
     else:
-        print(f"B2, SDTM-1 against the {JB2008}: {JB2008_SKIP}")
+        print(f"B2{mark}, {subject} against the {JB2008}: {JB2008_SKIP}")
     rival = rival_residual(harness, rows, drivers)
     both = every & np.isfinite(rival)
     look_table(
-        f"B5, {RIVAL} minus SDTM-1, MAPE, all rows",
+        f"B5{mark}, {RIVAL} minus {subject}, MAPE, all rows",
         t[both],
         intervals.absolute_percent(rival[both])
         - intervals.absolute_percent(sdtm[both]),
@@ -778,7 +800,16 @@ def read_verdicts(
         looks,
         B5_HOLDS_FACTOR,
     )
-    print(f"  {storm_folds(harness)}")
+    print(f"  {storm_folds(harness, R1_FIELD if mark else 'default')}")
+    if mark:
+        look_table(
+            f"B6, {R1} minus SDTM-1, MAPE, all rows",
+            t[every],
+            intervals.absolute_percent(sdtm[every])
+            - intervals.absolute_percent(series["SDTM-1"][every]),
+            labels,
+            looks,
+        )
 
 
 def cut_rows(harness):
@@ -1292,6 +1323,8 @@ def read_rows(
     refused = refusal(rows["t"].to_numpy(), rows["sat"].to_numpy())
     if refused:
         sys.exit(f"{directory}: {refused}")
+    baseline = [BASELINE_FIELDS / "default.field", BASELINE_FIELDS / "solar_wind.field"]
+    frozen_fields = evaluate(rows, g, baseline)
     rust = evaluate(rows, g, [])
     msis = fit.nrlmsise00(rows) - np.log(rows["rho"].to_numpy())
     head = subprocess.run(
@@ -1307,12 +1340,12 @@ def read_rows(
         check=True,
     ).stdout.strip()
     print(
-        f"{title} of {', '.join(present)} in {directory}, the shipped fields; runner at {head}"
-        + (" (uncommitted changes)" if dirty else "")
+        f"{title} of {', '.join(present)} in {directory}, the frozen baseline's fields and R1's; runner at "
+        f"{head}" + (" (uncommitted changes)" if dirty else "")
     )
     for path in sorted(directory.glob("*")):
         print(f"  sha256 {sha256(path)}  {path.name}")
-    for path in feeds(g):
+    for path in [*baseline, *feeds(g)]:
         print(f"  sha256 {sha256(path)}  {path.name}")
     months = (
         rows.group_by("sat")
@@ -1327,8 +1360,9 @@ def read_rows(
     for s, first, last, n in months.iter_rows():
         print(f"  {s} | {first} | {last} | {n}")
     series = {
-        "SDTM-1": rust[:, 0],
-        "SDTM-1 with the solar wind": rust[:, 1],
+        "SDTM-1": frozen_fields[:, 0],
+        "SDTM-1 with the solar wind": frozen_fields[:, 1],
+        R1: rust[:, 0],
         "NRLMSISE-00": msis,
     }
     return rows, drivers, series
@@ -1341,9 +1375,18 @@ def command_blind(args) -> int:
         args.directory, harness.fit.SATELLITES, blind_refusal, harness, "blind rows"
     )
     every, found, clusters = score(
-        rows, drivers, series, harness.g, harness.fit, intervals
+        rows,
+        drivers,
+        series,
+        harness.g,
+        harness.fit,
+        intervals,
+        subjects=("SDTM-1", R1),
     )
-    read_verdicts(rows, drivers, series, every, found, clusters, harness, intervals)
+    for subject in ("SDTM-1", R1):
+        read_verdicts(
+            rows, drivers, series, every, found, clusters, harness, intervals, subject
+        )
     return 0
 
 
@@ -1359,7 +1402,15 @@ def command_gap(args) -> int:
         f"Swarm {GAP_MONTH}: before FROZEN_END and in no fit; its own row, not pooled with the blind "
         "months, no hypothesis (§9 A4)"
     )
-    score(rows, drivers, series, harness.g, harness.fit, intervals)
+    score(
+        rows,
+        drivers,
+        series,
+        harness.g,
+        harness.fit,
+        intervals,
+        subjects=("SDTM-1", R1),
+    )
     return 0
 
 

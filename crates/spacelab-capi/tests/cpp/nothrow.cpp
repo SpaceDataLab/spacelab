@@ -528,7 +528,8 @@ void the_atmosphere_wrapper_still_answers_without_exceptions() {
     /* SDTM-1's three total functions need no `result`; its interval does, and here it is the branch
      * rather than the throw. */
     const std::array<double, 4> quiet_ap{5.0, 5.0, 5.0, 5.0};
-    const double quiet_storm = spacelab::sdtm1_storm_response(quiet_ap);
+    const std::array<double, 4> quiet_f107a{150.0, 150.0, 150.0, 150.0};
+    const double quiet_storm = spacelab::sdtm1_storm_response(quiet_ap, quiet_f107a);
     CHECK(quiet_storm > 0.0 && quiet_storm < 5.0);
     const double sdtm_400 =
         spacelab::sdtm1_density(172.0, 29000.0, 400.0, 0.0, 0.0, 150.0, 150.0, 5.0);

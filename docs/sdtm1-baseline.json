@@ -1,14 +1,18 @@
 {
-  "last_emit_commit": "e06f607ee1fb547e29b19d3f902e8714ef083391",
+  "last_emit_commit": "fffabad43bd69dcaeb731f27519751840df52dab",
   "emit": {
-    "default": "tools/fit-sdtm-corpus.py --fit-sigma --cooling --excess-saturation fit --storm-gain input-power --caps storm-log1-lin --emit",
+    "default": "tools/fit-sdtm-corpus.py --fit-sigma --cooling --excess-saturation fit --storm-gain input-power --caps storm-log1-lin --rival nitric_flux_wang_k2 --emit",
     "solar_wind": "tools/fit-sdtm-corpus.py --fit-sigma --cooling --ap60 --solar-wind fit --excess-saturation fit --storm-gain input-power --caps storm-log1-lin --emit"
   },
   "code": {
-    "crates/spacelab-propagation/src/sdtm/coefficients.rs": "7cc5d588840e3335cb7a16a7a236acebd655362a173f8ff3475ec309062c938f",
-    "crates/spacelab-propagation/src/sdtm/solar_wind_coefficients.rs": "363ef5c14629986532873f8d65ca9aeb0c55a163f6ad07be54f2ae93602f763f",
-    "crates/spacelab-propagation/src/sdtm/mod.rs": "b0d14895c6bc906da14f0577c330b84f1e519c1bc826843361d4866a87d1397f",
+    "crates/spacelab-propagation/src/sdtm/coefficients.rs": "b60d31c053d3b0cad43e07ec1f7215e5e5c342b4e3c05ab442807d1435660f72",
+    "crates/spacelab-propagation/src/sdtm/solar_wind_coefficients.rs": "f3a0910d1283f98b5e6068c14fee084295306aa1e3787dab12543db74e74203d",
+    "crates/spacelab-propagation/src/sdtm/mod.rs": "34c097b525767bb95b6e975053a62cbd6a2b13efa10ee4cdfbe3c06799086fdd",
     "crates/spacelab-propagation/src/sdtm/atmosphere.rs": "f4014e910c0a0c47c5e5633242908883b3fff605205bab9bef406b61d332bb7c"
+  },
+  "fields": {
+    "docs/sdtm1-baseline-fields/default.field": "171582267fa458ea1d0449ac6633da90aa2d166ee58bdfb9d18045f56f4b859d",
+    "docs/sdtm1-baseline-fields/solar_wind.field": "e6220b7471c9ef2320d585efb001768ead52f00ed6e821651d1e0101c0842be1"
   },
   "data": {
     "data/validation/tudelft-v02/corpus/manifest.json": {

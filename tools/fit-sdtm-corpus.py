@@ -41,9 +41,12 @@ satellites, GRACE-FO C the reference, into `crates/spacelab-propagation/src/sdtm
 and the Rust test's fixture. Its uncertainty table is the held-out-family residual's spread; its
 storm-history length is the shortest whole number of days whose truncation moves the driver by
 less than `HISTORY_TOLERANCE` anywhere in the corpus span. Nothing from the density files is in
-either output: the coefficients are ours, the fixture is our own model's values. With `--ap60
---solar-wind fit` it writes the solar-wind field instead, `solar_wind_coefficients.rs` with its
-coupling map, its fixture, and an hourly fixture of closed-form synthetic hours (`emit_hours`).
+either output: the coefficients are ours, the fixture is our own model's values; a fixture of
+closed-form synthetic 3-hour intervals (`emit_intervals`) holds the storm state beside them. With
+`--rival nitric_flux_wang_k2`, Ф23.AA's selection, the field's nitric oxide's time follows the 81-day
+flux and each interval is two frozen steps. With `--ap60 --solar-wind fit` it writes the solar-wind
+field instead, `solar_wind_coefficients.rs` with its coupling map, its fixture, and an hourly fixture
+of closed-form synthetic hours (`emit_hours`).
 
 Run:
 
@@ -237,6 +240,10 @@ OUT_FIXTURE = (
 OUT_RS_WIND = OUT_RS.with_name("solar_wind_coefficients.rs")
 OUT_FIXTURE_WIND = OUT_FIXTURE.with_name("sdtm_solar_wind_reference.csv")
 OUT_FIXTURE_HOURS = OUT_FIXTURE.with_name("sdtm_solar_wind_hours.csv")
+OUT_FIXTURE_INTERVALS = OUT_FIXTURE.with_name("sdtm_storm_intervals.csv")
+OUT_FIXTURE_CONTINUOUS = OUT_FIXTURE.with_name("sdtm_uncertainty_continuous.csv")
+EMIT_RIVAL = "nitric_flux_wang_k2"
+"""The one `--rival` `--emit` writes: Ф23.AA's selection (`docs/verification.md` §10.63), on the 3-hourly field."""
 HISTORY_TOLERANCE = 0.01
 """Largest change in the storm driver, in `ap`, that the shipped history length may make: a
 hundredth of the index's own resolution."""
@@ -390,6 +397,42 @@ def shipped_kernel() -> tuple[float, float, float]:
         for name in ("heating", "nitric_oxide", "saturation")
     )
     return heating / 3600.0, nitric / 3600.0, saturation
+
+
+def shipped_cooling(
+    text: str | None = None,
+) -> tuple[float, float, float, float | None, int]:
+    """The shipped field's `(heating h, nitric h, saturation ap, kn, substeps)` as `coefficients.rs` (or
+    `text`) holds them: `kn` is `None` for `NitricFlux::Constant`."""
+    text = OUT_RS.read_text() if text is None else text
+    heating, nitric, saturation = (
+        float(re.search(rf"\b{name}: ([0-9.eE+-]+),", text).group(1))
+        for name in ("heating", "nitric_oxide", "saturation")
+    )
+    flux = re.search(
+        r"\bnitric_flux: NitricFlux::(?:Constant|Power \{\s*exponent: ([0-9.eE+-]+),\s*\}),",
+        text,
+    )
+    steps = re.search(r"\bsubsteps: (\d+),", text)
+    if flux is None or steps is None:
+        sys.exit(f"{OUT_RS.name} holds no nitric_flux or substeps")
+    kn = None if flux.group(1) is None else float(flux.group(1))
+    return heating / 3600.0, nitric / 3600.0, saturation, kn, int(steps.group(1))
+
+
+def shipped_storm(arg: dict, first: int) -> np.ndarray:
+    """The shipped field's storm driver on the 3-hourly grid, from rest at `first`: `cooling_grid` with the
+    cooling `shipped_cooling` reads."""
+    heating, nitric, saturation, kn, substeps = shipped_cooling()
+    return cooling_grid(
+        arg["ap"],
+        heating,
+        nitric_time(nitric, kn, arg["flux_grid"]),
+        saturation,
+        arg["cadence"],
+        first,
+        substeps=substeps,
+    )
 
 
 def newell_coupling(speed: np.ndarray, by: np.ndarray, bz: np.ndarray) -> np.ndarray:
@@ -724,10 +767,18 @@ def flux_memory(daily: np.ndarray, tau: float) -> np.ndarray:
     return out
 
 
+def nitric_time(
+    nitric: float, kn: float | None, flux: np.ndarray | None
+) -> float | np.ndarray:
+    """The nitric oxide's time on the driver's grid: `nitric`, or with `kn` that time at F10.7a 150 scaled by
+    `(F10.7a/150)^-kn`, `flux` the 81-day flux held over each interval (`derivations/sdtm_nitric_flux.mac`)."""
+    return nitric if kn is None else nitric * (flux / g.REFERENCE_F107) ** (-kn)
+
+
 def cooling_grid(
     ap: np.ndarray,
     heating: float,
-    nitric: float,
+    nitric: float | np.ndarray,
     saturation: float,
     cadence: float,
     first: int,
@@ -1242,11 +1293,7 @@ class CorpusModel:
         elif self.pack.linear:
             grid = linear_grid(drive, *kernel[:3], self.a["cadence"], self.first)
         elif self.pack.cooling:
-            nitric = (
-                kernel[1]
-                if kn is None
-                else kernel[1] * (self.a["flux_grid"] / g.REFERENCE_F107) ** (-kn)
-            )
+            nitric = nitric_time(kernel[1], kn, self.a["flux_grid"])
             grid = cooling_grid(
                 drive,
                 kernel[0],
@@ -1567,31 +1614,36 @@ class CorpusModel:
 def truncated_cooling(
     ap: np.ndarray,
     heating: float,
-    nitric: float,
+    nitric: float | np.ndarray,
     saturation: float,
     cadence: float,
     ends: np.ndarray,
     length: int,
+    substeps: int = 1,
 ) -> np.ndarray:
     """`NitricOxideCooling::response` over the `length` intervals ending at each of `ends`.
 
     The Rust's convention, not `cooling_grid`'s: each window starts in steady state at its own first
     value instead of from rest far back, so the difference between the two is what a finite history
-    costs.
+    costs. `nitric` and `substeps` are `cooling_grid`'s: an array on the driver's grid is the time held
+    over each interval, and a constant array is the scalar bit for bit.
     """
     start = ends - length + 1
-    h = cadence / 3600.0
-    decay = np.exp(-h / nitric)
-    mean_weight = nitric / h * (1.0 - decay)
+    h = cadence / 3600.0 / substeps
+    times = np.broadcast_to(np.asarray(nitric, dtype=float), ap.shape)
+    decays = np.exp(-h / times)
+    mean_weights = times / h * (1.0 - decays)
     first = ap[start]
     d, n = first / (1.0 + first / saturation), first.copy()
     for j in range(length):
-        drive = ap[start + j]
-        n_mean = drive + (n - drive) * mean_weight
-        rate = (1.0 + n_mean / saturation) / heating
-        target = drive / (heating * rate)
-        d = target + (d - target) * np.exp(-rate * h)
-        n = drive + (n - drive) * decay
+        here = start + j
+        drive, decay, mean_weight = ap[here], decays[here], mean_weights[here]
+        for _ in range(substeps):
+            n_mean = drive + (n - drive) * mean_weight
+            rate = (1.0 + n_mean / saturation) / heating
+            target = drive / (heating * rate)
+            d = target + (d - target) * np.exp(-rate * h)
+            n = drive + (n - drive) * decay
     return d
 
 
@@ -1599,11 +1651,13 @@ def history_length(model: CorpusModel, p: np.ndarray) -> tuple[int, float]:
     """The shortest whole-day history whose response is within `HISTORY_TOLERANCE` of the fit's own.
 
     Scored on every interval of the drive's cadence from the corpus's first row to its last,
-    against `cooling_grid` warmed up from rest 120 days before the first. With a storm gain the
-    regressors read the gained driver, so the change is scaled by the largest gain any corpus row
-    has. Returns the length in intervals.
+    against `cooling_grid` warmed up from rest 120 days before the first, with the fit's own nitric-oxide
+    time and steps. With a storm gain the regressors read the gained driver, so the change is scaled by
+    the largest gain any corpus row has. Returns the length in intervals.
     """
     kernel = model.kernel(p)
+    heating, saturation = kernel[0], kernel[2]
+    nitric = nitric_time(kernel[1], model.kn(p), model.a.get("flux_grid"))
     gain = model.gain(p)
     largest = (
         1.0
@@ -1612,16 +1666,29 @@ def history_length(model: CorpusModel, p: np.ndarray) -> tuple[int, float]:
     )
     drive, cadence = model.drive(kernel), model.a["cadence"]
     per_day = round(86_400.0 / cadence)
-    reference = cooling_grid(drive, *kernel[:3], cadence, model.first)
+    reference = cooling_grid(
+        drive,
+        heating,
+        nitric,
+        saturation,
+        cadence,
+        model.first,
+        substeps=model.substeps,
+    )
     interval = model.a["interval"]
     ends = np.arange(int(interval.min()), int(interval.max()) + 1)
     for days in range(1, 61):
-        worst = largest * float(
-            np.abs(
-                truncated_cooling(drive, *kernel[:3], cadence, ends, per_day * days)
-                - reference[ends]
-            ).max()
+        truncated = truncated_cooling(
+            drive,
+            heating,
+            nitric,
+            saturation,
+            cadence,
+            ends,
+            per_day * days,
+            model.substeps,
         )
+        worst = largest * float(np.abs(truncated - reference[ends]).max())
         print(
             f"  history {days:2d} d: worst storm-driver change {worst:.3g} ap",
             flush=True,
@@ -1707,6 +1774,57 @@ def synthetic_hours(n: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndar
     return ap60, speed, by, bz
 
 
+def synthetic_intervals(days: int) -> tuple[np.ndarray, np.ndarray]:
+    """`(ap, F10.7a)` over `days` days of 3-hour intervals: a minor storm, a major one peaking 36 h before the
+    end, and the 81-day flux rising from 65 to 250 sfu, held over each day's eight intervals as the corpus
+    grid holds it, so the nitric oxide's time spans the factor 5 it has between solar minimum and maximum.
+    Closed-form rather than measured: the fixture carries nothing of GFZ's or of the flux's publishers'.
+    """
+    n = 8 * days
+    t = np.arange(n, dtype=float)
+    major = np.exp(-0.5 * ((t - (n - 12)) / 4.0) ** 2)
+    minor = np.exp(-0.5 * ((t - n / 2) / 3.0) ** 2)
+    ap = np.round(4.0 + 300.0 * major + 80.0 * minor)
+    rise = 0.5 - 0.5 * np.cos(np.pi * np.arange(days) / (days - 1))
+    f107a = np.repeat(np.round(65.0 + 185.0 * rise, 1), 8)
+    return ap, f107a
+
+
+def emit_intervals(
+    heating: float,
+    nitric: float,
+    saturation: float,
+    kn: float | None,
+    substeps: int,
+    history: int,
+) -> None:
+    """The 3-hourly field's storm fixture: `synthetic_intervals` through `truncated_cooling`, with the field's
+    nitric-oxide time and steps, over each `history`-interval window that ends in the last 48."""
+    ap, f107a = synthetic_intervals(history // 8 + 6)
+    ends = np.arange(history - 1, ap.size)
+    storm = np.full(ap.size, np.nan)
+    storm[ends] = truncated_cooling(
+        ap,
+        heating,
+        nitric_time(nitric, kn, f107a),
+        saturation,
+        g.AP_CADENCE,
+        ends,
+        history,
+        substeps,
+    )
+    lines = [
+        "# SDTM-1 storm-state reference -- generated by tools/fit-sdtm-corpus.py.",
+        "# Closed-form synthetic intervals (`synthetic_intervals`), not measured data; `storm` is the",
+        f"# driver over the {history} intervals ending at the row, NaN before the first full window.",
+        "# ap,f107a,storm",
+    ]
+    for row in zip(ap, f107a, storm, strict=True):
+        lines.append(",".join("NaN" if np.isnan(x) else g.literal(x) for x in row))
+    OUT_FIXTURE_INTERVALS.write_text("\n".join(lines) + "\n")
+    print(f"wrote {OUT_FIXTURE_INTERVALS.relative_to(g.ROOT)} ({ap.size} intervals)")
+
+
 def emit_hours(model: CorpusModel, kernel: tuple[float, ...], history: int) -> None:
     """The solar-wind field's hourly fixture: `synthetic_hours` through `newell_coupling`, the map,
     the drive, and `truncated_cooling` over each `history`-hour window that ends in the last 48."""
@@ -1747,12 +1865,12 @@ def emit(
     out_rs, out_fixture = (
         (OUT_RS, OUT_FIXTURE) if share is None else (OUT_RS_WIND, OUT_FIXTURE_WIND)
     )
+    kn = model.kn(p)
     grid = np.zeros((g.DRIVERS, arg["k"]))
     for (d, k), c in zip(model.pairs, p[: pk.n_c], strict=True):
         grid[d, k] = c
-    storm = cooling_grid(
-        model.drive(kernel), heating, nitric, saturation, arg["cadence"], model.first
-    )[arg["interval"]]
+    design = model.design_at(p)
+    storm = model.storm_rows
     f107a = arg["f107a"]
 
     sigma, count = g.uncertainty(held, f107a, storm)
@@ -1780,6 +1898,14 @@ def emit(
             f" of {cell.sum()} rows, {100.0 * worst:.1f} % of its worst family"
         )
     history, worst = history_length(model, p)
+    terms = g.uncertainty_terms(
+        rows["altitude"].to_numpy(),
+        rows["latitude"].to_numpy(),
+        rows["lst"].to_numpy(),
+        f107a,
+        storm,
+    )
+    beta = g.fit_log_sigma(terms, held) if share is None else None
 
     scales = p[pk.i_scale : pk.i_scale + len(pk.scaled)]
     boundary = p[pk.i_boundary]
@@ -1797,6 +1923,21 @@ def emit(
         f"coefficients, ridge {argument.ridge:g}, the Bates shape fitted, the boundary scale fitted"
         f"{at_bound}.",
         "The storm driver is heating with nitric-oxide cooling (`derivations/sdtm_no_cooling.mac`).",
+        *(
+            []
+            if kn is None
+            else [
+                f"The nitric oxide's time scales as (F10.7a/150)^-kn, kn = {kn:.4f} held at Wang et al.'s ratio",
+                "(`derivations/sdtm_nitric_flux.mac`), Ф23.AA's selection (`docs/verification.md` §10.63).",
+            ]
+        ),
+        *(
+            []
+            if model.substeps == 1
+            else [
+                f"Each interval is {model.substeps} frozen steps (`derivations/sdtm_no_step.mac`)."
+            ]
+        ),
         *([] if share is None else wind_note(model.a["wind_map"], share)),
         *(
             [
@@ -1841,11 +1982,11 @@ def emit(
             "#![allow(clippy::unreadable_literal)]\n\n"
             "use super::{\n"
             + (
-                "    DRIVERS, DensityUncertainty, Envelope, FLUX_EDGES, FluxExcess, NitricOxideCooling, STORM_EDGES,\n"
-                "    StormGain, StormResponse, Thermosphere,\n"
+                "    ContinuousUncertainty, DRIVERS, DensityUncertainty, Envelope, FLUX_EDGES, FluxExcess,\n"
+                "    NitricFlux, NitricOxideCooling, STORM_EDGES, StormGain, StormResponse, Thermosphere,\n"
                 if share is None
-                else "    CouplingMap, DRIVERS, DensityUncertainty, Envelope, FLUX_EDGES, FluxExcess, NitricOxideCooling,\n"
-                "    STORM_EDGES, SolarWindDrive, StormGain, StormResponse, Thermosphere,\n"
+                else "    CouplingMap, DRIVERS, DensityUncertainty, Envelope, FLUX_EDGES, FluxExcess, NitricFlux,\n"
+                "    NitricOxideCooling, STORM_EDGES, SolarWindDrive, StormGain, StormResponse, Thermosphere,\n"
             )
             + "};\n\n"
             "/// Degree of the sun-fixed spherical-harmonic expansion this fit used.\n"
@@ -1872,6 +2013,14 @@ def emit(
             f"        heating: {g.literal(heating * 3600.0)},\n"
             f"        nitric_oxide: {g.literal(nitric * 3600.0)},\n"
             f"        saturation: {g.literal(saturation)},\n"
+            + (
+                "        nitric_flux: NitricFlux::Constant,\n"
+                if kn is None
+                else "        nitric_flux: NitricFlux::Power {\n"
+                f"            exponent: {g.literal(kn)},\n"
+                "        },\n"
+            )
+            + f"        substeps: {model.substeps},\n"
             "    }),\n"
             + (
                 "    FluxExcess::Saturated {\n"
@@ -1915,7 +2064,17 @@ def emit(
             "pub const UNCERTAINTY: DensityUncertainty = DensityUncertainty::from_fitted([\n"
             + "".join(f"    {g.literal(x)},\n" for x in sigma)
             + "]);\n\n"
-            "// The regime edges the table above was measured on. If the crate's edges move and this\n"
+            + (
+                ""
+                if beta is None
+                else "/// `ln σ` of the same residual, linear in the model's own inputs ([`ContinuousUncertainty::terms`])\n"
+                "/// and fitted by the zero-mean normal likelihood: `plans/18` D-36's opt-in method beside\n"
+                "/// [`UNCERTAINTY`], which stays the default (`docs/verification.md` §10.50).\n"
+                "pub const UNCERTAINTY_CONTINUOUS: ContinuousUncertainty = ContinuousUncertainty::from_fitted([\n"
+                + "".join(f"    {g.literal(b)},\n" for b in beta)
+                + "]);\n\n"
+            )
+            + "// The regime edges the table above was measured on. If the crate's edges move and this\n"
             "// file is not regenerated, every entry is indexed by a bin it was not measured in -- and\n"
             "// silently, because the table would still be the right length. So it is a compile error.\n"
             + "".join(
@@ -1931,10 +2090,7 @@ def emit(
     print(f"wrote {out_rs.relative_to(g.ROOT)}")
 
     index = np.linspace(0, len(rows) - 1, 64).astype(int)
-    exponent = (
-        model.design(*kernel, excess=model.excess(p), gain=model.gain(p))[index]
-        @ p[: pk.n_c]
-    )
+    exponent = design[index] @ p[: pk.n_c]
     t_inf = g.BOUNDARY_TEMPERATURE + np.exp(exponent)
     ln_rho, _ = g.profile(t_inf, model.shape(p), arg["zeta"][index])
     lines = [
@@ -1958,7 +2114,28 @@ def emit(
         lines.append(",".join(g.literal(x) for x in field))
     out_fixture.write_text("\n".join(lines) + "\n")
     print(f"wrote {out_fixture.relative_to(g.ROOT)} ({index.size} rows)")
-    if share is not None:
+    if beta is not None:
+        lines = [
+            "# SDTM-1 continuous uncertainty reference -- generated by tools/fit-sdtm-corpus.py.",
+            "# `UNCERTAINTY_CONTINUOUS` at the reference fixture's geometries and drivers; nothing here is measured.",
+            "# altitude_m,latitude_rad,local_solar_time_h,f107a,storm_ap,log_sigma",
+        ]
+        log_sigma = np.exp(terms[index] @ beta)
+        for j, i in enumerate(index):
+            field = [
+                rows["altitude"][int(i)],
+                np.deg2rad(rows["latitude"][int(i)]),
+                rows["lst"][int(i)],
+                f107a[i],
+                storm[i],
+                log_sigma[j],
+            ]
+            lines.append(",".join(g.literal(x) for x in field))
+        OUT_FIXTURE_CONTINUOUS.write_text("\n".join(lines) + "\n")
+        print(f"wrote {OUT_FIXTURE_CONTINUOUS.relative_to(g.ROOT)} ({index.size} rows)")
+    if share is None:
+        emit_intervals(heating, nitric, saturation, kn, model.substeps, history)
+    else:
         emit_hours(model, kernel, history)
 
 
@@ -2242,8 +2419,16 @@ def main() -> None:
         )
     if argument.emit and argument.storm_weight is not None:
         sys.exit("--storm-weight is a fold experiment: --emit fits every row alike")
-    if argument.rival and (argument.emit or not argument.cooling):
-        sys.exit("--rival is a fold experiment on --cooling: --emit does not write it")
+    if argument.rival and not argument.cooling:
+        sys.exit("--rival is a rival of --cooling's form: give --cooling")
+    if (
+        argument.rival
+        and argument.emit
+        and (argument.rival != EMIT_RIVAL or argument.solar_wind is not None)
+    ):
+        sys.exit(
+            f"--emit writes one rival, {EMIT_RIVAL}, and on the 3-hourly field only"
+        )
     if RIVALS.get(argument.rival, {}).get("kelvin") and (
         argument.caps != "storm-kelvin" or argument.storm_gain is not None
     ):
@@ -2488,6 +2673,7 @@ def main() -> None:
             mix,
             fast,
             wind,
+            **rival_option(argument),
         )
         p = model.fit(np.arange(len(rows)))
         r, _ = model.score(p, np.arange(len(rows)))

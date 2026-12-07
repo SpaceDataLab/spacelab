@@ -98,8 +98,8 @@ freeze-rebuild dir:
 # The evaluation harness's leak tests, the clustered intervals' laws, the residual maps' coordinates, the
 # exact nitric-oxide step, the blind runner's amended rules, the season fit's planted harmonics, the
 # profile's columns against Maxima, the drag-weighted drift's cell rule, the batch rule's planted winner and
-# losers and the lifetime worker's field read back (Ф30.B, Ф30.C, Ф23.O, Ф23.Q, Ф30.N, Ф23.AE, Ф23.AB, Ф23.AH,
-# Ф30.P, Ф30.O).
+# losers, the lifetime worker's field read back and the emit's storm state (Ф30.B, Ф30.C, Ф23.O, Ф23.Q, Ф30.N,
+# Ф23.AE, Ф23.AB, Ф23.AH, Ф30.P, Ф30.O, Ф30.Q).
 # Under the pinned analysis environment, `tools/pyproject.toml` and its `uv.lock` (Ф30.K).
 harness:
     uv run --project tools --locked python -I tools/test_evaluate_sdtm.py
@@ -113,6 +113,7 @@ harness:
     uv run --project tools --locked python -I tools/test_drag_weighted_residual.py
     uv run --project tools --locked python -I tools/test_batch_rule.py
     uv run --project tools --locked python -I tools/test_batch_forms.py
+    uv run --project tools --locked python -I tools/test_sdtm_emit.py
     cargo run -q -p spacelab-propagation --release --example column_on2 -- --check
     cargo run -q -p spacelab --release --example cpf_mean_state -- --check
     cargo run -q -p spacelab-propagation --release --example lifetime_campaign -- --check-field

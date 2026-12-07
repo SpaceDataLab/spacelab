@@ -172,7 +172,7 @@ use spacelab_propagation::lifetime::{
 };
 use spacelab_propagation::relativity::EARTH_ANGULAR_MOMENTUM_PER_MASS;
 use spacelab_propagation::sdtm::{
-    Envelope, SdtmAtmosphere, SdtmDrivers, SdtmPoint, StormHour, Thermosphere,
+    Envelope, SdtmAtmosphere, SdtmDrivers, SdtmPoint, StormHour, StormInterval, Thermosphere,
     coefficients::{
         ENVELOPE as SDTM1_ENVELOPE, FIELD as SDTM1_FIELD, HARMONICS as SDTM1_HARMONICS,
         UNCERTAINTY as SDTM1_UNCERTAINTY,
@@ -1904,13 +1904,39 @@ fn sdtm1_exospheric_temperature(
 ///
 /// `history` is the `ap` series oldest first, ending at the interval **before** the sample, and
 /// `cadence_s` is that series' step — 10 800 s for CelesTrak's 3-hourly `ap`, which is what the fit
-/// used. The three constants belong to the fitted field, so a caller cannot build this driver
-/// itself. Nitric oxide remembers a storm for days, and a truncated history reads as a different
-/// storm: pass fifteen days, 120 intervals (`sdtm::coefficients::HISTORY` in Rust).
+/// used. `f107a` runs beside it, one value per interval: the 81-day mean F10.7 in sfu, the trailing
+/// mean of the interval's UTC day (CelesTrak's `F10.7_OBS_LAST81`), which sets the nitric-oxide
+/// cooling time of a field that scales it by the flux; a NaN there is NaN out where the field reads
+/// it. Two lists of different lengths raise `ValueError`. The constants belong to the fitted field,
+/// so a caller cannot build this driver itself. Nitric oxide remembers a storm for days, and a
+/// truncated history reads as a different storm: pass thirty-one days, 248 intervals
+/// (`sdtm::coefficients::HISTORY` in Rust).
 #[pyfunction]
-#[pyo3(signature = (history, cadence_s = 10_800.0))]
-fn sdtm1_storm_response(history: Vec<f64>, cadence_s: f64) -> f64 {
-    SDTM1_FIELD.storm().response(&history, cadence_s)
+#[pyo3(signature = (history, f107a, cadence_s = 10_800.0))]
+fn sdtm1_storm_response(history: Vec<f64>, f107a: Vec<f64>, cadence_s: f64) -> PyResult<f64> {
+    let history = storm_intervals(&history, &f107a).map_err(PyValueError::new_err)?;
+    Ok(SDTM1_FIELD.storm().response(&history, cadence_s))
+}
+
+/// The storm intervals of two parallel lists, each `ap` beside its own 81-day mean flux; lists of
+/// different lengths are refused rather than cut to the shorter. The refusal is the message a
+/// caller raises, so the pairing is testable without an interpreter.
+fn storm_intervals(
+    ap_history: &[f64],
+    f107a_history: &[f64],
+) -> Result<Vec<StormInterval>, String> {
+    if ap_history.len() != f107a_history.len() {
+        return Err(format!(
+            "the ap history has {} intervals and the f107a history {}; each interval needs both",
+            ap_history.len(),
+            f107a_history.len()
+        ));
+    }
+    Ok(ap_history
+        .iter()
+        .zip(f107a_history)
+        .map(|(&ap, &f107a)| StormInterval { ap, f107a })
+        .collect())
 }
 
 /// **SDTM-1**'s log-normal density interval: `(lower, upper)` in kg/m³ about `density`.
@@ -2177,18 +2203,20 @@ fn propagate_drag_nrlmsise00_dense(
 ///
 /// `ballistic_coefficient` is `C_d A / m` (m²/kg). `doy` (day of year) and `sec_of_day` (UT) set the
 /// model's epoch, advanced with the propagation. `ap_history` is the `ap` series oldest first, ending
-/// at the interval **before** the arc's epoch, one value every `cadence_s` seconds: the storm state is
-/// run over it once, as `sdtm1_storm_response` runs it, and held over the arc with `f107`, the
-/// previous day's flux, and `f107a`, its 81-day trailing mean. Nitric oxide remembers a storm for
-/// days: pass fifteen days, 120 intervals. A history of one value is that value's steady state. An
-/// empty history, a value that is not finite or a cadence that is not finite and positive raises
-/// `ValueError`. An arc that leaves the envelope is integrated, not refused: there the model
-/// extrapolates. Epochs are ns since J2000. Returns a [`DenseEphemeris`].
+/// at the interval **before** the arc's epoch, one value every `cadence_s` seconds, and
+/// `f107a_history` each interval's 81-day mean flux beside it: the storm state is run over them once,
+/// as `sdtm1_storm_response` runs it, and held over the arc with `f107`, the previous day's flux, and
+/// `f107a`, its 81-day trailing mean. Nitric oxide remembers a storm for days: pass thirty-one days,
+/// 248 intervals. A history of one value is that value's steady state. An empty history, histories of
+/// different lengths, an `ap` that is not finite, a flux that is not finite and positive or a cadence
+/// that is not finite and positive raises `ValueError`. An arc that leaves the envelope is
+/// integrated, not refused: there the model extrapolates. Epochs are ns since J2000. Returns a
+/// [`DenseEphemeris`].
 // Defaults: derivations/binding_defaults.mac reads each back against its source.
 #[pyfunction]
 #[pyo3(signature = (
     r0, v0, t1, epoch_tt_ns, epoch_ut1_ns, doy, sec_of_day, ballistic_coefficient, ap_history,
-    f107 = 150.0, f107a = 150.0, cadence_s = 10_800.0, mu = 3.986_004_418e14,
+    f107a_history, f107 = 150.0, f107a = 150.0, cadence_s = 10_800.0, mu = 3.986_004_418e14,
     xp_rad = 0.0, yp_rad = 0.0, dx_rad = 0.0, dy_rad = 0.0, lod_seconds = 0.0, tol = 1e-9,
 ))]
 #[allow(clippy::too_many_arguments)] // state, span, two epochs, SDTM-1 epoch, BC, space weather, EOP
@@ -2203,6 +2231,7 @@ fn propagate_drag_sdtm1_dense(
     sec_of_day: f64,
     ballistic_coefficient: f64,
     ap_history: Vec<f64>,
+    f107a_history: Vec<f64>,
     f107: f64,
     f107a: f64,
     cadence_s: f64,
@@ -2214,7 +2243,7 @@ fn propagate_drag_sdtm1_dense(
     lod_seconds: f64,
     tol: f64,
 ) -> PyResult<DenseEphemeris> {
-    let storm = sdtm1_drag_storm(&ap_history, cadence_s)?;
+    let storm = sdtm1_drag_storm(&ap_history, &f107a_history, cadence_s)?;
     let _ = lod_seconds; // the CIO rotation is independent of LOD (it only scales the discarded ω).
     sdtm_drag_dense(
         py,
@@ -2360,17 +2389,28 @@ fn sdtm_drag_dense(
 }
 
 /// The storm driver `propagate_drag_sdtm1_dense` holds over its arc, refused where the history
-/// cannot give one: empty, a value that is not finite, or a cadence that is not finite and positive.
-fn sdtm1_drag_storm(history: &[f64], cadence_s: f64) -> PyResult<f64> {
+/// cannot give one: empty, histories of different lengths, an `ap` that is not finite, a flux that is
+/// not finite and positive, or a cadence that is not finite and positive.
+fn sdtm1_drag_storm(history: &[f64], f107a_history: &[f64], cadence_s: f64) -> PyResult<f64> {
     if history.is_empty() {
         return Err(PyValueError::new_err(
-            "ap_history is empty: pass fifteen days, 120 intervals",
+            "ap_history is empty: pass thirty-one days, 248 intervals",
         ));
     }
+    let intervals = storm_intervals(history, f107a_history).map_err(PyValueError::new_err)?;
     if let Some(i) = history.iter().position(|v| !v.is_finite()) {
         return Err(PyValueError::new_err(format!(
             "ap_history[{i}] is {}, and must be finite",
             history[i]
+        )));
+    }
+    if let Some(i) = f107a_history
+        .iter()
+        .position(|v| !(v.is_finite() && *v > 0.0))
+    {
+        return Err(PyValueError::new_err(format!(
+            "f107a_history[{i}] is {}, and must be finite and positive",
+            f107a_history[i]
         )));
     }
     if !(cadence_s.is_finite() && cadence_s > 0.0) {
@@ -2378,7 +2418,7 @@ fn sdtm1_drag_storm(history: &[f64], cadence_s: f64) -> PyResult<f64> {
             "cadence_s is {cadence_s}, and must be finite and positive"
         )));
     }
-    Ok(SDTM1_FIELD.storm().response(history, cadence_s))
+    Ok(SDTM1_FIELD.storm().response(&intervals, cadence_s))
 }
 
 /// Like [`propagate_geopotential_dense`] but adding atmospheric drag — the dominant non-gravitational
@@ -9447,7 +9487,9 @@ mod tests {
 
     /// The shipped storm state cools, so a constant history answers its steady state
     /// `H/(1 + H/H_s)` from the first step, at any cadence — the field's own fixed point, which is
-    /// what makes it worth asserting in a wrapper.
+    /// what makes it worth asserting in a wrapper. The wrapper's two lists become one interval each,
+    /// `ap` beside its own flux and in order, and lists of different lengths are refused by both
+    /// lengths rather than cut to the shorter; `ValueError` is checked with an interpreter.
     #[test]
     fn the_sdtm1_storm_state_holds_a_constant_history_at_its_steady_state() {
         let spacelab_propagation::sdtm::StormResponse::Cooling(cooling) = SDTM1_FIELD.storm()
@@ -9456,20 +9498,49 @@ mod tests {
         };
         let steady = cooling.steady_state(5.0);
         assert!(steady < 5.0);
+        let flux = [150.0; 16];
+        let held = storm_intervals(&[5.0; 16], &flux).unwrap();
         for cadence in [10_800.0, 3_600.0] {
-            let got = sdtm1_storm_response(vec![5.0; 16], cadence);
+            let got = SDTM1_FIELD.storm().response(&held, cadence);
             assert!(
                 (got - steady).abs() < 1e-12 * steady,
                 "{got} at {cadence} s"
             );
         }
         // No history is no response, which is the answer an empty Python list gets.
-        assert_eq!(sdtm1_storm_response(Vec::new(), 10_800.0), 0.0);
+        let none = storm_intervals(&[], &[]).unwrap();
+        assert_eq!(SDTM1_FIELD.storm().response(&none, 10_800.0), 0.0);
         // A surge over a quiet background lands between the background and the peak.
-        let mut surge = vec![5.0; 16];
+        let mut surge = [5.0; 16];
         surge[12..].fill(300.0);
-        let response = sdtm1_storm_response(surge, 10_800.0);
+        let response = SDTM1_FIELD
+            .storm()
+            .response(&storm_intervals(&surge, &flux).unwrap(), 10_800.0);
         assert!((steady..300.0).contains(&response), "{response}");
+        assert_eq!(
+            storm_intervals(&[7.0, 120.0, 9.0], &[140.0, 141.5, 143.0]),
+            Ok(vec![
+                StormInterval {
+                    ap: 7.0,
+                    f107a: 140.0
+                },
+                StormInterval {
+                    ap: 120.0,
+                    f107a: 141.5
+                },
+                StormInterval {
+                    ap: 9.0,
+                    f107a: 143.0
+                },
+            ])
+        );
+        assert_eq!(
+            storm_intervals(&[5.0; 16], &flux[..15]),
+            Err(
+                "the ap history has 16 intervals and the f107a history 15; each interval needs both"
+                    .to_owned()
+            )
+        );
     }
 
     /// The interval is log-normal about the density, so `lower · upper = density²` exactly whatever
@@ -13782,7 +13853,10 @@ def one_row(x):
         let history: Vec<f64> = (0..120)
             .map(|i| if i < 104 { 7.0 } else { 120.0 })
             .collect();
-        let storm = SDTM1_FIELD.storm().response(&history, 10_800.0);
+        let flux: Vec<f64> = (0..120).map(|i| 140.0 + 0.1 * f64::from(i)).collect();
+        let storm = SDTM1_FIELD
+            .storm()
+            .response(&storm_intervals(&history, &flux).unwrap(), 10_800.0);
         let (xp, yp, dx, dy, tol) = (1e-6, 1e-6, 0.0, 0.0, 1e-10);
 
         let cio = cio_fast(epoch_tt, epoch_ut1, t1, xp, yp, dx, dy).unwrap();
@@ -13826,32 +13900,34 @@ def one_row(x):
         .final_state();
 
         Python::attach(|py| {
-            let attempt = |f107: f64, f107a: f64, history: &[f64], cadence_s: f64| {
-                propagate_drag_sdtm1_dense(
-                    py,
-                    r0,
-                    v0,
-                    t1,
-                    epoch_tt,
-                    epoch_ut1,
-                    doy,
-                    sec,
-                    bc,
-                    history.to_vec(),
-                    f107,
-                    f107a,
-                    cadence_s,
-                    MU_EARTH,
-                    xp,
-                    yp,
-                    dx,
-                    dy,
-                    0.0,
-                    tol,
-                )
-            };
+            let attempt =
+                |f107: f64, f107a: f64, history: &[f64], f107a_history: &[f64], cadence_s: f64| {
+                    propagate_drag_sdtm1_dense(
+                        py,
+                        r0,
+                        v0,
+                        t1,
+                        epoch_tt,
+                        epoch_ut1,
+                        doy,
+                        sec,
+                        bc,
+                        history.to_vec(),
+                        f107a_history.to_vec(),
+                        f107,
+                        f107a,
+                        cadence_s,
+                        MU_EARTH,
+                        xp,
+                        yp,
+                        dx,
+                        dy,
+                        0.0,
+                        tol,
+                    )
+                };
             let run = |f107: f64, f107a: f64, history: &[f64]| {
-                attempt(f107, f107a, history, 10_800.0)
+                attempt(f107, f107a, history, &flux[..history.len()], 10_800.0)
                     .expect("the bridge integrates over an hour")
                     .final_state()
             };
@@ -13863,6 +13939,25 @@ def one_row(x):
                     (r, v)
                 );
             }
+            // The storm the propagator holds is the one `sdtm1_storm_response` answers for the same
+            // two lists, and that wrapper refuses lists of different lengths by name too.
+            assert_eq!(
+                sdtm1_storm_response(history.clone(), flux.clone(), 10_800.0)
+                    .unwrap()
+                    .to_bits(),
+                storm.to_bits()
+            );
+            let Err(refused) = sdtm1_storm_response(history.clone(), flux[1..].to_vec(), 10_800.0)
+            else {
+                panic!("a flux list one short accepted");
+            };
+            assert!(
+                refused.is_instance_of::<PyValueError>(py)
+                    && refused
+                        .to_string()
+                        .contains("has 120 intervals and the f107a history 119"),
+                "{refused}"
+            );
             // Each driver reaches the field: a swap of the two fluxes, or a quiet history, is another
             // orbit. A history of one value is that value's steady state, which is not the stormy one.
             let apart = |(s, _): ([f64; 3], [f64; 3])| {
@@ -13873,22 +13968,72 @@ def one_row(x):
             assert!(apart(run(f107, f107a, &[7.0])) > 1e-3);
             // And a history that cannot be one is refused before anything is integrated, by name: an
             // error from the integration instead would come from a storm state the refusal let through.
-            for (bad, cadence_s, named) in [
-                (vec![], 10_800.0, "ap_history is empty"),
-                (vec![7.0, f64::NAN, 7.0], 10_800.0, "ap_history[1] is NaN"),
-                (vec![7.0, f64::INFINITY], 10_800.0, "ap_history[1] is inf"),
-                (history.clone(), 0.0, "cadence_s is 0,"),
-                (history.clone(), -10_800.0, "cadence_s is -10800,"),
-                (history.clone(), f64::NAN, "cadence_s is NaN,"),
-                (history.clone(), f64::INFINITY, "cadence_s is inf,"),
+            for (bad, bad_flux, cadence_s, named) in [
+                (vec![], vec![], 10_800.0, "ap_history is empty"),
+                (
+                    vec![7.0, f64::NAN, 7.0],
+                    vec![150.0; 3],
+                    10_800.0,
+                    "ap_history[1] is NaN",
+                ),
+                (
+                    vec![7.0, f64::INFINITY],
+                    vec![150.0; 2],
+                    10_800.0,
+                    "ap_history[1] is inf",
+                ),
+                (
+                    vec![7.0; 3],
+                    vec![150.0; 2],
+                    10_800.0,
+                    "has 3 intervals and the f107a history 2",
+                ),
+                (
+                    vec![7.0; 3],
+                    vec![150.0, f64::NAN, 150.0],
+                    10_800.0,
+                    "f107a_history[1] is NaN,",
+                ),
+                (
+                    vec![7.0; 3],
+                    vec![150.0, 150.0, 0.0],
+                    10_800.0,
+                    "f107a_history[2] is 0,",
+                ),
+                (
+                    vec![7.0; 2],
+                    vec![-150.0, 150.0],
+                    10_800.0,
+                    "f107a_history[0] is -150,",
+                ),
+                (
+                    vec![7.0; 2],
+                    vec![150.0, f64::INFINITY],
+                    10_800.0,
+                    "f107a_history[1] is inf,",
+                ),
+                (history.clone(), flux.clone(), 0.0, "cadence_s is 0,"),
+                (
+                    history.clone(),
+                    flux.clone(),
+                    -10_800.0,
+                    "cadence_s is -10800,",
+                ),
+                (history.clone(), flux.clone(), f64::NAN, "cadence_s is NaN,"),
+                (
+                    history.clone(),
+                    flux.clone(),
+                    f64::INFINITY,
+                    "cadence_s is inf,",
+                ),
             ] {
-                let Err(refused) = attempt(f107, f107a, &bad, cadence_s) else {
-                    panic!("{bad:?} at {cadence_s} s accepted");
+                let Err(refused) = attempt(f107, f107a, &bad, &bad_flux, cadence_s) else {
+                    panic!("{bad:?} beside {bad_flux:?} at {cadence_s} s accepted");
                 };
                 assert!(
                     refused.is_instance_of::<PyValueError>(py)
                         && refused.to_string().contains(named),
-                    "{bad:?} at {cadence_s} s: {refused}"
+                    "{bad:?} beside {bad_flux:?} at {cadence_s} s: {refused}"
                 );
             }
         });
@@ -13913,7 +14058,13 @@ def one_row(x):
             bz.clone(),
         )
         .unwrap();
-        assert_eq!(gap, SDTM1_SW_FIELD.storm().response(&ap60, 3_600.0));
+        assert_eq!(
+            gap,
+            SDTM1_SW_FIELD.storm().response(
+                &storm_intervals(&ap60, &vec![f64::NAN; n]).unwrap(),
+                3_600.0
+            )
+        );
         assert_ne!(got, gap, "the solar wind reaches the drive");
         assert_eq!(
             sdtm1_solar_wind_storm_response(vec![], vec![], vec![], vec![]).unwrap(),

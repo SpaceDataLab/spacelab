@@ -194,7 +194,7 @@ fn load_arcs(stride: usize) -> Vec<Arc> {
                 .push(find(&sw, o.year, o.month, o.day).map_or(f64::NAN, |d| d.ap3h[slot]));
             let history =
                 sdtm_ap_history::<STORM_HISTORY>(&sw, o.year, o.month, o.day, o.seconds_of_day)
-                    .unwrap_or([REFERENCE_AP; STORM_HISTORY]);
+                    .map_or([REFERENCE_AP; STORM_HISTORY], |h| h.map(|i| i.ap));
             side.1.push(history);
             let f107a = find(&sw, o.year, o.month, o.day).map_or(150.0, |d| d.f107_last81);
             (f107a, history[STORM_HISTORY - 1])

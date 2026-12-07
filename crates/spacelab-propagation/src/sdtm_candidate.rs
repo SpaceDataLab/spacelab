@@ -10,9 +10,11 @@
 //! `tools/evaluate-sdtm.py export` writes and `examples/lifetime_campaign.rs` reads:
 //!
 //! - **Sub-steps** (`substeps`): the cooling's frozen step taken `k` times over each interval, the
-//!   drive held (`derivations/sdtm_no_step.mac`, `derivations/sdtm_no_cooling.mac`).
+//!   drive held (`derivations/sdtm_no_step.mac`, `derivations/sdtm_no_cooling.mac`); handed to the
+//!   cooling as [`NitricOxideCooling::substeps`].
 //! - **The nitric oxide's time by the flux** (`nitric_flux_exponent`): `τ_NO (F̄₈₁/150)^(−kn)`, held
-//!   over each interval (`derivations/sdtm_nitric_flux.mac`).
+//!   over each interval (`derivations/sdtm_nitric_flux.mac`); handed to the cooling as
+//!   [`NitricFlux::Power`].
 //! - **The flux's memory** (`flux_memory_s`): the daily F10.7 through `dG/dt = (F − G)/τ`, read on the
 //!   day before (`derivations/sdtm_flux_memory.mac`).
 //! - **Two time scales of the excess** (`excess_window_days`): `D tanh(d_f/D) + d_s`, split at the
@@ -56,9 +58,9 @@ use alloc::vec::Vec;
 
 use crate::density_calibration::DensityCorrection;
 use crate::sdtm::{
-    BOUNDARY, BOUNDARY_ALTITUDE, BOUNDARY_GRAVITY, BOUNDARY_TEMPERATURE, F107_SCALE,
-    NitricOxideCooling, REFERENCE_F107, SdtmDrivers, SdtmPoint, Thermosphere, boundary_density,
-    geopotential_height,
+    BOUNDARY, BOUNDARY_ALTITUDE, BOUNDARY_GRAVITY, BOUNDARY_TEMPERATURE, F107_SCALE, NitricFlux,
+    NitricOxideCooling, REFERENCE_F107, SdtmDrivers, SdtmPoint, StormInterval, Thermosphere,
+    boundary_density, geopotential_height,
 };
 use crate::space_weather::days_from_civil;
 
@@ -91,9 +93,11 @@ pub struct WeimerLoss {
 /// The terms a candidate adds to the frozen form. [`Self::SHIPPED`] adds none.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CandidateForm {
-    /// Frozen steps of the cooling per interval; 1 is the shipped step.
-    pub substeps: u32,
-    /// `kn` of `τ_NO (F̄₈₁/150)^(−kn)`, or `None` for the constant time.
+    /// Frozen steps of the cooling per interval, or `None` for the cooling's own
+    /// ([`NitricOxideCooling::substeps`]).
+    pub substeps: Option<u32>,
+    /// `kn` of `τ_NO (F̄₈₁/150)^(−kn)`, or `None` for the cooling's own time
+    /// ([`NitricOxideCooling::nitric_flux`]).
     pub nitric_flux_exponent: Option<f64>,
     /// `τ` of the flux's memory, s, or `None` for the day before's own flux.
     pub flux_memory: Option<f64>,
@@ -135,7 +139,7 @@ impl DailySeries {
 impl CandidateForm {
     /// The frozen form: every call is the shipped code's.
     pub const SHIPPED: Self = Self {
-        substeps: 1,
+        substeps: None,
         nitric_flux_exponent: None,
         flux_memory: None,
         two_scale: None,
@@ -170,7 +174,7 @@ impl CandidateForm {
                 && w.floor.is_finite()
                 && w.quiet.iter().all(|x| x.is_finite())
         });
-        self.substeps >= 1
+        self.substeps.is_none_or(|k| k >= 1)
             && finite(self.nitric_flux_exponent)
             && finite(self.sigma_flux_exponent)
             && self.flux_memory.is_none_or(|t| t.is_finite() && t > 0.0)
@@ -180,10 +184,10 @@ impl CandidateForm {
             && !(self.lyman_alpha && self.flux_memory.is_some())
     }
 
-    /// Whether the storm state is the shipped one's: one step, a constant time and no loss.
+    /// Whether the storm state is the field's own: its steps, its time and no loss.
     #[must_use]
     pub fn shipped_state(&self) -> bool {
-        self.substeps == 1 && self.nitric_flux_exponent.is_none() && self.weimer.is_none()
+        self.substeps.is_none() && self.nitric_flux_exponent.is_none() && self.weimer.is_none()
     }
 
     /// Whether the day before's flux is read as the shipped field reads it, with no slow part.
@@ -192,11 +196,17 @@ impl CandidateForm {
         self.flux_memory.is_none() && self.two_scale.is_none() && !self.lyman_alpha
     }
 
-    /// The nitric oxide's time at the 81-day flux `f107a`, s: `τ_NO (F̄₈₁/150)^(−kn)`.
-    fn nitric_time(&self, nitric_oxide: f64, f107a: f64) -> f64 {
-        match self.nitric_flux_exponent {
-            None => nitric_oxide,
-            Some(kn) => nitric_oxide * libm::pow(f107a / REFERENCE_F107, -kn),
+    /// `cooling` with this form's steps and nitric-oxide time in place of its own.
+    #[must_use]
+    pub fn cooling(&self, cooling: &NitricOxideCooling) -> NitricOxideCooling {
+        NitricOxideCooling {
+            nitric_flux: self
+                .nitric_flux_exponent
+                .map_or(cooling.nitric_flux, |exponent| NitricFlux::Power {
+                    exponent,
+                }),
+            substeps: self.substeps.unwrap_or(cooling.substeps),
+            ..*cooling
         }
     }
 
@@ -213,53 +223,32 @@ impl CandidateForm {
         }
     }
 
-    /// The storm state after each interval of `drive`, each value held over its interval of `cadence`
-    /// seconds, with `f107a` the 81-day flux of each interval.
+    /// The storm state after each interval of `history`, each held over its interval of `cadence`
+    /// seconds: [`Self::cooling`]'s step, with Weimer's loss where the form has it.
     ///
-    /// Each interval is `substeps` frozen steps of `cadence/substeps`, with the interval's `τ_NO` and
+    /// Each interval is the cooling's frozen steps of `cadence/k`, with the interval's `τ_NO` and
     /// `δ`: `N` takes its exact step, and `D` the exact step of `dD/dt = (H − D)/τ_h − (D + δ) N̄/(τ_h H_s)`
     /// with `N` frozen at its exact mean over the step (`derivations/sdtm_weimer_loss.mac` 8). Before
     /// the series both states are in steady state at its first value, `N = H` and
-    /// `D = (H − δ c)/(1 + c)`, `c = H/H_s` (`derivations/sdtm_weimer_loss.mac` 5).
-    ///
-    /// # Panics
-    ///
-    /// When `drive` and `f107a` differ in length.
+    /// `D = (H − δ c)/(1 + c)`, `c = H/H_s` (`derivations/sdtm_weimer_loss.mac` 5). Without the loss
+    /// it is [`NitricOxideCooling::response`]'s step, after each interval.
     #[must_use]
     pub fn storm_states(
         &self,
         cooling: &NitricOxideCooling,
-        drive: &[f64],
-        f107a: &[f64],
+        history: &[StormInterval],
         cadence: f64,
     ) -> Vec<f64> {
-        assert_eq!(drive.len(), f107a.len(), "one flux per interval");
-        let (Some(&first), Some(&first_flux)) = (drive.first(), f107a.first()) else {
-            return Vec::new();
+        let offset = |f107a: f64| self.offset(f107a);
+        let loss: Option<&dyn Fn(f64) -> f64> = if self.weimer.is_some() {
+            Some(&offset)
+        } else {
+            None
         };
-        let h = cadence / f64::from(self.substeps);
-        let c = first / cooling.saturation;
-        let mut d = (first - self.offset(first_flux) * c) / (1.0 + c);
-        let mut n = first;
-        drive
-            .iter()
-            .zip(f107a)
-            .map(|(&drive, &flux)| {
-                let tau = self.nitric_time(cooling.nitric_oxide, flux);
-                let decay = libm::exp(-h / tau);
-                let mean_weight = tau / h * (1.0 - decay);
-                let offset = self.offset(flux);
-                for _ in 0..self.substeps {
-                    let n_mean = drive + (n - drive) * mean_weight;
-                    let cool = n_mean / cooling.saturation;
-                    let rate = (1.0 + cool) / cooling.heating;
-                    let target = (drive - offset * cool) / (cooling.heating * rate);
-                    d = target + (d - target) * libm::exp(-rate * h);
-                    n = drive + (n - drive) * decay;
-                }
-                d
-            })
-            .collect()
+        let mut states = Vec::with_capacity(history.len());
+        self.cooling(cooling)
+            .for_each_state(history.iter().copied(), cadence, loss, |d| states.push(d));
+        states
     }
 
     /// The last of [`Self::storm_states`], 0 for no interval, as [`NitricOxideCooling::response`] takes
@@ -268,11 +257,10 @@ impl CandidateForm {
     pub fn storm_state(
         &self,
         cooling: &NitricOxideCooling,
-        drive: &[f64],
-        f107a: &[f64],
+        history: &[StormInterval],
         cadence: f64,
     ) -> f64 {
-        self.storm_states(cooling, drive, f107a, cadence)
+        self.storm_states(cooling, history, cadence)
             .last()
             .copied()
             .unwrap_or(0.0)
@@ -460,6 +448,15 @@ mod tests {
         *c
     }
 
+    /// Each index with the 81-day flux of its interval.
+    fn zip(ap: &[f64], flux: &[f64]) -> Vec<StormInterval> {
+        assert_eq!(ap.len(), flux.len(), "one flux per interval");
+        ap.iter()
+            .zip(flux)
+            .map(|(&ap, &f107a)| StormInterval { ap, f107a })
+            .collect()
+    }
+
     /// A storm-shaped index, a quiet stretch, a rise to `ap` 300 and the recovery, and a flux that
     /// moves with it.
     fn series(n: usize) -> (Vec<f64>, Vec<f64>) {
@@ -498,22 +495,23 @@ mod tests {
     #[test]
     fn the_shipped_form_is_the_shipped_field_bit_for_bit() {
         let (ap, flux) = series(160);
+        let history = zip(&ap, &flux);
         let cooling = shipped_cooling();
         for k in [1, 17, 80, 160] {
-            let window = &ap[..k];
+            let window = &history[..k];
             assert_eq!(
                 CandidateForm::SHIPPED
-                    .storm_state(&cooling, window, &flux[..k], 10_800.0)
+                    .storm_state(&cooling, window, 10_800.0)
                     .to_bits(),
                 FIELD.storm().response(window, 10_800.0).to_bits()
             );
         }
         // Each state of one pass is the response on the history up to its interval.
-        let states = CandidateForm::SHIPPED.storm_states(&cooling, &ap, &flux, 10_800.0);
+        let states = CandidateForm::SHIPPED.storm_states(&cooling, &history, 10_800.0);
         for (k, state) in states.iter().enumerate() {
             assert_eq!(
                 state.to_bits(),
-                FIELD.storm().response(&ap[..=k], 10_800.0).to_bits(),
+                FIELD.storm().response(&history[..=k], 10_800.0).to_bits(),
                 "{k}"
             );
         }
@@ -653,20 +651,25 @@ mod tests {
     #[test]
     fn sub_steps_are_the_frozen_step_taken_k_times() {
         let (ap, flux) = series(120);
-        let cooling = shipped_cooling();
+        let history = zip(&ap, &flux);
+        // One step of its own, so that the repeated series is stepped once per value.
+        let cooling = NitricOxideCooling {
+            substeps: 1,
+            ..shipped_cooling()
+        };
         let shipped = StormResponse::Cooling(cooling);
         for k in [2_u32, 3, 4] {
             let form = CandidateForm {
-                substeps: k,
+                substeps: Some(k),
                 ..CandidateForm::SHIPPED
             };
-            let repeated: Vec<f64> = ap
+            let repeated: Vec<StormInterval> = history
                 .iter()
                 .flat_map(|&x| core::iter::repeat_n(x, k as usize))
                 .collect();
             for end in [30, 61, 120] {
                 assert_eq!(
-                    form.storm_state(&cooling, &ap[..end], &flux[..end], 10_800.0)
+                    form.storm_state(&cooling, &history[..end], 10_800.0)
                         .to_bits(),
                     shipped
                         .response(&repeated[..end * k as usize], 10_800.0 / f64::from(k))
@@ -677,14 +680,46 @@ mod tests {
         }
         let at = |k: u32| {
             CandidateForm {
-                substeps: k,
+                substeps: Some(k),
                 ..CandidateForm::SHIPPED
             }
-            .storm_state(&cooling, &ap[..62], &flux[..62], 10_800.0)
+            .storm_state(&cooling, &history[..62], 10_800.0)
         };
         let fine = at(256);
         let ratio = (at(1) - fine) / (at(2) - fine);
         assert!((3.0..5.0).contains(&ratio), "{ratio}");
+    }
+
+    /// The form's steps and time are the cooling's, not a second copy of its arithmetic: a form that
+    /// names them runs [`NitricOxideCooling::response`] with them, to the bit, and a form that does
+    /// not keeps the cooling's own, whatever they are.
+    #[test]
+    fn the_form_hands_its_steps_and_time_to_the_cooling() {
+        let (ap, flux) = series(120);
+        let history = zip(&ap, &flux);
+        let cooling = shipped_cooling();
+        let form = CandidateForm {
+            substeps: Some(2),
+            nitric_flux_exponent: Some(1.193_3),
+            ..CandidateForm::SHIPPED
+        };
+        let handed = NitricOxideCooling {
+            nitric_flux: NitricFlux::Power { exponent: 1.193_3 },
+            substeps: 2,
+            ..cooling
+        };
+        assert_eq!(form.cooling(&cooling), handed);
+        assert_eq!(
+            form.storm_state(&cooling, &history, 10_800.0).to_bits(),
+            handed.response(&history, 10_800.0).to_bits()
+        );
+        assert_eq!(CandidateForm::SHIPPED.cooling(&handed), handed);
+        assert_eq!(
+            CandidateForm::SHIPPED
+                .storm_state(&handed, &history, 10_800.0)
+                .to_bits(),
+            handed.response(&history, 10_800.0).to_bits()
+        );
     }
 
     /// `sdtm_nitric_flux.mac` 1, 4 and 5: `kn` = 0 and a flux of 150 are the constant time, the time
@@ -692,32 +727,35 @@ mod tests {
     #[test]
     fn the_nitric_oxide_time_by_the_flux_is_its_derivation() {
         let (ap, flux) = series(100);
-        let cooling = shipped_cooling();
+        // The constant time is the identity's other side, whatever the shipped field's own.
+        let cooling = NitricOxideCooling {
+            nitric_flux: NitricFlux::Constant,
+            ..shipped_cooling()
+        };
         let kn = 1.193_3;
         let with = |kn| CandidateForm {
             nitric_flux_exponent: Some(kn),
             ..CandidateForm::SHIPPED
         };
-        let shipped = CandidateForm::SHIPPED.storm_state(&cooling, &ap, &flux, 10_800.0);
+        let history = zip(&ap, &flux);
+        let shipped = CandidateForm::SHIPPED.storm_state(&cooling, &history, 10_800.0);
+        assert_eq!(with(0.0).storm_state(&cooling, &history, 10_800.0), shipped);
         assert_eq!(
-            with(0.0).storm_state(&cooling, &ap, &flux, 10_800.0),
-            shipped
-        );
-        assert_eq!(
-            with(kn).storm_state(&cooling, &ap, &[150.0; 100], 10_800.0),
+            with(kn).storm_state(&cooling, &zip(&ap, &[150.0; 100]), 10_800.0),
             shipped
         );
         let held = NitricOxideCooling {
             nitric_oxide: cooling.nitric_oxide * libm::pow(80.0 / 150.0, -kn),
             ..cooling
         };
+        let at_80 = zip(&ap, &[80.0; 100]);
         assert_eq!(
-            with(kn).storm_state(&cooling, &ap, &[80.0; 100], 10_800.0),
-            CandidateForm::SHIPPED.storm_state(&held, &ap, &[80.0; 100], 10_800.0)
+            with(kn).storm_state(&cooling, &at_80, 10_800.0),
+            CandidateForm::SHIPPED.storm_state(&held, &at_80, 10_800.0)
         );
-        let moved = with(kn).storm_state(&cooling, &ap, &flux, 10_800.0);
+        let moved = with(kn).storm_state(&cooling, &history, 10_800.0);
         assert!((moved / shipped - 1.0).abs() > 1.0e-3, "{moved} {shipped}");
-        let steady = with(kn).storm_state(&cooling, &[120.0; 50], &flux[..50], 10_800.0);
+        let steady = with(kn).storm_state(&cooling, &zip(&[120.0; 50], &flux[..50]), 10_800.0);
         let want = 120.0 / (1.0 + 120.0 / cooling.saturation);
         assert!((steady / want - 1.0).abs() < 1.0e-14, "{steady} {want}");
     }
@@ -742,10 +780,10 @@ mod tests {
         // At 150 sfu `f` is 0 and `T_g = T₀ + e^{c₀}`: `ln 620 → 620`, a rounding off exactly 1000 K.
         let quiet = BOUNDARY_TEMPERATURE + libm::exp(libm::log(620.0));
         let (ap, _) = series(90);
-        let flat = [150.0; 90];
+        let flat = zip(&ap, &[150.0; 90]);
         assert_eq!(
-            weimer(quiet).storm_state(&cooling, &ap, &flat, 10_800.0),
-            CandidateForm::SHIPPED.storm_state(&cooling, &ap, &flat, 10_800.0)
+            weimer(quiet).storm_state(&cooling, &flat, 10_800.0),
+            CandidateForm::SHIPPED.storm_state(&cooling, &flat, 10_800.0)
         );
         // `δ` = ±5 in index units, below the shipped `H_s` of about 25, so the storm's state is positive.
         let (warm, cool) = (quiet - 5.0 * 0.692, quiet + 5.0 * 0.692);
@@ -753,13 +791,15 @@ mod tests {
         let h = 150.0;
         let want = h * (cooling.saturation - delta) / (cooling.saturation + h);
         // The series starts in that steady state (`sdtm_weimer_loss.mac` 5), so every interval holds it.
-        for steady in weimer(warm).storm_states(&cooling, &[h; 400], &[150.0; 400], 10_800.0) {
+        for steady in weimer(warm).storm_states(&cooling, &zip(&[h; 400], &[150.0; 400]), 10_800.0)
+        {
             assert!((steady / want - 1.0).abs() < 1.0e-12, "{steady} {want}");
         }
         assert!(want > 0.0);
         let mut storm = alloc::vec![h; 40];
         storm.extend([0.0; 4]);
-        let after = |floor| weimer(floor).storm_state(&cooling, &storm, &[150.0; 44], 10_800.0);
+        let storm = zip(&storm, &[150.0; 44]);
+        let after = |floor| weimer(floor).storm_state(&cooling, &storm, 10_800.0);
         assert!(after(warm) < 0.0, "{}", after(warm));
         assert!(after(cool) > 0.0, "{}", after(cool));
     }
@@ -898,7 +938,7 @@ mod tests {
     #[test]
     fn a_form_that_is_no_form_is_refused() {
         let ok = CandidateForm {
-            substeps: 2,
+            substeps: Some(2),
             nitric_flux_exponent: Some(1.19),
             flux_memory: Some(2.2e4),
             two_scale: Some(TwoScaleExcess {
@@ -921,7 +961,10 @@ mod tests {
         let ok = ok_lyman;
         assert!(ok.usable::<9>() && CandidateForm::SHIPPED.usable::<1>());
         for bad in [
-            CandidateForm { substeps: 0, ..ok },
+            CandidateForm {
+                substeps: Some(0),
+                ..ok
+            },
             CandidateForm {
                 nitric_flux_exponent: Some(f64::NAN),
                 ..ok

@@ -272,6 +272,61 @@ impl StormKernel {
     }
 }
 
+/// One interval of a storm state's input: the index held over it, and the 81-day mean flux of the
+/// UT day it falls in.
+///
+/// The flux is [`SdtmDrivers::f107a`]'s, the trailing mean, so the eight 3-hourly intervals of a day
+/// share one value, as the generator's grid holds them. Only a cooling whose nitric-oxide time moves
+/// with the flux ([`NitricFlux::Power`]) reads it; [`StormKernel`] and a [`NitricFlux::Constant`]
+/// cooling do not, and a `NaN` there changes nothing.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct StormInterval {
+    /// The index over the interval: `ap`, or for the solar-wind field its hourly drive.
+    pub ap: f64,
+    /// 81-day trailing mean F10.7 of the interval's day, as [`SdtmDrivers::f107a`].
+    pub f107a: f64,
+}
+
+/// How the nitric-oxide time of [`NitricOxideCooling`] moves with the 81-day mean flux.
+///
+/// Wang, Mlynczak, Emmert et al. (2026) find nitric oxide relaxing three to four times faster at
+/// solar maximum than at minimum. As a power of the flux the time is `τ_NO·(F̄₈₁/150)^(−kn)`, so `kn`
+/// is minus the time's elasticity to the flux, and a ratio of 7/2 between 70 and 200 sfu is
+/// `kn = ln 3.5/ln(200/70)`. The flux changes by the day, so each interval holds its own day's time.
+/// Derived in `derivations/sdtm_nitric_flux.mac`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum NitricFlux {
+    /// `τ_NO` at every flux.
+    Constant,
+    /// `τ_NO·(F̄₈₁/150)^(−kn)`, with `exponent` the fitted `kn`.
+    Power {
+        /// `kn`.
+        exponent: f64,
+    },
+}
+
+impl NitricFlux {
+    /// The factor on `τ_NO` at the 81-day mean flux `f107a`: 1, or `(F̄₈₁/150)^(−kn)`.
+    ///
+    /// `NaN` for a `NaN` flux, except at `kn = 0`, where the time does not read the flux: a missing
+    /// flux is a missing storm state, not one computed at a flux nobody measured.
+    #[must_use]
+    pub fn factor(&self, f107a: f64) -> f64 {
+        match *self {
+            Self::Constant => 1.0,
+            Self::Power { exponent } => libm::pow(f107a / REFERENCE_F107, -exponent),
+        }
+    }
+
+    /// Whether this is a form: an exponent that is finite.
+    fn usable(&self) -> bool {
+        match *self {
+            Self::Constant => true,
+            Self::Power { exponent } => exponent.is_finite(),
+        }
+    }
+}
+
 /// Heating with nitric-oxide cooling, after Weimer et al. (2015, 2020, 2023), in the storm index's
 /// own units:
 ///
@@ -282,17 +337,22 @@ impl StormKernel {
 /// kernel carries either but not both (`docs/verification.md` §10.23): the nitric oxide a storm
 /// produces builds up over a day and then cools the thermosphere it heated, which lowers the later
 /// peaks of a long storm and shortens its recovery. Without cooling (`H_s → ∞`) it is the unit-gain
-/// first-order filter; in steady state `D = H/(1 + H/H_s)`.
+/// first-order filter; in steady state `D = H/(1 + H/H_s)`, whatever `τ_NO`.
 ///
-/// All three constants are fitted. Derived in `derivations/sdtm_no_cooling.mac`.
+/// The three constants are fitted, and a field may fit `τ_NO`'s dependence on the flux too
+/// ([`NitricFlux`]). Derived in `derivations/sdtm_no_cooling.mac`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct NitricOxideCooling {
     /// Heating time constant `τ_h`, seconds.
     pub heating: f64,
-    /// Nitric-oxide time constant `τ_NO`, seconds.
+    /// Nitric-oxide time constant `τ_NO`, seconds, at an 81-day mean flux of 150.
     pub nitric_oxide: f64,
     /// Saturation level `H_s`, in index units: the index at which cooling halves the response.
     pub saturation: f64,
+    /// How `τ_NO` moves with each interval's 81-day mean flux.
+    pub nitric_flux: NitricFlux,
+    /// Frozen steps per interval, `k ≥ 1`: each interval is `k` steps of `cadence/k`.
+    pub substeps: u32,
 }
 
 impl NitricOxideCooling {
@@ -306,36 +366,90 @@ impl NitricOxideCooling {
     /// every `cadence` seconds, each held over its interval, `history.last()` the interval ending at
     /// the evaluation epoch.
     ///
-    /// `N` takes its exact step. `D`'s rate depends on `N`, and the exact step of that system is not
-    /// elementary, so `D` takes the exact step of the system with `N` frozen at its exact mean over
-    /// the interval: the local error starts at `h³`. At a 3 h cadence and the shipped constants it
-    /// runs high on a storm's rise: against a fine Runge–Kutta solution, a day of storm overstates
-    /// the peak by 0.29 % at `ap` 80, 1.28 % at 300 and 1.81 % at 400
-    /// (`derivations/sdtm_no_cooling.mac` §9). Before the series starts both states are
-    /// taken to be in steady state at its first value, which leaves no transient at the start of a
-    /// fetched file that began quiet.
+    /// Each interval is [`Self::substeps`] steps of `h = cadence/k`, the index and `τ_NO` at the
+    /// interval's flux ([`NitricFlux::factor`]) held over all of them. `N` takes its exact step. `D`'s
+    /// rate depends on `N`, and the exact step of that system is not elementary, so `D` takes the
+    /// exact step of the system with `N` frozen at its exact mean over the step: the local error
+    /// starts at `h³`. At one 3 h step and the constant `τ_NO` of the first shipped field it runs high
+    /// on a storm's rise: against a fine Runge–Kutta solution, a day of storm overstates the peak by
+    /// 0.29 % at `ap` 80, 1.28 % at 300 and 1.81 % at 400 (`derivations/sdtm_no_cooling.mac` §9), and
+    /// the error falls as `1/k²` with the sub-steps (`derivations/sdtm_no_step.mac`). Before the
+    /// series starts both states are taken to be in steady state at its first value, which does not
+    /// depend on `τ_NO` and leaves no transient at the start of a fetched file that began quiet.
     #[must_use]
-    pub fn response(&self, history: &[f64], cadence: f64) -> f64 {
+    pub fn response(&self, history: &[StormInterval], cadence: f64) -> f64 {
         self.run(history.iter().copied(), cadence)
     }
 
     /// [`Self::response`] over any series, so a drive computed hour by hour needs no buffer.
-    fn run(&self, history: impl IntoIterator<Item = f64>, cadence: f64) -> f64 {
+    fn run(&self, history: impl IntoIterator<Item = StormInterval>, cadence: f64) -> f64 {
+        let mut last = 0.0;
+        self.for_each_state(history, cadence, None, |d| last = d);
+        last
+    }
+
+    /// The step of [`Self::response`], handing `each` the state after every interval.
+    ///
+    /// `loss`, where given, is an offset `δ` at an interval's 81-day flux, held over the interval,
+    /// and the cooling then acts on `D + δ`: `dD/dt = (H − D)/τ_h − (D + δ)·N/(τ_h·H_s)`, started in
+    /// that system's steady state `(H − δc)/(1 + c)`, `c = H/H_s`. That is Weimer's loss of
+    /// Ф23.AA's batch (`crate::sdtm_candidate`, `derivations/sdtm_weimer_loss.mac` 5 and 8), which no
+    /// shipped field has; without it the arithmetic is the shipped step's, operation for operation.
+    pub(crate) fn for_each_state(
+        &self,
+        history: impl IntoIterator<Item = StormInterval>,
+        cadence: f64,
+        loss: Option<&dyn Fn(f64) -> f64>,
+        mut each: impl FnMut(f64),
+    ) {
         let mut history = history.into_iter().peekable();
         let Some(&first) = history.peek() else {
-            return 0.0;
+            return;
         };
-        let decay = libm::exp(-cadence / self.nitric_oxide);
-        let mean_weight = self.nitric_oxide / cadence * (1.0 - decay);
-        let (mut d, mut n) = (self.steady_state(first), first);
-        for drive in history {
-            let n_mean = drive + (n - drive) * mean_weight;
-            let rate = (1.0 + n_mean / self.saturation) / self.heating;
-            let target = drive / (self.heating * rate);
-            d = target + (d - target) * libm::exp(-rate * cadence);
-            n = drive + (n - drive) * decay;
+        let h = cadence / f64::from(self.substeps);
+        let weights = |tau: f64| {
+            let decay = libm::exp(-h / tau);
+            (decay, tau / h * (1.0 - decay))
+        };
+        let constant = match self.nitric_flux {
+            NitricFlux::Constant => Some(weights(self.nitric_oxide)),
+            NitricFlux::Power { .. } => None,
+        };
+        let mut d = match loss {
+            None => self.steady_state(first.ap),
+            Some(offset) => {
+                let c = first.ap / self.saturation;
+                (first.ap - offset(first.f107a) * c) / (1.0 + c)
+            }
+        };
+        let mut n = first.ap;
+        for StormInterval { ap: drive, f107a } in history {
+            let (decay, mean_weight) = constant
+                .unwrap_or_else(|| weights(self.nitric_oxide * self.nitric_flux.factor(f107a)));
+            let offset = loss.map(|offset| offset(f107a));
+            for _ in 0..self.substeps {
+                let n_mean = drive + (n - drive) * mean_weight;
+                let cool = n_mean / self.saturation;
+                let rate = (1.0 + cool) / self.heating;
+                let target = match offset {
+                    None => drive,
+                    Some(offset) => drive - offset * cool,
+                } / (self.heating * rate);
+                d = target + (d - target) * libm::exp(-rate * h);
+                n = drive + (n - drive) * decay;
+            }
+            each(d);
         }
-        d
+    }
+
+    /// Whether the constants describe a response: finite and positive, at least one step, and a
+    /// flux dependence that is a form.
+    fn usable(&self) -> bool {
+        [self.heating, self.nitric_oxide, self.saturation]
+            .iter()
+            .all(|x| x.is_finite() && *x > 0.0)
+            && self.substeps >= 1
+            && self.nitric_flux.usable()
     }
 }
 
@@ -349,23 +463,24 @@ pub enum StormResponse {
 }
 
 impl StormResponse {
-    /// The storm driver at the end of `history` — [`StormKernel::response`] or
+    /// The storm driver at the end of `history` — [`StormKernel::response`] over the indices, or
     /// [`NitricOxideCooling::response`], which share their conventions.
     #[must_use]
-    pub fn response(&self, history: &[f64], cadence: f64) -> f64 {
+    pub fn response(&self, history: &[StormInterval], cadence: f64) -> f64 {
         self.run(history.iter().copied(), cadence)
     }
 
     /// [`Self::response`] over any series.
-    fn run(&self, history: impl IntoIterator<Item = f64>, cadence: f64) -> f64 {
+    fn run(&self, history: impl IntoIterator<Item = StormInterval>, cadence: f64) -> f64 {
         match self {
-            Self::Kernel(k) => k.run(history, cadence),
+            Self::Kernel(k) => k.run(history.into_iter().map(|i| i.ap), cadence),
             Self::Cooling(c) => c.run(history, cadence),
         }
     }
 
     /// Whether the constants describe a response: a kernel's positive and separated by more than
-    /// [`KERNEL_SEPARATION`] (it divides by their difference), the cooling's finite and positive.
+    /// [`KERNEL_SEPARATION`] (it divides by their difference), the cooling's finite and positive,
+    /// with at least one step and a finite flux exponent.
     fn usable(&self) -> bool {
         match self {
             Self::Kernel(k) => {
@@ -373,9 +488,7 @@ impl StormResponse {
                     && k.recovery > 0.0
                     && (k.recovery - k.onset).abs() > KERNEL_SEPARATION * k.recovery
             }
-            Self::Cooling(c) => [c.heating, c.nitric_oxide, c.saturation]
-                .iter()
-                .all(|x| x.is_finite() && *x > 0.0),
+            Self::Cooling(c) => c.usable(),
         }
     }
 }
@@ -637,7 +750,8 @@ pub use atmosphere::SdtmAtmosphere;
 pub use solar_wind::{CouplingMap, HOURLY_CADENCE, SolarWind, SolarWindDrive, StormHour};
 
 pub use uncertainty::{
-    DensityUncertainty, FLUX_EDGES, NORMAL_90, NORMAL_95, NORMAL_99, REGIMES, STORM_EDGES,
+    CONTINUOUS_TERMS, ContinuousUncertainty, DensityUncertainty, FLUX_EDGES, NORMAL_90, NORMAL_95,
+    NORMAL_99, REGIMES, STORM_EDGES,
 };
 
 /// A fitted SDTM field: the exospheric-temperature coefficients, the profile shape parameter and the
@@ -1482,7 +1596,17 @@ mod tests {
             heating: 6.0 * 3600.0,
             nitric_oxide: 20.0 * 3600.0,
             saturation: 300.0,
+            nitric_flux: NitricFlux::Constant,
+            substeps: 1,
         }
+    }
+
+    /// `history`, every interval at the 81-day flux `f107a`.
+    fn held(history: &[f64], f107a: f64) -> Vec<StormInterval> {
+        history
+            .iter()
+            .map(|&ap| StormInterval { ap, f107a })
+            .collect()
     }
 
     /// The step is the one Maxima proved: from rest, `H` = 0, 80, 200, 50 at a 3 h hold reach the
@@ -1502,7 +1626,7 @@ mod tests {
             73.433_019_279_766_652_034_989_509_123_7,
         ];
         for (n, d) in want.iter().enumerate() {
-            let got = cooling().response(&history[..=n], 3.0 * 3600.0);
+            let got = cooling().response(&held(&history[..=n], f64::NAN), 3.0 * 3600.0);
             assert!(
                 (got - d).abs() <= 1e-13 * d.max(1.0),
                 "after {} steps: {got} against the CAS's {d}",
@@ -1520,7 +1644,7 @@ mod tests {
         let want = 50.0 / (1.0 + 50.0 / 300.0);
         assert!((c.steady_state(50.0) - want).abs() < 1e-14 * want);
         for len in [1, 2, 40] {
-            let got = c.response(&vec![50.0; len], cadence);
+            let got = c.response(&held(&vec![50.0; len], f64::NAN), cadence);
             assert!(
                 (got - want).abs() < 1e-12 * want,
                 "{len} steps at 50: {got}"
@@ -1530,8 +1654,9 @@ mod tests {
             saturation: f64::MAX,
             ..c
         };
-        let mut history = vec![0.0; 9];
-        history[1..].fill(100.0);
+        let mut ap = vec![0.0; 9];
+        ap[1..].fill(100.0);
+        let history = held(&ap, f64::NAN);
         let filter = 100.0 * (1.0 - libm::exp(-8.0 * cadence / c.heating));
         let got = none.response(&history, cadence);
         assert!(
@@ -1546,11 +1671,12 @@ mod tests {
     /// The enum is the two responses and nothing more.
     #[test]
     fn the_storm_response_is_the_variant_it_holds() {
-        let history = [4.0, 30.0, 90.0, 120.0, 40.0, 9.0];
+        let ap = [4.0, 30.0, 90.0, 120.0, 40.0, 9.0];
+        let history = held(&ap, f64::NAN);
         let cadence = 3.0 * 3600.0;
         assert_eq!(
             StormResponse::Kernel(kernel()).response(&history, cadence),
-            kernel().response(&history, cadence)
+            kernel().response(&ap, cadence)
         );
         assert_eq!(
             StormResponse::Cooling(cooling()).response(&history, cadence),
@@ -1586,6 +1712,201 @@ mod tests {
                 },
             ] {
                 assert!(build(c).is_none(), "{c:?} accepted");
+            }
+        }
+        // No step is no state, and an exponent that is not finite is no time; zero and a negative
+        // `kn` are forms.
+        let substeps = NitricOxideCooling {
+            substeps: 0,
+            ..cooling()
+        };
+        assert!(build(substeps).is_none(), "{substeps:?} accepted");
+        for exponent in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let c = NitricOxideCooling {
+                nitric_flux: NitricFlux::Power { exponent },
+                ..cooling()
+            };
+            assert!(build(c).is_none(), "{c:?} accepted");
+        }
+        for exponent in [0.0, -1.2, 1.193_3] {
+            let c = NitricOxideCooling {
+                nitric_flux: NitricFlux::Power { exponent },
+                substeps: 64,
+                ..cooling()
+            };
+            assert!(build(c).is_some(), "{c:?} refused");
+        }
+    }
+
+    /// A storm-shaped index, a quiet stretch, a rise to `ap` 300 and the recovery, and an 81-day flux
+    /// that climbs from 70 to 210 a day at a time, each day's eight intervals alike.
+    fn storm(n: u32) -> Vec<StormInterval> {
+        (0..n)
+            .map(|i| {
+                let x = f64::from(i);
+                let z = (x - 60.0) / 6.0;
+                StormInterval {
+                    ap: 5.0 + 290.0 * libm::exp(-z * z) + 3.0 * libm::sin(x / 7.0),
+                    f107a: 70.0 + 140.0 * f64::from(i / 8) / f64::from(n / 8),
+                }
+            })
+            .collect()
+    }
+
+    /// The cooling at Wang's `kn` (`derivations/sdtm_nitric_flux.mac` 5) and `k` steps.
+    fn wang(substeps: u32) -> NitricOxideCooling {
+        NitricOxideCooling {
+            nitric_flux: NitricFlux::Power {
+                exponent: libm::log(3.5) / libm::log(200.0 / 70.0),
+            },
+            substeps,
+            ..cooling()
+        }
+    }
+
+    /// `sdtm_nitric_flux.mac` 1, 3, 4 and 5: `kn` = 0 and a flux of 150 are the constant time, to the
+    /// bit; a held flux is the constant step at `τ_NO (F/150)^(−kn)`, to the bit; the times at 70 and
+    /// 200 sfu stand in the ratio `kn` was chosen for; and a held index stays in the steady state
+    /// `H/(1 + H/H_s)`, which no `τ_NO` moves.
+    #[test]
+    fn the_nitric_oxide_time_by_the_flux_is_its_derivation() {
+        let cadence = 3.0 * 3600.0;
+        let history = storm(160);
+        let ap: Vec<f64> = history.iter().map(|i| i.ap).collect();
+        for k in [1, 2, 3] {
+            let constant = NitricOxideCooling {
+                substeps: k,
+                ..cooling()
+            };
+            let want = constant.response(&history, cadence);
+            let zero = NitricOxideCooling {
+                nitric_flux: NitricFlux::Power { exponent: 0.0 },
+                ..constant
+            };
+            assert_eq!(zero.response(&history, cadence).to_bits(), want.to_bits());
+            let at_reference = wang(k).response(&held(&ap, REFERENCE_F107), cadence);
+            assert_eq!(at_reference.to_bits(), want.to_bits(), "{k}");
+            let moved = wang(k).response(&history, cadence);
+            assert!((moved / want - 1.0).abs() > 1.0e-3, "{moved} {want}");
+            for f107a in [70.0, 95.5, 231.9] {
+                let time = NitricOxideCooling {
+                    nitric_oxide: constant.nitric_oxide * wang(k).nitric_flux.factor(f107a),
+                    ..constant
+                };
+                assert_eq!(
+                    wang(k).response(&held(&ap, f107a), cadence).to_bits(),
+                    time.response(&history, cadence).to_bits(),
+                    "{k} {f107a}"
+                );
+            }
+        }
+        let power = wang(1).nitric_flux;
+        let ratio = power.factor(70.0) / power.factor(200.0);
+        assert!((ratio / 3.5 - 1.0).abs() < 4.0 * f64::EPSILON, "{ratio}");
+        assert_eq!(power.factor(REFERENCE_F107), 1.0);
+        let level: Vec<StormInterval> = history
+            .iter()
+            .map(|i| StormInterval { ap: 120.0, ..*i })
+            .collect();
+        let steady = cooling().steady_state(120.0);
+        for n in [1, 40, 160] {
+            let got = wang(2).response(&level[..n], cadence);
+            assert!((got / steady - 1.0).abs() < 1.0e-14, "{n}: {got} {steady}");
+        }
+    }
+
+    /// `k` sub-steps are the frozen step taken `k` times with the index and the flux held: the one
+    /// step over the series with each interval repeated `k` times at `h/k`, to the bit. And the
+    /// error of the peak falls about four times from one step to two (`derivations/sdtm_no_step.mac`).
+    #[test]
+    fn sub_steps_are_the_frozen_step_taken_k_times() {
+        let history = storm(120);
+        let cadence = 3.0 * 3600.0;
+        for one in [cooling(), wang(1)] {
+            for k in [2_u32, 3, 4] {
+                let stepped = NitricOxideCooling { substeps: k, ..one };
+                let repeated: Vec<StormInterval> = history
+                    .iter()
+                    .flat_map(|&i| core::iter::repeat_n(i, k as usize))
+                    .collect();
+                for end in [1, 30, 61, 120] {
+                    assert_eq!(
+                        stepped.response(&history[..end], cadence).to_bits(),
+                        one.response(&repeated[..end * k as usize], cadence / f64::from(k))
+                            .to_bits(),
+                        "{one:?} {k} {end}"
+                    );
+                }
+            }
+        }
+        let at = |k: u32| wang(k).response(&history[..62], cadence);
+        let fine = at(256);
+        let ratio = (at(1) - fine) / (at(2) - fine);
+        assert!((3.0..5.0).contains(&ratio), "{ratio}");
+    }
+
+    /// A flux that was not measured is a state that cannot be computed under a flux-dependent time,
+    /// so it is `NaN`, at any interval, never a number; the constant time does not read it.
+    #[test]
+    fn a_missing_flux_is_a_missing_state_only_where_the_time_reads_it() {
+        let history = storm(80);
+        let cadence = 3.0 * 3600.0;
+        for at in [0, 41, 79] {
+            let mut lost = history.clone();
+            lost[at].f107a = f64::NAN;
+            assert!(wang(2).response(&lost, cadence).is_nan(), "{at}");
+            assert_eq!(
+                cooling().response(&lost, cadence).to_bits(),
+                cooling().response(&history, cadence).to_bits()
+            );
+        }
+    }
+
+    /// The step before the flux and the sub-steps, as release 0.3 shipped it, kept here as the
+    /// reference the constant time at one step must reproduce.
+    fn released_step(c: &NitricOxideCooling, history: &[f64], cadence: f64) -> f64 {
+        let Some(&first) = history.first() else {
+            return 0.0;
+        };
+        let decay = libm::exp(-cadence / c.nitric_oxide);
+        let mean_weight = c.nitric_oxide / cadence * (1.0 - decay);
+        let (mut d, mut n) = (c.steady_state(first), first);
+        for &drive in history {
+            let n_mean = drive + (n - drive) * mean_weight;
+            let rate = (1.0 + n_mean / c.saturation) / c.heating;
+            let target = drive / (c.heating * rate);
+            d = target + (d - target) * libm::exp(-rate * cadence);
+            n = drive + (n - drive) * decay;
+        }
+        d
+    }
+
+    mod released {
+        use super::*;
+        use proptest::prelude::*;
+
+        proptest! {
+            #![proptest_config(ProptestConfig::with_cases(1024))]
+
+            /// The constant time at one step is release 0.3's step to the bit, on any history, any
+            /// constants and any cadence, and the flux, measured or not, is not read.
+            #[test]
+            fn the_constant_time_at_one_step_is_the_released_step_bit_for_bit(
+                ap in proptest::collection::vec(0.0..1_000.0_f64, 0..200),
+                f107a in prop_oneof![Just(f64::NAN), 60.0..300.0_f64],
+                heating in 600.0..2.0e5_f64,
+                nitric_oxide in 600.0..5.0e5_f64,
+                saturation in 1.0..1_000.0_f64,
+                cadence in 60.0..86_400.0_f64,
+            ) {
+                let c = NitricOxideCooling {
+                    heating,
+                    nitric_oxide,
+                    saturation,
+                    ..cooling()
+                };
+                let got = c.response(&held(&ap, f107a), cadence);
+                prop_assert_eq!(got.to_bits(), released_step(&c, &ap, cadence).to_bits());
             }
         }
     }

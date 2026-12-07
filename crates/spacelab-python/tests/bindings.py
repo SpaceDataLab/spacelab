@@ -253,16 +253,24 @@ def test_sdtm1_is_a_profile_a_temperature_a_kernel_and_an_interval():
 
     # The storm state cools: a constant index history sits on the steady state H/(1 + H/H_s) from
     # the first step, below the index itself and the same at any cadence. A rising tail moves it up
-    # without reaching the peak.
-    quiet = sl.sdtm1_storm_response([5.0] * 16)
+    # without reaching the peak. Each interval's 81-day mean flux runs beside its `ap`, and a flux
+    # list of another length is refused rather than cut to the shorter.
+    flux = [150.0] * 16
+    quiet = sl.sdtm1_storm_response([5.0] * 16, flux)
     assert 0.0 < quiet < 5.0, quiet
     assert (
-        abs(sl.sdtm1_storm_response([5.0] * 16, cadence_s=3600.0) - quiet)
+        abs(sl.sdtm1_storm_response([5.0] * 16, flux, cadence_s=3600.0) - quiet)
         < 1e-12 * quiet
     )
-    assert sl.sdtm1_storm_response([]) == 0.0
-    surge = sl.sdtm1_storm_response([5.0] * 12 + [300.0] * 4)
+    assert sl.sdtm1_storm_response([], []) == 0.0
+    surge = sl.sdtm1_storm_response([5.0] * 12 + [300.0] * 4, flux)
     assert quiet < surge < 300.0, surge
+    try:
+        sl.sdtm1_storm_response([5.0] * 16, flux[:15])
+    except ValueError as refused:
+        assert "has 16 intervals and the f107a history 15" in str(refused), refused
+    else:
+        raise AssertionError("a flux list one short was accepted")
 
     # The interval is multiplicative about the density, so z = 0 collapses it and the geometric mean
     # of the two ends is the density itself.
@@ -501,28 +509,31 @@ def test_sdtm1_drag_removes_orbital_energy_inside_its_envelope():
     span = 6.0 * 3600.0
     start = specific_energy((r0, v0))
     quiet = [5.0] * 120
-    drag = sl.propagate_drag_sdtm1_dense(r0, v0, span, 0, 0, 80, 43200.0, 0.02, quiet)
+    flux = [150.0] * 120
+    drag = sl.propagate_drag_sdtm1_dense(r0, v0, span, 0, 0, 80, 43200.0, 0.02, quiet, flux)
     loss = specific_energy(drag.final_state()) - start
     assert -1e5 < loss < -1.0, loss
 
     # A larger ballistic coefficient loses more, and so does a storm, which heats the thermosphere.
-    heavier = sl.propagate_drag_sdtm1_dense(r0, v0, span, 0, 0, 80, 43200.0, 0.2, quiet)
+    heavier = sl.propagate_drag_sdtm1_dense(r0, v0, span, 0, 0, 80, 43200.0, 0.2, quiet, flux)
     assert specific_energy(heavier.final_state()) < specific_energy(drag.final_state())
     stormy = sl.propagate_drag_sdtm1_dense(
-        r0, v0, span, 0, 0, 80, 43200.0, 0.02, [5.0] * 100 + [150.0] * 20
+        r0, v0, span, 0, 0, 80, 43200.0, 0.02, [5.0] * 100 + [150.0] * 20, flux
     )
     assert specific_energy(stormy.final_state()) < specific_energy(drag.final_state())
 
     # The history is the storm state's input, so one that cannot be a history is refused, by name:
     # an error from the integration instead would come from a state the refusal let through.
-    for bad, cadence_s, named in (
-        ([], 10800.0, "ap_history is empty"),
-        ([5.0, math.nan], 10800.0, "ap_history[1] is NaN"),
-        (quiet, 0.0, "cadence_s is 0,"),
+    for bad, bad_flux, cadence_s, named in (
+        ([], [], 10800.0, "ap_history is empty"),
+        ([5.0, math.nan], [150.0] * 2, 10800.0, "ap_history[1] is NaN"),
+        ([5.0] * 3, [150.0] * 2, 10800.0, "has 3 intervals and the f107a history 2"),
+        ([5.0] * 2, [150.0, 0.0], 10800.0, "f107a_history[1] is 0,"),
+        (quiet, flux, 0.0, "cadence_s is 0,"),
     ):
         try:
             sl.propagate_drag_sdtm1_dense(
-                r0, v0, span, 0, 0, 80, 43200.0, 0.02, bad, cadence_s=cadence_s
+                r0, v0, span, 0, 0, 80, 43200.0, 0.02, bad, bad_flux, cadence_s=cadence_s
             )
         except ValueError as refused:
             assert named in str(refused), f"{bad[:3]} at {cadence_s} s: {refused}"
@@ -3032,7 +3043,7 @@ def test_the_itrf_propagators_refuse_an_arc_rather_than_panic():
             sl.propagate_drag_nrlmsise00_dense(r0, v0, t1, tt, ut1, 80, 43200.0, 0.02, dy_rad=x)
         ),
         "propagate_drag_sdtm1_dense": lambda t1, tt, ut1, x: sl.propagate_drag_sdtm1_dense(
-            r0, v0, t1, tt, ut1, 80, 43200.0, 0.02, [5.0] * 8, xp_rad=x
+            r0, v0, t1, tt, ut1, 80, 43200.0, 0.02, [5.0] * 8, [150.0] * 8, xp_rad=x
         ),
         "propagate_drag_sdtm1_solar_wind_dense": lambda t1, tt, ut1, x: (
             sl.propagate_drag_sdtm1_solar_wind_dense(

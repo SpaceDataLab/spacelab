@@ -27,8 +27,9 @@ use std::collections::HashMap;
 use std::io::{BufRead, BufWriter, Write};
 
 use spacelab_propagation::sdtm::{
-    CouplingMap, DRIVERS, FluxExcess, NitricOxideCooling, SdtmDrivers, SdtmPoint, SolarWindDrive,
-    StormGain, StormHour, StormResponse, Thermosphere, coefficients, solar_wind_coefficients,
+    CouplingMap, DRIVERS, FluxExcess, NitricFlux, NitricOxideCooling, SdtmDrivers, SdtmPoint,
+    SolarWindDrive, StormGain, StormHour, StormResponse, Thermosphere, coefficients,
+    solar_wind_coefficients,
 };
 use spacelab_propagation::space_weather::{self, SpaceWeatherDay};
 
@@ -36,7 +37,7 @@ const HARMONICS: usize = coefficients::HARMONICS;
 /// The storm state's warm-up, 3-hourly intervals and hours: the 120 days the fit runs it from
 /// (`tools/fit-sdtm-corpus.py`, `CorpusModel.first`). The tables' own `HISTORY` is the shortest a caller
 /// needs for the shipped constants; a fold's slower nitric oxide (40 h at the 2020 cut against the shipped
-/// 30 h) leaves 5e-4 in `ln ρ` after its 15 days, and a scorer reproduces the fit.
+/// 30 h) leaves 5e-4 in `ln ρ` after the baseline's 15 days, and a scorer reproduces the fit.
 const WARM_UP_INTERVALS: usize = 120 * 8;
 const WARM_UP_HOURS: i64 = 120 * 24;
 
@@ -121,6 +122,8 @@ fn read_field(path: &str) -> (Scored, HashMap<String, Vec<f64>>) {
             heating: get("heating_s"),
             nitric_oxide: get("nitric_oxide_s"),
             saturation: get("saturation"),
+            nitric_flux: NitricFlux::Constant,
+            substeps: 1,
         }),
     )
     .and_then(|f| {

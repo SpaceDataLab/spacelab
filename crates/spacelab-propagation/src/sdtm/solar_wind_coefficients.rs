@@ -33,8 +33,8 @@
 #![allow(clippy::unreadable_literal)]
 
 use super::{
-    CouplingMap, DRIVERS, DensityUncertainty, Envelope, FLUX_EDGES, FluxExcess, NitricOxideCooling,
-    STORM_EDGES, SolarWindDrive, StormGain, StormResponse, Thermosphere,
+    CouplingMap, DRIVERS, DensityUncertainty, Envelope, FLUX_EDGES, FluxExcess, NitricFlux,
+    NitricOxideCooling, STORM_EDGES, SolarWindDrive, StormGain, StormResponse, Thermosphere,
 };
 
 /// Degree of the sun-fixed spherical-harmonic expansion this fit used.
@@ -78,6 +78,8 @@ pub const FIELD: Thermosphere<HARMONICS> = Thermosphere::from_fitted(
         heating: 73644.87620976321,
         nitric_oxide: 109024.08173561694,
         saturation: 23.821394464808403,
+        nitric_flux: NitricFlux::Constant,
+        substeps: 1,
     }),
     FluxExcess::Saturated {
         scale: 0.2716041602794477,

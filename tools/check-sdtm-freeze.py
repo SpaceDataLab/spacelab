@@ -5,7 +5,9 @@
 (`docs/sdtm-selection-ledger.md`), so a test can only be run against a field that has stopped moving.
 `docs/sdtm1-baseline.json` names that field: the code of the coefficient tables and the evaluator, with
 comment lines ignored so that a sentence can still be corrected, and the corpus and driver files it was
-fitted on, which are git-ignored and are checked where they exist.
+fitted on, which are git-ignored and are checked where they exist. Since R1 (`plans/18` Ф30.Q) it also
+names the frozen baseline of `e06f607` as its two field files, which the blind runner scores it from
+(`docs/sdtm1-blind-protocol.md` A9): they are tracked, and held by their bytes.
 
     python3 tools/check-sdtm-freeze.py          # the code, and any data file present
     python3 tools/check-sdtm-freeze.py --data   # and every data file must be present
@@ -38,6 +40,10 @@ CODE = (
     "crates/spacelab-propagation/src/sdtm/mod.rs",
     "crates/spacelab-propagation/src/sdtm/atmosphere.rs",
 )
+FIELDS = (
+    "docs/sdtm1-baseline-fields/default.field",
+    "docs/sdtm1-baseline-fields/solar_wind.field",
+)
 DATA = (
     "data/validation/tudelft-v02/corpus/manifest.json",
     "data/validation/tudelft-v02/corpus/corpus_CH.npz",
@@ -54,7 +60,7 @@ DATA = (
 )
 EMIT = {
     "default": "tools/fit-sdtm-corpus.py --fit-sigma --cooling --excess-saturation fit "
-    "--storm-gain input-power --caps storm-log1-lin --emit",
+    "--storm-gain input-power --caps storm-log1-lin --rival nitric_flux_wang_k2 --emit",
     "solar_wind": "tools/fit-sdtm-corpus.py --fit-sigma --cooling --ap60 --solar-wind fit "
     "--excess-saturation fit --storm-gain input-power --caps storm-log1-lin --emit",
 }
@@ -140,6 +146,12 @@ def check(root: pathlib.Path, need_data: bool) -> list[str]:
             problems.append(f"{name}: gone")
         elif code_digest(path) != expected:
             problems.append(f"{name}: changed since the baseline")
+    for name, expected in baseline["fields"].items():
+        path = root / name
+        if not path.exists():
+            problems.append(f"{name}: gone")
+        elif file_digest(path) != expected:
+            problems.append(f"{name}: changed since the baseline")
     for name, expected in baseline["data"].items():
         path = root / name
         if not path.exists():
@@ -165,6 +177,7 @@ def write(root: pathlib.Path) -> None:
         "last_emit_commit": commit,
         "emit": EMIT,
         "code": {name: code_digest(root / name) for name in CODE},
+        "fields": {name: file_digest(root / name) for name in FIELDS},
         "data": {
             name: {
                 "size": (root / name).stat().st_size,

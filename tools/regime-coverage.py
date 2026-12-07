@@ -159,12 +159,9 @@ def main() -> int:
     args = parser.parse_args()
     rows, drivers = fit.load_corpus(STEP, phase=PHASE)
     arg = g.fit_arguments(rows, drivers, 2)
-    heating, nitric, saturation = fit.shipped_kernel()
     per_day = round(86_400.0 / arg["cadence"])
     first = max(int(arg["interval"].min()) - 120 * per_day, 0)
-    storm = fit.cooling_grid(
-        arg["ap"], heating, nitric, saturation, arg["cadence"], first
-    )[arg["interval"]]
+    storm = fit.shipped_storm(arg, first)[arg["interval"]]
     cells = g.regime(arg["f107a"], storm)
     storms = g.storm_onsets(drivers.ap, drivers.ap_epoch)
     family = rows["family"].to_numpy()

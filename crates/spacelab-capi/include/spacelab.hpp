@@ -1395,12 +1395,15 @@ class ephemeris {
 
     [[nodiscard]] static result<ephemeris>
     drag_sdtm1(const state &in, double t1_seconds, const eop &orientation, const sdtm1_drag &model,
-               std::span<const double> ap_history, double cadence_s = 10800.0,
-               double tolerance = 1e-9) {
+               std::span<const double> ap_history, std::span<const double> f107a_history,
+               double cadence_s = 10800.0, double tolerance = 1e-9) {
+        if (f107a_history.size() != ap_history.size()) {
+            return detail::failure<ephemeris>(SL_ERR_INVALID_ARGUMENT);
+        }
         return build([&](::sl_ephemeris **raw) {
             return ::sl_ephemeris_drag_sdtm1(&in, t1_seconds, &orientation, &model,
-                                             ap_history.data(), ap_history.size(), cadence_s,
-                                             tolerance, raw);
+                                             ap_history.data(), f107a_history.data(),
+                                             ap_history.size(), cadence_s, tolerance, raw);
         });
     }
 
@@ -2075,8 +2078,12 @@ second_order_ionospheric_delay(double latitude_rad, double longitude_rad, double
 }
 
 [[nodiscard]] inline double sdtm1_storm_response(std::span<const double> history,
+                                                 std::span<const double> f107a,
                                                  double cadence_s = 10800.0) noexcept {
-    return ::sl_sdtm1_storm_response(history.data(), history.size(), cadence_s);
+    if (f107a.size() != history.size()) {
+        return std::numeric_limits<double>::quiet_NaN();
+    }
+    return ::sl_sdtm1_storm_response(history.data(), f107a.data(), history.size(), cadence_s);
 }
 
 [[nodiscard]] inline result<std::array<double, SL_SDTM1_INTERVAL>>

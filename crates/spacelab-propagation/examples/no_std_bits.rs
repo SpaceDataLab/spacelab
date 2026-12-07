@@ -95,7 +95,8 @@ fn main() {
     seconds.extend((0..1_000).map(|_| 43_200.0 * (next() + 1.0)));
     for (i, &sec) in seconds.iter().enumerate() {
         let ap = nrlmsise_ap_array(&days, 2024, 5, 6, sec).unwrap_or([f64::NAN; 7]);
-        let history = sdtm_ap_history::<8>(&days, 2024, 5, 6, sec).unwrap_or([f64::NAN; 8]);
+        let history = sdtm_ap_history::<8>(&days, 2024, 5, 6, sec)
+            .map_or([f64::NAN; 8], |h| h.map(|interval| interval.ap));
         println!(
             "space_weather {i}{}{}{}",
             bits(&[sec]),

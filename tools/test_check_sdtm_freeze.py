@@ -31,6 +31,7 @@ COEFFICIENTS = "crates/spacelab-propagation/src/sdtm/coefficients.rs"
 DRIVER = "data/validation/density/SW-All.csv"
 NPZ = "data/validation/tudelft-v02/corpus/corpus_GO.npz"
 MANIFEST = "data/validation/tudelft-v02/corpus/manifest.json"
+FIELD = "docs/sdtm1-baseline-fields/default.field"
 T_MS = struct.pack("<3q", 0, 120_000, 240_000)
 RHO = struct.pack("<3d", 1.0e-12, 2.0e-12, 3.0e-12)
 
@@ -43,8 +44,11 @@ def build(root: Path) -> None:
         "// fitted\nconst A: f64 = 1.5;\n", encoding="utf-8"
     )
     (root / DRIVER).write_text("2003-10-29,150\n", encoding="utf-8")
+    (root / FIELD).parent.mkdir(parents=True)
+    (root / FIELD).write_text("# frozen\nsigma 0.25\n", encoding="utf-8")
     baseline = {
         "code": {COEFFICIENTS: freeze.code_digest(root / COEFFICIENTS)},
+        "fields": {FIELD: freeze.file_digest(root / FIELD)},
         "data": {
             DRIVER: {
                 "size": (root / DRIVER).stat().st_size,
@@ -206,6 +210,17 @@ def test_one_comment_passes() -> None:
         )
         == []
     )
+
+
+def test_a_baseline_field_is_held_by_its_bytes_comments_too() -> None:
+    for old, new in (("0.25", "0.26"), ("# frozen", "# Frozen")):
+        found = problems_after(lambda root: edit(root, FIELD, old, new))
+        assert len(found) == 1 and "changed" in found[0], (old, found)
+
+
+def test_a_missing_baseline_field_fails() -> None:
+    found = problems_after(lambda root: (root / FIELD).unlink())
+    assert len(found) == 1 and "gone" in found[0], found
 
 
 def test_one_driver_row_fails_at_the_same_size() -> None:

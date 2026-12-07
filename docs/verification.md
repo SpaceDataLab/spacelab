@@ -979,7 +979,7 @@ reachable, and §10.10 is its verdict, its splits and its envelope.
 | `SW-All.csv` after Celestrak's 2026-07-06 source switch | the parser reads columns by position; the file as served 2026-11-12 has 31 columns, `F10.7_DATA_TYPE` `OBS`/`INT`/`PRD`/`PRM`, CRLF line ends, and monthly means with every Kp and ap column blank | the excerpt's own header: every field the parser returns against the column the header names; the excerpt's SHA-256 (FIPS 180-4, `spacelab-testkit::sha256_hex`, checked on the standard's vectors and every padding boundary) | 16 of 16 read rows field for field; the measured days end 2026-11-11 and the daily forecast starts 11-12; the three monthly means are not read rather than given an `ap`; the parser shifted by one column fails | tests/sw_all_reseal.rs |
 | SDTM-1 operational latency and forecast | a density at the newest epoch one fetched file supports, and a measured baseline past it | the feed's last measured day against the download's own timestamp; persistence and 27-day recurrence scored by lead over 420 origins | **1 day** behind a 2026-09-14 fetch (2 behind a 2026-08-10 one); recurrence overtakes persistence at lead **8** in F10.7 and lead **2** in `Ap`, and the two coincide exactly at lead 27 | tests/operational_path.rs |
 | SDTM-1 fitted field — Rust against the generator | the fit is done in Python and the evaluator in Rust; two implementations of one model | `tools/fit-sdtm-corpus.py`'s own values at 64 of the geometries it fitted on, every field written at round-trip precision | worst `T∞` **1.923e-15**, worst ρ **1.168e-14** relative (tolerances 1e-12 / 1e-11) | tests/sdtm_reference.rs |
-| SDTM-1 shipped corpus field | the §10.24 form, fitted on all eight satellites and shipped; the storm state's Rust step against the CAS; the history it needs measured | `derivations/sdtm_no_cooling.mac`'s 30-digit steps; the fit's own state against a truncated history over every 3-hour interval of the corpus span; the held-out-family residual | step to 1e-13 rel; `HISTORY` 120 intervals (worst 0.0063 `ap` times the largest storm gain, §10.28); 90 % interval covers 87.8–99.6 % of each held-out family and 89.0–90.9 % of each regime; **2024-05-10 36.2 %** (§10.28) | src/sdtm/mod.rs, tools/fit-sdtm-corpus.py |
+| SDTM-1 shipped corpus field | the §10.24 form, fitted on all eight satellites and shipped; the storm state's Rust step against the CAS; the history it needs measured | `derivations/sdtm_no_cooling.mac`'s 30-digit steps; the fit's own state against a truncated history over every 3-hour interval of the corpus span; the held-out-family residual | step to 1e-13 rel; `HISTORY` 248 intervals since R1 (§10.65; before it 120, worst 0.0063 `ap` times the largest storm gain, §10.28); 90 % interval covers 87.8–99.6 % of each held-out family and 89.0–90.9 % of each regime; **2024-05-10 36.2 %** (§10.28) | src/sdtm/mod.rs, tools/fit-sdtm-corpus.py |
 | SDTM-1 saturated flux excess | the daily excess `d` entering `T∞` as `D·tanh(d/D)`, `D` fitted in every fold; the form and its rewrite of the flux against the CAS | `derivations/sdtm_flux_excess.mac` (10 identities, 30-digit values) and `.gp` at 60 digits; the held-out-family residual by `d` | values to 1e-15; `D` 0.266–0.270 across folds; held-out MAPE 22.4 → 21.5 %, `d ≥ 0.7` 79 → 24.5 %, `Ap ≥ 50` 30.3 → 28.5 %; campaign 23.2 → 21.9 %; high-flux storm cell still 83.5 % at 90 % (§10.26) | src/sdtm/mod.rs, tools/fit-sdtm-corpus.py |
 | SDTM-1 storm response against the solar flux | Ф23.B: the minor-storm overshoot of §10.24, split by type, epoch and flux before a remedy is chosen | the 630 corpus storm comparisons by F10.7a; sixteen storm terms and fits on the same folds, both thinning phases for the winner | the overshoot is a **flux trend**, median peak 0.71 below F10.7a = 80 to 2.36 above 200; the storm state scaled by `(F10.7a/150)^κ` inside `a`, `κ` −1.26 to −1.32 in every fold, flattens it (1.01 … 1.19): peaks within ±25 % 246 → **357** of 627, median 1.00, the eight storms 37.7 → 26.7 %, pooled 21.5 → 20.8 %; the `ap` ≥ 300 median falls 0.96 → 0.63 (§10.27) | tools/fit-sdtm-corpus.py |
 | SDTM-1 storm flux gain, shipped | Ф23.B step 6: `sdtm::StormGain`, the storm driver times `(F10.7a/150)^κ`, in the evaluator and the refitted field; its algebra against the CAS | `derivations/sdtm_storm_gain.mac` (9 identities, 30-digit values) and `.gp` at 60 digits; the §10.2 campaign; held-out coverage per regime | values to 1e-15; `κ` −1.2993; in sample 20.9 → 20.4 %, held out 21.5 → 20.8 %; campaign 21.9 → 21.5 %, storm time 33.5 → **28.5 %** (JB2008 31.0 %); Ф15.H peak error 39.3 → 26.2 % in sample (JB2008 23.7 %); campaign coverage 89.5 % pooled, high-flux storm cell **80.8 %** (§10.28) | src/sdtm/mod.rs, tools/fit-sdtm-corpus.py |
@@ -12800,6 +12800,64 @@ that the February 2022 case reads comes within a factor of 4.5 of the knot, so (
 clause the tail cannot ship, and no fit was run for it: the solar-wind field is re-emitted without it. The
 overshoot of February 2022 is a storm of `ap` 56 read through the map's middle, not through its end; whatever
 mends it is in the map's body or in the field, and Ф23.N does not reach it.
+
+### 10.65 R1 shipped: the nitric oxide's time by the flux, in two frozen steps (Ф30.Q)
+
+§10.63's rule selected `nitric_flux_wang_k2` on data before `FROZEN_END`; this section is its emit, the new
+baseline it makes and what that baseline quotes. The ledger's rows 10 and 11 record the choices.
+
+**The form.** The storm state's nitric-oxide time is `τ_NO (F̄81/150)^(−kn)`, each 3-hour interval with the 81-day
+flux of its own day, and `kn` = ln 3.5 / ln(200/70) = 1.1933097419656695, Wang et al.'s ratio, held and not fitted
+(`derivations/sdtm_nitric_flux.mac`). Each interval is taken in two frozen steps (`derivations/sdtm_no_step.mac`).
+The solar-wind field keeps the baseline's form: its hourly path has no flux per hour, and its re-emit on the new
+code reproduced every number and both fixtures bit for bit; only its date line differed, and it is not taken.
+
+**The path is neutral.** Before R1 was emitted, the same generator without `--rival` re-emitted the default field:
+every table of `e06f607` bit for bit. The frozen baseline is scored from its two field files
+(`docs/sdtm1-baseline-fields/`, `7c66468`), which `examples/blind_rows.rs` reads to the same bits as the tables
+on 400 rows from 2002 to 2025; `docs/sdtm1-baseline.json` pins them.
+
+**The fit.** On every satellite: heating 17.10 h (17.49), the nitric oxide's time at a flux of 150 31.93 h (32.96),
+saturation 21.81 ap (24.77); the baseline's values in brackets. At a flux of 70 the time is 2.5 times longer, so
+the history the state needs to settle within 0.01 ap grows from 15 days to 31: `HISTORY` is 248 intervals (120).
+`tests/fixtures/celestrak_sw_validation.csv` reaches back 31 days before each density window for it.
+
+**Held out by mission family, MAPE** (`tools/fit-sdtm-corpus.py --emit`; NRLMSISE-00 unchanged):
+
+| rows | n | baseline | R1 | NRLMSISE-00 |
+|---|---|---|---|---|
+| all | 365 146 | 20.8 % | 20.8 % | 45.7 % |
+| F10.7a < 100 | 179 511 | 23.2 % | 23.2 % | 64.8 % |
+| 100–150 | 116 040 | 18.6 % | 18.6 % | 26.8 % |
+| ≥ 150 | 69 595 | 18.4 % | 18.3 % | 27.8 % |
+| Ap < 15 | 302 082 | 20.9 % | 20.9 % | 47.9 % |
+| 15–50 | 58 765 | 20.1 % | 19.9 % | 34.9 % |
+| Ap ≥ 50 | 4 299 | 23.9 % | 23.3 % | 35.4 % |
+| CHAMP | 40 873 | 18.3 % | 18.3 % | 43.9 % |
+| GOCE | 15 268 | 12.4 % | 12.4 % | 22.6 % |
+| GRACE | 114 650 | 21.2 % | 21.1 % | 40.3 % |
+| GRACE-FO | 34 506 | 24.2 % | 24.1 % | 56.3 % |
+| Swarm | 159 849 | 21.3 % | 21.2 % | 49.9 % |
+
+These are the splits the rule read: they show what was chosen, and they are not a test of it (ledger row 10). The
+test is the blind one, A9's B1′–B6.
+
+**The six cells.** On the harness's family folds (`tools/uncertainty-scores.py --field`), the 90 % interval built
+without the row's family covers 90.9 / 90.2 / 89.5 / 89.2 / 90.9 / 90.5 % of regimes 0–5 (baseline 90.9 / 90.2 /
+89.5 / 89.1 / 90.9 / 90.7), and its worst family 84.1 / 83.1 / 85.3 / 82.7 / 82.2 / 87.8 % (baseline 84.1 / 82.5 /
+85.3 / 82.6 / 82.4 / 87.3). A row's regime is read from each model's own storm state, so the two columns do not hold
+the same rows. The target of §10.50 is still not met, and the limitation stays printed.
+
+**D-36, the continuous σ.** `coefficients::UNCERTAINTY_CONTINUOUS`, `ln σ` linear in eleven terms of the flux, the
+storm state, the altitude, the latitude and the local time, is fitted at the emit on R1's held-out residuals and
+ships opt-in; the six cells stay the default. On R1's family folds it beats them as a forecast, as it did on the
+baseline's (§10.50): log score −0.0194 [−0.0272, −0.0110], CRPS ×100 −0.060 [−0.082, −0.038] against `bins6`
+(baseline −0.0196 and −0.061). It does not reach the coverage target either: its worst family covers 78.1 % in
+regime 4.
+
+**Rust against the generator.** `tests/sdtm_storm_reference.rs` runs the shipped storm state over the generator's
+synthetic intervals, the flux rising from 65 to 250, and over the 49 windows the generator scored: worst
+3.1e-16 relative. It evaluates `UNCERTAINTY_CONTINUOUS` at the reference fixture's 64 rows: worst 5.1e-16.
 
 ---
 

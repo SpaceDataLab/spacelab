@@ -16,7 +16,7 @@
 //! The coupling, its half-angle form and its values at four winds are
 //! `derivations/sdtm_solar_wind.mac`, with `sdtm_solar_wind.gp` the second engine.
 
-use super::StormResponse;
+use super::{StormInterval, StormResponse};
 
 /// Cadence of the solar-wind field's storm drive, seconds: `ap60`'s hour, and OMNI's.
 pub const HOURLY_CADENCE: f64 = 3_600.0;
@@ -202,9 +202,20 @@ impl<const M: usize> SolarWindDrive<M> {
     /// [`super::solar_wind_coefficients::FIELD`] for the shipped one, which is fitted with this
     /// drive and no other. `hours` is [`super::solar_wind_coefficients::HISTORY`] long: nitric oxide
     /// remembers a storm for days, and a shorter history reads as a different storm.
+    ///
+    /// An hour carries no 81-day flux, so each interval is run with a `NaN` one: the shipped field's
+    /// nitric-oxide time is constant and does not read it, and a response whose time moves with the
+    /// flux ([`super::NitricFlux::Power`]) answers `NaN` here rather than a state at a flux nobody
+    /// gave. The generator fitted this field the same way, with no flux on the hourly grid.
     #[must_use]
     pub fn storm(&self, response: &StormResponse, hours: &[StormHour]) -> f64 {
-        response.run(hours.iter().map(|hour| self.drive(hour)), HOURLY_CADENCE)
+        response.run(
+            hours.iter().map(|hour| StormInterval {
+                ap: self.drive(hour),
+                f107a: f64::NAN,
+            }),
+            HOURLY_CADENCE,
+        )
     }
 }
 
@@ -467,12 +478,27 @@ mod tests {
                 }
             })
             .collect();
-        let drives: Vec<f64> = hours.iter().map(|h| DRIVE.drive(h)).collect();
+        let drives: Vec<StormInterval> = hours
+            .iter()
+            .map(|h| StormInterval {
+                ap: DRIVE.drive(h),
+                f107a: f64::NAN,
+            })
+            .collect();
         assert_eq!(
             DRIVE.storm(FIELD.storm(), &hours),
             FIELD.storm().response(&drives, HOURLY_CADENCE)
         );
         assert_eq!(DRIVE.storm(FIELD.storm(), &[]), 0.0);
+        // The hours carry no flux, so a nitric-oxide time that reads one has none to read.
+        let StormResponse::Cooling(cooling) = FIELD.storm() else {
+            panic!("the shipped solar-wind field is the cooling state");
+        };
+        let power = StormResponse::Cooling(crate::sdtm::NitricOxideCooling {
+            nitric_flux: crate::sdtm::NitricFlux::Power { exponent: 1.0 },
+            ..*cooling
+        });
+        assert!(DRIVE.storm(&power, &hours).is_nan());
     }
 
     /// A steady hour holds the state at its steady value: the cooling's `D = H/(1 + H/H_s)` at the

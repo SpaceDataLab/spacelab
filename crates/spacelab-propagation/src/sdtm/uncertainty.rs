@@ -32,7 +32,7 @@
 //! root-finding `erfc`. The module tests `the_normal_quantiles_are_the_ones_the_cas_printed` (G3) and
 //! `the_interval_is_log_symmetric_and_monotone_in_the_quantile` (G1) tie the code to them.
 
-use super::SdtmDrivers;
+use super::{F107_SCALE, REFERENCE_F107, STORM_REFERENCE, SdtmDrivers, SdtmPoint};
 
 /// Upper edges of the flux regimes, in units of the 81-day mean F10.7.
 ///
@@ -149,6 +149,104 @@ impl DensityUncertainty {
     }
 }
 
+/// Number of terms `ln σ` is linear in, in [`ContinuousUncertainty`].
+pub const CONTINUOUS_TERMS: usize = 11;
+
+/// The spread of `ln(ρ_model/ρ_measured)` as a smooth function of the model's own inputs: `ln σ` linear in
+/// [`ContinuousUncertainty::terms`], fitted by the zero-mean normal likelihood on the same held-out residual
+/// as [`DensityUncertainty`] (`docs/verification.md` §10.50, `plans/18` D-36).
+///
+/// An opt-in method beside the six cells, which stay the default. On the family folds it is the better
+/// forecast by the log score and the CRPS, and it puts the width where the error is, by height above all;
+/// it covers the worst (family, cell) pair less well than the cells do, and neither reaches 90 % there.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ContinuousUncertainty {
+    coefficients: [f64; CONTINUOUS_TERMS],
+}
+
+impl ContinuousUncertainty {
+    /// Wrap fitted coefficients. Returns `None` unless every one is finite: `σ = exp(β·x)` is then
+    /// finite and strictly positive at every finite input.
+    #[must_use]
+    pub fn from_coefficients(coefficients: [f64; CONTINUOUS_TERMS]) -> Option<Self> {
+        coefficients
+            .iter()
+            .all(|c| c.is_finite())
+            .then_some(Self { coefficients })
+    }
+
+    /// The same, unchecked, for the generated table — see [`super::Thermosphere::from_fitted`].
+    pub(crate) const fn from_fitted(coefficients: [f64; CONTINUOUS_TERMS]) -> Self {
+        Self { coefficients }
+    }
+
+    /// The coefficients, in [`Self::terms`]' order.
+    #[must_use]
+    pub const fn coefficients(&self) -> &[f64; CONTINUOUS_TERMS] {
+        &self.coefficients
+    }
+
+    /// The eleven terms at a point: `1, f, f², a, a², a·f, h, h², P₂(sin φ), cos λ, sin λ`, with
+    /// `f = (F̄81 − 150)/100`, `a = ln(1 + max(D, 0)/15)` of the storm state `D`, `h` the altitude less
+    /// 400 km in units of 100 km, `φ` the latitude and `λ = 2π·LST/24`: `tools/gen_sdtm_coefficients.py`'s
+    /// `uncertainty_terms`, in its order. A `NaN` driver gives `NaN` terms; a negative storm state is
+    /// taken as zero, as the fit took it.
+    #[must_use]
+    pub fn terms(point: &SdtmPoint, drivers: &SdtmDrivers) -> [f64; CONTINUOUS_TERMS] {
+        let f = (drivers.f107a - REFERENCE_F107) / F107_SCALE;
+        // Not `f64::max`, which returns 0 for a `NaN` storm state and would hand back a quiet σ.
+        let storm = if drivers.storm < 0.0 {
+            0.0
+        } else {
+            drivers.storm
+        };
+        let a = libm::log1p(storm / STORM_REFERENCE);
+        let h = (point.altitude / 1000.0 - 400.0) / 100.0;
+        let s = libm::sin(point.latitude);
+        let angle = 2.0 * core::f64::consts::PI * point.local_solar_time / 24.0;
+        [
+            1.0,
+            f,
+            f * f,
+            a,
+            a * a,
+            a * f,
+            h,
+            h * h,
+            0.5 * (3.0 * s * s - 1.0),
+            libm::cos(angle),
+            libm::sin(angle),
+        ]
+    }
+
+    /// Standard deviation of `ln(ρ_model/ρ_measured)` at a point, `exp(β·x)`.
+    #[must_use]
+    pub fn log_sigma(&self, point: &SdtmPoint, drivers: &SdtmDrivers) -> f64 {
+        let terms = Self::terms(point, drivers);
+        libm::exp(
+            self.coefficients
+                .iter()
+                .zip(&terms)
+                .map(|(b, x)| b * x)
+                .sum(),
+        )
+    }
+
+    /// A multiplicative interval on a density, `(ρ·e^{−zσ}, ρ·e^{+zσ})`, the shape of
+    /// [`DensityUncertainty::interval`] with this σ.
+    #[must_use]
+    pub fn interval(
+        &self,
+        density: f64,
+        point: &SdtmPoint,
+        drivers: &SdtmDrivers,
+        z: f64,
+    ) -> (f64, f64) {
+        let half = z * self.log_sigma(point, drivers);
+        (density * libm::exp(-half), density * libm::exp(half))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     // `excessive_precision`: the comparison *is* that the constant is what the CAS printed, rounded by
@@ -244,6 +342,67 @@ mod tests {
         let covered = u.coverage(&sample, NORMAL_90).expect("a non-empty sample");
         assert!((covered - 2.0 / 5.0).abs() < 1e-15, "covered {covered}");
         assert!(u.coverage(&[], NORMAL_90).is_none());
+    }
+
+    fn point(altitude: f64, latitude: f64, local_solar_time: f64) -> SdtmPoint {
+        SdtmPoint {
+            altitude,
+            latitude,
+            local_solar_time,
+            day_of_year: 100.0,
+        }
+    }
+
+    /// At F̄81 150, a quiet storm state, 400 km, the latitude where `P₂(sin φ)` vanishes and 06 h local
+    /// time, every term but the constant and `sin λ` is zero, so `ln σ` is the sum of those two.
+    #[test]
+    fn the_terms_vanish_at_the_reference_point_but_two() {
+        let p = point(400_000.0, libm::asin(1.0 / libm::sqrt(3.0)), 6.0);
+        let terms = ContinuousUncertainty::terms(&p, &drivers(150.0, 0.0));
+        let expected = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+        for (t, e) in terms.iter().zip(expected) {
+            assert!((t - e).abs() < 1e-15, "{terms:?}");
+        }
+        let mut beta = [0.0; CONTINUOUS_TERMS];
+        beta[0] = libm::log(0.3);
+        beta[10] = 0.2;
+        beta[6] = 0.21;
+        let u = ContinuousUncertainty::from_coefficients(beta).expect("finite");
+        let sigma = u.log_sigma(&p, &drivers(150.0, 0.0));
+        assert!((sigma - 0.3 * libm::exp(0.2)).abs() < 1e-15, "{sigma}");
+        // 100 km higher multiplies σ by exp(β_h), §10.50's growth with height.
+        let higher = u.log_sigma(&point(500_000.0, p.latitude, 6.0), &drivers(150.0, 0.0));
+        assert!((higher / sigma - libm::exp(0.21)).abs() < 1e-14);
+    }
+
+    /// A negative storm state reads as quiet, as the fit read it; a `NaN` one does not read as quiet.
+    #[test]
+    fn a_nan_storm_state_is_not_taken_as_quiet() {
+        let p = point(400_000.0, 0.3, 12.0);
+        let u = ContinuousUncertainty::from_coefficients([0.1; CONTINUOUS_TERMS]).expect("finite");
+        assert_eq!(
+            u.log_sigma(&p, &drivers(120.0, -3.0)),
+            u.log_sigma(&p, &drivers(120.0, 0.0))
+        );
+        assert!(u.log_sigma(&p, &drivers(120.0, f64::NAN)).is_nan());
+        assert!(u.log_sigma(&p, &drivers(f64::NAN, 3.0)).is_nan());
+    }
+
+    /// The constructor refuses a coefficient that is not finite, and the interval is log-symmetric
+    /// about the density with the half-width `zσ`.
+    #[test]
+    fn the_continuous_interval_is_log_symmetric_and_refuses_a_nan() {
+        let mut nan = [0.1; CONTINUOUS_TERMS];
+        nan[3] = f64::NAN;
+        assert!(ContinuousUncertainty::from_coefficients(nan).is_none());
+        let mut infinite = [0.1; CONTINUOUS_TERMS];
+        infinite[0] = f64::INFINITY;
+        assert!(ContinuousUncertainty::from_coefficients(infinite).is_none());
+        let u = ContinuousUncertainty::from_coefficients([-0.1; CONTINUOUS_TERMS]).expect("finite");
+        let (p, d, rho) = (point(350_000.0, -0.7, 21.5), drivers(90.0, 40.0), 3.0e-12);
+        let (low, high) = u.interval(rho, &p, &d, NORMAL_90);
+        assert!(((low * high).sqrt() - rho).abs() < 1e-15 * rho);
+        assert!((libm::log(high / rho) - NORMAL_90 * u.log_sigma(&p, &d)).abs() < 1e-15);
     }
 
     /// (G3) The three quantiles against the CAS's own digits, which is what the doc comments claim:

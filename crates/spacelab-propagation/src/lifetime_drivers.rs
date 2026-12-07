@@ -48,7 +48,7 @@ use crate::Tolerance;
 use crate::lifetime::{DecayAtmosphere, smoother_step};
 use crate::nrlmsise00::{Nrlmsise00Flags, Nrlmsise00Input, gtd7d};
 use crate::sdtm::{
-    BOUNDARY_ALTITUDE, Envelope, SdtmDrivers, SdtmPoint, StormResponse, Thermosphere,
+    BOUNDARY_ALTITUDE, Envelope, SdtmDrivers, SdtmPoint, StormInterval, StormResponse, Thermosphere,
 };
 use crate::sdtm_candidate::{self as candidate, CandidateForm, DailySeries};
 use crate::space_weather::{SpaceWeatherDay, THREE_HOURLY_CADENCE, days_from_civil};
@@ -135,7 +135,8 @@ pub struct DriverHistory {
 }
 
 impl DriverHistory {
-    /// Build from days ascending without a gap, running `storm` over `warmup` three-hourly intervals.
+    /// Build from days ascending without a gap, running `storm` over `warmup` three-hourly intervals,
+    /// each at its day's 81-day trailing mean.
     ///
     /// The table starts on the first day whose storm state has its whole warm-up. `None` for a gap in
     /// the dates or a feed too short to warm up: a shortened history reads as a quieter storm.
@@ -153,7 +154,7 @@ impl DriverHistory {
         if days.len() <= skip {
             return None;
         }
-        let ap: Vec<f64> = days.iter().flat_map(|d| d.ap3h).collect();
+        let intervals = storm_intervals(days);
         let table = days[skip..]
             .iter()
             .zip(&days[skip - 1..])
@@ -168,8 +169,8 @@ impl DriverHistory {
             })
             .collect();
         let first_interval = skip * INTERVALS_PER_DAY;
-        let response = (first_interval..ap.len())
-            .map(|k| storm.response(&ap[k - warmup..k], THREE_HOURLY_CADENCE))
+        let response = (first_interval..intervals.len())
+            .map(|k| storm.response(&intervals[k - warmup..k], THREE_HOURLY_CADENCE))
             .collect();
         Some(Self {
             first_day: small_integer(number(&days[skip])),
@@ -221,14 +222,10 @@ impl DriverHistory {
             let StormResponse::Cooling(cooling) = storm else {
                 return None;
             };
-            let ap: Vec<f64> = days.iter().flat_map(|d| d.ap3h).collect();
-            let flux: Vec<f64> = days
-                .iter()
-                .flat_map(|d| [d.f107_last81; INTERVALS_PER_DAY])
-                .collect();
+            let intervals = storm_intervals(days);
             // The entry for interval `k` is the state after interval `k − 1`, as `from_days` holds it.
-            let states = form.storm_states(cooling, &ap, &flux, THREE_HOURLY_CADENCE);
-            history.storm = states[skip * INTERVALS_PER_DAY - 1..ap.len() - 1].to_vec();
+            let states = form.storm_states(cooling, &intervals, THREE_HOURLY_CADENCE);
+            history.storm = states[skip * INTERVALS_PER_DAY - 1..intervals.len() - 1].to_vec();
         }
         if !form.shipped_flux() {
             let daily: Vec<f64> = days.iter().map(|d| d.f107_observed).collect();
@@ -283,6 +280,19 @@ impl DriverHistory {
         let index = clamp_index(number - self.first_day, self.days.len() - 1);
         (self.days[index], unix_seconds - number * SECONDS_PER_DAY)
     }
+}
+
+/// The feed's 3-hourly `ap`, each interval with its day's 81-day trailing mean, as
+/// [`crate::space_weather::sdtm_ap_history`] gives them.
+fn storm_intervals(days: &[SpaceWeatherDay]) -> Vec<StormInterval> {
+    days.iter()
+        .flat_map(|d| {
+            d.ap3h.map(|ap| StormInterval {
+                ap,
+                f107a: d.f107_last81,
+            })
+        })
+        .collect()
 }
 
 /// The days before a table's first: enough for `warmup` intervals of storm history, and at least one,
@@ -631,8 +641,10 @@ mod tests {
         assert_eq!(s.f107a_trailing, days[10].f107_last81);
         assert_eq!(s.f107a_centred, days[10].f107_center81);
         assert_eq!(s.ap, days[10].ap);
-        let flat: Vec<f64> = days.iter().flat_map(|d| d.ap3h).collect();
+        let flat = storm_intervals(&days);
         let k = 10 * 8 + 1;
+        assert_eq!(flat[k - 1].f107a, days[10].f107_last81);
+        assert_eq!(flat[k - 2].f107a, days[9].f107_last81);
         let want = FIELD
             .storm()
             .response(&flat[k - 16..k], THREE_HOURLY_CADENCE);
@@ -1128,7 +1140,7 @@ mod tests {
     #[test]
     fn the_whole_feed_is_the_shipped_response_started_at_the_feed_s_first_interval() {
         let days = long_feed(365);
-        let ap: Vec<f64> = days.iter().flat_map(|d| d.ap3h).collect();
+        let ap = storm_intervals(&days);
         let storm = FIELD.storm();
         let whole =
             DriverHistory::for_candidate(&days, storm, &CandidateForm::SHIPPED, 16, None, true)
@@ -1191,7 +1203,7 @@ mod tests {
             panic!("the shipped field cools");
         };
         let form = CandidateForm {
-            substeps: 2,
+            substeps: Some(2),
             nitric_flux_exponent: Some(1.19),
             flux_memory: Some(30.0 * 3600.0),
             two_scale: Some(candidate::TwoScaleExcess {
@@ -1201,8 +1213,7 @@ mod tests {
             ..CandidateForm::SHIPPED
         };
         let h = DriverHistory::for_candidate(&days, FIELD.storm(), &form, 16, None, false).unwrap();
-        let ap: Vec<f64> = days.iter().flat_map(|d| d.ap3h).collect();
-        let flux: Vec<f64> = days.iter().flat_map(|d| [d.f107_last81; 8]).collect();
+        let ap = storm_intervals(&days);
         let daily: Vec<f64> = days.iter().map(|d| d.f107_observed).collect();
         let filtered = candidate::flux_memory(&daily, 30.0 * 3600.0);
         let sum = candidate::running_sum(&daily);
@@ -1211,7 +1222,7 @@ mod tests {
             let unix = days_from_civil(d.year, d.month, d.day) as f64 * SECONDS_PER_DAY + 10_801.0;
             let state = h.state(unix);
             let k = j * 8 + 1;
-            let want = form.storm_state(cooling, &ap[..k], &flux[..k], 10_800.0);
+            let want = form.storm_state(cooling, &ap[..k], 10_800.0);
             assert_eq!(state.storm, want, "{j}");
             assert_ne!(
                 state.storm,
@@ -1267,7 +1278,7 @@ mod tests {
             recovery: 18.0 * 3600.0,
         });
         let steps = CandidateForm {
-            substeps: 2,
+            substeps: Some(2),
             ..CandidateForm::SHIPPED
         };
         assert!(DriverHistory::for_candidate(&days, &kernel, &steps, 16, None, false).is_none());
@@ -1275,7 +1286,7 @@ mod tests {
             DriverHistory::for_candidate(&days, FIELD.storm(), &steps, 16, None, false).is_some()
         );
         let none = CandidateForm {
-            substeps: 0,
+            substeps: Some(0),
             ..CandidateForm::SHIPPED
         };
         assert!(

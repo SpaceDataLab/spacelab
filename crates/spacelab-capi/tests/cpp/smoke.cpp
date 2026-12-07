@@ -815,13 +815,19 @@ void the_atmosphere_wrapper_answers_what_the_formulas_say() {
     CHECK(refused);
 
     /* SDTM-1 through the span overload: a constant index history sits on the cooling state's steady
-     * state, below the index, the same at the default 3-hourly cadence and at an hourly one. */
+     * state, below the index, the same at the default 3-hourly cadence and at an hourly one. The
+     * flux runs beside the index, one value per interval, and a flux series of another length is
+     * NaN rather than a read past either span. */
     const std::array<double, 16> quiet_ap{5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0,
                                           5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0};
-    const double quiet_storm = spacelab::sdtm1_storm_response(quiet_ap);
+    std::array<double, 16> quiet_f107a{};
+    quiet_f107a.fill(150.0);
+    const double quiet_storm = spacelab::sdtm1_storm_response(quiet_ap, quiet_f107a);
     CHECK(quiet_storm > 0.0 && quiet_storm < 5.0);
-    CHECK(std::abs(spacelab::sdtm1_storm_response(quiet_ap, 3600.0) - quiet_storm) <
+    CHECK(std::abs(spacelab::sdtm1_storm_response(quiet_ap, quiet_f107a, 3600.0) - quiet_storm) <
           1e-12 * quiet_storm);
+    CHECK(std::isnan(
+        spacelab::sdtm1_storm_response(quiet_ap, std::span<const double>(quiet_f107a).first(15))));
     const double sdtm_400 =
         spacelab::sdtm1_density(172.0, 29000.0, 400.0, 0.0, 0.0, 150.0, 150.0, 5.0);
     CHECK(spacelab::sdtm1_density(172.0, 29000.0, 200.0, 0.0, 0.0, 150.0, 150.0, 5.0) > sdtm_400);
@@ -1006,8 +1012,13 @@ void every_force_model_is_a_factory_that_owns_its_handle() {
                                      .mu = spacelab::mu_earth};
     std::array<double, 120> quiet_ap{};
     quiet_ap.fill(5.0);
-    CHECK(static_cast<bool>(
-        spacelab::ephemeris::drag_sdtm1(s0, arc, orientation, sdtm1, quiet_ap, 10800.0, 1e-10)));
+    std::array<double, 120> quiet_f107a{};
+    quiet_f107a.fill(141.0);
+    CHECK(static_cast<bool>(spacelab::ephemeris::drag_sdtm1(s0, arc, orientation, sdtm1, quiet_ap,
+                                                            quiet_f107a, 10800.0, 1e-10)));
+    const spacelab::result<spacelab::ephemeris> short_flux = spacelab::ephemeris::drag_sdtm1(
+        s0, arc, orientation, sdtm1, quiet_ap, std::span<const double>(quiet_f107a).first(119));
+    CHECK(!short_flux && short_flux.error() == SL_ERR_INVALID_ARGUMENT);
     std::array<double, 48> hours_ap60{};
     std::array<double, 48> hours_speed{};
     std::array<double, 48> hours_by{};
@@ -1936,10 +1947,10 @@ void the_access_wrapper_sizes_its_windows_and_refuses_a_mask() {
     const spacelab::sgp4 sat(LINE1, LINE2);
     const spacelab::utc_datetime start{2008, 9, 20, 12, 0, 0.0};
     const std::array<spacelab::geodetic, 2> stations{
-        {{std::bit_cast<double>(0x3fe38c35418a5bf6ULL), std::bit_cast<double>(0x3fe26e40d7653223ULL),
-          0.0},
-         {std::bit_cast<double>(0x3fe38c35418a5bf6ULL), std::bit_cast<double>(0x3fe26e40d7653223ULL),
-          0.0}}};
+        {{std::bit_cast<double>(0x3fe38c35418a5bf6ULL),
+          std::bit_cast<double>(0x3fe26e40d7653223ULL), 0.0},
+         {std::bit_cast<double>(0x3fe38c35418a5bf6ULL),
+          std::bit_cast<double>(0x3fe26e40d7653223ULL), 0.0}}};
     const double tol = std::bit_cast<double>(0x3f1a36e2eb1c432dULL);
     const std::vector<spacelab::station_window> windows =
         sat.access(nullptr, start, 86400.0, stations, 0.0, tol);

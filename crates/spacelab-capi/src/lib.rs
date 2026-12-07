@@ -176,7 +176,8 @@ use spacelab_propagation::lifetime::{
 };
 use spacelab_propagation::relativity::EARTH_ANGULAR_MOMENTUM_PER_MASS;
 use spacelab_propagation::sdtm::{
-    DensityUncertainty, Envelope, SdtmAtmosphere, SdtmDrivers, SdtmPoint, StormHour, Thermosphere,
+    DensityUncertainty, Envelope, SdtmAtmosphere, SdtmDrivers, SdtmPoint, StormHour, StormInterval,
+    Thermosphere,
     coefficients::{
         ENVELOPE as SDTM1_ENVELOPE, FIELD as SDTM1_FIELD, HARMONICS as SDTM1_HARMONICS,
         UNCERTAINTY as SDTM1_UNCERTAINTY,
@@ -6541,9 +6542,17 @@ pub extern "C" fn sl_sdtm1_exospheric_temperature(
     })
 }
 
+/// The storm intervals of two parallel series: each `ap` with its day's 81-day mean flux.
+fn storm_intervals(ap: &[f64], f107a: &[f64]) -> Vec<StormInterval> {
+    ap.iter()
+        .zip(f107a)
+        .map(|(&ap, &f107a)| StormInterval { ap, f107a })
+        .collect()
+}
+
 /// The storm response over a borrowed history — the predicate in a safe function, where
 /// `cargo mutants` can reach it.
-fn sdtm1_storm_response(history: &[f64], cadence_s: f64) -> f64 {
+fn sdtm1_storm_response(history: &[StormInterval], cadence_s: f64) -> f64 {
     if !cadence_s.is_finite() || cadence_s <= 0.0 {
         return f64::NAN;
     }
@@ -6555,16 +6564,19 @@ fn sdtm1_storm_response(history: &[f64], cadence_s: f64) -> f64 {
 ///
 /// `history` is the `ap` series oldest first, ending at the interval **before** the sample, and
 /// `cadence_s` is that series' step — 10 800 s for CelesTrak's 3-hourly `ap`, which is what the fit
-/// used. The three constants belong to the fitted field, so a caller cannot build this driver
-/// itself. Nitric oxide remembers a storm for days, and a truncated history reads as a different
-/// storm: pass fifteen days, 120 intervals (`sdtm::coefficients::HISTORY` in Rust).
+/// used. `f107a` runs beside it: each interval's 81-day mean F10.7 in sfu, the trailing mean of its
+/// UTC day (CelesTrak's `F10.7_OBS_LAST81`), which sets the nitric-oxide cooling time of a field
+/// that scales it by the flux. The constants belong to the fitted field, so a caller cannot build
+/// this driver itself. Nitric oxide remembers a storm for days, and a truncated history reads as a
+/// different storm: pass fifteen days, 120 intervals (`sdtm::coefficients::HISTORY` in Rust).
 ///
 /// `n = 0` answers `0`, the response of a state with nothing to respond to, which is what the Python
-/// bridge answers for an empty list. A null pointer answers NaN: in C that is a different thing from
-/// an empty array, and the only honest answer a function returning a double can give.
+/// bridge answers for empty lists. A null pointer answers NaN: in C that is a different thing from
+/// an empty array, and the only honest answer a function returning a double can give. A NaN in
+/// `f107a` answers NaN where the field's cooling time reads the flux, and nothing where it does not.
 ///
 /// # Safety
-/// `history` is readable for `n` doubles.
+/// `history` and `f107a` are each readable for `n` doubles.
 #[expect(
     clippy::doc_markdown,
     reason = "CelesTrak is the provider's name, not an identifier"
@@ -6572,16 +6584,22 @@ fn sdtm1_storm_response(history: &[f64], cadence_s: f64) -> f64 {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sl_sdtm1_storm_response(
     history: *const f64,
+    f107a: *const f64,
     n: usize,
     cadence_s: f64,
 ) -> f64 {
     guard_f64(|| {
-        if history.is_null() {
+        if history.is_null() || f107a.is_null() {
             return f64::NAN;
         }
-        // SAFETY: checked non-null; the caller states it is readable for `n` doubles.
-        let series = unsafe { core::slice::from_raw_parts(history, n) };
-        sdtm1_storm_response(series, cadence_s)
+        // SAFETY: checked non-null; the caller states each is readable for `n` doubles.
+        let (ap, flux) = unsafe {
+            (
+                core::slice::from_raw_parts(history, n),
+                core::slice::from_raw_parts(f107a, n),
+            )
+        };
+        sdtm1_storm_response(&storm_intervals(ap, flux), cadence_s)
     })
 }
 
@@ -7610,13 +7628,28 @@ fn check_sdtm1_drag(who: &str, d: &SlSdtm1Drag) -> Result<(), i32> {
 }
 
 /// The storm driver `sl_ephemeris_drag_sdtm1` holds over its arc, refused where the history cannot
-/// give one: empty, a value that is not finite, or a cadence that is not finite and positive. A safe
-/// helper for the reason `check_eop_series` gives.
-fn sdtm1_drag_storm(who: &str, history: &[f64], cadence_s: f64) -> Result<f64, i32> {
+/// give one: empty, an `ap` that is not finite, a flux that is not finite and positive, or a cadence
+/// that is not finite and positive. A safe helper for the reason `check_eop_series` gives.
+fn sdtm1_drag_storm(
+    who: &str,
+    history: &[f64],
+    f107a_history: &[f64],
+    cadence_s: f64,
+) -> Result<f64, i32> {
     check_nonzero(who, "n", history.len())?;
     check_all_finite(who, "ap_history", history)?;
+    for (i, &f107a) in f107a_history.iter().enumerate() {
+        check_positive(
+            who,
+            &format!("f107a_history[{i}]"),
+            f107a,
+            SL_ERR_INVALID_ARGUMENT,
+        )?;
+    }
     check_positive(who, "cadence_s", cadence_s, SL_ERR_INVALID_ARGUMENT)?;
-    Ok(SDTM1_FIELD.storm().response(history, cadence_s))
+    Ok(SDTM1_FIELD
+        .storm()
+        .response(&storm_intervals(history, f107a_history), cadence_s))
 }
 
 /// An arc has to end somewhere, and a zero-length one is not an arc.
@@ -8060,14 +8093,16 @@ pub unsafe extern "C" fn sl_ephemeris_drag_nrlmsise00(
 /// each stage, and an arc that leaves the envelope is integrated, not refused.
 ///
 /// `ap_history` is the `ap` series oldest first, ending at the interval **before** the arc's epoch,
-/// one value every `cadence_s` seconds; the storm state is run over it once, as
-/// `sl_sdtm1_storm_response` runs it, and held over the arc. A history of one value is that value's
-/// steady state.
+/// one value every `cadence_s` seconds, and `f107a_history` each interval's 81-day mean F10.7 beside
+/// it; the storm state is run over them once, as `sl_sdtm1_storm_response` runs it, and held over
+/// the arc. A history of one value is that value's steady state. A flux that is not finite and
+/// positive answers `SL_ERR_INVALID_ARGUMENT`, and the message names the interval.
 ///
 /// # Safety
 /// `in` points at one initialised `sl_state`; `eop` at one `sl_eop`; `drag` at one
-/// `sl_sdtm1_drag`; `ap_history` is readable for `n` doubles; `out` is writable for one pointer.
-#[allow(clippy::too_many_arguments)] // the arc, its frame, the record, the history and the handle
+/// `sl_sdtm1_drag`; `ap_history` and `f107a_history` are each readable for `n` doubles; `out` is
+/// writable for one pointer.
+#[allow(clippy::too_many_arguments)] // the arc, its frame, the record, the histories and the handle
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sl_ephemeris_drag_sdtm1(
     r#in: *const SlState,
@@ -8075,6 +8110,7 @@ pub unsafe extern "C" fn sl_ephemeris_drag_sdtm1(
     eop: *const SlEop,
     drag: *const SlSdtm1Drag,
     ap_history: *const f64,
+    f107a_history: *const f64,
     n: usize,
     cadence_s: f64,
     tolerance: f64,
@@ -8086,6 +8122,7 @@ pub unsafe extern "C" fn sl_ephemeris_drag_sdtm1(
             || eop.is_null()
             || drag.is_null()
             || ap_history.is_null()
+            || f107a_history.is_null()
             || out.is_null()
         {
             return fail(SL_ERR_INVALID_ARGUMENT, format!("{WHO}: null pointer"));
@@ -8098,9 +8135,14 @@ pub unsafe extern "C" fn sl_ephemeris_drag_sdtm1(
         if let Err(status) = check_sdtm1_drag(WHO, &d) {
             return status;
         }
-        // SAFETY: checked non-null; the caller states it is readable for `n` doubles.
-        let history = unsafe { core::slice::from_raw_parts(ap_history, n) };
-        let storm = match sdtm1_drag_storm(WHO, history, cadence_s) {
+        // SAFETY: checked non-null; the caller states each is readable for `n` doubles.
+        let (history, flux) = unsafe {
+            (
+                core::slice::from_raw_parts(ap_history, n),
+                core::slice::from_raw_parts(f107a_history, n),
+            )
+        };
+        let storm = match sdtm1_drag_storm(WHO, history, flux, cadence_s) {
             Ok(storm) => storm,
             Err(status) => return status,
         };
@@ -19926,6 +19968,8 @@ mod tests {
     #[test]
     fn the_sdtm1_storm_state_holds_a_constant_history_at_its_steady_state() {
         let flat = [5.0_f64; 16];
+        let flux = [150.0_f64; 16];
+        let held = storm_intervals(&flat, &flux);
         let spacelab_propagation::sdtm::StormResponse::Cooling(cooling) = SDTM1_FIELD.storm()
         else {
             panic!("the shipped field's storm state is the cooling one");
@@ -19933,35 +19977,65 @@ mod tests {
         let steady = cooling.steady_state(5.0);
         assert!(steady < 5.0);
         for cadence in [10_800.0, 3_600.0] {
-            let got = sdtm1_storm_response(&flat, cadence);
+            let got = sdtm1_storm_response(&held, cadence);
             assert!(
                 (got - steady).abs() < 1e-12 * steady,
                 "{got} at {cadence} s"
             );
         }
         // A cadence that is not a positive duration is not a history the state can read.
-        assert!(sdtm1_storm_response(&flat, 0.0).is_nan());
-        assert!(sdtm1_storm_response(&flat, -10_800.0).is_nan());
-        assert!(sdtm1_storm_response(&flat, f64::NAN).is_nan());
+        assert!(sdtm1_storm_response(&held, 0.0).is_nan());
+        assert!(sdtm1_storm_response(&held, -10_800.0).is_nan());
+        assert!(sdtm1_storm_response(&held, f64::NAN).is_nan());
         // A surge over a quiet background lands between the background and the peak.
         let mut surge = [5.0_f64; 16];
         surge[12..].fill(300.0);
-        let response = sdtm1_storm_response(&surge, 10_800.0);
+        let response = sdtm1_storm_response(&storm_intervals(&surge, &flux), 10_800.0);
         assert!((steady..300.0).contains(&response), "{response}");
 
         // At the C boundary an empty array and a null pointer are different questions: `n = 0` is a
         // history with nothing in it, a null pointer is no history at all.
         assert_eq!(
-            // SAFETY: `flat` is a live local as long as the call reads or writes.
-            unsafe { sl_sdtm1_storm_response(flat.as_ptr(), 0, 10_800.0) },
+            // SAFETY: `flat` and `flux` are live locals as long as the call reads or writes.
+            unsafe { sl_sdtm1_storm_response(flat.as_ptr(), flux.as_ptr(), 0, 10_800.0) },
             0.0
         );
-        // SAFETY: each null is the input under test, checked before any read.
-        assert!(unsafe { sl_sdtm1_storm_response(core::ptr::null(), 16, 10_800.0) }.is_nan());
+        // SAFETY: each null is the input under test, checked before any read; `flat` and `flux`
+        // are live locals.
+        unsafe {
+            assert!(
+                sl_sdtm1_storm_response(core::ptr::null(), flux.as_ptr(), 16, 10_800.0).is_nan()
+            );
+            assert!(
+                sl_sdtm1_storm_response(flat.as_ptr(), core::ptr::null(), 16, 10_800.0).is_nan()
+            );
+        }
         assert_eq!(
-            // SAFETY: `flat` is a live local as long as the call reads or writes.
-            unsafe { sl_sdtm1_storm_response(flat.as_ptr(), flat.len(), 10_800.0) },
-            sdtm1_storm_response(&flat, 10_800.0)
+            // SAFETY: `flat` and `flux` are live locals as long as the call reads or writes.
+            unsafe { sl_sdtm1_storm_response(flat.as_ptr(), flux.as_ptr(), flat.len(), 10_800.0) },
+            sdtm1_storm_response(&held, 10_800.0)
+        );
+    }
+
+    /// The two parallel series become one interval each, `ap` beside its own flux and in order.
+    #[test]
+    fn the_storm_intervals_pair_each_ap_with_its_own_flux() {
+        assert_eq!(
+            storm_intervals(&[7.0, 120.0, 9.0], &[140.0, 141.5, 143.0]),
+            [
+                StormInterval {
+                    ap: 7.0,
+                    f107a: 140.0
+                },
+                StormInterval {
+                    ap: 120.0,
+                    f107a: 141.5
+                },
+                StormInterval {
+                    ap: 9.0,
+                    f107a: 143.0
+                },
+            ]
         );
     }
 
@@ -21338,11 +21412,29 @@ mod tests {
             .collect()
     }
 
-    /// Drag through SDTM-1 over an hour, the history passed at the 3-hourly cadence the fit used.
+    /// The 81-day mean flux beside `history`, one value per interval: a slow rise through the
+    /// envelope, so no two neighbours share a value.
+    fn flux_beside(history: &[f64]) -> Vec<f64> {
+        (0..history.len()).map(|i| 140.0 + 0.1 * i as f64).collect()
+    }
+
+    /// Drag through SDTM-1 over an hour, the history passed at the 3-hourly cadence the fit used
+    /// with the flux of `flux_beside` next to it.
     fn sdtm1_arc(s0: &SlState, drag: SlSdtm1Drag, history: &[f64]) -> Result<SlState, i32> {
+        sdtm1_arc_with(s0, drag, history, &flux_beside(history))
+    }
+
+    /// [`sdtm1_arc`] with the flux series given; the two series share the `n` of the shorter.
+    fn sdtm1_arc_with(
+        s0: &SlState,
+        drag: SlSdtm1Drag,
+        history: &[f64],
+        flux: &[f64],
+    ) -> Result<SlState, i32> {
         sample_ephemeris(
-            // SAFETY: `s0` and `history` borrow live values, `history` for its length; `drag` is a
-            // live local, `EOP` a static; `sample_ephemeris` passes `out` writable for one handle.
+            // SAFETY: `s0`, `history` and `flux` borrow live values, both series for the shorter
+            // length; `drag` is a live local, `EOP` a static; `sample_ephemeris` passes `out`
+            // writable for one handle.
             |out| unsafe {
                 sl_ephemeris_drag_sdtm1(
                     s0,
@@ -21350,7 +21442,8 @@ mod tests {
                     &raw const EOP,
                     &raw const drag,
                     history.as_ptr(),
-                    history.len(),
+                    flux.as_ptr(),
+                    history.len().min(flux.len()),
                     10_800.0,
                     1e-10,
                     out,
@@ -21390,7 +21483,9 @@ mod tests {
                     drivers: SdtmDrivers {
                         f107: 128.0,
                         f107a: 141.0,
-                        storm: SDTM1_FIELD.storm().response(&history, 10_800.0),
+                        storm: SDTM1_FIELD
+                            .storm()
+                            .response(&storm_intervals(&history, &flux_beside(&history)), 10_800.0),
                     },
                     doy0: 172.0,
                     sec0: 29_000.0,
@@ -21515,14 +21610,32 @@ mod tests {
         refused(SDTM1_DRAG, &[], " n is zero");
         refused(SDTM1_DRAG, &[7.0, nan, 7.0], " ap_history[1] is NaN");
         refused(SDTM1_DRAG, &[7.0, f64::INFINITY], " ap_history[1] is inf");
+        // A flux the nitric-oxide time cannot be scaled by is refused by its interval, whether or
+        // not the shipped field reads it: the next field may.
+        for (bad, named) in [
+            (nan, " f107a_history[1] is NaN"),
+            (f64::INFINITY, " f107a_history[1] is inf"),
+            (0.0, " f107a_history[1] is 0"),
+            (-150.0, " f107a_history[1] is -150"),
+        ] {
+            assert_eq!(
+                sdtm1_arc_with(&s0, SDTM1_DRAG, &[7.0, 7.0, 7.0], &[150.0, bad, 150.0]),
+                Err(SL_ERR_INVALID_ARGUMENT),
+                "{named}"
+            );
+            assert!(last_error().contains(named), "{named}: {}", last_error());
+        }
 
         let record = SDTM1_DRAG;
         let mut handle: *mut SlEphemeris = core::ptr::null_mut();
+        let flux = flux_beside(&history);
         // SAFETY: every call below passes `drag` at `record` or null, `history` at the 120-long
-        // `history` or null, and `handle` at the local slot; each null is the input under test,
-        // checked before any read. `s0` is a live local and `EOP` a static.
+        // `history` or null, `f107a` at the 120-long `flux` or null, and `handle` at the local slot;
+        // each null is the input under test, checked before any read. `s0` is a live local and `EOP`
+        // a static.
         let call = |drag: *const SlSdtm1Drag,
                     history: *const f64,
+                    f107a: *const f64,
                     cadence_s: f64,
                     t1: f64,
                     handle: *mut *mut SlEphemeris| unsafe {
@@ -21532,6 +21645,7 @@ mod tests {
                 &raw const EOP,
                 drag,
                 history,
+                f107a,
                 120,
                 cadence_s,
                 1e-9,
@@ -21543,6 +21657,7 @@ mod tests {
                 call(
                     &raw const record,
                     history.as_ptr(),
+                    flux.as_ptr(),
                     cadence_s,
                     600.0,
                     &raw mut handle
@@ -21556,6 +21671,7 @@ mod tests {
             call(
                 core::ptr::null(),
                 history.as_ptr(),
+                flux.as_ptr(),
                 10_800.0,
                 600.0,
                 &raw mut handle
@@ -21565,6 +21681,18 @@ mod tests {
         assert_eq!(
             call(
                 &raw const record,
+                core::ptr::null(),
+                flux.as_ptr(),
+                10_800.0,
+                600.0,
+                &raw mut handle
+            ),
+            SL_ERR_INVALID_ARGUMENT
+        );
+        assert_eq!(
+            call(
+                &raw const record,
+                history.as_ptr(),
                 core::ptr::null(),
                 10_800.0,
                 600.0,
@@ -21576,6 +21704,7 @@ mod tests {
             call(
                 &raw const record,
                 history.as_ptr(),
+                flux.as_ptr(),
                 10_800.0,
                 0.0,
                 &raw mut handle
@@ -21732,9 +21861,10 @@ mod tests {
         let quiet = sdtm1_solar_wind_storm_response(ap60, &none, &none, &none);
         assert_eq!(
             quiet,
-            SDTM1_SW_FIELD
-                .storm()
-                .response(ap60, spacelab_propagation::sdtm::HOURLY_CADENCE)
+            SDTM1_SW_FIELD.storm().response(
+                &storm_intervals(ap60, &none),
+                spacelab_propagation::sdtm::HOURLY_CADENCE
+            )
         );
         assert!(quiet < got, "{quiet} against {got}");
 

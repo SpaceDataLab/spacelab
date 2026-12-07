@@ -1109,6 +1109,7 @@ static void the_atmosphere_models_answer_what_their_formulas_say(void) {
     int i = 0;
     double ap_history[16];
     double storm_history[16];
+    double flux_history[16];
     double quiet_storm = 0.0;
     double interval[SL_SDTM1_INTERVAL];
     double envelope[SL_SDTM1_ENVELOPE];
@@ -1144,20 +1145,23 @@ static void the_atmosphere_models_answer_what_their_formulas_say(void) {
 
     /* SDTM-1, this library's own model. Its storm state cools: a constant index history sits on the
      * steady state H/(1 + H/H_s) from the first step, below the index itself and the same at any
-     * cadence. An `ap` 300 tail moves it up without reaching it. */
+     * cadence. An `ap` 300 tail moves it up without reaching it. Each interval carries its day's
+     * 81-day mean flux beside its `ap`. */
     for (i = 0; i < 16; ++i) {
         ap_history[i] = 5.0;
         storm_history[i] = i < 12 ? 5.0 : 300.0;
+        flux_history[i] = 150.0;
     }
-    quiet_storm = sl_sdtm1_storm_response(ap_history, 16, 10800.0);
+    quiet_storm = sl_sdtm1_storm_response(ap_history, flux_history, 16, 10800.0);
     CHECK(quiet_storm > 0.0 && quiet_storm < 5.0);
-    CHECK(fabs(sl_sdtm1_storm_response(ap_history, 16, 3600.0) - quiet_storm) <
+    CHECK(fabs(sl_sdtm1_storm_response(ap_history, flux_history, 16, 3600.0) - quiet_storm) <
           1e-12 * quiet_storm);
-    CHECK(sl_sdtm1_storm_response(storm_history, 16, 10800.0) > quiet_storm);
-    CHECK(sl_sdtm1_storm_response(storm_history, 16, 10800.0) < 300.0);
-    CHECK(sl_sdtm1_storm_response(ap_history, 0, 10800.0) == 0.0);
-    CHECK(isnan(sl_sdtm1_storm_response(NULL, 16, 10800.0)));
-    CHECK(isnan(sl_sdtm1_storm_response(ap_history, 16, 0.0)));
+    CHECK(sl_sdtm1_storm_response(storm_history, flux_history, 16, 10800.0) > quiet_storm);
+    CHECK(sl_sdtm1_storm_response(storm_history, flux_history, 16, 10800.0) < 300.0);
+    CHECK(sl_sdtm1_storm_response(ap_history, flux_history, 0, 10800.0) == 0.0);
+    CHECK(isnan(sl_sdtm1_storm_response(NULL, flux_history, 16, 10800.0)));
+    CHECK(isnan(sl_sdtm1_storm_response(ap_history, NULL, 16, 10800.0)));
+    CHECK(isnan(sl_sdtm1_storm_response(ap_history, flux_history, 16, 0.0)));
 
     /* Thins with height, in a band the measured corpus spans at 400 km, and a NaN day of year is NaN
      * out -- the argument the model would otherwise carry into a plausible mid-season number. */
@@ -1421,6 +1425,7 @@ static void the_force_models_all_build_the_same_handle(void) {
     sl_nrlmsise_drag drag;
     sl_sdtm1_drag sdtm1;
     double quiet_ap[120];
+    double quiet_f107a[120];
     double hours_ap60[48];
     double hours_speed[48];
     double hours_by[48];
@@ -1468,6 +1473,7 @@ static void the_force_models_all_build_the_same_handle(void) {
     sdtm1.mu = SL_MU_EARTH;
     for (i = 0; i < 120; ++i) {
         quiet_ap[i] = 5.0;
+        quiet_f107a[i] = 141.0;
     }
     for (i = 0; i < 48; ++i) {
         hours_ap60[i] = 5.0;
@@ -1507,20 +1513,25 @@ static void the_force_models_all_build_the_same_handle(void) {
     e = NULL;
 
     /* A 7000 km radius is above SDTM-1's envelope, and the arc is integrated rather than refused.
-     * A null or empty history, or a value in it that is not finite, is refused, and the refusal
-     * leaves the pointer untouched. */
-    CHECK(sl_ephemeris_drag_sdtm1(&s0, arc, &eop, &sdtm1, quiet_ap, 120, 10800.0, 1e-10, &e) ==
-          SL_OK);
+     * A null or empty history, an `ap` in it that is not finite, or a flux that is not finite and
+     * positive is refused, and the refusal leaves the pointer untouched. */
+    CHECK(sl_ephemeris_drag_sdtm1(&s0, arc, &eop, &sdtm1, quiet_ap, quiet_f107a, 120, 10800.0,
+                                  1e-10, &e) == SL_OK);
     CHECK(sl_ephemeris_at(e, arc, &at_end) == SL_OK);
     sl_ephemeris_close(e);
     e = NULL;
-    CHECK(sl_ephemeris_drag_sdtm1(&s0, arc, &eop, &sdtm1, NULL, 120, 10800.0, 1e-10, &e) ==
-          SL_ERR_INVALID_ARGUMENT);
-    CHECK(sl_ephemeris_drag_sdtm1(&s0, arc, &eop, &sdtm1, quiet_ap, 0, 10800.0, 1e-10, &e) ==
-          SL_ERR_INVALID_ARGUMENT);
+    CHECK(sl_ephemeris_drag_sdtm1(&s0, arc, &eop, &sdtm1, NULL, quiet_f107a, 120, 10800.0, 1e-10,
+                                  &e) == SL_ERR_INVALID_ARGUMENT);
+    CHECK(sl_ephemeris_drag_sdtm1(&s0, arc, &eop, &sdtm1, quiet_ap, NULL, 120, 10800.0, 1e-10,
+                                  &e) == SL_ERR_INVALID_ARGUMENT);
+    CHECK(sl_ephemeris_drag_sdtm1(&s0, arc, &eop, &sdtm1, quiet_ap, quiet_f107a, 0, 10800.0, 1e-10,
+                                  &e) == SL_ERR_INVALID_ARGUMENT);
+    quiet_f107a[5] = 0.0;
+    CHECK(sl_ephemeris_drag_sdtm1(&s0, arc, &eop, &sdtm1, quiet_ap, quiet_f107a, 120, 10800.0,
+                                  1e-10, &e) == SL_ERR_INVALID_ARGUMENT);
     quiet_ap[3] = NAN;
-    CHECK(sl_ephemeris_drag_sdtm1(&s0, arc, &eop, &sdtm1, quiet_ap, 120, 10800.0, 1e-10, &e) ==
-          SL_ERR_INVALID_ARGUMENT);
+    CHECK(sl_ephemeris_drag_sdtm1(&s0, arc, &eop, &sdtm1, quiet_ap, quiet_f107a, 120, 10800.0,
+                                  1e-10, &e) == SL_ERR_INVALID_ARGUMENT);
     CHECK(e == NULL);
 
     /* The solar-wind field's drag takes four hourly series of one length. A null one, n = 0, or an
@@ -2946,8 +2957,8 @@ static void the_access_windows_answer_the_rust_values_to_the_bit(void) {
     }
 
     size_t untouched = 99;
-    CHECK(sl_access_sgp4(sat, NULL, &start, 86400.0, &station, 1, 2.0, tol, NULL, 0,
-                         &untouched) == SL_ERR_INVALID_ARGUMENT);
+    CHECK(sl_access_sgp4(sat, NULL, &start, 86400.0, &station, 1, 2.0, tol, NULL, 0, &untouched) ==
+          SL_ERR_INVALID_ARGUMENT);
     CHECK(untouched == 99);
     sl_sgp4_close(sat);
 }
@@ -2966,7 +2977,7 @@ static void the_tabulated_access_windows_answer_the_rust_values_to_the_bit(void)
     const sl_vec3 velocities[3] = {{0.0, 7e3, 0.0}, {0.0, 7e3, 0.0}, {0.0, 7e3, 0.0}};
     const sl_geodetic equator = {0.0, 0.0, 0.0};
     const double mask = double_of(UINT64_C(0x3ff0c152382d7365)); /* 60 deg */
-    const double tol = double_of(UINT64_C(0x3f1a36e2eb1c432d)); /* 1e-4 s */
+    const double tol = double_of(UINT64_C(0x3f1a36e2eb1c432d));  /* 1e-4 s */
     sl_station_window pass[1];
     size_t len = 0;
     CHECK(sl_access_tabulated(times, positions, velocities, 3, &equator, 1, mask, tol, pass, 1,

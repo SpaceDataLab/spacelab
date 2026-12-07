@@ -74,60 +74,6 @@ def conformal_quantile(scores: np.ndarray) -> float:
     return float(np.partition(scores, k - 1)[k - 1])
 
 
-def fit_log_sigma(x: np.ndarray, r: np.ndarray, iterations: int = 60) -> np.ndarray:
-    """`beta` minimising `sum(eta + r^2 exp(-2 eta)/2)`, `eta = x beta`: Newton with a halving line search."""
-    beta = np.zeros(x.shape[1])
-    beta[0] = 0.5 * math.log(float(np.mean(r * r)))
-    r2 = r * r
-
-    def objective(b: np.ndarray) -> float:
-        eta = x @ b
-        return float(np.sum(eta + 0.5 * r2 * np.exp(-2.0 * eta)))
-
-    value = objective(beta)
-    for _ in range(iterations):
-        eta = x @ beta
-        w = r2 * np.exp(-2.0 * eta)
-        gradient = x.T @ (1.0 - w)
-        hessian = (x * (2.0 * w)[:, None]).T @ x
-        step = np.linalg.solve(hessian, gradient)
-        t = 1.0
-        while True:
-            trial = beta - t * step
-            new = objective(trial)
-            if new <= value or t < 1e-8:
-                break
-            t *= 0.5
-        if value - new < 1e-10 * abs(value):
-            beta, value = trial, new
-            break
-        beta, value = trial, new
-    return beta
-
-
-def features(rows, f107a: np.ndarray, storm: np.ndarray, g) -> np.ndarray:
-    f = (f107a - g.REFERENCE_F107) / g.F107_SCALE
-    a = np.log1p(np.maximum(storm, 0.0) / g.REFERENCE_AP)
-    h = (rows["altitude"].to_numpy() / 1000.0 - 400.0) / 100.0
-    s = np.sin(np.radians(rows["latitude"].to_numpy()))
-    lst = 2.0 * np.pi * rows["lst"].to_numpy() / 24.0
-    return np.column_stack(
-        [
-            np.ones_like(f),
-            f,
-            f * f,
-            a,
-            a * a,
-            a * f,
-            h,
-            h * h,
-            0.5 * (3.0 * s * s - 1.0),
-            np.cos(lst),
-            np.sin(lst),
-        ]
-    )
-
-
 def normal_scores(r: np.ndarray, sigma: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Per row, the log score `-ln N(r; 0, sigma^2)` and the CRPS `sigma crps(r/sigma)`."""
     z = r / sigma
@@ -198,12 +144,9 @@ def main() -> int:
     fit, g = harness.fit, harness.g
     rows, drivers = fit.load_corpus(harness.STEP, phase=harness.PHASE)
     arg = g.fit_arguments(rows, drivers, 2)
-    heating, nitric, saturation = fit.shipped_kernel()
     per_day = round(86_400.0 / arg["cadence"])
     first = max(int(arg["interval"].min()) - 120 * per_day, 0)
-    storm = fit.cooling_grid(
-        arg["ap"], heating, nitric, saturation, arg["cadence"], first
-    )[arg["interval"]]
+    storm = fit.shipped_storm(arg, first)[arg["interval"]]
     f107a = arg["f107a"]
     cells = g.regime(f107a, storm)
     n_cells = int(cells.max()) + 1
@@ -215,7 +158,13 @@ def main() -> int:
         held[z["test"]] = z["residual"]
     if not np.isfinite(held).all():
         sys.exit(f"{args.field}: the family folds do not cover every row")
-    x = features(rows, f107a, storm, g)
+    x = g.uncertainty_terms(
+        rows["altitude"].to_numpy(),
+        rows["latitude"].to_numpy(),
+        rows["lst"].to_numpy(),
+        f107a,
+        storm,
+    )
     z90 = g.NORMAL_90
     sigma = {m: np.full(len(rows), np.nan) for m in METHODS}
     half = {m: np.full(len(rows), np.nan) for m in METHODS}
@@ -223,7 +172,7 @@ def main() -> int:
         here, cal = family == fam, family != fam
         table, _ = g.uncertainty(held[cal], f107a[cal], storm[cal])
         sigma["bins6"][here] = table[cells[here]]
-        beta = fit_log_sigma(x[cal], held[cal])
+        beta = g.fit_log_sigma(x[cal], held[cal])
         smooth = np.exp(x @ beta)
         sigma["continuous"][here] = smooth[here]
         q_cells = np.array(

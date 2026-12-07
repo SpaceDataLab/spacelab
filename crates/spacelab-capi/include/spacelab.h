@@ -672,13 +672,15 @@ sl_status sl_ephemeris_drag_nrlmsise00(const sl_state *in, double t1_seconds, co
  * is integrated, not refused.
  *
  * `ap_history` is the `ap` series oldest first, ending at the interval BEFORE the arc's epoch,
- * readable for `n` doubles, one every `cadence_s` seconds -- 10800 for CelesTrak's 3-hourly `ap`. The
- * storm state is run over it once, as `sl_sdtm1_storm_response` runs it, and held over the arc with
- * the two fluxes. Nitric oxide remembers a storm for days: pass fifteen days, 120 intervals. A
- * history of one value is that value's steady state.
+ * readable for `n` doubles, one every `cadence_s` seconds -- 10800 for CelesTrak's 3-hourly `ap`.
+ * `f107a_history` runs beside it, readable for `n` doubles: each interval's 81-day TRAILING mean
+ * F10.7 of its UTC day, sfu. The storm state is run over them once, as `sl_sdtm1_storm_response`
+ * runs it, and held over the arc with the two fluxes. Nitric oxide remembers a storm for days: pass
+ * fifteen days, 120 intervals. A history of one value is that value's steady state.
  *
- * A field of the record that is not finite, a null or empty history, a value in it that is not
- * finite, or a cadence that is not finite and positive answers SL_ERR_INVALID_ARGUMENT.
+ * A field of the record that is not finite, a null history, `n == 0`, an `ap` that is not finite,
+ * a flux that is not finite and positive, or a cadence that is not finite and positive answers
+ * SL_ERR_INVALID_ARGUMENT.
  */
 typedef struct sl_sdtm1_drag {
     double doy;                   /* day of year at the arc's epoch */
@@ -690,8 +692,9 @@ typedef struct sl_sdtm1_drag {
 } sl_sdtm1_drag;
 
 sl_status sl_ephemeris_drag_sdtm1(const sl_state *in, double t1_seconds, const sl_eop *eop,
-                                  const sl_sdtm1_drag *drag, const double *ap_history, size_t n,
-                                  double cadence_s, double tolerance, sl_ephemeris **out);
+                                  const sl_sdtm1_drag *drag, const double *ap_history,
+                                  const double *f107a_history, size_t n, double cadence_s,
+                                  double tolerance, sl_ephemeris **out);
 
 /*
  * Drag through SDTM-1's solar-wind field, as `sl_ephemeris_drag_sdtm1` is through the 3-hourly
@@ -1770,12 +1773,16 @@ double sl_sdtm1_exospheric_temperature(double doy, double sec, double altitude_k
  * SDTM-1's geomagnetic storm driver: the shipped heating and nitric-oxide cooling state run over an
  * index history. `history` is the `ap` series oldest first, ending at the interval BEFORE the sample,
  * readable for `n` doubles; `cadence_s` is that series' step, 10800 for CelesTrak's 3-hourly `ap`,
- * which is what the fit used. Nitric oxide remembers a storm for days, and a truncated history reads
- * as a different storm: pass fifteen days, 120 intervals.
+ * which is what the fit used. `f107a` runs beside it, readable for `n` doubles: each interval's
+ * 81-day TRAILING mean F10.7 of its UTC day (CelesTrak's F10.7_OBS_LAST81), which sets the
+ * nitric-oxide cooling time of a field that scales it by the flux. Nitric oxide remembers a storm
+ * for days, and a truncated history reads as a different storm: pass fifteen days, 120 intervals.
  *
- * `n == 0` answers 0. A null `history`, or a cadence that is not finite and positive, answers NaN.
+ * `n == 0` answers 0. A null `history` or `f107a`, or a cadence that is not finite and positive,
+ * answers NaN; so does a NaN flux, where the field's cooling time reads it.
  */
-double sl_sdtm1_storm_response(const double *history, size_t n, double cadence_s);
+double sl_sdtm1_storm_response(const double *history, const double *f107a, size_t n,
+                               double cadence_s);
 
 /*
  * SDTM-1's log-normal density interval about `density`: `[lower, upper]` in kg/m^3,

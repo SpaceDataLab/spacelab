@@ -1105,7 +1105,7 @@ exclude_re = [
     # `the_parser_serves_the_narrowest_row_it_can_read_and_skips_anything_shorter`: `< 28` is the
     # actual bounds proof for the reads at f[27] and f[20], and `== 28` would admit short rows and
     # index straight past the end.
-    "space_weather\\.rs:144:28: replace \\|\\| with && in parse_space_weather",
+    "space_weather\\.rs:146:28: replace \\|\\| with && in parse_space_weather",
 
     # `line.is_empty() || line.starts_with('#')` in `parse_solfsmy` is the same shape and the same
     # argument. `&&` is unsatisfiable — the empty string does not start with `#` — so both classes
@@ -1120,7 +1120,7 @@ exclude_re = [
     # it are real gaps and are killed by
     # `the_set_index_parsers_reject_every_shape_of_line_that_is_not_a_row`: `< 11` is the bounds
     # proof for `t[10]`, `<= 11` drops the narrowest legal row, and `== 11` admits short ones.
-    "space_weather\\.rs:810:28: replace \\|\\| with && in parse_solfsmy",
+    "space_weather\\.rs:831:28: replace \\|\\| with && in parse_solfsmy",
 
     # `parse_hpo`'s guard is the third instance of the same shape, and the argument closes the same
     # way. `&&` is unsatisfiable -- the empty string does not start with `#` -- so both classes fall
@@ -1134,7 +1134,7 @@ exclude_re = [
     # Identical `Vec` on every input. The width guard below it is the real bounds proof and is
     # killed by `parse_hpo_keeps_the_row_it_can_use_and_drops_every_shape_that_is_not_data`, whose
     # fixture text carries a nine-field row: `< 9` keeps it and `<= 9` drops it.
-    "space_weather\\.rs:585:28: replace \\|\\| with && in parse_hpo",
+    "space_weather\\.rs:606:28: replace \\|\\| with && in parse_hpo",
 
     # `extend_forecast`'s `horizon = through + FLUX_WINDOW / 2` with `/` -> `*` synthesises to
     # `through + 162` instead of `through + 40`. Every returned day `i <= through` reads only its
@@ -1143,7 +1143,7 @@ exclude_re = [
     # last measured day, recurrence the day 27 earlier), so those values are the same under either
     # horizon. The days past `through` carry only a flux, so no `?` sees the horizon. Identical
     # `Vec` on every input; the mutant only synthesises 122 days more.
-    "space_weather\\.rs:487:41: replace / with \\* in extend_forecast",
+    "space_weather\\.rs:508:41: replace / with \\* in extend_forecast",
 
     # --- crates/spacelab-propagation/src/time_variable_gravity.rs ---
     # --- Three floating tolerance ties, each unreachable on the binary grid its operands live on.
@@ -4159,10 +4159,10 @@ exclude_re = [
     "lib\\.rs:1481:18: replace / with % in propagate_j2_itrf_dense",
     "lib\\.rs:1481:18: replace / with \\* in propagate_j2_itrf_dense",
     "lib\\.rs:1790:18: replace / with % in propagate_relativistic_dense",
-    "lib\\.rs:2433:18: replace / with % in propagate_drag_dense",
-    "lib\\.rs:2433:18: replace / with \\* in propagate_drag_dense",
-    "lib\\.rs:2511:18: replace / with % in propagate_luni_solar_dense",
-    "lib\\.rs:2511:18: replace / with \\* in propagate_luni_solar_dense",
+    "lib\\.rs:2473:18: replace / with % in propagate_drag_dense",
+    "lib\\.rs:2473:18: replace / with \\* in propagate_drag_dense",
+    "lib\\.rs:2551:18: replace / with % in propagate_luni_solar_dense",
+    "lib\\.rs:2551:18: replace / with \\* in propagate_luni_solar_dense",
 
     # --- `spacelab-capi`. Both patterns carry the crate path, unlike the `lib\.rs:` forms above:
     # --- two crates now have a mutated `lib.rs`, and a bare line:col would match either.
@@ -4172,7 +4172,7 @@ exclude_re = [
     # condition collapses to `!is_char_boundary(keep)` -- but `str::is_char_boundary(0)` is
     # documented to return true unconditionally, so the loop exits at `keep == 0` either way. The
     # decrement is never reached at zero and cannot underflow under either operator.
-    "crates/spacelab-capi/src/lib\\.rs:469:16: replace > with >= in copy_to_c_buffer",
+    "crates/spacelab-capi/src/lib\\.rs:470:16: replace > with >= in copy_to_c_buffer",
 
     # `sl_abi_version -> 1` was excluded here while `ABI_VERSION` was 1 and the two functions were
     # the same function. The ABI is at 2 as of the `sl_cloud_mask*` family, so the mutant is

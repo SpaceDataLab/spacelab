@@ -36,6 +36,8 @@
 
 use alloc::vec::Vec;
 
+use crate::sdtm::StormInterval;
+
 /// Where a day's F10.7 came from — the `F10.7_DATA_TYPE` column.
 ///
 /// A model cannot tell these apart from the flux value, and the difference is not a detail: a
@@ -266,6 +268,12 @@ fn three_hourly(
     global: i64,
     pick: impl Fn(&SpaceWeatherDay) -> &[f64; 8],
 ) -> Option<f64> {
+    interval_day(days, global).map(|(day, sub)| pick(day)[sub])
+}
+
+/// The day a global interval index falls in and the interval's place in it, `[0, 7]`, on
+/// [`three_hourly`]'s conventions.
+fn interval_day(days: &[SpaceWeatherDay], global: i64) -> Option<(&SpaceWeatherDay, usize)> {
     let ordinal = global.div_euclid(8);
     #[expect(
         clippy::cast_possible_truncation,
@@ -274,7 +282,7 @@ fn three_hourly(
     let sub = global.rem_euclid(8) as usize;
     days.binary_search_by(|d| days_from_civil(d.year, d.month, d.day).cmp(&ordinal))
         .ok()
-        .map(|i| pick(&days[i])[sub])
+        .map(|i| (&days[i], sub))
 }
 
 /// The seven-element NRLMSISE-00 storm-time `ap_array` (the [`SpaceWeatherDay::ap3h`] history that
@@ -333,7 +341,13 @@ pub fn nrlmsise_ap_array(
 }
 
 /// The 3-hourly `ap` history SDTM-1's storm state integrates, oldest first, ending at the interval
-/// **before** the one containing `sec` UT seconds into `year-month-day`.
+/// **before** the one containing `sec` UT seconds into `year-month-day`, each interval with the
+/// [`SpaceWeatherDay::f107_last81`] of its own day.
+///
+/// That flux is the column `F10.7_OBS_LAST81` the generator's grid holds, the same for a day's eight
+/// intervals; a nitric-oxide time that moves with the flux reads it ([`crate::sdtm::NitricFlux`]).
+/// Where a row's trailing mean is blank [`parse_space_weather`] has put its centred mean there, as
+/// it does for every reader of the column, and the generator would have a `NaN`.
 ///
 /// The exclusion of the sample's own interval is causality, not caution: `ap` for the interval a
 /// sample falls in is not published at the sample's epoch, so a model that used it could not be run
@@ -352,7 +366,7 @@ pub fn sdtm_ap_history<const N: usize>(
     month: u32,
     day: u32,
     sec: f64,
-) -> Option<[f64; N]> {
+) -> Option<[StormInterval; N]> {
     #[expect(
         clippy::cast_possible_truncation,
         reason = "a finite value clamped to [0, 7]"
@@ -363,10 +377,17 @@ pub fn sdtm_ap_history<const N: usize>(
         0
     };
     let previous = days_from_civil(year, month, day) * 8 + subinterval - 1;
-    let mut out = [0.0; N];
+    let mut out = [StormInterval {
+        ap: 0.0,
+        f107a: 0.0,
+    }; N];
     for (k, slot) in out.iter_mut().enumerate() {
         let back = i64::try_from(N - 1 - k).ok()?;
-        *slot = three_hourly(days, previous - back, |d| &d.ap3h)?;
+        let (day, sub) = interval_day(days, previous - back)?;
+        *slot = StormInterval {
+            ap: day.ap3h[sub],
+            f107a: day.f107_last81,
+        };
     }
     Some(out)
 }
@@ -374,7 +395,7 @@ pub fn sdtm_ap_history<const N: usize>(
 /// The three SDTM-1 drivers at the instant `sec` UT seconds into `year-month-day`, with the model's
 /// own index conventions applied: F10.7 of the **previous** day, the **trailing** 81-day mean of the
 /// same day, and the storm state's response over the `ap` history ending at the interval before the
-/// sample.
+/// sample, each interval with its own day's trailing mean.
 ///
 /// The conventions belong here rather than at the call site for the same reason the JB2008 drivers'
 /// lags do: each of the three is part of the model definition, and every one of them has a plausible
@@ -1136,22 +1157,32 @@ mod tests {
             5.0, 7.0, 18.0, 7.0, 12.0, 15.0, 56.0, 48.0,
             9.0, 7.0, 6.0, 9.0, 7.0, 22.0, 15.0, 18.0,
         ];
+        // Each interval carries its own day's trailing mean, 195.6 on 07-31 and 195.1 on 08-01.
+        let means: Vec<f64> = [(7, 29), (7, 30), (7, 31), (8, 1)]
+            .iter()
+            .map(|&(month, day)| find(&days, 2000, month, day).unwrap().f107_last81)
+            .collect();
+        assert!(means.windows(2).all(|w| w[0] != w[1]), "{means:?}");
+        let ap = |h: &[StormInterval]| h.iter().map(|i| i.ap).collect::<Vec<f64>>();
         for s in 0..8_u32 {
             let sec = f64::from(s) * 10_800.0 + 4_321.0;
             let h = sdtm_ap_history::<4>(&days, 2000, 8, 1, sec).unwrap();
             let now = 24 + s as usize;
-            assert_eq!(h[3], flat[now - 1], "newest value at interval {s}");
-            assert_eq!(h[0], flat[now - 4], "oldest value at interval {s}");
+            assert_eq!(h[3].ap, flat[now - 1], "newest value at interval {s}");
+            assert_eq!(h[0].ap, flat[now - 4], "oldest value at interval {s}");
             assert_eq!(
-                h.to_vec(),
+                ap(&h),
                 flat[now - 4..now],
                 "the whole window at interval {s}"
             );
+            for (k, interval) in h.iter().enumerate() {
+                assert_eq!(interval.f107a, means[(now - 4 + k) / 8], "{s} {k}");
+            }
         }
         // Nothing of the sample's own interval reaches the history: interval 0 of 08-01 is 9.0 and
         // does not appear where the window ends at it.
         let h = sdtm_ap_history::<3>(&days, 2000, 8, 1, 1.0).unwrap();
-        assert_eq!(h, [flat[21], flat[22], flat[23]]);
+        assert_eq!(ap(&h), [flat[21], flat[22], flat[23]]);
         // And the day boundary is crossed by the ordinal arithmetic, not by clamping.
         assert!(sdtm_ap_history::<200>(&days, 2000, 8, 1, 0.0).is_none());
         assert!(sdtm_ap_history::<4>(&days, 1999, 1, 1, 0.0).is_none());
@@ -1715,6 +1746,11 @@ XXXX 05 10 19.0 19.50 33733.79167 33733.81250  9.000  154 0
             storm.response(&history, THREE_HOURLY_CADENCE)
         );
         assert!(drivers.storm > 0.0);
+        // Its intervals carry the trailing means of their days too, never the centred one.
+        assert!(
+            history.iter().all(|i| (150.0..250.0).contains(&i.f107a)),
+            "{history:?}"
+        );
         // And it refuses what it cannot assemble rather than shortening the history.
         assert!(sdtm_drivers::<16>(&days, storm, 2024, 1, 1, 0.0).is_none());
     }

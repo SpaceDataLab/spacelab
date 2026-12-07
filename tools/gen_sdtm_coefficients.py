@@ -860,6 +860,70 @@ def uncertainty(
     return sigma, n
 
 
+def fit_log_sigma(x: np.ndarray, r: np.ndarray, iterations: int = 60) -> np.ndarray:
+    """`beta` minimising `sum(eta + r^2 exp(-2 eta)/2)`, `eta = x beta`: Newton with a halving line search."""
+    beta = np.zeros(x.shape[1])
+    beta[0] = 0.5 * math.log(float(np.mean(r * r)))
+    r2 = r * r
+
+    def objective(b: np.ndarray) -> float:
+        eta = x @ b
+        return float(np.sum(eta + 0.5 * r2 * np.exp(-2.0 * eta)))
+
+    value = objective(beta)
+    for _ in range(iterations):
+        eta = x @ beta
+        w = r2 * np.exp(-2.0 * eta)
+        gradient = x.T @ (1.0 - w)
+        hessian = (x * (2.0 * w)[:, None]).T @ x
+        step = np.linalg.solve(hessian, gradient)
+        t = 1.0
+        while True:
+            trial = beta - t * step
+            new = objective(trial)
+            if new <= value or t < 1e-8:
+                break
+            t *= 0.5
+        if value - new < 1e-10 * abs(value):
+            beta, value = trial, new
+            break
+        beta, value = trial, new
+    return beta
+
+
+def uncertainty_terms(
+    altitude: np.ndarray,
+    latitude: np.ndarray,
+    lst: np.ndarray,
+    f107a: np.ndarray,
+    storm: np.ndarray,
+) -> np.ndarray:
+    """The eleven terms `ln sigma` is linear in (`docs/verification.md` §10.50; `sdtm::ContinuousUncertainty`):
+    1, f, f^2, a, a^2, a f, h, h^2, P2(sin latitude), cos and sin of the local time's angle, with
+    `f = (F10.7a - 150)/100`, `a = ln(1 + max(storm, 0)/15)`, `h = (altitude - 400 km)/100 km`; `altitude` in m,
+    `latitude` in degrees, `lst` in hours."""
+    f = (f107a - REFERENCE_F107) / F107_SCALE
+    a = np.log1p(np.maximum(storm, 0.0) / REFERENCE_AP)
+    h = (altitude / 1000.0 - 400.0) / 100.0
+    s = np.sin(np.radians(latitude))
+    angle = 2.0 * np.pi * lst / 24.0
+    return np.column_stack(
+        [
+            np.ones_like(f),
+            f,
+            f * f,
+            a,
+            a * a,
+            a * f,
+            h,
+            h * h,
+            0.5 * (3.0 * s * s - 1.0),
+            np.cos(angle),
+            np.sin(angle),
+        ]
+    )
+
+
 STORM_AP = 80.0
 """`ap` at or above which an interval is storm time -- `Kp = 6`, Bruinsma & Laurens (2024)."""
 

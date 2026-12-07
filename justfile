@@ -18,6 +18,7 @@ gates:
     checks=(
         "fmt             cargo fmt --all -- --check"
         "provenance      uv run --no-project python -I tools/check-provenance.py --check"
+        "data-register   uv run --no-project python -I tools/check-provenance.py --data --check"
         "comparators     uv run --no-project python -I tools/check-comparators.py --check"
         "derivations     uv run --no-project python -I tools/check-derivations.py --check"
         "constants       uv run --no-project python -I tools/check-constants.py --check"

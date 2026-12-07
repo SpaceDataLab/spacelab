@@ -203,6 +203,27 @@ def test_a_gates_row_the_fast_job_does_not_run_is_refused() -> None:
     assert "`generated` row" in found[0], found
 
 
+def test_a_fast_step_no_gates_row_runs_is_refused() -> None:
+    """Rule 16: a step with no row goes red on a push after every local gate passed."""
+    justfile = raw(tool.JUSTFILE)
+    row = '        "data-register   uv run --no-project python -I tools/check-provenance.py --data --check"\n'
+    assert justfile.count(row) == 1
+    found = planted({tool.JUSTFILE: justfile.replace(row, "")}, same_tree=False)
+    assert claims_of(found) == [("fast-rows", FAST)], found
+    assert "check-provenance.py --data --check" in found[0], found
+    fast = raw(FAST)
+    step = "        run: python3 -I tools/check-credibility.py --check --without-signature\n"
+    assert fast.count(step) == 1
+    relaxed = fast.replace(
+        step, step.replace(" --without-signature", " --without-signature --strict")
+    )
+    found = planted({FAST: relaxed}, same_tree=False)
+    assert claims_of(found) == [("fast-rows", FAST)], found
+    assert "check-credibility.py --check --without-signature --strict" in found[0], (
+        found
+    )
+
+
 def test_the_tree_moving_under_a_sentence_makes_it_stale() -> None:
     def moved(rel: str, old: str, new: str) -> list[str]:
         text = raw(rel)

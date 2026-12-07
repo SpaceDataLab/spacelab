@@ -247,6 +247,9 @@ def push_gate(v: View) -> tuple[str, ...]:
 FAST = f"{WORKFLOWS}/fast.yml"
 JUSTFILE = "justfile"
 FLAG = re.compile(r"--[\w-]+")
+# A flag a step adds because the runner lacks what the developer's tree has: the step needs no row of
+# its own for it.
+CI_ONLY = frozenset({"--without-signature"})
 
 
 def fast_rows(v: View) -> tuple[int]:
@@ -254,7 +257,9 @@ def fast_rows(v: View) -> tuple[int]:
 
     The fast job lists the rows one by one, so a row added to the recipe alone would pass every local
     gate and never run on a push. A step counts when it runs the same script with at least the row's
-    flags; its arguments may differ (`--since "$BASE"` for `--since HEAD`).
+    flags; its arguments may differ (`--since "$BASE"` for `--since HEAD`). The other way round, a step
+    with no row of the same script and flags goes red on a push after every local gate passed, which
+    is how two fixtures without a data-register row reached the public repository.
     """
     recipe = one(
         r"^gates:\n(?:[ \t]+.*\n|\n)*", v.text(JUSTFILE) + "\n", JUSTFILE
@@ -270,6 +275,12 @@ def fast_rows(v: View) -> tuple[int]:
         if not any(s == script and flags <= set(FLAG.findall(a)) for s, a in steps):
             raise Stale(
                 f"{FAST}: no step runs the `{name}` row of `just gates` ({script}{args})"
+            )
+    held = [(script, set(FLAG.findall(args))) for _, script, args in rows]
+    for script, args in steps:
+        if (script, set(FLAG.findall(args)) - CI_ONLY) not in held:
+            raise Stale(
+                f"{JUSTFILE}: no row of `just gates` runs the step `{script}{args.rstrip()}` of {FAST}"
             )
     return (len(rows),)
 

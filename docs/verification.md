@@ -805,7 +805,10 @@ The TLE fields are parsed by the `sgp4` crate, not here. A proof that a repaired
 valid for every 69-byte ASCII line did not settle in 25 minutes either: it runs UTF-8 validation
 and a heap copy over 69 symbolic bytes. The checksum tests stay as they are, and no proof was kept.
 Nor was one kept for the OMM readers (Ф32.O): a fixed head and a tail of two arbitrary bytes were
-still in CBMC's UTF-8 validation after 9 minutes.
+still in CBMC's UTF-8 validation after 9 minutes. Nor for the scenario reader (Ф31.A): every UTF-8
+input of up to 10 bytes, loops unwound 12 times, was still in CBMC's symbolic execution of `memchr`
+and UTF-8 validation after 4 minutes and 6.3 GB, when the kernel's OOM killer stopped it. Its
+property test, 2 048 files of the format's own lines in any order, stands instead.
 
 ---
 
@@ -1688,7 +1691,8 @@ short arc as a test (`the_lambert_binding_solves_next_to_a_half_turn_and_on_a_sh
 ## 4 · Estimation, control, sensors, coverage & constellations
 
 `spacelab-estimation`, `spacelab-sensors`, `spacelab-coverage`, `spacelab-constellation`,
-`spacelab-grid`, `spacelab-control`, `spacelab-geometry`, `spacelab-slr`, `spacelab-astrometry`
+`spacelab-grid`, `spacelab-control`, `spacelab-geometry`, `spacelab-slr`, `spacelab-astrometry`,
+`spacelab-scenario`
 
 | Crate | Component | Specification | Check | Residual / tol | Test file |
 |---|---|---|---|---|---|
@@ -1784,6 +1788,12 @@ short arc as a test (`the_lambert_binding_solves_next_to_a_half_turn_and_on_a_sh
 | constellation | Exact minimum separation inside a Walker or circular lattice shell, `walker_min_separation` and `lattice_min_separation` (Ф27.J) — the minimum over all time and all pairs in closed form: per pair `sin(ψ_min/2) = |sin(δu/2) cos(δΩ/2) + cos i cos(δu/2) sin(δΩ/2)|`, over the shell the `⌊P/2⌋ + 1` (Delta) or `P` (Star) plane-offset classes, each the point of a coset of step `π/S` nearest a multiple of `π`; angle and chord as an enclosure, and a `Safe` / `Unsafe` / `Undecided` verdict on a keep-out distance decided on its ends; a pair that meets is reported as 0, not refused; under H-libm, not outward-rounded | derived from the two circular motions in `derivations/walker_min_separation.mac` (27 identities): `cos ψ(t) = A + B cos(u_a + u_b)` with `B = −sin²i sin²(δΩ/2) ≤ 0`, the half-angle at the minimum and its `ρ`, `φ` form, the swap and full-turn symmetries, the Walker classes as cosets, the special cases, the scan's rate bound `|ψ̇| ≤ 2n` | G1 the identities; at 60 digits in `derivations/walker_min_separation.gp` (6 checks) the per-pair form against a minimum over time found without it (the best of 256 samples refined at a root of the derivative) on 200 random pairs, and the class form against every pair on 4 074 shells (`P, S ≤ 7`, `F ≤ P + 1`, Delta and Star, seven inclinations from 0 to π); G3 15 shells held at 60 digits: Galileo 24/3/1, Globalstar 48/8/1, Iridium 66/6/2 Star (and `F = 8`), a 1584/72/17 shell, `F = 0`, one plane (`2π/S`), `i = 0`, `90°` and `120°`, 2/2/0 (`π − 2i`), and three shells that meet (counter-rotating polar planes, two co-located equatorial ones); S1 every pair of the generator's own elements on 2 340 shells; S1 a dense scan of the propagated vectors, 2048 steps per period, never below the enclosure and within the scan's bound `n·h` above it; S1 a circular lattice equals its Walker Delta bit for bit; S2 typed refusals (no pair, a bad orbit, a lattice not exactly circular, a threshold that is not a distance); a planted phasing sign (`F → −F`) fails G3, both S1 checks and two `.mac` identities | 60-digit values within 1.0`u` of the 64`u` allowance; every pair within 14.3`u`, the pair form's own rounding included; scan above the computed minimum by 3.4e-8 … 1.4e-5 rad, and by 2.3e-4 rad on the meeting pair, whose minimum is a corner, of a bound of 3.1e-3 rad | src/separation.rs |
 | constellation | Repeat ground track `Np/Nd`, `RepeatTrack` (Ф27.D) — the exact gap set between equator crossings after `n` revolutions, ascending nodes or both kinds, by the three-distance formula with its multiplicities (re-derived in the module docs); the sub-cycles as the record returns of the ascending node; the swath rule `G(n)·2πR/Np ≤ 2R·asin(sin(W/2R)/sin i′)` decided on sines with a first-order allowance, on the side of "open"; the decision under H-libm, not outward-rounded, the gap sets and sub-cycles exact | the crossings in half-slots from the rates at both nodes, `sin i′` from the Earth-fixed velocity, the three-distance residue steps, the swath rule from the track's tangent plane, its decision form and its planar limit `W/sin i′`, derived in `derivations/repeat_track_gaps.mac` (20 identities) | G3 in `derivations/repeat_track_gaps.gp`: after every insertion the gap multiset equals the formula, has at most three lengths, and with three the largest is the sum of the others, for every `Np ≤ 120`, every `Nd < 2Np` prime to it, ascending nodes and both kinds (8 771 pairs, 1 856 894 sets); the sub-cycles are the distinct convergent denominators of `Nd/Np` for every `Np ≤ 300` (54 795 pairs); the distance to the tangent plane by vectors and `sin i′` by a 60-digit difference quotient at both nodes; in Rust the gap sets against the sorted crossings for `Np ≤ 60` and every `n`, the sub-cycles against their definition for `Np ≤ 150`, 30 gap rows and 6 sub-cycle rows (143/10 after 14 revolutions, both kinds: `{7, 13}` half-slots; 233/16's sub-cycle at revolution 102); 14 swath rows and 6 width rows decided at 60 digits; at four boundaries the double nearest `W*` is reported open and `W*(1 + 10⁻¹²)` covered; typed refusals (143/11, zero counts, `i` at 0 or `π`, a swath past the tangent circle); the tangent circle against the true track at four swath edges (limitations) | gap sets and sub-cycles exact; widths within 8ε of the 60-digit value; the swath rows at least 3.6e-2 from their boundaries | tests/repeat_track.rs |
 | constellation | Long-run coverage of a ground point under one circular orbit, `long_run_coverage` (Ф31.F) — the fraction of time covered, the passes per revolution, the mean pass and the mean gap; `Rates::Incommensurate { kappa }` (the caller declares `κ` irrational: equidistribution on the torus, Weyl re-derived) gives the 1-D integrals `P = (1/2π²)∫Δ du` and `ν = (TV(h₊) + TV(h₋))/(4π)`, `Rates::Commensurate { track, ground_offset }` the exact finite sums over one repeat cycle, the lattice `x₀ + (2π/Np)ℤ` between `h₋` and `h₊`; the answer names its case; under H-libm, not outward-rounded | `Δ` from the visibility condition and its half-angle form, `α′`, `φ_s′`, the widest latitude, the symmetry `h±(π − v) = (κ − σ)π − h∓(v)`, Weyl's time average, the hemisphere's `P = 1/2`, and G3's closed forms (Leibniz, `K` by `sin u = sin λ sin θ`, the turning point's quadratic), derived in `derivations/long_run_coverage.mac` (32 identities) | G2 in `derivations/long_run_coverage.gp` at 60 digits over the whole revolution with `α` by its branch: `P` by `intnum` plain and after `u = m + r sin θ` (agree to 1e-44), `ν` from the roots of `h′` in closed form, the integral of `h′` between roots equal to the step of `h`; 10 incommensurate rows (the five M0 cases, a band holding the point always, a band with `Δ = π`, a retrograde orbit, two hemispheres); G3: a polar orbit over an equatorial point, `P = I(λ)/π²` with `I(λ) = 2∫₀^λ sin μ K(sin μ) dμ` by the AGM and `ν = (2/π)(κu* + acos(cos λ/cos u*))`, against the general route to 2e-39 at `cos i = 0`, 4 rows; `P = 1/2` for a hemisphere at 8 inclinations × 6 latitudes; 7 commensurate rows by root search of `G·S − cos λ` along the trajectory over one cycle (233/16, 43/3, 15/1, 143/10, 29/2, 14/1 with no pass), grazing passes caught on `f′`, each within `1/Np` of the integral; in Rust the finite sums averaged over 128 ground longitudes within `1/(Np·128)` of `P`; S1: 20 000 revolutions × 720 steps from `G·S ≥ cos λ` alone, batch means, the five M0 cases, |z| ≤ 1.01; typed refusals | integrals 8.8e-16 (`P`) and 7.0e-16 (`ν`) relative to the 60-digit rows, the gate 1e-14; finite sums: pass counts exact, `P` 9.4e-16 | tests/long_run.rs |
+| scenario | The study file read and written back, `parse_scenario` ∘ `write_scenario` (Ф31.A, §4.24) — every section: the epoch on UTC, TAI or TT, orbits by elements, Walker Delta and Star shells, cone and rectangle sensors, stations, targets, polygon zones, the force-model level and the requested outputs | the workspace's CCSDS KVN grammar (502.0-B-3 §7.4; D-44); each number in the file's own unit, written as the shortest decimal that reads back to the same double | G1: the identity on 2 048 drawn scenarios over every section and the whole binary64 range of each number, the text written twice and compared so that `−0` is not `0`; the converse on the four golden files' bytes; the shortest decimal on 2 048 drawn doubles; rule 16: a writer rounding to 15 significant digits, as `%.15g` does, breaks the identity | every number **bit-exact**; the golden files byte-identical | tests/round_trip.rs |
+| scenario | The reader's refusals (Ф31.A, §4.24) | one typed error per fault, at its line, naming the keyword and never the text; a stated unit must be the format's | 41 malformed files, each with the error and the line it must give: no version marker, a version not read, a keyword unknown, repeated, missing or not taken by the chosen variant, a malformed number, count or epoch, a unit not the format's, unbalanced blocks, a stray line, and 14 rule breaches (domains, names, free text, duplicate names, unknown references) placed at their keyword's line; 2 048 files of the format's own lines in any order: the reader returns | every case its error and its line; no message carries the file's text | tests/round_trip.rs |
+| scenario | Access windows in a run (Ф31.A, through Ф31.C's `windows`; §4.24) — two-body and secular-`J2` Keplerian motion, GCRF → ITRF by the IAU 2006/2000A CIO chain without Earth orientation data, geometric elevation above each station's or target's mask; each edge `SAMPLED` with its error | the scan's step from a bound on the constraint's rate: `RATE_MARGIN · max(1, Ṁ/n)` times the mask's `max_rate` at the orbit's angular rate plus the Earth's rotation and the node's and perigee's drift; the edge error `tol + 4ε·T` | G2: every edge inside the study a sign change of the constraint within its stated error, recomputed from the library's primitives (Keplerian state, CIO chain, the station's `g`) and not the runner's closure, rising at a rise and falling at a set, the elevation there the mask: 14 edges on the pinned scenario (three satellites, a station and a target, 3 h), 4 under `J2` on a TT epoch; S2: a 20 s scan finds no instant in access outside a window, and finds one when a window is deleted (rule 16) | edges within their stated 0.001000000009592327 s; the elevation at an edge within 1e-4 rad of the mask | tests/run.rs |
+| scenario | k-fold coverage at the epoch in a run (Ф31.A, through Ф31.D's `kfold_areas`; §4.24) — each satellite's footprint the cap its cone and minimum elevation reach on a sphere of radius `a` (WGS 84); the areas `ENCLOSURE` | `A = 2π(1 − cos λ)` for one cap; the footprint's edge at the sensor's limit | G3: one cap's area inside its enclosure and against the closed form at (90°, mask 10°), (20°, no mask) and (45°, mask 10°); G2: the edge sees the satellite at the mask where the mask binds and at the cone's half-angle off nadir where the cone does; a rectangular field of view answers `NOT_YET_SUPPORTED` | area within 1e-12 sr of the closed form; enclosure width < 1e-9 sr; edge angles within 1e-12 rad | tests/run.rs |
+| scenario | The epoch on UTC, and the results text with its record (Ф31.A; plan 20 Ф34.H; §4.24) | TT = TAI + 32.184 s and TAI − UTC from the leap table; each number `KEY = [labels] value KIND [parameters] [unit]`, `KIND` one of `EXACT`, `ENCLOSURE lo hi`, `SAMPLED err`; the record: the scenario's SHA-256, the library and its version, the epoch on UTC, the leap table's update and expiry dates, the Earth orientation source | G3: 2026-06-21T12:00:32.184 TT is 11:59:23 UTC; S2: the pinned scenario's results byte-identical run to run, through a write and a re-read of the scenario, and to `tests/golden/small_run.results`; every numeric line carries a kind; one changed byte of the scenario changes the digest and the text; an output not computed yet says so | the epoch **exact**; the results **byte-identical** on x86-64 Linux (the other platforms are Ф32.C) | tests/run.rs |
+| scenario | SHA-256, the record's identity of a scenario (Ф31.A) | FIPS 180-4 §4.2.2, §5.3.3, §6.2 | G5: the standard's one- and two-block example messages and the empty message against their published digests; messages either side of the padding's one- and two-block boundaries against `spacelab-testkit`'s copy, which `sha256sum` gates | **exact** | src/digest.rs |
 | grid | H3 grid fidelity | the grid Uber's H3 (v4.5.0) constructs: 20 icosahedron faces (centres and axis azimuths from `faceijk.c`), on each a gnomonic hexagonal lattice whose resolution-0 unit is `(3 − √5)/2`, so the face's vertices are lattice points, divided by √7 and turned by ±atan(√3/5) at each finer resolution; a point's cell is the nearest lattice point on the closest face (F90: H3's `RES0_U_GNOMONIC` is `(3 − √5)/2` to 4e-16) | **Maxima** `derivations/h3_definition.mac` (13 identities: the face centres a regular icosahedron's, the axes on the vertices, the unit exact, the aperture-7 angle and nesting, `2 + 120·7^r` cells, 24 cell centres 1–7° from a face centre at every resolution, built at 40 digits and exactly, the table decided in Arb balls; the cross-face overage is not in it), PARI/GP `h3_definition.gp` at 100 digits; `h3o`'s cell centres and counts held to them; the k-ring count 1+3k(k+1) and equal area | centres 4.3e-14° (bound 1e-13°); point→cell→centre < 0.01°; area ratio < 1.15 | tests/h3_maxima.rs, tests/grid.rs |
 | grid | culled accumulate ≡ full map; end-to-end AOI revisit pipeline | internal API contract | self-consistency + integration property | byte-identical; 18-plane < 2 h SLA | tests/culled_accumulate.rs, constellation.rs |
 | control | Attitude error — quaternion and MRP | Wie & Barba, JGCD 8(3), 1985; Schaub & Junkins, *Analytical Mechanics of Space Systems* 4th ed. §8.4 | the crate's own verified `exp_so3`: the quaternion of `exp(theta n)` must be `(cos(theta/2), sin(theta/2) n)` | half-angle pair < 1e-12 over theta in 1e-6…3.0; at `theta = pi - 1e-9` the recovery is **exact** (0.000e0) where the naive `sqrt(1+tr)/2` branch returns `q0 = 0.0` and then divides by zero | src/attitude.rs |
@@ -1874,7 +1884,10 @@ protocol rather than to the link, and that it buys convergence and not clearance
 four IERS reference programs at their own published test points, to four ULP or better, while
 `astrometry` has no reference program to reproduce and is pinned instead against closed forms and
 synthetic truth it cannot have inherited — a plate known by construction, a distortion put in by hand
-and asked back, and a blind solve given no pointing at all (§4.17).*
+and asked back, and a blind solve given no pointing at all (§4.17). `scenario` holds no formula of its
+own: it composes the crates above, and its gates are the composition's — every access edge a root of
+the constraint recomputed from the primitives, one cap's area against its closed form, the file read
+back to the bit, and the same bytes run to run (§4.24).*
 
 ---
 
@@ -3232,6 +3245,66 @@ satellites in one orbit — would be reported at random epochs, and the set keys
 its separation has no minimum to key. The set is also two-body and circular throughout: an eccentric
 orbit, a pair in distinct planes at distinct radii, and the drift J2 adds have no closed-form key, and
 are not in it.
+
+### 4.24 A study file read back to the bit, and a run whose every number says what it is (Ф31.A)
+
+A feasibility study is a file before it is a number, and the file is where a slip costs most: a
+mistyped keyword read as absent puts a satellite on the equator, and a height typed in metres and
+read in the standard's kilometres lifts a station 500 km. `spacelab-scenario` reads the study through
+the workspace's own KVN scanner (D-44: no new grammar and no new dependency) and refuses what it does
+not know. Each section has a table of keywords. A keyword outside it is `UnknownKeyword` at its line,
+not skipped. A stated unit must be the one the format fixes (`WrongUnit`), where the CCSDS readers
+apply the standard's unit whatever the file states. Every domain and cross-section rule is stated
+once, in `Scenario::validate`, which the reader calls on what it built and the runner on whatever it
+is handed.
+
+**The identity.** Every number is stored as the file writes it — kilometres, degrees, seconds,
+km³/s² — and written as the shortest decimal that reads back to the same double, so `parse ∘ write`
+is the identity to the bit (G1). 2 048 drawn scenarios cover every section and the whole binary64
+range of each number; the text is written twice and compared, because `==` on `f64` lets `−0` pass
+for `0`. A writer that rounds to 15 significant digits, as `%.15g` does, breaks the identity (rule
+16). The four golden files are canonical: written back, they are their own bytes. 41 malformed files
+each give the typed error and the line the table states, and no error message carries the file's
+text.
+
+**The run.** One call computes what the runner supports and says so of the rest. The satellites are
+the orbits and each Walker shell's `<name>-<plane>-<slot>`, moved by two-body or secular-`J2`
+Keplerian motion. The epoch is placed on UTC from UTC, TAI or TT (2026-06-21T12:00:32.184 TT is
+11:59:23 UTC, G3), and positions go to ITRF by the IAU 2006/2000A CIO chain without Earth orientation
+data, an assumption the output states. Access windows come from Ф31.C's `windows`. Its step is set by
+a bound on the elevation constraint's rate: the mask's `max_rate` at the orbit's angular rate plus the
+Earth's rotation and the node's and perigee's drift, times `max(1, Ṁ/n)` and a margin of 1.1. Each
+edge is `SAMPLED` with its error, the tolerance plus `4ε·T` (0.001000000009592327 s on a 3 h study).
+G2 recomputes every edge inside the study from the library's primitives, not the runner's closure:
+each is a sign change of the constraint within that error, rising at a rise and falling at a set — 14
+edges on the pinned three-satellite scenario, 4 under `J2` on the TT epoch. A 20 s scan finds no
+instant in access outside a window, and finds one when a window is deleted (S2, rule 16). k-fold
+coverage at the epoch hands each satellite's footprint, the cap its cone and its minimum elevation
+reach, to Ф31.D's `kfold_areas`, whose areas are enclosures. One cap's area is `2π(1 − cos λ)` to
+1e-12 sr (G3), and its edge sees the satellite at the sensor's limit (G2).
+
+**What each number is.** `EXACT` is a closed form evaluated in binary64, whose only error is
+rounding under H-libm. `ENCLOSURE lo hi` holds the value, outward-rounded. `SAMPLED err` is a scan's
+root within `err`. Every numeric line of the results text carries one of the three, and the test
+reads every line. Each output names its evidence: the derivations and the test that gate it, and its
+assumptions (no refraction, no Earth orientation data, footprints on a sphere of radius 6 378 137 m).
+The record (plan 20 Ф34.H) names what produced the output: the SHA-256 of the scenario's canonical
+text, the library and its version, the epoch on UTC, the leap-second table's update and expiry dates,
+and the Earth orientation source. One changed byte of the scenario changes the digest.
+
+**The same bytes.** The pinned scenario gives the same results text run to run, through a write and
+a re-read of the scenario, and that text is `tests/golden/small_run.results` (S2 on x86-64 Linux;
+Ф32.C runs it on the other platforms). No number on the path goes through the platform's formatting:
+`core` writes and reads every float. Every transcendental on the run path is the `libm` crate's. The
+one platform call is `f64::mul_add` in `spacelab-constellation`'s `outward.rs` (three sites), which
+without the `fma` target feature lowers to the C runtime's `fma`: exact where that is correctly
+rounded, as IEEE 754 requires. A last-bit change anywhere on the path, such as a `libm` release,
+changes the pinned bytes, and the test writes the new text where it can be compared.
+
+**Not yet.** Zone access, long-run coverage, beta angle, eclipse, minimum separation, contact plan,
+lifetime, the power and Δv budgets and collision risk are read, written and validated, and the runner
+answers each `NOT_YET_SUPPORTED`; so does k-fold coverage under a rectangular field of view. The
+record names no Earth orientation series, because the runner reads none.
 
 ---
 
@@ -5340,7 +5413,7 @@ a runner is assigned, and a dispatch runs it anywhere.
 
 Two jobs, because they fail in opposite directions.
 
-The **full-crate job** names the crates taken to zero survivors — **26** of the workspace's 33,
+The **full-crate job** names the crates taken to zero survivors — **26** of the workspace's 34,
 counted from the job's `-p` list and the workspace members by `tools/check-claims.py` — and
 re-measures all of them on every run. It is the only thing that can see a regression whose cause
 lies outside the diff: a changed constant three crates away, a test weakened somewhere unrelated.
@@ -13047,8 +13120,8 @@ not** — 139 physics, 22 parsers, 6 generated tables, 51 infrastructure. The nu
 verdict on the modules — most of the 139 are covered by tests and by the oracle rows of §1–§5; what they lack is a re-runnable identity
 named where the formula lives. The CI step fails when a module joins this list silently or when an
 entry goes stale, so the list can only shrink deliberately, one named derivation at a time
-(`plans/16` Ф17.B orders them). **Today, in the public tree: 346 modules, 261 name a check, 85 do
-not** — no physics module, 26 parsers, 4 generated and 55 infrastructure. Ф17.B batches 4 and 5 (2026-10-27) took out
+(`plans/16` Ф17.B orders them). **Today, in the public tree: 354 modules, 268 name a check, 86 do
+not** — no physics module, 26 parsers, 4 generated and 56 infrastructure. Ф17.B batches 4 and 5 (2026-10-27) took out
 the last 42 — GNSS, SLR, the NeQuick ionosphere, earthvision, signal, vision, sensors and
 astrometry (`earthvision/sfm.rs` and `cloud.rs` hold no formula of their own and moved to
 infrastructure) — and fixed what the gates found: the GLONASS `J2` was the ICD's 8-digit
@@ -13187,6 +13260,7 @@ crates/spacelab-propagation/src/rkn1210_consts.rs | generated | emitted by a gen
 crates/spacelab-propagation/src/space_weather.rs | parser | format reader/writer; conformance is the crate's fixture tests, not a formula
 crates/spacelab-propagation/src/tolerance.rs | infra | types, traits, drivers or re-exports; nothing to derive
 crates/spacelab-propagation/src/wind_data.rs | parser | format reader/writer; conformance is the crate's fixture tests, not a formula
+crates/spacelab-scenario/src/error.rs | infra | types, traits, drivers or re-exports; nothing to derive
 crates/spacelab-sensors/src/grid.rs | infra | types, traits, drivers or re-exports; nothing to derive
 crates/spacelab-sgp4/src/lib.rs | infra | types, traits, drivers or re-exports; nothing to derive
 crates/spacelab-sgp4/src/omm.rs | parser | format reader/writer; conformance is the crate's fixture tests, not a formula

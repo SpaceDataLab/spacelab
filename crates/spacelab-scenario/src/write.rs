@@ -1,0 +1,206 @@
+//! The writer: a [`Scenario`] as its canonical file.
+//!
+//! Canonical means one text per scenario: the header first, then the sections kind by kind in the
+//! order of [`Section::BLOCKS`], each keyword in its table's order, each with the unit the format
+//! fixes, and every number in the shortest decimal that reads back to the same `f64`. So
+//! `parse_scenario ∘ write_scenario` is the identity on every valid scenario, and
+//! `write_scenario ∘ parse_scenario` is the identity on every canonical file (G1,
+//! `tests/round_trip.rs`); the digest in a results record is taken of this text.
+//!
+//! Numbers go through Rust's own `Display` and `LowerExp`, which `core` implements in Rust
+//! (Grisu with a Dragon fallback, then shortest round-trip): no platform `printf` is on the path,
+//! so the text is the same on every platform.
+
+use core::fmt::Write as _;
+
+use spacelab_ndm::kvn;
+
+use crate::model::{
+    FORMAT_VERSION, FieldOfView, ForceModel, GroundPoint, Request, Scenario, Section, Sensor,
+    VERSION_KEYWORD,
+};
+
+/// The shortest decimal that reads back to `x`, without an exponent where the magnitude is between
+/// `1e-5` and `1e16`, with one outside. Both forms round-trip exactly; the split only keeps hand
+/// written values such as `7000` and `0.001` looking as they were typed.
+///
+/// ```
+/// use spacelab_scenario::format_real;
+///
+/// assert_eq!(format_real(7000.0), "7000");
+/// assert_eq!(format_real(0.001), "0.001");
+/// assert_eq!(format_real(2.5e-7), "2.5e-7");
+/// ```
+#[must_use]
+pub fn format_real(x: f64) -> String {
+    let magnitude = x.abs();
+    if magnitude == 0.0 || (1e-5..1e16).contains(&magnitude) || !x.is_finite() {
+        format!("{x}")
+    } else {
+        format!("{x:e}")
+    }
+}
+
+struct Out(String);
+
+impl Out {
+    fn line(&mut self, keyword: &str, value: &str, unit: Option<&str>) {
+        // Writing into a String is infallible; `fmt::Write` returns Result only because the trait
+        // must serve sinks that can fail.
+        let _ = match unit {
+            Some(u) => writeln!(self.0, "{keyword} = {value} [{u}]"),
+            None => writeln!(self.0, "{keyword} = {value}"),
+        };
+    }
+
+    fn real(&mut self, keyword: &str, x: f64, unit: Option<&str>) {
+        self.line(keyword, &format_real(x), unit);
+    }
+
+    fn comments(&mut self, comments: &[String]) {
+        for c in comments {
+            if c.is_empty() {
+                self.0.push_str("COMMENT\n");
+            } else {
+                let _ = writeln!(self.0, "COMMENT {c}");
+            }
+        }
+    }
+
+    fn open(&mut self, section: Section) {
+        let _ = writeln!(self.0, "\n{}_START", section.keyword());
+    }
+
+    fn close(&mut self, section: Section) {
+        let _ = writeln!(self.0, "{}_STOP", section.keyword());
+    }
+}
+
+const KM: Option<&str> = crate::read::KM;
+const DEG: Option<&str> = crate::read::DEG;
+const S: Option<&str> = crate::read::S;
+
+/// Write `scenario` as its canonical file.
+///
+/// The writer does not validate: a scenario [`Scenario::validate`] refuses is written as it stands,
+/// and the reader then refuses the file at the line of the same keyword.
+#[must_use]
+pub fn write_scenario(scenario: &Scenario) -> String {
+    let mut out = Out(String::new());
+    out.line(VERSION_KEYWORD, FORMAT_VERSION, None);
+    out.comments(&scenario.comments);
+    out.line("NAME", &scenario.name, None);
+    let mut epoch = String::new();
+    kvn::write_epoch(&mut epoch, scenario.epoch);
+    out.line("EPOCH", &epoch, None);
+    out.line("TIME_SYSTEM", scenario.time_system.keyword(), None);
+    out.real("DURATION", scenario.duration_s, S);
+    out.line("FORCE_MODEL", scenario.force_model.keyword(), None);
+    out.real("GM", scenario.force_model.gm_km3_s2(), crate::read::GM_UNIT);
+    if let ForceModel::J2Secular {
+        j2,
+        reference_radius_km,
+        ..
+    } = scenario.force_model
+    {
+        out.real("J2", j2, None);
+        out.real("J2_REFERENCE_RADIUS", reference_radius_km, KM);
+    }
+    out.line(
+        "EARTH_ORIENTATION",
+        scenario.earth_orientation.keyword(),
+        None,
+    );
+
+    for o in &scenario.orbits {
+        out.open(Section::Orbit);
+        out.comments(&o.comments);
+        out.line("NAME", &o.name, None);
+        out.real("SEMI_MAJOR_AXIS", o.semi_major_axis_km, KM);
+        out.real("ECCENTRICITY", o.eccentricity, None);
+        out.real("INCLINATION", o.inclination_deg, DEG);
+        out.real("RA_OF_ASC_NODE", o.raan_deg, DEG);
+        out.real("ARG_OF_PERICENTER", o.arg_of_pericenter_deg, DEG);
+        out.real("TRUE_ANOMALY", o.true_anomaly_deg, DEG);
+        out.close(Section::Orbit);
+    }
+    for w in &scenario.walkers {
+        out.open(Section::Walker);
+        out.comments(&w.comments);
+        out.line("NAME", &w.name, None);
+        out.line("PATTERN", w.pattern.keyword(), None);
+        out.line("PLANES", &w.planes.to_string(), None);
+        out.line("PER_PLANE", &w.per_plane.to_string(), None);
+        out.line("PHASING", &w.phasing.to_string(), None);
+        out.real("SEMI_MAJOR_AXIS", w.semi_major_axis_km, KM);
+        out.real("INCLINATION", w.inclination_deg, DEG);
+        out.close(Section::Walker);
+    }
+    for s in &scenario.sensors {
+        sensor(&mut out, s);
+    }
+    for (section, points) in [
+        (Section::Station, &scenario.stations),
+        (Section::Target, &scenario.targets),
+    ] {
+        for p in points {
+            ground(&mut out, section, p);
+        }
+    }
+    for z in &scenario.zones {
+        out.open(Section::Zone);
+        out.comments(&z.comments);
+        out.line("NAME", &z.name, None);
+        out.line("ACCESS", z.access.keyword(), None);
+        out.real("ELEVATION_MASK", z.elevation_mask_deg, DEG);
+        for &(lat, lon) in &z.vertices_deg {
+            let pair = format!("{} {}", format_real(lat), format_real(lon));
+            out.line("VERTEX", &pair, DEG);
+        }
+        out.close(Section::Zone);
+    }
+    for o in &scenario.outputs {
+        out.open(Section::Output);
+        out.comments(&o.comments);
+        out.line("TYPE", o.request.keyword(), None);
+        match &o.request {
+            Request::AccessWindows { tolerance_s } => out.real("TOLERANCE", *tolerance_s, S),
+            Request::KfoldCoverage { sensor } => out.line("SENSOR", sensor, None),
+            _ => {}
+        }
+        out.close(Section::Output);
+    }
+    out.0
+}
+
+fn sensor(out: &mut Out, s: &Sensor) {
+    out.open(Section::Sensor);
+    out.comments(&s.comments);
+    out.line("NAME", &s.name, None);
+    out.line("FOV", s.fov.keyword(), None);
+    match s.fov {
+        FieldOfView::Cone { half_angle_deg } => out.real("HALF_ANGLE", half_angle_deg, DEG),
+        FieldOfView::Rectangle {
+            cross_track_half_angle_deg,
+            along_track_half_angle_deg,
+        } => {
+            out.real("CROSS_TRACK_HALF_ANGLE", cross_track_half_angle_deg, DEG);
+            out.real("ALONG_TRACK_HALF_ANGLE", along_track_half_angle_deg, DEG);
+        }
+    }
+    if let Some(e) = s.min_elevation_deg {
+        out.real("MIN_ELEVATION", e, DEG);
+    }
+    out.close(Section::Sensor);
+}
+
+fn ground(out: &mut Out, section: Section, p: &GroundPoint) {
+    out.open(section);
+    out.comments(&p.comments);
+    out.line("NAME", &p.name, None);
+    out.real("LATITUDE", p.latitude_deg, DEG);
+    out.real("LONGITUDE", p.longitude_deg, DEG);
+    out.real("HEIGHT", p.height_km, KM);
+    out.real("ELEVATION_MASK", p.elevation_mask_deg, DEG);
+    out.close(section);
+}

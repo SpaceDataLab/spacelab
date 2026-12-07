@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc eac303fd8e3980c6fdebc84e54c4214ed6458c2ee7c07bf22197d8b1cd86a127 # shrinks to x = 1.0000078558074741e222
+cc 455f31494556e9ec8c1b546fc73071fa9334c666c8cb12135776951cf3b23c62 # shrinks to s = Scenario { comments: [], name: "A", epoch: UtcDateTime { year: 1972, month: 1, day: 1, hour: 0, minute: 0, second: 0.0 }, time_system: Utc, duration_s: 5e-324, force_model: TwoBody { gm_km3_s2: 5e-324 }, earth_orientation: None, orbits: [], walkers: [], sensors: [], stations: [], targets: [], zones: [], outputs: [Output { comments: [], request: AccessWindows { tolerance_s: 1.0000000451110701e-196 } }] }

@@ -1,0 +1,804 @@
+//! The typed scenario: every section the file can hold, in the file's own units.
+//!
+//! Each number is stored as the file writes it — kilometres, degrees, seconds, `km³/s²` — and is
+//! turned into SI only by the runner. That is what makes the reader and the writer inverse to the
+//! bit: a degree read into radians and written back is two roundings, and `parse ∘ write` would
+//! then be the identity only to an ulp or two (the `spacelab-ndm` round trip pays exactly that on
+//! the OPM's angles). The accessors that return SI live on the runner's side.
+//!
+//! [`Scenario::validate`] states every domain and cross-section rule once. The reader calls it on
+//! what it built and reports a refusal at the line of the offending keyword; the runner calls it on
+//! whatever it is handed, so a scenario built in code meets the same rules as one read from a file.
+//! The rules are gated, with the reader, in `tests/round_trip.rs`.
+
+use spacelab_core::UtcDateTime;
+
+/// The version keyword a scenario file opens with.
+pub const VERSION_KEYWORD: &str = "SCENARIO_VERS";
+
+/// The format version this crate reads and writes.
+pub const FORMAT_VERSION: &str = "1.0";
+
+/// The most satellites a scenario may hold, explicit and generated together.
+///
+/// A bound rather than a convenience: a Walker section of a few bytes can ask for `2³²` satellites,
+/// and the reader would otherwise allocate their names before it could refuse anything. The k-fold
+/// coverage output is `O(m² log m)` in the satellites, so ten thousand is also about where it stops
+/// being a design-time computation.
+pub const MAX_SATELLITES: usize = 10_000;
+
+/// A mission-feasibility study: what is flown, what looks at what, and what is asked for.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Scenario {
+    /// `COMMENT` lines of the header, in order.
+    pub comments: Vec<String>,
+    /// The study's title, free text on one line.
+    pub name: String,
+    /// The start of the study, a calendar label read on [`Scenario::time_system`].
+    pub epoch: UtcDateTime,
+    /// The time scale [`Scenario::epoch`] is a label on.
+    pub time_system: TimeSystem,
+    /// The length of the study from [`Scenario::epoch`], seconds.
+    pub duration_s: f64,
+    /// How the orbits move.
+    pub force_model: ForceModel,
+    /// Where the Earth's orientation comes from.
+    pub earth_orientation: EarthOrientation,
+    /// Satellites given by their osculating elements.
+    pub orbits: Vec<Orbit>,
+    /// Constellations given by a Walker generator.
+    pub walkers: Vec<WalkerShell>,
+    /// Payload sensors. Every satellite carries every sensor in this version of the format.
+    pub sensors: Vec<Sensor>,
+    /// Ground stations: the points a satellite talks to.
+    pub stations: Vec<GroundPoint>,
+    /// Ground targets: the points a satellite looks at.
+    pub targets: Vec<GroundPoint>,
+    /// Areas on the ground.
+    pub zones: Vec<Zone>,
+    /// What the study is asked to compute, in the order the results report it.
+    pub outputs: Vec<Output>,
+}
+
+/// The time scale the epoch label is read on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum TimeSystem {
+    /// Coordinated Universal Time; a `23:59:60` label names a leap second.
+    Utc,
+    /// International Atomic Time.
+    Tai,
+    /// Terrestrial Time, `TAI + 32.184 s` exactly.
+    Tt,
+}
+
+impl TimeSystem {
+    /// The CCSDS `TIME_SYSTEM` value.
+    #[must_use]
+    pub const fn keyword(self) -> &'static str {
+        match self {
+            Self::Utc => "UTC",
+            Self::Tai => "TAI",
+            Self::Tt => "TT",
+        }
+    }
+}
+
+/// How the orbits move, and the field constants that motion takes. The constants are the file's:
+/// a study states the `GM` it was run with rather than inheriting one from the library.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub enum ForceModel {
+    /// Kepler's two-body motion.
+    TwoBody {
+        /// The gravitational parameter, `km³/s²`.
+        gm_km3_s2: f64,
+    },
+    /// The first-order secular `J2` rates of the node, the perigee and the mean anomaly
+    /// (`KeplerianElements::nodal_regression_rate` and its two siblings), with no periodic term:
+    /// the elements of the file are read as mean elements.
+    J2Secular {
+        /// The gravitational parameter, `km³/s²`.
+        gm_km3_s2: f64,
+        /// The unnormalised second zonal coefficient `J2`, dimensionless.
+        j2: f64,
+        /// The reference radius `J2` is stated at, km.
+        reference_radius_km: f64,
+    },
+}
+
+impl ForceModel {
+    /// The `FORCE_MODEL` value.
+    #[must_use]
+    pub const fn keyword(self) -> &'static str {
+        match self {
+            Self::TwoBody { .. } => "TWO_BODY",
+            Self::J2Secular { .. } => "J2_SECULAR",
+        }
+    }
+
+    /// The gravitational parameter, `km³/s²`.
+    #[must_use]
+    pub const fn gm_km3_s2(self) -> f64 {
+        match self {
+            Self::TwoBody { gm_km3_s2 } | Self::J2Secular { gm_km3_s2, .. } => gm_km3_s2,
+        }
+    }
+}
+
+/// Where the Earth's orientation comes from. A declaration, as `spacelab::EopSource` is: computing
+/// without Earth-orientation data is something a study says, not something it forgets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum EarthOrientation {
+    /// No data: `UT1 = UTC`, `xp = yp = 0`, `LOD = 0` (`spacelab::EopSource::NoEop`).
+    None,
+}
+
+impl EarthOrientation {
+    /// The `EARTH_ORIENTATION` value.
+    #[must_use]
+    pub const fn keyword(self) -> &'static str {
+        match self {
+            Self::None => "NONE",
+        }
+    }
+}
+
+/// One satellite, by its osculating Keplerian elements in GCRF at the epoch (OPM keywords).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Orbit {
+    /// `COMMENT` lines of the section.
+    pub comments: Vec<String>,
+    /// The satellite's name.
+    pub name: String,
+    /// `a`, km.
+    pub semi_major_axis_km: f64,
+    /// `e`, in `[0, 1)`.
+    pub eccentricity: f64,
+    /// `i`, degrees, in `[0, 180]`.
+    pub inclination_deg: f64,
+    /// `Ω`, degrees.
+    pub raan_deg: f64,
+    /// `ω`, degrees.
+    pub arg_of_pericenter_deg: f64,
+    /// `ν`, degrees.
+    pub true_anomaly_deg: f64,
+}
+
+/// The node spread of a Walker pattern.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum WalkerPattern {
+    /// The planes span 360° of right ascension.
+    Delta,
+    /// The planes span 180°.
+    Star,
+}
+
+impl WalkerPattern {
+    /// The `PATTERN` value.
+    #[must_use]
+    pub const fn keyword(self) -> &'static str {
+        match self {
+            Self::Delta => "DELTA",
+            Self::Star => "STAR",
+        }
+    }
+}
+
+/// A Walker constellation `i: T/P/F` of circular orbits (`spacelab_constellation::Walker`).
+///
+/// Its satellites are named `<name>-<plane>-<slot>`, both counted from 1, plane-major, in the order
+/// the generator emits them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WalkerShell {
+    /// `COMMENT` lines of the section.
+    pub comments: Vec<String>,
+    /// The constellation's name, the prefix of its satellites' names.
+    pub name: String,
+    /// Delta or Star.
+    pub pattern: WalkerPattern,
+    /// `P`, at least 1.
+    pub planes: u32,
+    /// `S = T / P`, at least 1.
+    pub per_plane: u32,
+    /// `F`, in `[0, P)`.
+    pub phasing: u32,
+    /// The orbits' common radius, km.
+    pub semi_major_axis_km: f64,
+    /// The common inclination, degrees, in `[0, 180]`.
+    pub inclination_deg: f64,
+}
+
+/// A payload sensor about the geocentric nadir.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sensor {
+    /// `COMMENT` lines of the section.
+    pub comments: Vec<String>,
+    /// The sensor's name.
+    pub name: String,
+    /// Its field of view.
+    pub fov: FieldOfView,
+    /// The lowest elevation at which a ground point counts as seen, degrees, in `[0, 90)`; absent
+    /// means the horizon.
+    pub min_elevation_deg: Option<f64>,
+}
+
+/// A sensor's field of view about the geocentric nadir.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub enum FieldOfView {
+    /// A circular cone.
+    Cone {
+        /// The cone's half-angle, degrees, in `(0, 90]`.
+        half_angle_deg: f64,
+    },
+    /// A rectangular pyramid, its sides across and along the track.
+    Rectangle {
+        /// Half-angle across the track, degrees, in `(0, 90)`.
+        cross_track_half_angle_deg: f64,
+        /// Half-angle along the track, degrees, in `(0, 90)`.
+        along_track_half_angle_deg: f64,
+    },
+}
+
+impl FieldOfView {
+    /// The `FOV` value.
+    #[must_use]
+    pub const fn keyword(self) -> &'static str {
+        match self {
+            Self::Cone { .. } => "CONE",
+            Self::Rectangle { .. } => "RECTANGLE",
+        }
+    }
+}
+
+/// A point on the WGS-84 ellipsoid with an elevation mask: a station or a target.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GroundPoint {
+    /// `COMMENT` lines of the section.
+    pub comments: Vec<String>,
+    /// The point's name.
+    pub name: String,
+    /// Geodetic latitude, degrees, in `[−90, 90]`.
+    pub latitude_deg: f64,
+    /// Longitude, degrees east.
+    pub longitude_deg: f64,
+    /// Height above the ellipsoid, km.
+    pub height_km: f64,
+    /// The mask above the geodetic horizon, degrees, strictly inside `(−90, 90)`.
+    pub elevation_mask_deg: f64,
+}
+
+/// Which points of a zone must see the satellite.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ZoneAccess {
+    /// Some point of the zone.
+    Any,
+    /// Every point of the zone.
+    All,
+}
+
+impl ZoneAccess {
+    /// The `ACCESS` value.
+    #[must_use]
+    pub const fn keyword(self) -> &'static str {
+        match self {
+            Self::Any => "ANY",
+            Self::All => "ALL",
+        }
+    }
+}
+
+/// A polygon on the WGS-84 ellipsoid with geodesic edges, its interior on the left of each directed
+/// edge (`spacelab::zone::Zone`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Zone {
+    /// `COMMENT` lines of the section.
+    pub comments: Vec<String>,
+    /// The zone's name.
+    pub name: String,
+    /// Which of its points must see the satellite.
+    pub access: ZoneAccess,
+    /// The mask, degrees, in `(−90, 90]`.
+    pub elevation_mask_deg: f64,
+    /// The vertices, `(latitude, longitude)` in degrees, in order; at least three.
+    pub vertices_deg: Vec<(f64, f64)>,
+}
+
+/// One requested output, with the `COMMENT` lines of its section.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Output {
+    /// `COMMENT` lines of the section.
+    pub comments: Vec<String>,
+    /// What is asked for.
+    pub request: Request,
+}
+
+/// What an output section asks for.
+///
+/// The runner computes the first three. The others are read, written and reported as not yet
+/// supported; each takes its parameters when its own ticket defines them.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub enum Request {
+    /// Every satellite's elements at the epoch, in SI, and its period.
+    Orbits,
+    /// The windows in which each satellite stands above the mask of each station and each target.
+    AccessWindows {
+        /// The edge tolerance, seconds, positive.
+        tolerance_s: f64,
+    },
+    /// The area of the sphere covered at least `k` times by the satellites' footprints at the epoch,
+    /// for every `k`.
+    KfoldCoverage {
+        /// The sensor whose field of view and minimum elevation make each footprint.
+        sensor: String,
+    },
+    /// Access windows of the zones.
+    ZoneAccess,
+    /// Long-run coverage statistics of a ground point (`spacelab_constellation::long_run_coverage`).
+    LongRunCoverage,
+    /// The beta angle.
+    BetaAngle,
+    /// Eclipse statistics.
+    Eclipse,
+    /// The minimum distance inside a Walker shell.
+    MinimumSeparation,
+    /// The contact plan and the data volume.
+    ContactPlan,
+    /// Orbital lifetime.
+    Lifetime,
+    /// The power budget.
+    PowerBudget,
+    /// The Δv budget.
+    DeltaVBudget,
+    /// Collision-risk exposure.
+    CollisionRisk,
+}
+
+impl Request {
+    /// The `TYPE` value of the output section.
+    #[must_use]
+    pub const fn keyword(&self) -> &'static str {
+        match self {
+            Self::Orbits => "ORBITS",
+            Self::AccessWindows { .. } => "ACCESS_WINDOWS",
+            Self::KfoldCoverage { .. } => "KFOLD_COVERAGE",
+            Self::ZoneAccess => "ZONE_ACCESS",
+            Self::LongRunCoverage => "LONG_RUN_COVERAGE",
+            Self::BetaAngle => "BETA_ANGLE",
+            Self::Eclipse => "ECLIPSE",
+            Self::MinimumSeparation => "MINIMUM_SEPARATION",
+            Self::ContactPlan => "CONTACT_PLAN",
+            Self::Lifetime => "LIFETIME",
+            Self::PowerBudget => "POWER_BUDGET",
+            Self::DeltaVBudget => "DELTA_V_BUDGET",
+            Self::CollisionRisk => "COLLISION_RISK",
+        }
+    }
+
+    /// The parameterless request named `text`, or `None`.
+    pub(crate) fn bare(text: &str) -> Option<Self> {
+        [
+            Self::Orbits,
+            Self::ZoneAccess,
+            Self::LongRunCoverage,
+            Self::BetaAngle,
+            Self::Eclipse,
+            Self::MinimumSeparation,
+            Self::ContactPlan,
+            Self::Lifetime,
+            Self::PowerBudget,
+            Self::DeltaVBudget,
+            Self::CollisionRisk,
+        ]
+        .into_iter()
+        .find(|r| r.keyword() == text)
+    }
+}
+
+/// The section kinds, by the keyword their block opens with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Section {
+    /// The keywords outside any block.
+    Header,
+    /// `ORBIT_START` … `ORBIT_STOP`.
+    Orbit,
+    /// `WALKER_START` … `WALKER_STOP`.
+    Walker,
+    /// `SENSOR_START` … `SENSOR_STOP`.
+    Sensor,
+    /// `STATION_START` … `STATION_STOP`.
+    Station,
+    /// `TARGET_START` … `TARGET_STOP`.
+    Target,
+    /// `ZONE_START` … `ZONE_STOP`.
+    Zone,
+    /// `OUTPUT_START` … `OUTPUT_STOP`.
+    Output,
+}
+
+impl Section {
+    /// The block's name, the stem of its `_START` and `_STOP` markers; `HEADER` for the header.
+    #[must_use]
+    pub const fn keyword(self) -> &'static str {
+        match self {
+            Self::Header => "HEADER",
+            Self::Orbit => "ORBIT",
+            Self::Walker => "WALKER",
+            Self::Sensor => "SENSOR",
+            Self::Station => "STATION",
+            Self::Target => "TARGET",
+            Self::Zone => "ZONE",
+            Self::Output => "OUTPUT",
+        }
+    }
+
+    pub(crate) const BLOCKS: [Self; 7] = [
+        Self::Orbit,
+        Self::Walker,
+        Self::Sensor,
+        Self::Station,
+        Self::Target,
+        Self::Zone,
+        Self::Output,
+    ];
+}
+
+/// Where [`Scenario::validate`] found a rule broken: the section, its index among the sections of
+/// its kind (0 for the header), and the keyword whose value breaks it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Breach {
+    /// The section kind.
+    pub section: Section,
+    /// The index among the sections of that kind, counting from 0.
+    pub index: usize,
+    /// The keyword whose value breaks the rule.
+    pub keyword: &'static str,
+    /// Which rule.
+    pub rule: Rule,
+}
+
+/// The kinds of rule [`Scenario::validate`] checks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Rule {
+    /// The value is outside the keyword's domain.
+    Domain,
+    /// A name is not an identifier: one to 64 of `A–Z a–z 0–9 _ . + -`.
+    Name,
+    /// Free text holds a line break, a control character, surrounding white space, or ends with
+    /// `]` (which a KVN reader takes for a unit annotation).
+    Text,
+    /// Two sections that share a name space carry the same name.
+    DuplicateName,
+    /// A reference names no section of the kind it refers to.
+    UnknownReference,
+}
+
+/// Names are identifiers so that a results line can hold several of them separated by spaces.
+fn is_identifier(name: &str) -> bool {
+    (1..=64).contains(&name.len())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'+' | b'-'))
+}
+
+/// Free text survives a KVN line unchanged: the scanner trims it and strips a trailing `[...]`.
+fn is_line_text(text: &str) -> bool {
+    text.trim() == text && !text.ends_with(']') && !text.chars().any(char::is_control)
+}
+
+fn within(x: f64, lo: f64, hi: f64) -> bool {
+    (lo..=hi).contains(&x)
+}
+
+impl Scenario {
+    /// The names every satellite is reported under: the orbits in order, then each Walker
+    /// constellation's `<name>-<plane>-<slot>`, plane-major.
+    #[must_use]
+    pub fn satellite_names(&self) -> Vec<String> {
+        let mut names: Vec<String> = self.orbits.iter().map(|o| o.name.clone()).collect();
+        for w in &self.walkers {
+            for plane in 1..=w.planes {
+                for slot in 1..=w.per_plane {
+                    names.push(format!("{}-{plane}-{slot}", w.name));
+                }
+            }
+        }
+        names
+    }
+
+    /// Check every domain and cross-section rule.
+    ///
+    /// # Errors
+    ///
+    /// The first [`Breach`] in file order: the header, then each section kind in the order the
+    /// writer emits them, then the names and references across sections.
+    ///
+    /// ```
+    /// use spacelab_scenario::{Breach, Rule, Section, parse_scenario};
+    ///
+    /// let mut s = parse_scenario(
+    ///     "SCENARIO_VERS = 1.0
+    /// NAME = Read, then changed in code
+    /// EPOCH = 2026-01-01T00:00:00
+    /// TIME_SYSTEM = UTC
+    /// DURATION = 60 [s]
+    /// FORCE_MODEL = TWO_BODY
+    /// GM = 398600.4418 [km**3/s**2]
+    /// EARTH_ORIENTATION = NONE
+    /// ",
+    /// )?;
+    /// assert_eq!(s.validate(), Ok(()));
+    /// s.duration_s = -60.0;
+    /// let breach = Breach {
+    ///     section: Section::Header,
+    ///     index: 0,
+    ///     keyword: "DURATION",
+    ///     rule: Rule::Domain,
+    /// };
+    /// assert_eq!(s.validate(), Err(breach));
+    /// Ok::<(), spacelab_scenario::ScenarioError>(())
+    /// ```
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one clause per keyword: a table of domains, not logic"
+    )]
+    pub fn validate(&self) -> Result<(), Breach> {
+        let breach = |section, index, keyword, rule| {
+            Err(Breach {
+                section,
+                index,
+                keyword,
+                rule,
+            })
+        };
+        let header = Section::Header;
+        for c in &self.comments {
+            if !is_line_text(c) {
+                return breach(header, 0, "COMMENT", Rule::Text);
+            }
+        }
+        if !is_line_text(&self.name) || self.name.is_empty() {
+            return breach(header, 0, "NAME", Rule::Text);
+        }
+        if self.time_system != TimeSystem::Utc && self.epoch.is_leap_second_label() {
+            return breach(header, 0, "EPOCH", Rule::Domain);
+        }
+        if !(self.duration_s.is_finite() && self.duration_s > 0.0) {
+            return breach(header, 0, "DURATION", Rule::Domain);
+        }
+        let gm = self.force_model.gm_km3_s2();
+        if !(gm.is_finite() && gm > 0.0) {
+            return breach(header, 0, "GM", Rule::Domain);
+        }
+        if let ForceModel::J2Secular {
+            j2,
+            reference_radius_km,
+            ..
+        } = self.force_model
+        {
+            if !j2.is_finite() {
+                return breach(header, 0, "J2", Rule::Domain);
+            }
+            if !(reference_radius_km.is_finite() && reference_radius_km > 0.0) {
+                return breach(header, 0, "J2_REFERENCE_RADIUS", Rule::Domain);
+            }
+        }
+
+        let comments = |section, index, list: &[String]| {
+            if list.iter().all(|c| is_line_text(c)) {
+                Ok(())
+            } else {
+                breach(section, index, "COMMENT", Rule::Text)
+            }
+        };
+        let name = |section, index, text: &str| {
+            if is_identifier(text) {
+                Ok(())
+            } else {
+                breach(section, index, "NAME", Rule::Name)
+            }
+        };
+
+        for (k, o) in self.orbits.iter().enumerate() {
+            let s = Section::Orbit;
+            comments(s, k, &o.comments)?;
+            name(s, k, &o.name)?;
+            if !(o.semi_major_axis_km.is_finite() && o.semi_major_axis_km > 0.0) {
+                return breach(s, k, "SEMI_MAJOR_AXIS", Rule::Domain);
+            }
+            if !(o.eccentricity >= 0.0 && o.eccentricity < 1.0) {
+                return breach(s, k, "ECCENTRICITY", Rule::Domain);
+            }
+            if !within(o.inclination_deg, 0.0, 180.0) {
+                return breach(s, k, "INCLINATION", Rule::Domain);
+            }
+            for (value, keyword) in [
+                (o.raan_deg, "RA_OF_ASC_NODE"),
+                (o.arg_of_pericenter_deg, "ARG_OF_PERICENTER"),
+                (o.true_anomaly_deg, "TRUE_ANOMALY"),
+            ] {
+                if !value.is_finite() {
+                    return breach(s, k, keyword, Rule::Domain);
+                }
+            }
+        }
+        if self.orbits.len() > MAX_SATELLITES {
+            return breach(Section::Orbit, MAX_SATELLITES, "NAME", Rule::Domain);
+        }
+        let mut satellites = self.orbits.len();
+        for (k, w) in self.walkers.iter().enumerate() {
+            let s = Section::Walker;
+            comments(s, k, &w.comments)?;
+            name(s, k, &w.name)?;
+            if w.planes == 0 {
+                return breach(s, k, "PLANES", Rule::Domain);
+            }
+            satellites = satellites.saturating_add(
+                usize::try_from(u64::from(w.planes) * u64::from(w.per_plane)).unwrap_or(usize::MAX),
+            );
+            if w.per_plane == 0 || satellites > MAX_SATELLITES {
+                return breach(s, k, "PER_PLANE", Rule::Domain);
+            }
+            if w.phasing >= w.planes {
+                return breach(s, k, "PHASING", Rule::Domain);
+            }
+            if !(w.semi_major_axis_km.is_finite() && w.semi_major_axis_km > 0.0) {
+                return breach(s, k, "SEMI_MAJOR_AXIS", Rule::Domain);
+            }
+            if !within(w.inclination_deg, 0.0, 180.0) {
+                return breach(s, k, "INCLINATION", Rule::Domain);
+            }
+        }
+        for (k, sensor) in self.sensors.iter().enumerate() {
+            let s = Section::Sensor;
+            comments(s, k, &sensor.comments)?;
+            name(s, k, &sensor.name)?;
+            match sensor.fov {
+                FieldOfView::Cone { half_angle_deg } => {
+                    if !(half_angle_deg > 0.0 && half_angle_deg <= 90.0) {
+                        return breach(s, k, "HALF_ANGLE", Rule::Domain);
+                    }
+                }
+                FieldOfView::Rectangle {
+                    cross_track_half_angle_deg,
+                    along_track_half_angle_deg,
+                } => {
+                    if !(cross_track_half_angle_deg > 0.0 && cross_track_half_angle_deg < 90.0) {
+                        return breach(s, k, "CROSS_TRACK_HALF_ANGLE", Rule::Domain);
+                    }
+                    if !(along_track_half_angle_deg > 0.0 && along_track_half_angle_deg < 90.0) {
+                        return breach(s, k, "ALONG_TRACK_HALF_ANGLE", Rule::Domain);
+                    }
+                }
+            }
+            if let Some(e) = sensor.min_elevation_deg
+                && !(0.0..90.0).contains(&e)
+            {
+                return breach(s, k, "MIN_ELEVATION", Rule::Domain);
+            }
+        }
+        for (section, points) in [
+            (Section::Station, &self.stations),
+            (Section::Target, &self.targets),
+        ] {
+            for (k, p) in points.iter().enumerate() {
+                comments(section, k, &p.comments)?;
+                name(section, k, &p.name)?;
+                if !within(p.latitude_deg, -90.0, 90.0) {
+                    return breach(section, k, "LATITUDE", Rule::Domain);
+                }
+                if !p.longitude_deg.is_finite() {
+                    return breach(section, k, "LONGITUDE", Rule::Domain);
+                }
+                if !p.height_km.is_finite() {
+                    return breach(section, k, "HEIGHT", Rule::Domain);
+                }
+                if !(p.elevation_mask_deg > -90.0 && p.elevation_mask_deg < 90.0) {
+                    return breach(section, k, "ELEVATION_MASK", Rule::Domain);
+                }
+            }
+        }
+        for (k, z) in self.zones.iter().enumerate() {
+            let s = Section::Zone;
+            comments(s, k, &z.comments)?;
+            name(s, k, &z.name)?;
+            if !(z.elevation_mask_deg > -90.0 && z.elevation_mask_deg <= 90.0) {
+                return breach(s, k, "ELEVATION_MASK", Rule::Domain);
+            }
+            if z.vertices_deg.len() < 3
+                || !z
+                    .vertices_deg
+                    .iter()
+                    .all(|&(lat, lon)| within(lat, -90.0, 90.0) && lon.is_finite())
+            {
+                return breach(s, k, "VERTEX", Rule::Domain);
+            }
+        }
+        for (k, out) in self.outputs.iter().enumerate() {
+            let s = Section::Output;
+            comments(s, k, &out.comments)?;
+            match &out.request {
+                Request::AccessWindows { tolerance_s }
+                    if !(tolerance_s.is_finite() && *tolerance_s > 0.0) =>
+                {
+                    return breach(s, k, "TOLERANCE", Rule::Domain);
+                }
+                Request::KfoldCoverage { sensor }
+                    if !self.sensors.iter().any(|x| &x.name == sensor) =>
+                {
+                    return breach(s, k, "SENSOR", Rule::UnknownReference);
+                }
+                _ => {}
+            }
+        }
+
+        self.names_are_unique()
+    }
+
+    /// Satellites (explicit and generated) share one name space; so do the ground points (stations
+    /// and targets), since an access window names its pair by them. Walker constellations, sensors
+    /// and zones each have their own.
+    fn names_are_unique(&self) -> Result<(), Breach> {
+        fn first_repeat<'a>(names: impl Iterator<Item = &'a str>) -> Option<usize> {
+            let mut seen: Vec<&str> = Vec::new();
+            for (k, n) in names.enumerate() {
+                if seen.contains(&n) {
+                    return Some(k);
+                }
+                seen.push(n);
+            }
+            None
+        }
+        let duplicate = |section, index| Breach {
+            section,
+            index,
+            keyword: "NAME",
+            rule: Rule::DuplicateName,
+        };
+        let satellites = self.satellite_names();
+        if let Some(k) = first_repeat(satellites.iter().map(String::as_str)) {
+            // A generated name that repeats is charged to its constellation's section.
+            if k < self.orbits.len() {
+                return Err(duplicate(Section::Orbit, k));
+            }
+            let mut rest = k - self.orbits.len();
+            for (w_index, w) in self.walkers.iter().enumerate() {
+                // `validate` has capped every product at `MAX_SATELLITES` before this runs.
+                let count = usize::try_from(w.planes * w.per_plane).unwrap_or(usize::MAX);
+                if rest < count {
+                    return Err(duplicate(Section::Walker, w_index));
+                }
+                rest -= count;
+            }
+        }
+        if let Some(k) = first_repeat(self.walkers.iter().map(|w| w.name.as_str())) {
+            return Err(duplicate(Section::Walker, k));
+        }
+        if let Some(k) = first_repeat(self.sensors.iter().map(|s| s.name.as_str())) {
+            return Err(duplicate(Section::Sensor, k));
+        }
+        let ground = self
+            .stations
+            .iter()
+            .chain(&self.targets)
+            .map(|p| p.name.as_str());
+        if let Some(k) = first_repeat(ground) {
+            return Err(if k < self.stations.len() {
+                duplicate(Section::Station, k)
+            } else {
+                duplicate(Section::Target, k - self.stations.len())
+            });
+        }
+        if let Some(k) = first_repeat(self.zones.iter().map(|z| z.name.as_str())) {
+            return Err(duplicate(Section::Zone, k));
+        }
+        Ok(())
+    }
+}

@@ -1,0 +1,733 @@
+//! The scenario file: reader and writer inverse to the bit, and every malformed file a typed error.
+//!
+//! The gate is G1, the identity `parse_scenario ∘ write_scenario = id` on every valid scenario,
+//! drawn by proptest over every section and over the whole binary64 range of each number (any
+//! finite bit pattern where the domain allows it). The golden files are canonical, so the converse
+//! `write_scenario ∘ parse_scenario` is the identity on their bytes. The refusals are a table: each
+//! malformed file, the error it must give, and its line.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::float_cmp)]
+
+use proptest::prelude::*;
+use spacelab_core::UtcDateTime;
+use spacelab_scenario::{
+    EarthOrientation, FieldOfView, ForceModel, GroundPoint, Orbit, Output, Request, Rule, Scenario,
+    ScenarioError, Section, Sensor, TimeSystem, WalkerPattern, WalkerShell, Zone, ZoneAccess,
+    format_real, parse_scenario, write_scenario,
+};
+
+const GOLDEN: [(&str, &str); 4] = [
+    ("leo_imaging", include_str!("golden/leo_imaging.scn")),
+    ("j2_tt", include_str!("golden/j2_tt.scn")),
+    ("minimal", include_str!("golden/minimal.scn")),
+    ("small_run", include_str!("golden/small_run.scn")),
+];
+
+/// Every golden file is canonical: read and written back, it is the same bytes (G1, the converse
+/// direction, on the files a user is shown).
+#[test]
+fn every_golden_file_reads_and_writes_back_to_its_own_bytes() {
+    for (name, text) in GOLDEN {
+        let scenario = parse_scenario(text).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(write_scenario(&scenario), text, "{name}");
+    }
+}
+
+#[test]
+fn the_full_golden_file_holds_every_section() {
+    let s = parse_scenario(GOLDEN[0].1).unwrap();
+    assert_eq!(s.comments.len(), 2);
+    assert_eq!(s.orbits.len(), 1);
+    assert_eq!(s.orbits[0].comments, ["A dawn-dusk orbit at 700 km."]);
+    assert_eq!(s.walkers[0].planes * s.walkers[0].per_plane, 12);
+    assert_eq!(s.sensors.len(), 2);
+    assert!(matches!(s.sensors[1].fov, FieldOfView::Rectangle { .. }));
+    assert_eq!(
+        (s.stations.len(), s.targets.len(), s.zones.len()),
+        (2, 1, 1)
+    );
+    assert_eq!(s.zones[0].vertices_deg.len(), 4);
+    assert_eq!(s.outputs.len(), 5);
+    assert_eq!(s.satellite_names().len(), 13);
+    assert_eq!(s.satellite_names()[1], "W-1-1");
+    assert_eq!(s.satellite_names()[12], "W-3-4");
+    let j2 = parse_scenario(GOLDEN[1].1).unwrap();
+    assert_eq!(j2.time_system, TimeSystem::Tt);
+    assert_eq!(j2.epoch.second(), 32.184);
+    assert!(matches!(j2.force_model, ForceModel::J2Secular { j2, .. } if j2 == 0.001_082_626_68));
+}
+
+fn finite() -> impl Strategy<Value = f64> {
+    any::<u64>()
+        .prop_map(f64::from_bits)
+        .prop_filter("finite", |x| x.is_finite())
+}
+
+fn positive() -> impl Strategy<Value = f64> {
+    // Every positive finite double, subnormals included.
+    (1_u64..0x7ff0_0000_0000_0000).prop_map(f64::from_bits)
+}
+
+fn name() -> impl Strategy<Value = String> {
+    "[A-Za-z0-9_.+-]{1,12}"
+}
+
+fn text() -> impl Strategy<Value = String> {
+    "[A-Za-z0-9 ,.=()/*-]{0,24}"
+        .prop_filter("line text", |t| t.trim() == t.as_str() && !t.ends_with(']'))
+}
+
+fn epoch() -> impl Strategy<Value = UtcDateTime> {
+    (
+        1972_i32..2100,
+        1_u8..=12,
+        1_u8..=28,
+        0_u8..24,
+        0_u8..60,
+        0.0_f64..60.0,
+    )
+        .prop_map(|(y, mo, d, h, mi, s)| UtcDateTime::new(y, mo, d, h, mi, s).unwrap())
+}
+
+fn force_model() -> impl Strategy<Value = ForceModel> {
+    prop_oneof![
+        positive().prop_map(|gm_km3_s2| ForceModel::TwoBody { gm_km3_s2 }),
+        (positive(), finite(), positive()).prop_map(|(gm_km3_s2, j2, reference_radius_km)| {
+            ForceModel::J2Secular {
+                gm_km3_s2,
+                j2,
+                reference_radius_km,
+            }
+        }),
+    ]
+}
+
+fn orbit() -> impl Strategy<Value = Orbit> {
+    (
+        prop::collection::vec(text(), 0..2),
+        name(),
+        positive(),
+        0.0_f64..1.0,
+        0.0_f64..=180.0,
+        (finite(), finite(), finite()),
+    )
+        .prop_map(|(comments, name, a, e, i, (raan, argp, nu))| Orbit {
+            comments,
+            name,
+            semi_major_axis_km: a,
+            eccentricity: e,
+            inclination_deg: i,
+            raan_deg: raan,
+            arg_of_pericenter_deg: argp,
+            true_anomaly_deg: nu,
+        })
+}
+
+fn walker() -> impl Strategy<Value = WalkerShell> {
+    (1_u32..5, 1_u32..5)
+        .prop_flat_map(|(planes, per_plane)| {
+            (
+                Just(planes),
+                Just(per_plane),
+                0..planes,
+                name(),
+                positive(),
+                0.0_f64..=180.0,
+                any::<bool>(),
+            )
+        })
+        .prop_map(
+            |(planes, per_plane, phasing, name, a, i, star)| WalkerShell {
+                comments: Vec::new(),
+                name,
+                pattern: if star {
+                    WalkerPattern::Star
+                } else {
+                    WalkerPattern::Delta
+                },
+                planes,
+                per_plane,
+                phasing,
+                semi_major_axis_km: a,
+                inclination_deg: i,
+            },
+        )
+}
+
+fn sensor() -> impl Strategy<Value = Sensor> {
+    let fov = prop_oneof![
+        (0.0_f64..=90.0)
+            .prop_filter("positive", |x| *x > 0.0)
+            .prop_map(|half_angle_deg| FieldOfView::Cone { half_angle_deg }),
+        ((0.0_f64..90.0), (0.0_f64..90.0))
+            .prop_filter("positive", |(a, b)| *a > 0.0 && *b > 0.0)
+            .prop_map(|(c, a)| FieldOfView::Rectangle {
+                cross_track_half_angle_deg: c,
+                along_track_half_angle_deg: a,
+            }),
+    ];
+    (name(), fov, prop::option::of(0.0_f64..90.0)).prop_map(|(name, fov, min_elevation_deg)| {
+        Sensor {
+            comments: Vec::new(),
+            name,
+            fov,
+            min_elevation_deg,
+        }
+    })
+}
+
+fn ground() -> impl Strategy<Value = GroundPoint> {
+    (
+        name(),
+        -90.0_f64..=90.0,
+        finite(),
+        finite(),
+        (-90.0_f64..90.0).prop_filter("inside", |x| *x > -90.0),
+    )
+        .prop_map(|(name, lat, lon, h, mask)| GroundPoint {
+            comments: Vec::new(),
+            name,
+            latitude_deg: lat,
+            longitude_deg: lon,
+            height_km: h,
+            elevation_mask_deg: mask,
+        })
+}
+
+fn zone() -> impl Strategy<Value = Zone> {
+    (
+        name(),
+        any::<bool>(),
+        (-90.0_f64..=90.0).prop_filter("inside", |x| *x > -90.0),
+        prop::collection::vec((-90.0_f64..=90.0, finite()), 3..6),
+    )
+        .prop_map(|(name, all, mask, vertices_deg)| Zone {
+            comments: Vec::new(),
+            name,
+            access: if all {
+                ZoneAccess::All
+            } else {
+                ZoneAccess::Any
+            },
+            elevation_mask_deg: mask,
+            vertices_deg,
+        })
+}
+
+/// A request; `sensors` names the sensors a k-fold output may refer to.
+fn request(sensors: Vec<String>) -> impl Strategy<Value = Request> {
+    let bare = prop::sample::select(vec![
+        Request::Orbits,
+        Request::ZoneAccess,
+        Request::LongRunCoverage,
+        Request::BetaAngle,
+        Request::Eclipse,
+        Request::MinimumSeparation,
+        Request::ContactPlan,
+        Request::Lifetime,
+        Request::PowerBudget,
+        Request::DeltaVBudget,
+        Request::CollisionRisk,
+    ]);
+    let access = positive().prop_map(|tolerance_s| Request::AccessWindows { tolerance_s });
+    if sensors.is_empty() {
+        prop_oneof![bare, access].boxed()
+    } else {
+        let kfold =
+            prop::sample::select(sensors).prop_map(|sensor| Request::KfoldCoverage { sensor });
+        prop_oneof![bare, access, kfold].boxed()
+    }
+}
+
+fn scenario() -> impl Strategy<Value = Scenario> {
+    let header = (
+        prop::collection::vec(text(), 0..3),
+        text().prop_filter("non-empty", |t| !t.is_empty()),
+        epoch(),
+        prop::sample::select(vec![TimeSystem::Utc, TimeSystem::Tai, TimeSystem::Tt]),
+        positive(),
+        force_model(),
+    );
+    let bodies = (
+        prop::collection::vec(orbit(), 0..3),
+        prop::collection::vec(walker(), 0..2),
+        prop::collection::vec(sensor(), 0..3),
+        prop::collection::vec(ground(), 0..3),
+        prop::collection::vec(ground(), 0..3),
+        prop::collection::vec(zone(), 0..2),
+    );
+    (header, bodies)
+        .prop_flat_map(|(header, bodies)| {
+            let names: Vec<String> = bodies.2.iter().map(|s| s.name.clone()).collect();
+            let outputs = prop::collection::vec(
+                (prop::collection::vec(text(), 0..2), request(names))
+                    .prop_map(|(comments, request)| Output { comments, request }),
+                0..5,
+            );
+            (Just(header), Just(bodies), outputs)
+        })
+        .prop_map(
+            |(
+                (comments, name, epoch, time_system, duration_s, force_model),
+                (orbits, walkers, sensors, stations, targets, zones),
+                outputs,
+            )| Scenario {
+                comments,
+                name,
+                epoch,
+                time_system,
+                duration_s,
+                force_model,
+                earth_orientation: EarthOrientation::None,
+                orbits,
+                walkers,
+                sensors,
+                stations,
+                targets,
+                zones,
+                outputs,
+            },
+        )
+        // Random names can repeat; a repeat is the reader's refusal, tested on its own below.
+        .prop_filter("valid", |s| s.validate().is_ok())
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(2048))]
+
+    /// `parse_scenario ∘ write_scenario` is the identity on every valid scenario, to the bit of
+    /// every number (G1). `Scenario`'s `==` compares `f64` by value, which would let `-0` pass for
+    /// `0`; the second write compares the text, which tells them apart.
+    #[test]
+    fn reading_what_was_written_gives_the_scenario_back(s in scenario()) {
+        let text = write_scenario(&s);
+        let back = parse_scenario(&text).map_err(|e| TestCaseError::fail(format!("{e}\n{text}")))?;
+        prop_assert_eq!(&back, &s);
+        prop_assert_eq!(write_scenario(&back), text);
+    }
+
+    /// The shortest decimal reads back to the same bits over the whole binary64 range, either side
+    /// of the switch to an exponent.
+    #[test]
+    fn every_finite_double_reads_back_from_its_text(x in finite()) {
+        let back: f64 = format_real(x).parse().unwrap();
+        prop_assert_eq!(back.to_bits(), x.to_bits());
+    }
+
+    /// Lines drawn from the format's own vocabulary, in any order and with any values, make the
+    /// reader return: never a panic (S2; a bounded Kani proof did not settle, verification §1.6).
+    #[test]
+    fn the_reader_returns_on_any_mix_of_its_own_lines(
+        lines in prop::collection::vec(
+            prop_oneof![
+                Just("SCENARIO_VERS = 1.0".to_owned()),
+                Just("ORBIT_START".to_owned()),
+                Just("ORBIT_STOP".to_owned()),
+                Just("ZONE_START".to_owned()),
+                Just("ZONE_STOP".to_owned()),
+                Just("OUTPUT_START".to_owned()),
+                Just("OUTPUT_STOP".to_owned()),
+                "(NAME|EPOCH|TIME_SYSTEM|DURATION|FORCE_MODEL|GM|J2|VERTEX|TYPE|SENSOR|PLANES|LATITUDE) = [ -~]{0,20}",
+                "COMMENT[ -~]{0,10}",
+                "[ -~]{0,30}",
+            ],
+            0..30,
+        )
+    ) {
+        let _ = parse_scenario(&lines.join("\n"));
+    }
+}
+
+/// Rule 16: the identity is a checker, and it fails on a planted defect. A writer that rounds to 15
+/// significant digits, as `%.15g` does, loses the last bit of `0.1 + 0.2`, and the scenario read
+/// back is not the one written.
+#[test]
+fn a_writer_that_rounds_to_fifteen_digits_breaks_the_identity() {
+    let mut s = parse_scenario(GOLDEN[2].1).unwrap();
+    s.duration_s = 0.1 + 0.2;
+    let honest = write_scenario(&s);
+    assert_eq!(parse_scenario(&honest).unwrap(), s);
+    let planted = honest.replace("0.30000000000000004", &format!("{:.15}", s.duration_s));
+    assert_ne!(planted, honest);
+    assert_ne!(parse_scenario(&planted).unwrap(), s);
+}
+
+const HEAD: &str = "SCENARIO_VERS = 1.0
+NAME = t
+EPOCH = 2026-01-01T00:00:00
+TIME_SYSTEM = UTC
+DURATION = 60 [s]
+FORCE_MODEL = TWO_BODY
+GM = 398600.4418 [km**3/s**2]
+EARTH_ORIENTATION = NONE
+";
+
+fn with(tail: &str) -> String {
+    format!("{HEAD}{tail}")
+}
+
+const ORBIT_OK: &str = "ORBIT_START
+NAME = A
+SEMI_MAJOR_AXIS = 7000 [km]
+ECCENTRICITY = 0
+INCLINATION = 50 [deg]
+RA_OF_ASC_NODE = 0 [deg]
+ARG_OF_PERICENTER = 0 [deg]
+TRUE_ANOMALY = 0 [deg]
+ORBIT_STOP
+";
+
+/// Each malformed file and the error it must give, line and keyword included (rule 23).
+#[test]
+#[allow(clippy::too_many_lines, reason = "a table of cases")]
+fn every_malformed_file_is_a_typed_error_at_its_line() {
+    let cases: Vec<(String, ScenarioError)> = vec![
+        (String::new(), ScenarioError::NotAScenario),
+        (
+            "COMMENT first\nSCENARIO_VERS = 1.0\n".into(),
+            ScenarioError::NotAScenario,
+        ),
+        ("CCSDS_OPM_VERS = 3.0\n".into(), ScenarioError::NotAScenario),
+        (
+            "SCENARIO_VERS = 2.0\n".into(),
+            ScenarioError::UnsupportedVersion { line: 1 },
+        ),
+        (
+            with("INCLINATON = 3\n"),
+            ScenarioError::UnknownKeyword {
+                line: 9,
+                section: Section::Header,
+            },
+        ),
+        (
+            with("NAME = again\n"),
+            ScenarioError::DuplicateKeyword {
+                line: 9,
+                keyword: "NAME",
+            },
+        ),
+        (
+            HEAD.replace("DURATION = 60 [s]\n", ""),
+            ScenarioError::MissingKeyword {
+                line: 7,
+                keyword: "DURATION",
+            },
+        ),
+        (
+            HEAD.replace("60 [s]", "sixty [s]"),
+            ScenarioError::MalformedValue {
+                line: 5,
+                keyword: "DURATION",
+            },
+        ),
+        (
+            HEAD.replace("60 [s]", "inf [s]"),
+            ScenarioError::MalformedValue {
+                line: 5,
+                keyword: "DURATION",
+            },
+        ),
+        (
+            HEAD.replace("60 [s]", "60 [min]"),
+            ScenarioError::WrongUnit {
+                line: 5,
+                keyword: "DURATION",
+            },
+        ),
+        (
+            HEAD.replace("NAME = t", "NAME = t [x]"),
+            ScenarioError::WrongUnit {
+                line: 2,
+                keyword: "NAME",
+            },
+        ),
+        (
+            HEAD.replace("2026-01-01T00:00:00", "2026-02-30T00:00:00"),
+            ScenarioError::MalformedEpoch {
+                line: 3,
+                keyword: "EPOCH",
+            },
+        ),
+        (
+            HEAD.replace("UTC", "GPS"),
+            ScenarioError::MalformedValue {
+                line: 4,
+                keyword: "TIME_SYSTEM",
+            },
+        ),
+        (
+            HEAD.replace("TWO_BODY", "N_BODY"),
+            ScenarioError::MalformedValue {
+                line: 6,
+                keyword: "FORCE_MODEL",
+            },
+        ),
+        (
+            with("J2 = 0.001\n"),
+            ScenarioError::Inapplicable {
+                line: 9,
+                keyword: "J2",
+            },
+        ),
+        (
+            HEAD.replace("TWO_BODY", "J2_SECULAR"),
+            ScenarioError::MissingKeyword {
+                line: 8,
+                keyword: "J2",
+            },
+        ),
+        (
+            HEAD.replace("60 [s]", "-60 [s]"),
+            ScenarioError::Invalid {
+                line: 5,
+                keyword: "DURATION",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            HEAD.replace("TIME_SYSTEM = UTC", "TIME_SYSTEM = TT")
+                .replace("00:00:00", "23:59:60"),
+            ScenarioError::Invalid {
+                line: 3,
+                keyword: "EPOCH",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            with("ORBIT_START\n"),
+            ScenarioError::UnbalancedBlock {
+                line: 9,
+                section: Section::Orbit,
+            },
+        ),
+        (
+            with("ORBIT_START\nZONE_START\n"),
+            ScenarioError::UnbalancedBlock {
+                line: 10,
+                section: Section::Orbit,
+            },
+        ),
+        (
+            with("ORBIT_STOP\n"),
+            ScenarioError::UnbalancedBlock {
+                line: 9,
+                section: Section::Orbit,
+            },
+        ),
+        (
+            with("SATELLITE_START\n"),
+            ScenarioError::StrayLine { line: 9 },
+        ),
+        (
+            with(&ORBIT_OK.replace("ECCENTRICITY = 0", "ECCENTRICITY = 1")),
+            ScenarioError::Invalid {
+                line: 12,
+                keyword: "ECCENTRICITY",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            with(&ORBIT_OK.replace("INCLINATION = 50", "INCLINATION = 181")),
+            ScenarioError::Invalid {
+                line: 13,
+                keyword: "INCLINATION",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            with(&ORBIT_OK.replace("NAME = A", "NAME = A B")),
+            ScenarioError::Invalid {
+                line: 10,
+                keyword: "NAME",
+                rule: Rule::Name,
+            },
+        ),
+        (
+            with(&format!("{ORBIT_OK}{ORBIT_OK}")),
+            ScenarioError::Invalid {
+                line: 19,
+                keyword: "NAME",
+                rule: Rule::DuplicateName,
+            },
+        ),
+        (
+            with(&ORBIT_OK.replace("TRUE_ANOMALY = 0 [deg]\n", "")),
+            ScenarioError::MissingKeyword {
+                line: 16,
+                keyword: "TRUE_ANOMALY",
+            },
+        ),
+        (
+            with(
+                "WALKER_START\nNAME = W\nPATTERN = DELTA\nPLANES = 3\nPER_PLANE = 4\nPHASING = 3\n\
+                 SEMI_MAJOR_AXIS = 7000 [km]\nINCLINATION = 50 [deg]\nWALKER_STOP\n",
+            ),
+            ScenarioError::Invalid {
+                line: 14,
+                keyword: "PHASING",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            with(
+                "WALKER_START\nNAME = W\nPATTERN = DELTA\nPLANES = 65536\nPER_PLANE = 65536\n\
+                 PHASING = 0\nSEMI_MAJOR_AXIS = 7000 [km]\nINCLINATION = 50 [deg]\nWALKER_STOP\n",
+            ),
+            ScenarioError::Invalid {
+                line: 13,
+                keyword: "PER_PLANE",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            with(
+                "WALKER_START\nNAME = W\nPATTERN = DELTA\nPLANES = -1\nPER_PLANE = 1\n\
+                 PHASING = 0\nSEMI_MAJOR_AXIS = 7000 [km]\nINCLINATION = 50 [deg]\nWALKER_STOP\n",
+            ),
+            ScenarioError::MalformedValue {
+                line: 12,
+                keyword: "PLANES",
+            },
+        ),
+        (
+            with(
+                "SENSOR_START\nNAME = S\nFOV = CONE\nHALF_ANGLE = 10 [deg]\nCROSS_TRACK_HALF_ANGLE = 3 [deg]\nSENSOR_STOP\n",
+            ),
+            ScenarioError::Inapplicable {
+                line: 13,
+                keyword: "CROSS_TRACK_HALF_ANGLE",
+            },
+        ),
+        (
+            with("SENSOR_START\nNAME = S\nFOV = CONE\nHALF_ANGLE = 91 [deg]\nSENSOR_STOP\n"),
+            ScenarioError::Invalid {
+                line: 12,
+                keyword: "HALF_ANGLE",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            with(
+                "STATION_START\nNAME = S\nLATITUDE = 91 [deg]\nLONGITUDE = 0 [deg]\nHEIGHT = 0 [km]\nELEVATION_MASK = 0 [deg]\nSTATION_STOP\n",
+            ),
+            ScenarioError::Invalid {
+                line: 11,
+                keyword: "LATITUDE",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            with(
+                "STATION_START\nNAME = S\nLATITUDE = 0 [deg]\nLONGITUDE = 0 [deg]\nHEIGHT = 500 [m]\nELEVATION_MASK = 0 [deg]\nSTATION_STOP\n",
+            ),
+            ScenarioError::WrongUnit {
+                line: 13,
+                keyword: "HEIGHT",
+            },
+        ),
+        (
+            with(
+                "STATION_START\nNAME = S\nLATITUDE = 0 [deg]\nLONGITUDE = 0 [deg]\nHEIGHT = 0 [km]\nELEVATION_MASK = 0 [deg]\nSTATION_STOP\n\
+                  TARGET_START\nNAME = S\nLATITUDE = 0 [deg]\nLONGITUDE = 0 [deg]\nHEIGHT = 0 [km]\nELEVATION_MASK = 0 [deg]\nTARGET_STOP\n",
+            ),
+            ScenarioError::Invalid {
+                line: 17,
+                keyword: "NAME",
+                rule: Rule::DuplicateName,
+            },
+        ),
+        (
+            with(
+                "ZONE_START\nNAME = Z\nACCESS = ANY\nELEVATION_MASK = 0 [deg]\nVERTEX = 0 0 [deg]\nVERTEX = 1 0 [deg]\nZONE_STOP\n",
+            ),
+            ScenarioError::Invalid {
+                line: 13,
+                keyword: "VERTEX",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            with(
+                "ZONE_START\nNAME = Z\nACCESS = ANY\nELEVATION_MASK = 0 [deg]\nVERTEX = 0 [deg]\nZONE_STOP\n",
+            ),
+            ScenarioError::MalformedValue {
+                line: 13,
+                keyword: "VERTEX",
+            },
+        ),
+        (
+            with("OUTPUT_START\nTYPE = KFOLD_COVERAGE\nSENSOR = NOPE\nOUTPUT_STOP\n"),
+            ScenarioError::Invalid {
+                line: 11,
+                keyword: "SENSOR",
+                rule: Rule::UnknownReference,
+            },
+        ),
+        (
+            with("OUTPUT_START\nTYPE = ORBITS\nTOLERANCE = 1 [s]\nOUTPUT_STOP\n"),
+            ScenarioError::Inapplicable {
+                line: 11,
+                keyword: "TOLERANCE",
+            },
+        ),
+        (
+            with("OUTPUT_START\nTYPE = WEATHER\nOUTPUT_STOP\n"),
+            ScenarioError::MalformedValue {
+                line: 10,
+                keyword: "TYPE",
+            },
+        ),
+        (
+            with("OUTPUT_START\nTYPE = ACCESS_WINDOWS\nTOLERANCE = 0 [s]\nOUTPUT_STOP\n"),
+            ScenarioError::Invalid {
+                line: 11,
+                keyword: "TOLERANCE",
+                rule: Rule::Domain,
+            },
+        ),
+    ];
+    for (text, want) in cases {
+        let got = parse_scenario(&text).expect_err(&text);
+        assert_eq!(got, want, "{text}");
+        assert_ne!(got.to_string(), String::new());
+    }
+}
+
+/// An error names the line and the keyword and never echoes the file's text: an error message is a
+/// place untrusted bytes end up in a log.
+#[test]
+fn no_error_message_carries_the_files_text() {
+    let secret = "zq9secretzq9";
+    for text in [
+        format!("{secret} = 1\n"),
+        with(&format!("{secret} = 1\n")),
+        HEAD.replace("60 [s]", &format!("{secret} [s]")),
+        with(&format!("{secret}_START\n")),
+    ] {
+        let e = parse_scenario(&text).unwrap_err();
+        assert!(!e.to_string().contains(secret), "{e}");
+    }
+}
+
+/// A scenario built in code meets the reader's rules through `validate`, which names the section,
+/// its index and the keyword.
+#[test]
+fn validate_names_the_section_and_the_keyword() {
+    let mut s = parse_scenario(GOLDEN[0].1).unwrap();
+    s.stations[1].elevation_mask_deg = 90.0;
+    let b = s.validate().unwrap_err();
+    assert_eq!(
+        (b.section, b.index, b.keyword, b.rule),
+        (Section::Station, 1, "ELEVATION_MASK", Rule::Domain)
+    );
+    let mut s = parse_scenario(GOLDEN[0].1).unwrap();
+    s.orbits[0].name = "W-2-3".into();
+    let b = s.validate().unwrap_err();
+    assert_eq!(
+        (b.section, b.index, b.rule),
+        (Section::Walker, 0, Rule::DuplicateName)
+    );
+    let mut s = parse_scenario(GOLDEN[0].1).unwrap();
+    s.comments.push(" padded".into());
+    assert_eq!(s.validate().unwrap_err().keyword, "COMMENT");
+}

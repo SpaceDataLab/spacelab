@@ -1,0 +1,564 @@
+//! The reader: a scenario file through the workspace's KVN scanner (`spacelab_ndm::kvn::scan`).
+//!
+//! The grammar is the NDM one — `KEYWORD = VALUE [UNIT]`, `COMMENT` lines, bare block markers — and
+//! the file opens with `SCENARIO_VERS = 1.0`. Keywords outside any block form the header; each block
+//! `X_START` … `X_STOP` is one section. Each section has a fixed table of keywords, every keyword at
+//! most once except `VERTEX`, and a keyword the table does not hold is refused rather than skipped:
+//! a mistyped `INCLINATON` read as absent is a satellite on the equator.
+//!
+//! A malformed file is a [`ScenarioError`] naming the line and the keyword, and no input the tests
+//! draw makes the reader panic (`tests/round_trip.rs`); a bounded Kani proof of that did not settle
+//! (`docs/verification.md` §1.6). `parse_scenario ∘ write_scenario` is the identity on every valid
+//! [`Scenario`] (G1, `tests/round_trip.rs`).
+
+use spacelab_ndm::NdmError;
+use spacelab_ndm::kvn::{self, Item};
+
+use crate::error::ScenarioError;
+use crate::model::{
+    Breach, EarthOrientation, FORMAT_VERSION, FieldOfView, ForceModel, GroundPoint, Orbit, Output,
+    Request, Scenario, Section, Sensor, TimeSystem, VERSION_KEYWORD, WalkerPattern, WalkerShell,
+    Zone, ZoneAccess,
+};
+
+/// A keyword of a section's table and the unit the format gives it.
+#[derive(Clone, Copy)]
+pub(crate) struct Field {
+    pub(crate) keyword: &'static str,
+    pub(crate) unit: Option<&'static str>,
+}
+
+const fn field(keyword: &'static str, unit: Option<&'static str>) -> Field {
+    Field { keyword, unit }
+}
+
+pub(crate) const KM: Option<&str> = Some("km");
+pub(crate) const DEG: Option<&str> = Some("deg");
+pub(crate) const S: Option<&str> = Some("s");
+pub(crate) const GM_UNIT: Option<&str> = Some("km**3/s**2");
+
+pub(crate) const HEADER: &[Field] = &[
+    field("NAME", None),
+    field("EPOCH", None),
+    field("TIME_SYSTEM", None),
+    field("DURATION", S),
+    field("FORCE_MODEL", None),
+    field("GM", GM_UNIT),
+    field("J2", None),
+    field("J2_REFERENCE_RADIUS", KM),
+    field("EARTH_ORIENTATION", None),
+];
+
+pub(crate) const ORBIT: &[Field] = &[
+    field("NAME", None),
+    field("SEMI_MAJOR_AXIS", KM),
+    field("ECCENTRICITY", None),
+    field("INCLINATION", DEG),
+    field("RA_OF_ASC_NODE", DEG),
+    field("ARG_OF_PERICENTER", DEG),
+    field("TRUE_ANOMALY", DEG),
+];
+
+pub(crate) const WALKER: &[Field] = &[
+    field("NAME", None),
+    field("PATTERN", None),
+    field("PLANES", None),
+    field("PER_PLANE", None),
+    field("PHASING", None),
+    field("SEMI_MAJOR_AXIS", KM),
+    field("INCLINATION", DEG),
+];
+
+pub(crate) const SENSOR: &[Field] = &[
+    field("NAME", None),
+    field("FOV", None),
+    field("HALF_ANGLE", DEG),
+    field("CROSS_TRACK_HALF_ANGLE", DEG),
+    field("ALONG_TRACK_HALF_ANGLE", DEG),
+    field("MIN_ELEVATION", DEG),
+];
+
+pub(crate) const GROUND: &[Field] = &[
+    field("NAME", None),
+    field("LATITUDE", DEG),
+    field("LONGITUDE", DEG),
+    field("HEIGHT", KM),
+    field("ELEVATION_MASK", DEG),
+];
+
+pub(crate) const ZONE: &[Field] = &[
+    field("NAME", None),
+    field("ACCESS", None),
+    field("ELEVATION_MASK", DEG),
+    field("VERTEX", DEG),
+];
+
+pub(crate) const OUTPUT: &[Field] = &[
+    field("TYPE", None),
+    field("TOLERANCE", S),
+    field("SENSOR", None),
+];
+
+/// The only keyword a section may repeat.
+const REPEATABLE: &str = "VERTEX";
+
+fn table(section: Section) -> &'static [Field] {
+    match section {
+        Section::Header => HEADER,
+        Section::Orbit => ORBIT,
+        Section::Walker => WALKER,
+        Section::Sensor => SENSOR,
+        Section::Station | Section::Target => GROUND,
+        Section::Zone => ZONE,
+        Section::Output => OUTPUT,
+    }
+}
+
+/// One section as read: its keywords with their lines and values, in file order.
+struct Raw<'a> {
+    section: Section,
+    start: usize,
+    end: usize,
+    comments: Vec<String>,
+    entries: Vec<(&'static str, usize, &'a str)>,
+}
+
+impl<'a> Raw<'a> {
+    fn new(section: Section, start: usize) -> Self {
+        Self {
+            section,
+            start,
+            end: start,
+            comments: Vec::new(),
+            entries: Vec::new(),
+        }
+    }
+
+    /// Record `key = value`, refusing a keyword outside the table, a repeat, or a wrong unit.
+    fn set(
+        &mut self,
+        line: usize,
+        key: &str,
+        value: &'a str,
+        raw: &str,
+    ) -> Result<(), ScenarioError> {
+        let Some(f) = table(self.section).iter().find(|f| f.keyword == key) else {
+            return Err(ScenarioError::UnknownKeyword {
+                line,
+                section: self.section,
+            });
+        };
+        if f.keyword != REPEATABLE && self.entries.iter().any(|e| e.0 == f.keyword) {
+            return Err(ScenarioError::DuplicateKeyword {
+                line,
+                keyword: f.keyword,
+            });
+        }
+        if let Some(stated) = stated_unit(raw)
+            && Some(stated) != f.unit
+        {
+            return Err(ScenarioError::WrongUnit {
+                line,
+                keyword: f.keyword,
+            });
+        }
+        self.entries.push((f.keyword, line, value));
+        Ok(())
+    }
+
+    fn get(&self, keyword: &'static str) -> Option<(usize, &'a str)> {
+        self.entries
+            .iter()
+            .find(|e| e.0 == keyword)
+            .map(|e| (e.1, e.2))
+    }
+
+    fn require(&self, keyword: &'static str) -> Result<(usize, &'a str), ScenarioError> {
+        self.get(keyword).ok_or(ScenarioError::MissingKeyword {
+            line: self.end,
+            keyword,
+        })
+    }
+
+    /// Refuse `keyword` if present: another keyword's value rules it out.
+    fn forbid(&self, keyword: &'static str) -> Result<(), ScenarioError> {
+        match self.get(keyword) {
+            Some((line, _)) => Err(ScenarioError::Inapplicable { line, keyword }),
+            None => Ok(()),
+        }
+    }
+
+    fn real(&self, keyword: &'static str) -> Result<f64, ScenarioError> {
+        let (line, text) = self.require(keyword)?;
+        real(line, keyword, text)
+    }
+
+    fn count(&self, keyword: &'static str) -> Result<u32, ScenarioError> {
+        let (line, text) = self.require(keyword)?;
+        text.parse()
+            .map_err(|_| ScenarioError::MalformedValue { line, keyword })
+    }
+
+    fn text(&self, keyword: &'static str) -> Result<String, ScenarioError> {
+        Ok(self.require(keyword)?.1.to_owned())
+    }
+
+    /// The value of `keyword`, which must be one of `words`.
+    fn word<T: Copy>(
+        &self,
+        keyword: &'static str,
+        words: &[(&str, T)],
+    ) -> Result<T, ScenarioError> {
+        let (line, text) = self.require(keyword)?;
+        words
+            .iter()
+            .find(|(w, _)| *w == text)
+            .map(|(_, v)| *v)
+            .ok_or(ScenarioError::MalformedValue { line, keyword })
+    }
+
+    /// The line of `keyword` in this section, or of its opening marker.
+    fn line_of(&self, keyword: &str) -> usize {
+        self.entries
+            .iter()
+            .find(|e| e.0 == keyword)
+            .map_or(self.start, |e| e.1)
+    }
+}
+
+/// A finite number, or the keyword's [`ScenarioError::MalformedValue`].
+fn real(line: usize, keyword: &'static str, text: &str) -> Result<f64, ScenarioError> {
+    text.parse::<f64>()
+        .ok()
+        .filter(|x| x.is_finite())
+        .ok_or(ScenarioError::MalformedValue { line, keyword })
+}
+
+/// The unit annotation a raw line states, if any: the text inside a trailing `[...]` of its value,
+/// found as `spacelab_ndm::kvn` finds it to strip it.
+fn stated_unit(raw: &str) -> Option<&str> {
+    let value = raw.split_once('=')?.1.trim();
+    let open = value.rfind('[')?;
+    value
+        .ends_with(']')
+        .then(|| value[open + 1..value.len() - 1].trim())
+}
+
+/// Read a scenario file.
+///
+/// # Errors
+///
+/// A [`ScenarioError`] naming the line and the keyword at fault; see its variants.
+///
+/// ```
+/// use spacelab_scenario::{TimeSystem, parse_scenario};
+///
+/// let s = parse_scenario(
+///     "SCENARIO_VERS = 1.0
+/// NAME = Nothing flown, nothing asked
+/// EPOCH = 2026-01-01T00:00:00
+/// TIME_SYSTEM = TAI
+/// DURATION = 1 [s]
+/// FORCE_MODEL = TWO_BODY
+/// GM = 398600.4418 [km**3/s**2]
+/// EARTH_ORIENTATION = NONE
+/// ",
+/// )?;
+/// assert_eq!(s.time_system, TimeSystem::Tai);
+/// assert!(s.orbits.is_empty() && s.outputs.is_empty());
+/// Ok::<(), spacelab_scenario::ScenarioError>(())
+/// ```
+pub fn parse_scenario(text: &str) -> Result<Scenario, ScenarioError> {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut items = kvn::scan(text);
+
+    match items.next() {
+        Some(Item::Pair { line, key, value }) if key == VERSION_KEYWORD => {
+            if value != FORMAT_VERSION {
+                return Err(ScenarioError::UnsupportedVersion { line });
+            }
+        }
+        _ => return Err(ScenarioError::NotAScenario),
+    }
+
+    let mut header = Raw::new(Section::Header, 1);
+    let mut sections: Vec<Raw<'_>> = Vec::new();
+    let mut open: Option<Raw<'_>> = None;
+
+    for item in items {
+        match item {
+            Item::Comment { line, text } => {
+                let raw = open.as_mut().unwrap_or(&mut header);
+                raw.comments.push(text.to_owned());
+                raw.end = line;
+            }
+            Item::Pair { line, key, value } => {
+                let raw = open.as_mut().unwrap_or(&mut header);
+                raw.set(line, key, value, lines.get(line - 1).copied().unwrap_or(""))?;
+                raw.end = line;
+            }
+            Item::Bare { line, text } => {
+                header.end = line;
+                if let Some(section) = marker(text, "_START") {
+                    if let Some(inner) = open.as_ref() {
+                        return Err(ScenarioError::UnbalancedBlock {
+                            line,
+                            section: inner.section,
+                        });
+                    }
+                    open = Some(Raw::new(section, line));
+                } else if let Some(section) = marker(text, "_STOP") {
+                    match open.take() {
+                        Some(mut raw) if raw.section == section => {
+                            raw.end = line;
+                            sections.push(raw);
+                        }
+                        _ => return Err(ScenarioError::UnbalancedBlock { line, section }),
+                    }
+                } else {
+                    return Err(ScenarioError::StrayLine { line });
+                }
+            }
+            // `Item` is non-exhaustive: a line shape the scanner may learn later is not one this
+            // format has, so it is refused where it stands.
+            _ => {
+                return Err(ScenarioError::StrayLine {
+                    line: header.end + 1,
+                });
+            }
+        }
+    }
+    if let Some(raw) = open {
+        return Err(ScenarioError::UnbalancedBlock {
+            line: lines.len(),
+            section: raw.section,
+        });
+    }
+    header.end = lines.len();
+
+    let scenario = build(&header, &sections)?;
+    scenario
+        .validate()
+        .map_err(|breach| locate(breach, &header, &sections))?;
+    Ok(scenario)
+}
+
+/// The section a block marker opens or closes, or `None`.
+fn marker(text: &str, suffix: &str) -> Option<Section> {
+    let stem = text.strip_suffix(suffix)?;
+    Section::BLOCKS.into_iter().find(|s| s.keyword() == stem)
+}
+
+/// The line a [`Breach`] of [`Scenario::validate`] points at.
+fn locate(breach: Breach, header: &Raw<'_>, sections: &[Raw<'_>]) -> ScenarioError {
+    let raw = if breach.section == Section::Header {
+        Some(header)
+    } else {
+        sections
+            .iter()
+            .filter(|r| r.section == breach.section)
+            .nth(breach.index)
+    };
+    ScenarioError::Invalid {
+        line: raw.map_or(1, |r| r.line_of(breach.keyword)),
+        keyword: breach.keyword,
+        rule: breach.rule,
+    }
+}
+
+/// The scenario the header describes, with no section yet.
+fn from_header(header: &Raw<'_>) -> Result<Scenario, ScenarioError> {
+    let (epoch_line, epoch_text) = header.require("EPOCH")?;
+    let epoch = kvn::epoch(epoch_line, "EPOCH", epoch_text).map_err(|e| match e {
+        NdmError::MalformedEpoch { line, keyword } => {
+            ScenarioError::MalformedEpoch { line, keyword }
+        }
+        _ => ScenarioError::MalformedEpoch {
+            line: epoch_line,
+            keyword: "EPOCH",
+        },
+    })?;
+    let force_model = match header.require("FORCE_MODEL")? {
+        (_, "TWO_BODY") => {
+            header.forbid("J2")?;
+            header.forbid("J2_REFERENCE_RADIUS")?;
+            ForceModel::TwoBody {
+                gm_km3_s2: header.real("GM")?,
+            }
+        }
+        (_, "J2_SECULAR") => ForceModel::J2Secular {
+            gm_km3_s2: header.real("GM")?,
+            j2: header.real("J2")?,
+            reference_radius_km: header.real("J2_REFERENCE_RADIUS")?,
+        },
+        (line, _) => {
+            return Err(ScenarioError::MalformedValue {
+                line,
+                keyword: "FORCE_MODEL",
+            });
+        }
+    };
+    Ok(Scenario {
+        comments: header.comments.clone(),
+        name: header.text("NAME")?,
+        epoch,
+        time_system: header.word(
+            "TIME_SYSTEM",
+            &[
+                ("UTC", TimeSystem::Utc),
+                ("TAI", TimeSystem::Tai),
+                ("TT", TimeSystem::Tt),
+            ],
+        )?,
+        duration_s: header.real("DURATION")?,
+        force_model,
+        earth_orientation: header.word("EARTH_ORIENTATION", &[("NONE", EarthOrientation::None)])?,
+        orbits: Vec::new(),
+        walkers: Vec::new(),
+        sensors: Vec::new(),
+        stations: Vec::new(),
+        targets: Vec::new(),
+        zones: Vec::new(),
+        outputs: Vec::new(),
+    })
+}
+
+fn build(header: &Raw<'_>, sections: &[Raw<'_>]) -> Result<Scenario, ScenarioError> {
+    let mut scenario = from_header(header)?;
+    for raw in sections {
+        let comments = raw.comments.clone();
+        match raw.section {
+            Section::Orbit => scenario.orbits.push(Orbit {
+                comments,
+                name: raw.text("NAME")?,
+                semi_major_axis_km: raw.real("SEMI_MAJOR_AXIS")?,
+                eccentricity: raw.real("ECCENTRICITY")?,
+                inclination_deg: raw.real("INCLINATION")?,
+                raan_deg: raw.real("RA_OF_ASC_NODE")?,
+                arg_of_pericenter_deg: raw.real("ARG_OF_PERICENTER")?,
+                true_anomaly_deg: raw.real("TRUE_ANOMALY")?,
+            }),
+            Section::Walker => scenario.walkers.push(WalkerShell {
+                comments,
+                name: raw.text("NAME")?,
+                pattern: raw.word(
+                    "PATTERN",
+                    &[
+                        ("DELTA", WalkerPattern::Delta),
+                        ("STAR", WalkerPattern::Star),
+                    ],
+                )?,
+                planes: raw.count("PLANES")?,
+                per_plane: raw.count("PER_PLANE")?,
+                phasing: raw.count("PHASING")?,
+                semi_major_axis_km: raw.real("SEMI_MAJOR_AXIS")?,
+                inclination_deg: raw.real("INCLINATION")?,
+            }),
+            Section::Sensor => scenario.sensors.push(sensor(raw, comments)?),
+            Section::Station | Section::Target => {
+                let point = GroundPoint {
+                    comments,
+                    name: raw.text("NAME")?,
+                    latitude_deg: raw.real("LATITUDE")?,
+                    longitude_deg: raw.real("LONGITUDE")?,
+                    height_km: raw.real("HEIGHT")?,
+                    elevation_mask_deg: raw.real("ELEVATION_MASK")?,
+                };
+                if raw.section == Section::Station {
+                    scenario.stations.push(point);
+                } else {
+                    scenario.targets.push(point);
+                }
+            }
+            Section::Zone => scenario.zones.push(zone(raw, comments)?),
+            Section::Output => scenario.outputs.push(Output {
+                comments,
+                request: request(raw)?,
+            }),
+            Section::Header => {}
+        }
+    }
+    Ok(scenario)
+}
+
+fn sensor(raw: &Raw<'_>, comments: Vec<String>) -> Result<Sensor, ScenarioError> {
+    let fov = match raw.require("FOV")? {
+        (_, "CONE") => {
+            raw.forbid("CROSS_TRACK_HALF_ANGLE")?;
+            raw.forbid("ALONG_TRACK_HALF_ANGLE")?;
+            FieldOfView::Cone {
+                half_angle_deg: raw.real("HALF_ANGLE")?,
+            }
+        }
+        (_, "RECTANGLE") => {
+            raw.forbid("HALF_ANGLE")?;
+            FieldOfView::Rectangle {
+                cross_track_half_angle_deg: raw.real("CROSS_TRACK_HALF_ANGLE")?,
+                along_track_half_angle_deg: raw.real("ALONG_TRACK_HALF_ANGLE")?,
+            }
+        }
+        (line, _) => {
+            return Err(ScenarioError::MalformedValue {
+                line,
+                keyword: "FOV",
+            });
+        }
+    };
+    let min_elevation_deg = match raw.get("MIN_ELEVATION") {
+        Some((line, text)) => Some(real(line, "MIN_ELEVATION", text)?),
+        None => None,
+    };
+    Ok(Sensor {
+        comments,
+        name: raw.text("NAME")?,
+        fov,
+        min_elevation_deg,
+    })
+}
+
+fn zone(raw: &Raw<'_>, comments: Vec<String>) -> Result<Zone, ScenarioError> {
+    let mut vertices_deg = Vec::new();
+    for &(keyword, line, text) in &raw.entries {
+        if keyword != REPEATABLE {
+            continue;
+        }
+        let mut parts = text.split_whitespace();
+        let (Some(lat), Some(lon), None) = (parts.next(), parts.next(), parts.next()) else {
+            return Err(ScenarioError::MalformedValue { line, keyword });
+        };
+        vertices_deg.push((real(line, keyword, lat)?, real(line, keyword, lon)?));
+    }
+    Ok(Zone {
+        comments,
+        name: raw.text("NAME")?,
+        access: raw.word(
+            "ACCESS",
+            &[("ANY", ZoneAccess::Any), ("ALL", ZoneAccess::All)],
+        )?,
+        elevation_mask_deg: raw.real("ELEVATION_MASK")?,
+        vertices_deg,
+    })
+}
+
+fn request(raw: &Raw<'_>) -> Result<Request, ScenarioError> {
+    let (line, kind) = raw.require("TYPE")?;
+    let request = match kind {
+        "ACCESS_WINDOWS" => Request::AccessWindows {
+            tolerance_s: raw.real("TOLERANCE")?,
+        },
+        "KFOLD_COVERAGE" => Request::KfoldCoverage {
+            sensor: raw.text("SENSOR")?,
+        },
+        other => Request::bare(other).ok_or(ScenarioError::MalformedValue {
+            line,
+            keyword: "TYPE",
+        })?,
+    };
+    if !matches!(request, Request::AccessWindows { .. }) {
+        raw.forbid("TOLERANCE")?;
+    }
+    if !matches!(request, Request::KfoldCoverage { .. }) {
+        raw.forbid("SENSOR")?;
+    }
+    Ok(request)
+}

@@ -1,0 +1,36 @@
+[package]
+name = "spacelab-scenario"
+description = "Mission-feasibility scenarios: a key = value study file, its reader and writer, and a deterministic runner whose every number carries its kind."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["satellite", "coverage", "access", "scenario", "kvn"]
+categories = ["aerospace", "aerospace::simulation", "science"]
+exclude.workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
+
+[dependencies]
+spacelab = { path = "../spacelab", version = "0.3.0" }
+spacelab-constellation = { path = "../spacelab-constellation", version = "0.3.0", features = ["std"] }
+spacelab-core = { path = "../spacelab-core", version = "0.3.0" }
+spacelab-coverage = { path = "../spacelab-coverage", version = "0.3.0" }
+spacelab-earth = { path = "../spacelab-earth", version = "0.3.0" }
+spacelab-elements = { path = "../spacelab-elements", version = "0.3.0" }
+spacelab-fa = { path = "../spacelab-fa", version = "0.3.0" }
+spacelab-frames = { path = "../spacelab-frames", version = "0.3.0" }
+spacelab-ndm = { path = "../spacelab-ndm", version = "0.3.0" }
+spacelab-sensors = { path = "../spacelab-sensors", version = "0.3.0" }
+
+[dev-dependencies]
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }
+spacelab-testkit = { path = "../spacelab-testkit" }
+
+[lints]
+workspace = true

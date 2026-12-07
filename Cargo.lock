@@ -2258,6 +2258,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "spacelab-scenario"
+version = "0.3.0"
+dependencies = [
+ "proptest",
+ "spacelab",
+ "spacelab-constellation",
+ "spacelab-core",
+ "spacelab-coverage",
+ "spacelab-earth",
+ "spacelab-elements",
+ "spacelab-fa",
+ "spacelab-frames",
+ "spacelab-ndm",
+ "spacelab-sensors",
+ "spacelab-testkit",
+]
+
+[[package]]
 name = "spacelab-sensors"
 version = "0.3.0"
 dependencies = [

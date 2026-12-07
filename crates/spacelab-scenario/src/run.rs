@@ -1,0 +1,579 @@
+//! The runner: a [`Scenario`] to its [`Study`], deterministically.
+//!
+//! It composes pieces that exist elsewhere and are gated there; what it adds is the wiring, and that
+//! is gated here (`tests/run.rs`).
+//!
+//! **The satellites.** The orbits of the file in order, then each Walker constellation's satellites
+//! from `spacelab_constellation::Walker::generate`, plane-major. Each moves by Kepler's equation
+//! (`KeplerianElements::at_mean_anomaly`), under [`ForceModel::TwoBody`] at the mean motion and
+//! under [`ForceModel::J2Secular`] with the node, the perigee and the mean anomaly advancing at
+//! their first-order secular rates.
+//!
+//! **The clock.** Times are seconds past the epoch on the naive UTC coordinate, the clock
+//! `spacelab::access` scans on: every UTC day is 86 400 s long on it, so a window across a leap
+//! second reads one second short. The orbit is advanced by the TAI seconds between the epoch and
+//! each instant (`spacelab_fa::utc_to_tai`), so the motion itself is not shortened.
+//!
+//! **The ground.** A station or a target is a point on WGS 84 with its geodetic zenith
+//! (`spacelab::access::Station`). The satellite's GCRF position goes to ITRF through the IAU
+//! 2006/2000A CIO chain (`spacelab_frames::gcrf_to_itrf`) with the Earth orientation the file
+//! declares; [`crate::EarthOrientation::None`] is `spacelab::EopSource::NoEop`.
+//!
+//! **Access windows.** `spacelab_coverage::windows` on the elevation constraint
+//! `g = d·ẑ − sin ε_min |d|`. The scan misses no window longer than its step floor (a billionth of
+//! the study) if its rate bound holds (`derivations/step_bound.mac`): `|dg/dt| ≤ (1 + |sin ε|)·|ṙ|`
+//! with `ṙ` the ITRF velocity. Under two-body motion `|ṙ| ≤ v_p + ω r_a`, the perigee speed plus
+//! the frame's rotation at apogee (`OrbitBound`, `ElevationMask::max_rate`). Under the secular `J2`
+//! rates the inertial velocity is `(∂r/∂M) Ṁ + (∂r/∂Ω) Ω̇ + (∂r/∂ω) ω̇`, whose terms are at most
+//! `v_p Ṁ/n`, `r_a |Ω̇|` and `r_a |ω̇|` (a turn about an axis moves a point by at most its distance
+//! from the axis times the angle); so the bound takes `max(1, Ṁ/n)` on the speed and adds `|Ω̇| +
+//! |ω̇|` to the frame rate. [`RATE_MARGIN`] then covers what `ω = ω⊕` leaves out: the CIP's
+//! precession–nutation rate, under `10⁻¹⁰` rad/s, against `ω⊕ = 7.3·10⁻⁵` rad/s. Each edge is a
+//! Brent root within `tol + 4ε·T` of a zero of the computed `g` (`spacelab_coverage::Bracket`), the
+//! [`Kind::Sampled`] error the results carry.
+//!
+//! **k-fold coverage.** At the epoch, each satellite's footprint on a sphere of radius WGS 84's `a`
+//! is the cap whose half-angle is the smaller of the sensor cone's and the minimum elevation's
+//! (`spacelab_sensors::Reach` on a body with no deflection margin, `derivations/footprint3.mac` and
+//! `derivations/cone_footprint.mac`), and `spacelab_constellation::kfold_areas` gives the area
+//! covered at least `k` times as an enclosure, outward-rounded under H-libm
+//! (`derivations/kfold_coverage_area.mac`, `derivations/outward_rounding.mac`). The footprints are
+//! the sphere's, not the ellipsoid's: the enclosure holds the area of those caps.
+//!
+//! Nothing here iterates a hash map or a thread pool: the order of every result is the scenario's,
+//! and the same scenario gives the same [`crate::write_results`] bytes on every run.
+
+use core::cell::Cell;
+use core::fmt;
+
+use spacelab::access::{Station, elevation_mask};
+use spacelab::{EopSource, earth_orientation_at};
+use spacelab_constellation::{SphericalCap, Walker, kfold_areas};
+use spacelab_core::time::tt_to_tai;
+use spacelab_core::{Angle, Epoch, Tai, Tt, UtcDateTime, Vec3};
+use spacelab_elements::KeplerianElements;
+use spacelab_fa::{LeapError, leap_table_status, tai_to_utc, utc_to_tai};
+use spacelab_frames::{EARTH_ROTATION_RATE, Gcrf, Position, gcrf_to_itrf};
+use spacelab_sensors::{And, Cone, Constraint, CullBody, ElevationMask, OrbitBound, Reach};
+
+use crate::model::{
+    Breach, FieldOfView, ForceModel, GroundPoint, Request, Scenario, Sensor, TimeSystem,
+    WalkerPattern,
+};
+use crate::results::{
+    Evidence, EvidenceClass, GroundRole, KfoldCoverage, Kind, OutputResult, PairWindows, Payload,
+    Record, Refusal, SatelliteElements, Status, Study, Value, WindowValue,
+};
+
+/// The factor on an access scan's rate bound: ten per cent over the rotation the bound states,
+/// against a precession–nutation rate six orders of magnitude below it (module docs).
+pub const RATE_MARGIN: f64 = 1.1;
+
+/// Nanoseconds in a second, as an exact `f64`.
+const NS_PER_SECOND: f64 = 1e9;
+
+/// Metres in a kilometre.
+const M_PER_KM: f64 = 1000.0;
+
+/// `km³/s²` to `m³/s²`.
+const M3_PER_KM3: f64 = 1e9;
+
+/// Why a scenario could not be run at all. An output that fails alone is a [`Refusal`] in its
+/// result instead.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum RunError {
+    /// The scenario breaks a rule of [`Scenario::validate`].
+    Invalid(Breach),
+    /// The epoch cannot be placed on UTC: before the leap-second table's era, or outside the
+    /// calendar.
+    Epoch(LeapError),
+}
+
+impl fmt::Display for RunError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Invalid(b) => write!(
+                f,
+                "section {} #{}: {} breaks a rule ({:?})",
+                b.section.keyword(),
+                b.index,
+                b.keyword,
+                b.rule
+            ),
+            Self::Epoch(e) => write!(f, "the epoch cannot be placed on UTC: {e}"),
+        }
+    }
+}
+
+impl core::error::Error for RunError {}
+
+/// The rates one satellite's elements advance at, rad/s.
+#[derive(Clone, Copy)]
+struct Rates {
+    node: f64,
+    perigee: f64,
+    mean: f64,
+}
+
+/// One satellite: its elements at the epoch, their rates, and its mean anomaly at the epoch.
+struct Satellite {
+    name: String,
+    elements: KeplerianElements,
+    rates: Rates,
+    mean_anomaly: f64,
+}
+
+impl Satellite {
+    fn new(name: String, elements: KeplerianElements, force: ForceModel) -> Self {
+        let rates = match force {
+            ForceModel::TwoBody { .. } => Rates {
+                node: 0.0,
+                perigee: 0.0,
+                mean: elements.mean_motion(),
+            },
+            ForceModel::J2Secular {
+                j2,
+                reference_radius_km,
+                ..
+            } => {
+                let re = reference_radius_km * M_PER_KM;
+                Rates {
+                    node: elements.nodal_regression_rate(re, j2),
+                    perigee: elements.apsidal_precession_rate(re, j2),
+                    mean: elements.anomalistic_mean_motion(re, j2),
+                }
+            }
+        };
+        Self {
+            name,
+            mean_anomaly: elements.mean_anomaly().radians(),
+            elements,
+            rates,
+        }
+    }
+
+    /// The GCRF position `dt` seconds of TAI after the epoch.
+    fn position(&self, dt: f64) -> Vec3 {
+        let e = &self.elements;
+        let moved = KeplerianElements {
+            raan: Angle::from_radians(e.raan.radians() + self.rates.node * dt),
+            arg_periapsis: Angle::from_radians(e.arg_periapsis.radians() + self.rates.perigee * dt),
+            ..*e
+        };
+        moved
+            .at_mean_anomaly(Angle::from_radians(
+                self.mean_anomaly + self.rates.mean * dt,
+            ))
+            .to_state()
+            .0
+    }
+
+    /// A bound on `|dg/dt|` of the elevation constraint under `mask` (module docs).
+    fn rate_bound(&self, mask: ElevationMask) -> f64 {
+        let e = &self.elements;
+        let orbit = OrbitBound {
+            semi_major_axis: e.semi_major_axis,
+            eccentricity: e.eccentricity,
+            mu: e.mu,
+        };
+        let speed_scale = (self.rates.mean / e.mean_motion()).max(1.0);
+        let frame = EARTH_ROTATION_RATE + self.rates.node.abs() + self.rates.perigee.abs();
+        RATE_MARGIN * speed_scale * mask.max_rate(&orbit, frame)
+    }
+}
+
+/// The naive UTC clock of the study and its TAI origin.
+struct Clock {
+    start_naive_ns: i128,
+    tai0_ns: i128,
+}
+
+/// Where an instant of the study could not be taken.
+enum Fault {
+    Time,
+    Frame,
+}
+
+impl Clock {
+    /// The UTC label `t` seconds past the epoch on the naive coordinate, and the TAI seconds since
+    /// the epoch.
+    fn at(&self, t: f64) -> Result<(UtcDateTime, f64), Fault> {
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a validated study keeps t·1e9 far inside i128; the cast saturates otherwise"
+        )]
+        let ns = self.start_naive_ns + (t * NS_PER_SECOND).round() as i128;
+        let label = UtcDateTime::from_naive_ns_since_j2000(ns, false).ok_or(Fault::Time)?;
+        let tai = utc_to_tai(label).map_err(|_| Fault::Time)?;
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "a study's span in ns is far below 2^63; the quotient keeps 53 bits of it"
+        )]
+        let dt = (tai.ns_since_j2000() - self.tai0_ns) as f64 / NS_PER_SECOND;
+        Ok((label, dt))
+    }
+
+    /// The satellite's ITRF position `t` seconds past the epoch.
+    fn itrf(&self, satellite: &Satellite, t: f64) -> Result<Vec3, Fault> {
+        let (label, dt) = self.at(t)?;
+        let eo = earth_orientation_at(label, EopSource::NoEop).map_err(|_| Fault::Time)?;
+        let o = eo.orientation;
+        let zero = Angle::from_radians(0.0);
+        let transform =
+            gcrf_to_itrf(o.ut1, o.tt, o.xp, o.yp, zero, zero, o.lod_seconds).ok_or(Fault::Frame)?;
+        Ok(transform
+            .position(Position::<Gcrf>::new(satellite.position(dt)))
+            .vector)
+    }
+}
+
+/// The epoch as a UTC label, from its label on the scenario's time scale.
+fn epoch_utc(scenario: &Scenario) -> Result<UtcDateTime, LeapError> {
+    let naive = scenario.epoch.naive_ns_since_j2000();
+    let tai = match scenario.time_system {
+        TimeSystem::Utc => return Ok(scenario.epoch),
+        TimeSystem::Tai => Epoch::<Tai>::from_ns_since_j2000(naive),
+        TimeSystem::Tt => Epoch::<Tt>::from_ns_since_j2000(naive).map(tt_to_tai),
+    }
+    .ok_or(LeapError::OutsideCalendar)?;
+    tai_to_utc(tai)
+}
+
+fn satellites(scenario: &Scenario) -> Vec<Satellite> {
+    let force = scenario.force_model;
+    let mu = force.gm_km3_s2() * M3_PER_KM3;
+    let names = scenario.satellite_names();
+    let mut out = Vec::with_capacity(names.len());
+    let mut names = names.into_iter();
+    let mut push = |elements| {
+        // `satellite_names` lists one name per satellite, in this same order.
+        let name = names.next().unwrap_or_default();
+        out.push(Satellite::new(name, elements, force));
+    };
+    for o in &scenario.orbits {
+        push(KeplerianElements {
+            semi_major_axis: o.semi_major_axis_km * M_PER_KM,
+            eccentricity: o.eccentricity,
+            inclination: Angle::from_degrees(o.inclination_deg),
+            raan: Angle::from_degrees(o.raan_deg),
+            arg_periapsis: Angle::from_degrees(o.arg_of_pericenter_deg),
+            true_anomaly: Angle::from_degrees(o.true_anomaly_deg),
+            mu,
+        });
+    }
+    for w in &scenario.walkers {
+        Walker {
+            pattern: match w.pattern {
+                WalkerPattern::Delta => spacelab_constellation::WalkerPattern::Delta,
+                WalkerPattern::Star => spacelab_constellation::WalkerPattern::Star,
+            },
+            inclination: Angle::from_degrees(w.inclination_deg),
+            planes: w.planes,
+            per_plane: w.per_plane,
+            phasing: w.phasing,
+            semi_major_axis: w.semi_major_axis_km * M_PER_KM,
+            mu,
+        }
+        .generate(&mut push);
+    }
+    out
+}
+
+/// Run `scenario`.
+///
+/// # Errors
+///
+/// [`RunError::Invalid`] if it breaks a rule of [`Scenario::validate`], and [`RunError::Epoch`] if
+/// its epoch cannot be placed on UTC. Everything that fails later fails one output, as a
+/// [`Refusal`] in its result.
+///
+/// ```
+/// use spacelab_scenario::{Kind, Payload, Status, parse_scenario, run};
+///
+/// let scenario = parse_scenario(
+///     "SCENARIO_VERS = 1.0
+/// NAME = One camera
+/// EPOCH = 2026-01-01T00:00:00
+/// TIME_SYSTEM = UTC
+/// DURATION = 60 [s]
+/// FORCE_MODEL = TWO_BODY
+/// GM = 398600.4418 [km**3/s**2]
+/// EARTH_ORIENTATION = NONE
+///
+/// ORBIT_START
+/// NAME = SAT-A
+/// SEMI_MAJOR_AXIS = 7000 [km]
+/// ECCENTRICITY = 0
+/// INCLINATION = 98 [deg]
+/// RA_OF_ASC_NODE = 0 [deg]
+/// ARG_OF_PERICENTER = 0 [deg]
+/// TRUE_ANOMALY = 0 [deg]
+/// ORBIT_STOP
+///
+/// SENSOR_START
+/// NAME = CAM
+/// FOV = CONE
+/// HALF_ANGLE = 30 [deg]
+/// SENSOR_STOP
+///
+/// OUTPUT_START
+/// TYPE = KFOLD_COVERAGE
+/// SENSOR = CAM
+/// OUTPUT_STOP
+/// ",
+/// )?;
+/// let study = run(&scenario)?;
+/// let Status::Done(Payload::KfoldCoverage(k)) = &study.outputs[0].status else {
+///     panic!("the coverage was not computed");
+/// };
+/// // One satellite: the area seen at least once is its footprint's cap, inside an enclosure.
+/// let area = k.at_least_sr[0];
+/// let Kind::Enclosure { lower, upper } = area.kind else {
+///     panic!("an area is an enclosure");
+/// };
+/// assert!(lower <= area.value && area.value <= upper);
+/// Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+pub fn run(scenario: &Scenario) -> Result<Study, RunError> {
+    scenario.validate().map_err(RunError::Invalid)?;
+    let epoch = epoch_utc(scenario).map_err(RunError::Epoch)?;
+    let tai0 = utc_to_tai(epoch).map_err(RunError::Epoch)?;
+    let clock = Clock {
+        start_naive_ns: epoch.naive_ns_since_j2000(),
+        tai0_ns: tai0.ns_since_j2000(),
+    };
+    let leap = leap_table_status();
+    let record = Record {
+        scenario_sha256: crate::digest::sha256(crate::write_scenario(scenario).as_bytes()),
+        library: env!("CARGO_PKG_NAME"),
+        library_version: env!("CARGO_PKG_VERSION"),
+        epoch_utc: epoch,
+        leap_seconds: (leap.list_updated, leap.list_expires),
+        earth_orientation: scenario.earth_orientation,
+    };
+    let sats = satellites(scenario);
+    let outputs = scenario
+        .outputs
+        .iter()
+        .map(|o| output(scenario, &clock, &sats, &o.request))
+        .collect();
+    Ok(Study { record, outputs })
+}
+
+const ORBITS_EVIDENCE: Evidence = Evidence {
+    class: EvidenceClass::MathematicalGate,
+    gates: &[
+        "derivations/keplerian_elements.mac",
+        "derivations/walker_phasing.mac",
+        "crates/spacelab-scenario/tests/run.rs",
+    ],
+    assumptions: &[
+        "The elements are osculating in GCRF at the epoch, as the scenario states them.",
+    ],
+};
+
+const ACCESS_EVIDENCE: Evidence = Evidence {
+    class: EvidenceClass::MathematicalGate,
+    gates: &[
+        "derivations/step_bound.mac",
+        "derivations/access_station_geometry.mac",
+        "derivations/root_reference_roots.mac",
+        "crates/spacelab-scenario/tests/run.rs",
+    ],
+    assumptions: &[
+        "Times are seconds past the epoch on the naive UTC coordinate.",
+        "The elevation is geometric: no refraction.",
+        "No Earth orientation data: UT1 = UTC, xp = yp = 0.",
+    ],
+};
+
+const KFOLD_EVIDENCE: Evidence = Evidence {
+    class: EvidenceClass::MathematicalGate,
+    gates: &[
+        "derivations/footprint3.mac",
+        "derivations/cone_footprint.mac",
+        "derivations/kfold_coverage_area.mac",
+        "derivations/outward_rounding.mac",
+        "crates/spacelab-scenario/tests/run.rs",
+    ],
+    assumptions: &[
+        "Footprints are caps on a sphere of radius 6378137 m, not on the ellipsoid.",
+        "The footprint half-angles are under H-libm, not outward-rounded; the enclosure holds the area of those caps.",
+    ],
+};
+
+fn output(
+    scenario: &Scenario,
+    clock: &Clock,
+    sats: &[Satellite],
+    request: &Request,
+) -> OutputResult {
+    let (evidence, status) = match request {
+        Request::Orbits => (Some(ORBITS_EVIDENCE), Status::Done(orbits(sats))),
+        Request::AccessWindows { tolerance_s } => (
+            Some(ACCESS_EVIDENCE),
+            access(scenario, clock, sats, *tolerance_s),
+        ),
+        Request::KfoldCoverage { sensor } => {
+            // `validate` has checked that the sensor exists.
+            match scenario.sensors.iter().find(|s| &s.name == sensor) {
+                Some(s) => (Some(KFOLD_EVIDENCE), kfold(s, sats)),
+                None => (
+                    None,
+                    Status::NotYetSupported {
+                        reason: "no such sensor",
+                    },
+                ),
+            }
+        }
+        _ => (
+            None,
+            Status::NotYetSupported {
+                reason: "the runner does not compute this output yet",
+            },
+        ),
+    };
+    OutputResult {
+        request: request.clone(),
+        evidence,
+        status,
+    }
+}
+
+fn orbits(sats: &[Satellite]) -> Payload {
+    Payload::Orbits(
+        sats.iter()
+            .map(|s| {
+                let e = &s.elements;
+                SatelliteElements {
+                    name: s.name.clone(),
+                    semi_major_axis_m: Value::exact(e.semi_major_axis),
+                    eccentricity: Value::exact(e.eccentricity),
+                    inclination_rad: Value::exact(e.inclination.radians()),
+                    raan_rad: Value::exact(e.raan.radians()),
+                    arg_of_pericenter_rad: Value::exact(e.arg_periapsis.radians()),
+                    true_anomaly_rad: Value::exact(e.true_anomaly.radians()),
+                    period_s: Value::exact(e.period()),
+                }
+            })
+            .collect(),
+    )
+}
+
+fn access(scenario: &Scenario, clock: &Clock, sats: &[Satellite], tol: f64) -> Status {
+    let ground = scenario
+        .stations
+        .iter()
+        .map(|p| (GroundRole::Station, p))
+        .chain(scenario.targets.iter().map(|p| (GroundRole::Target, p)));
+    let ground: Vec<(GroundRole, &GroundPoint)> = ground.collect();
+    let span = scenario.duration_s;
+    let error = tol + 4.0 * f64::EPSILON * span;
+    let edge = |t| Value {
+        value: t,
+        kind: Kind::Sampled { error },
+    };
+    let mut pairs = Vec::new();
+    for sat in sats {
+        for &(role, point) in &ground {
+            // `validate` holds the coordinates and the mask inside the domains these refuse.
+            let (Ok(station), Ok(mask)) = (
+                Station::geodetic(
+                    Angle::from_degrees(point.latitude_deg).radians(),
+                    Angle::from_degrees(point.longitude_deg).radians(),
+                    point.height_km * M_PER_KM,
+                ),
+                elevation_mask(Angle::from_degrees(point.elevation_mask_deg).radians()),
+            ) else {
+                return Status::NotYetSupported {
+                    reason: "a ground point the access layer refuses",
+                };
+            };
+            let fault: Cell<Option<(Fault, f64)>> = Cell::new(None);
+            let g = |t: f64| match clock.itrf(sat, t) {
+                Ok(r) => station.g(&mask, r),
+                Err(f) => {
+                    // The first fault is the one reported; minus infinity ends the scan at once.
+                    let first = fault.take().unwrap_or((f, t));
+                    fault.set(Some(first));
+                    f64::NEG_INFINITY
+                }
+            };
+            let mut windows = Vec::new();
+            spacelab_coverage::windows(g, sat.rate_bound(mask), 0.0, span, tol, |w| {
+                windows.push(WindowValue {
+                    rise_s: edge(w.rise),
+                    set_s: edge(w.set),
+                });
+            });
+            match fault.into_inner() {
+                Some((Fault::Time, at_s)) => return Status::Refused(Refusal::Time { at_s }),
+                Some((Fault::Frame, at_s)) => return Status::Refused(Refusal::Frame { at_s }),
+                None => {}
+            }
+            pairs.push(PairWindows {
+                satellite: sat.name.clone(),
+                role,
+                ground: point.name.clone(),
+                windows,
+            });
+        }
+    }
+    Status::Done(Payload::AccessWindows(pairs))
+}
+
+fn kfold(sensor: &Sensor, sats: &[Satellite]) -> Status {
+    let FieldOfView::Cone { half_angle_deg } = sensor.fov else {
+        return Status::NotYetSupported {
+            reason: "a rectangular field of view has no cap footprint",
+        };
+    };
+    // `validate` holds both inside the domains these constructors refuse.
+    let (Ok(cone), Ok(mask)) = (
+        Cone::new(Angle::from_degrees(half_angle_deg).radians()),
+        ElevationMask::new(Angle::from_degrees(sensor.min_elevation_deg.unwrap_or(0.0)).radians()),
+    ) else {
+        return Status::NotYetSupported {
+            reason: "a sensor the footprint model refuses",
+        };
+    };
+    let sphere = CullBody {
+        min_radius_m: spacelab_earth::EQUATORIAL_RADIUS,
+        deflection_margin_rad: 0.0,
+    };
+    let mut caps = Vec::with_capacity(sats.len());
+    let mut footprints = Vec::with_capacity(sats.len());
+    for (i, sat) in sats.iter().enumerate() {
+        let r = sat.position(0.0);
+        let radius = r.norm();
+        let half_angle = And(cone, mask).reach(radius, sphere);
+        if !(radius.is_finite() && half_angle > 0.0 && half_angle < core::f64::consts::PI) {
+            return Status::Refused(Refusal::Footprint { satellite: i });
+        }
+        caps.push(SphericalCap {
+            centre: r,
+            half_angle,
+        });
+        footprints.push((sat.name.clone(), Value::exact(half_angle)));
+    }
+    // Every centre and half-angle was checked above against the domain `kfold_areas` refuses, so
+    // this refusal cannot happen; it is kept typed rather than unwrapped.
+    let Ok(areas) = kfold_areas(&caps) else {
+        return Status::Refused(Refusal::Footprint { satellite: 0 });
+    };
+    let at_least_sr = areas
+        .at_least
+        .iter()
+        .zip(areas.lower.iter().zip(&areas.upper))
+        .map(|(&value, (&lower, &upper))| Value {
+            value,
+            kind: Kind::Enclosure { lower, upper },
+        })
+        .collect();
+    Status::Done(Payload::KfoldCoverage(KfoldCoverage {
+        sensor: sensor.name.clone(),
+        footprints_rad: footprints,
+        at_least_sr,
+    }))
+}

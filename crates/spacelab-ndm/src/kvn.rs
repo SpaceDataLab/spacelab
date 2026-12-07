@@ -149,7 +149,8 @@ impl core::error::Error for NdmError {}
 
 /// One significant line of a KVN message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Item<'a> {
+#[non_exhaustive]
+pub enum Item<'a> {
     /// `KEYWORD = VALUE`, with the unit annotation already stripped from the value.
     Pair {
         /// Line number, counting from 1 in file order.
@@ -181,7 +182,10 @@ pub(crate) enum Item<'a> {
 /// hard-body radius of a conjunction as `COMMENT HBR = 15.0`, because CDM 1.0 has no keyword for it
 /// (508.0-B-1 §3.2, table 3-3). A reader that drops comments cannot compute a collision probability
 /// from the file that carries one.
-pub(crate) fn scan(text: &str) -> impl Iterator<Item = Item<'_>> {
+///
+/// Public so that a key = value profile of this workspace's own, the `spacelab-scenario` file,
+/// reads through the same scanner rather than a second one.
+pub fn scan(text: &str) -> impl Iterator<Item = Item<'_>> {
     text.lines().enumerate().filter_map(|(index, raw)| {
         let line = index + 1;
         let trimmed = raw.trim();
@@ -249,11 +253,12 @@ pub(crate) fn value<T: FromStr>(
 /// where every UTC day is 86 400 seconds long and a leap second therefore has no representation. An
 /// NDM epoch is a label on the UTC calendar and [`UtcDateTime`] represents leap-second labels
 /// exactly, so refusing one here would discard an instant the type can hold.
-pub(crate) fn epoch(
-    line: usize,
-    keyword: &'static str,
-    text: &str,
-) -> Result<UtcDateTime, NdmError> {
+///
+/// # Errors
+///
+/// [`NdmError::MalformedEpoch`] with `line` and `keyword` if `text` is not one of the two codes or
+/// does not name an instant on the UTC calendar.
+pub fn epoch(line: usize, keyword: &'static str, text: &str) -> Result<UtcDateTime, NdmError> {
     parse_epoch(text).ok_or(NdmError::MalformedEpoch { line, keyword })
 }
 
@@ -303,7 +308,7 @@ fn day_of_year(year: i32, ordinal: u32) -> Option<(u8, u8)> {
 /// read from a file and written back reproduces its own decimal text: `f64`'s `Display` is the
 /// shortest decimal that round-trips, and the only thing added here is the leading zero the code
 /// requires below ten seconds.
-pub(crate) fn write_epoch(out: &mut String, epoch: UtcDateTime) {
+pub fn write_epoch(out: &mut String, epoch: UtcDateTime) {
     use core::fmt::Write as _;
     let second = epoch.second();
     let pad = if second < 10.0 { "0" } else { "" };

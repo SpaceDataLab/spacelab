@@ -78,6 +78,7 @@ checker-tests:
     uv run --no-project python -I tools/test_celestrak_client.py
     uv run --no-project python -I tools/test_archive_hpo_forecast.py
     uv run --no-project python -I tools/test_verify_strict.py
+    uv run --no-project python -I tools/test_tool_manifest.py
 
 # D-30: SDTM-1's frozen code and, with the corpus on disk, its frozen data. A deliberate change writes
 # a new baseline with `tools/check-sdtm-freeze.py --write` and a row in `docs/sdtm-selection-ledger.md`.
@@ -281,6 +282,49 @@ kani:
     cargo kani -p spacelab-core -Z function-contracts
     cargo kani -p spacelab-fa
     cargo kani -p spacelab-ndm
+
+# Ф32.D: the oracle in a container. Builds `tools/oracle-image/Containerfile` with rootless podman and
+# the manifest's packages pinned (a local image: nothing pushes it), runs `derivations/verify.sh
+# --strict` in it on this tree, read-only, with the two `data/` directories verify.sh reads as
+# overlays whose writes are discarded, and compares the check names with the workstation's run, which
+# `host` holds (`derivations/verify.sh --strict --names <host>`). `OMIT_ENGINE=<command> just
+# oracle-container` builds the image without that engine, and the strict run must then fail. The
+# container is not in the caller's cgroup (podman gives it a scope of its own), so its memory ceiling
+# and OOM score are podman's flags.
+oracle-container host="target/oracle/names-host.txt":
+    #!/usr/bin/env bash
+    set -uo pipefail
+    [ -f "{{host}}" ] || { echo "no {{host}}: run derivations/verify.sh --strict --names {{host}}"; exit 2; }
+    mkdir -p target/oracle
+    pins=$(awk -F'\t' '!/^#/ && $1 != "engine" && $4 != "-" { print $4 }' tools/tool-manifest.tsv | tr '\n' ' ')
+    rust=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+    omit=${OMIT_ENGINE:-}
+    tag=localhost/spacelab-oracle:${omit:+without-$omit}
+    [ -n "$omit" ] || tag=localhost/spacelab-oracle:latest
+    names=target/oracle/names-container${omit:+-without-$omit}.txt
+    rm -f "$names"
+    nice -n 19 timeout 5400 podman build --memory 12g --build-arg PINS="$pins" --build-arg RUST="$rust" \
+        --build-arg OMIT_ENGINE="$omit" -t "$tag" tools/oracle-image || exit 1
+    mounts=(-v "$PWD:/src:ro" -v "$PWD/target/oracle:/out")
+    for d in specs oracles/nrlmsise00; do
+        [ ! -d "data/$d" ] || mounts+=(-v "$(realpath "data/$d"):/data/$d:O")
+    done
+    # The bound is podman's own: a timeout around the client would end the client, not the container.
+    nice -n 19 podman run --rm --timeout 10800 --memory 12g --oom-score-adj 900 \
+        --security-opt label=disable "${mounts[@]}" "$tag" \
+        bash /src/tools/oracle-image/run-strict.sh "/out/${names##*/}"
+    run=$?
+    [ -f "$names" ] || { echo "the container wrote no check names"; exit 1; }
+    for f in "{{host}}" "$names"; do
+        printf '%-40s %s\n' "$f" "$(cut -f2 "$f" | sort | uniq -c | tr -s ' ' | tr '\n' ' ')"
+    done
+    if diff "{{host}}" "$names"; then
+        echo "the container ran the workstation's $(wc -l < "{{host}}") checks, by name and status"
+    else
+        echo "the check names differ (< workstation, > container)"
+        run=1
+    fi
+    exit "$run"
 
 # ── README figures ────────────────────────────────────────────────────────────
 

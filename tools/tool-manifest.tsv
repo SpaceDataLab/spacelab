@@ -1,0 +1,23 @@
+# The oracle's engines (plans/18 Ф32.D), written by `tools/tool-manifest.py --write` after
+# `derivations/verify.sh --strict` passed on them, and held by its `--check` in `just gates`.
+# Tab-separated: engine, its version string, the SHA-256 of the file that runs (symlinks resolved,
+# launcher scripts followed), the rpm that owns it (`-`: none), and the gate it serves.
+engine	version	sha256	package	gate
+maxima	Maxima 5.50post	b77ff9a5b6d631b41f48e93975852587b0cfe9cb890046ba52375fc99353996a	maxima-runtime-sbcl-5.50.0^20261110git46bc24b-1.fc45.x86_64	verify.sh: maxima *, maxima+pari ellipsoid_geodesic, oracle_constants.py
+fricas	FriCAS 1.4.0	968864cafc716d54f711060bcf822de3ca5fc4112cf768170372427ef1c56a7a	fricas-1.4.0-2.fc45.x86_64	verify.sh: fricas footprint.input
+pari-gp	2.17.4	c6d6c0c680fe459318fb241e224a00ac6607aa4731169b4aae944029d71fed2b	pari-gp-2.17.4-2.fc45.x86_64	verify.sh: pari *, gp *, maxima+pari ellipsoid_geodesic
+gap	GAP 4.16.1	c8621517a683eff659ce7204c490e8c83ecf52dfcd28143144a75e2222816a8a	gap-4.16.1-1.fc45.x86_64	verify.sh: g *
+octave	GNU Octave (x86_64-redhat-linux-gnu) version 11.3.0	a4df48b5efc5df40c1551582c999c2adcc4f3d1449926d5a5644d0c0bd767936	octave-6:11.3.0-4.fc45.x86_64	verify.sh: octave *
+gappa	Gappa 1.8.3	21e0f76339e5970f314bdbbd3ecd3a9e1920b19c740ab2f8ae3d65380a74a117	gappa-1.8.3-1.fc45.x86_64	verify.sh: gappa *
+fptaylor	FPTaylor, version 0.9.4+dev	3246d05c23d88580f2cd24b9e691eed55220e3b586d2bb77266ba4412233fc78	-	verify.sh: fptaylor *
+sollya	sollya 8.0	f25cc7df1cbdb41e43bf87670ad57e388b433a3653b2f7a1e836442e1d0713b7	-	verify.sh: sollya *
+flint	3.6.0	2b4bcc20fbaa7e1588f72ac7f940ac6b12b4aa10f3240eefb71383692b379eb4	flint-3.6.0-2.fc45.x86_64	verify.sh: arb *
+julia	julia version 1.13.4	43613f711868069fa3603cdef76d4f9c235a9f5dfe7ffd3156793d9993c7e506	-	derivations/*.jl fixtures, the julia:* rows
+z3	Z3 version 5.3.2	5ed3f03633807a15daae26b7ee351a4a2a886e1c6671a6438c7f9c599596b559	z3-5.3.2-1.fc45.x86_64	verify.sh: smt *
+cvc5	cvc5 1.4.2	74243af51eee558d2d6ea3fd5c6c2be83e6e99da74f5ac8e0e251a92da26eb60	cvc5-1.4.2-1.fc45.x86_64	verify.sh: smt *
+kani	Kani Rust Verifier 0.68.0 (CBMC 6.11.0)	e2d5594033842aca7bfdbffa6f8b5f46a67428eaf7e20e2a0020de49cfaf05f0	-	just kani
+singular	Singular for x86_64-Linux version 4.4.1	1929f034ff6265338700516965c126bab215e3d413e76b1724f9933ecc0bc589	Singular-4.4.1p5-6.fc45.x86_64	not in verify.sh
+msolve	0.11.0	726e6720aa77bce6e72cd44b4485fd6dbb89f53a0ba6eb54891187b2fb82ab5d	msolve-0.11.0-1.fc45.x86_64	not in verify.sh
+julia:IntervalArithmetic	1.0.14	-	-	derivations/taylor_model_enclosures.jl asserts >= 1.0.12
+julia:TaylorIntegration	0.18.20	-	-	derivations/taylor_model_enclosures.jl asserts >= 0.18.19
+julia:TaylorModels	0.13.1	-	-	derivations/taylor_model_enclosures.jl asserts >= 0.13.0

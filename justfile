@@ -326,6 +326,141 @@ oracle-container host="target/oracle/names-host.txt":
     fi
     exit "$run"
 
+# Miri needs a nightly, dated for the reason rust-toolchain.toml gives for pinning at all. Named once:
+# `scheduled.yml` reads it with `just --evaluate miri_toolchain`. To run `just miri` here:
+#     rustup toolchain install nightly-2026-12-06 --profile minimal --component miri,rust-src
+miri_toolchain := "nightly-2026-12-06"
+
+# Ф32.I (R8 P6): Miri over the code where undefined behaviour could hide -- the C ABI's raw pointers
+# and buffers, and the readers that index untrusted bytes -- and over the time arithmetic the rest
+# stands on. The gate is 0 reports of undefined behaviour. `just miri s390x-unknown-linux-gnu` runs
+# the same list on a big-endian target, which Miri interprets on any host, so each reader's byte
+# order is exercised too. The subset is the list below; a test inside it that Miri cannot run is
+# named in `excluded` with its reason, never dropped by a wider filter, and an entry that selects no
+# test, or an exclusion that names none, is red. Weekly in `scheduled.yml`.
+# Undefined behaviour under Miri, on the host or on big-endian s390x, over a named subset.
+miri target="x86_64-unknown-linux-gnu":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    subset=(
+        # time scales, the calendar, and the vectors and frames they rest on
+        "package(spacelab-core)"
+        # the CCSDS OPM, OEM and CDM readers and writers
+        "package(spacelab-ndm)"
+        # NetCDF classic, big-endian words, and the WAM-IPE product read through it
+        "package(spacelab-propagation) & kind(lib) & test(/^(netcdf_classic|wam_ipe)::/)"
+        # RTCM 3 frames: CRC-24Q, bit fields, sign extension
+        "package(spacelab-gnss) & kind(lib) & test(/^rtcm::/)"
+        # little-endian weight blobs
+        "package(spacelab-vision) & kind(lib) & test(/^model::/)"
+        # the C ABI: every pointer, length and handle its entry points take
+        "package(spacelab-capi)"
+    )
+    # Each of these did not finish in 5 minutes under Miri (2026-12-07). The time goes to the safe
+    # numerics behind the entry point, not to the C ABI's own code; the comment says which numerics.
+    excluded=(
+        # a 600 s ITRF integration, through the full CIO chain at every stage, twice
+        "binary_id(spacelab-capi) & test(=tests::a_constant_orientation_series_is_the_fixed_orientation_it_repeats)"
+        # DSST through four entry points, and a grazing orbit run until it fails
+        "binary_id(spacelab-capi) & test(=tests::a_dsst_refusal_is_a_status_not_a_panic)"
+        # a 60 s ITRF integration and its CIO grid
+        "binary_id(spacelab-capi) & test(=tests::an_arc_the_frame_cannot_rotate_is_refused_by_status)"
+        # a 600 s integration per force: geopotential, tides, relativity, Sun and Moon, drag, J2
+        "binary_id(spacelab-capi) & test(=tests::every_added_force_moves_the_orbit_by_the_amount_it_is_worth)"
+        # Niell, GMF, VMF1, VMF3, ITU-R P.834 and Saastamoinen at four elevations
+        "binary_id(spacelab-capi) & test(=tests::every_mapping_function_is_one_at_the_zenith_and_refuses_the_horizon)"
+        # the SL1MMER sparse spectrum
+        "binary_id(spacelab-capi) & test(=tests::sl1mmer_recovers_the_one_scatterer_the_measurement_holds)"
+        # GPT3's global grid and a parsed 5-degree VMF3 grid
+        "binary_id(spacelab-capi) & test(=tests::the_blind_troposphere_and_the_measured_grid_agree_on_the_same_point)"
+        # four collision-probability estimators
+        "binary_id(spacelab-capi) & test(=tests::the_collision_probability_binding_is_the_encounter_plane_integral)"
+        # two one-day DSST propagations
+        "binary_id(spacelab-capi) & test(=tests::the_combined_propagator_adds_to_the_zonal_one)"
+        # two one-hour CIO grids
+        "binary_id(spacelab-capi) & test(=tests::the_drag_geodetic_point_is_the_typed_frame_transforms)"
+        # the NeQuick-G and ITU STEC integrals, and IGRF
+        "binary_id(spacelab-capi) & test(=tests::the_electron_content_and_the_field_are_within_what_physics_allows)"
+        # parses the whole C header as text; no unsafe code runs
+        "binary_id(spacelab-capi) & test(=tests::the_header_tags_and_layouts_are_the_ones_the_library_uses)"
+        # decay integrations and their ensembles
+        "binary_id(spacelab-capi) & test(=tests::the_lifetime_bindings_separate_their_outcomes_and_follow_the_air)"
+        # the Walker design search
+        "binary_id(spacelab-capi) & test(=tests::the_minimum_walker_is_a_design_that_covers_what_was_asked_of_it)"
+        # one-hour integrations with SDTM-1 drag
+        "binary_id(spacelab-capi) & test(=tests::the_sdtm1_drag_constructor_is_the_crates_own_system)"
+        # one-hour integrations with SDTM-1 drag and the solar-wind field
+        "binary_id(spacelab-capi) & test(=tests::the_sdtm1_solar_wind_drag_constructor_is_the_crates_own_system)"
+        # semi-global matching over a 24 by 32 pair
+        "binary_id(spacelab-capi) & test(=tests::the_stereo_match_recovers_the_shift_the_pair_was_built_with)"
+        # a plane sweep over a 64 by 64 scene
+        "binary_id(spacelab-capi) & test(=tests::the_sweep_finds_the_plane_the_scene_was_rendered_on)"
+        # one orbit integrated in double and in double-double arithmetic
+        "binary_id(spacelab-capi) & test(=tests::the_two_arithmetics_answer_the_same_orbit_to_the_precision_they_carry)"
+        # the next four parse both bridges' source text; no unsafe code runs
+        "binary_id(spacelab-capi::bridge_parity) & test(=both_bridges_name_the_same_access_surface)"
+        "binary_id(spacelab-capi::bridge_parity) & test(=both_bridges_name_the_same_sdtm1_surface)"
+        "binary_id(spacelab-capi::bridge_parity) & test(=both_bridges_name_the_same_time_surface)"
+        "binary_id(spacelab-capi::bridge_parity) & test(=both_bridges_quote_the_hourly_history_the_solar_wind_field_needs)"
+        # a full SGP4 access scan before the null pointers
+        "binary_id(spacelab-capi::access) & test(=the_access_entry_point_refuses_a_short_buffer_and_null_pointers)"
+        # every SGP4 access scan of the reference, batched and per station
+        "binary_id(spacelab-capi::access) & test(=the_c_abi_returns_the_access_reference_to_the_bit)"
+        # every tabulated access scan of the reference, batched and per station
+        "binary_id(spacelab-capi::access) & test(=the_c_abi_returns_the_tabulated_reference_to_the_bit)"
+        # every row of the time-scale reference
+        "binary_id(spacelab-capi::time_scales) & test(=the_c_abi_returns_the_reference_to_the_bit)"
+        # every case of the zone reference
+        "binary_id(spacelab-capi::zone) & test(=the_c_abi_returns_the_zone_reference)"
+        # every zone access scan of the reference
+        "binary_id(spacelab-capi::zone) & test(=the_c_abi_returns_the_zone_access_reference_to_the_bit)"
+    )
+    # Isolation off: the C ABI's integration tests read committed fixtures and source files through
+    # `std::fs`. Deterministic floats: the precision of `f64::sin` and its kin "can even differ within
+    # the same execution from one invocation to the next" (std's docs), and Miri draws a fresh error
+    # for each call; the C ABI's tests compare a binding with the crate it wraps bit for bit, and
+    # `sgp4` calls those functions. Whether the bits agree across platforms is the platforms job's.
+    export MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-deterministic-floats ${MIRIFLAGS:-}"
+    packages=()
+    for p in $(grep -oE 'package\([a-z-]+\)' <<<"${subset[*]}" | sort -u); do
+        p=${p#package(}; packages+=(-p "${p%)}")
+    done
+    any() { local each=() x; for x; do each+=("($x)"); done; local IFS='|'; echo "${each[*]}"; }
+    # libm's x86 `fma` chooses an instruction by CPUID and runs it as inline assembly, and Miri can
+    # run neither. The software path returns the same bits, since a fused multiply-add is correctly
+    # rounded either way; s390x takes that path regardless.
+    miri=(cargo "+{{miri_toolchain}}" miri nextest)
+    flags=(--target "{{target}}" --features libm/force-soft-floats "${packages[@]}")
+    # The benches' `criterion` pulls `alloca`, whose build script compiles a C file for the target,
+    # and a host has no C toolchain for a foreign one. Miri never runs that object, so clang builds
+    # it freestanding and GNU ar archives it.
+    if [ "{{target}}" != "$(rustc "+{{miri_toolchain}}" -vV | sed -n 's/^host: //p')" ]; then
+        t=$(tr - _ <<<"{{target}}")
+        export "CC_$t=clang" "CFLAGS_$t=--target={{target}} -ffreestanding" "AR_$t=ar"
+    fi
+    out=""
+    [ "${#excluded[@]}" -eq 0 ] || out=" - ($(any "${excluded[@]}"))"
+    log=$(mktemp)
+    trap 'rm -f "$log"' EXIT
+    count() {
+        local listed
+        listed=$("${miri[@]}" list -T oneline "${flags[@]}" -E "$1" 2>"$log") || { cat "$log" >&2; exit 1; }
+        grep -c . <<<"$listed" || true
+    }
+    red=0
+    for entry in "${subset[@]}"; do
+        n=$(count "($entry)$out")
+        printf '%5d  %s\n' "$n" "$entry"
+        [ "$n" -gt 0 ] || { echo "miri: the entry above selects no test"; red=1; }
+    done
+    if [ "${#excluded[@]}" -gt 0 ]; then
+        n=$(count "$(any "${excluded[@]}")")
+        printf '%5d  excluded by name, of %d names\n' "$n" "${#excluded[@]}"
+        [ "$n" -eq "${#excluded[@]}" ] || { echo "miri: an exclusion names no test, or more than one"; red=1; }
+    fi
+    [ "$red" -eq 0 ] || exit 1
+    "${miri[@]}" run --no-fail-fast "${flags[@]}" -E "$(any "${subset[@]}")$out"
+
 # ── README figures ────────────────────────────────────────────────────────────
 
 # The README figures and the numbers their captions quote, regenerated through a freshly built wheel

@@ -5330,8 +5330,10 @@ the build of every example, `just no-std`, every row of `just gates` but the sig
 runner holds no key to verify it with, and a pull request's `HEAD` is GitHub's merge commit), and
 the mutation ledger against the event's base commit with `--since`; its `msrv` job builds the
 workspace at the MSRV. `scheduled.yml` runs each Monday: `cargo deny` and `cargo audit`, so the
-advisories verdict refreshes without a commit again; and the suite and the doc tests on ubuntu
-x86-64 and arm64, macOS arm64 and Windows x86-64 (Ф32.C). Each job's condition names that
+advisories verdict refreshes without a commit again; the suite and the doc tests on ubuntu x86-64
+and arm64, macOS arm64 and Windows x86-64 (Ф32.C); and `just miri` on the host and on big-endian
+s390x (Ф32.I), over the subset the recipe names, which leaves out by name, each with its reason,
+the C ABI tests that do not finish under Miri in five minutes. Each job's condition names that
 repository, so in any other copy of the tree the event starts the workflow and skips the job before
 a runner is assigned, and a dispatch runs it anywhere.
 `tools/check-claims.py` fails on a job of a workflow that starts on its own without that condition.

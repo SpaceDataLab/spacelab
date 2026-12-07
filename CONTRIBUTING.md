@@ -161,8 +161,8 @@ cargo deny check
 In `SpaceDataLab/spacelab` a push or a pull request starts `fast.yml` and nothing else: the format
 check, clippy, the suite, the doc tests, every example, `just no-std`, the rows of `just gates`
 but the signature, and the build at the MSRV. The optional features, the C ABI, the checker tests
-and the derivations run only on your machine, and `cargo deny` weekly, so the list above is still
-the gate. A change that touches
+and the derivations run only on your machine; `cargo deny` and the suite on arm64 Linux, macOS and
+Windows run weekly; so the list above is still the gate. A change that touches
 a derivation runs `derivations/verify.sh`; the others run on every change. The `credibility` row of
 `just gates` also reads the signature of `HEAD` (`git log -1 --format=%G?` must print `G`), so on an
 unsigned commit that row alone is red.

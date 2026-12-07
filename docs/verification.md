@@ -726,6 +726,29 @@ kind in the TDB column (2300-01-01 UTC). The property tests are
 `bindings.py::test_the_itrf_propagators_refuse_an_arc_rather_than_panic` (seven entry points, 160
 seeded draws each).
 
+Ф34.P applied rule 23 to the IAU 2006/2000A CIP series. The `X, Y` and `s` series are read only at
+TT from J1000.0 to J3000.0, ten Julian centuries either side of J2000, both ends included.
+Capitaine, Wallace & Chapront (2003, A&A 412, 567, §6.1.2, p. 574) fitted the P03 ecliptic on that
+span ("Our samples were spaced 0.7 years from J1000 to J3000, giving a t range of ±10") and state
+the polynomials "valid over the entire time span used (in our case 1000–3000 AD)". TN36 §5.5.4 and
+SOFA state no interval; the "few hundred years" of the 2003 paper's §7.3.2 and the "several
+centuries" of Vondrák, Capitaine & Wallace (Journées 2010, p. 24) are accuracies over an unstated
+span, not a bound. Before, the series answered at every epoch: `X` reached about 1.3·10²⁶ at the
+ends of the epoch range, and `gcrf_to_itrf` turned NaN from +159.5 and −161.5 centuries, where
+`X² + Y²` reaches 1. Now `cip_xy` and `cio_locator_s` answer `None` outside the span,
+`gcrf_to_itrf` returns `Option`, `gcrf_to_itrf_into` the index of the first epoch it refuses, and
+`CioInterpolator::new` the new `CioError::OutsideCipSeries`, checked at both ends of the grid
+before the grid is allocated. Python raises `ValueError`. C returns `SL_ERR_DOMAIN` from the
+propagators that build the grid and from `sl_ephemeris_j2_itrf_series`; `sl_gcrf_to_itrf` takes an
+`int64_t` TT, which is never more than 292 years from J2000, so it is never refused. The property
+tests are `spacelab-fa` `cio::tests::any_epoch_is_answered_inside_the_span_and_refused_outside`,
+`spacelab-frames` `cio::tests::any_epoch_is_rotated_inside_the_span_and_refused_outside` and
+`cio_fast::tests::nothing_panics_and_a_covered_query_is_always_answered` (now with draws at both
+ends of the span); the boundary tests are `cio::tests::both_series_refuse_the_nanosecond_outside_the_span`,
+`cio_fast::tests::the_series_span_bounds_the_grid_and_the_queries`,
+`the_arc_series_check_refuses_past_j1000_and_j3000` (C) and
+`bindings.py::test_the_cio_chain_refuses_tt_outside_its_series`.
+
 | Proof | Domain | Property, besides no overflow and no NaN |
 |---|---|---|
 | `calendar::days_from_civil_is_total` | every `i32` year, month `1..=12`, day `1..=31` | — |
@@ -5064,11 +5087,11 @@ are deliberately **self-checking rather than golden**: a copied constant agrees 
 argument, so instead each one either feeds a solver the answer to its own question, asserts an
 invariant only the correct wiring satisfies, or injects a bias the routine must recover exactly.
 
-There is now a Rust-side rung under them as well — 125 `#[test]` in `lib.rs`, written to the same
+There is now a Rust-side rung under them as well — 126 `#[test]` in `lib.rs`, written to the same
 rule and measured by mutation rather than by coverage. 54 of them need an interpreter in the
 test process and are gated behind `test-interpreter`, which is what
 `cargo test -p spacelab-python --no-default-features --features test-interpreter` turns on; the other
-71 run in an ordinary `cargo test --workspace`. One of the 54 also needs `onnx`, because
+72 run in an ordinary `cargo test --workspace`. One of the 54 also needs `onnx`, because
 `cloud_mask` is only compiled with it. What they reach and what they cannot is `spacelab-python`'s
 entry in §8.
 

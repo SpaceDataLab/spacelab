@@ -3071,6 +3071,50 @@ def test_the_itrf_propagators_refuse_an_arc_rather_than_panic():
     else:
         raise AssertionError("an arc of 1e17 s was integrated")
 
+
+def test_the_cio_chain_refuses_tt_outside_its_series():
+    """Rule 23 at the bridge (Ф34.P): TT outside J1000.0 to J3000.0 is a `ValueError`.
+
+    The IAU 2006/2000A CIP series is stated "for 1000 years before and after J2000" (Capitaine,
+    Wallace & Chapront 2003, §6.1.2, p. 574). Past that span it still returned numbers, and from
+    about 160 centuries the pole left the unit sphere and the rotation turned NaN. The frame, the
+    interpolated propagators and the EOP-series propagator now refuse such a TT by name; the last
+    nanosecond inside the span is answered.
+    """
+    j3000_ns = 365_250 * 86_400 * 10**9
+    r_gcrf, v_gcrf = [7.0e6, 1.0e6, 2.0e6], [0.0, 7000.0, 1000.0]
+    for tt_ns in (-j3000_ns, j3000_ns):
+        r, v = sl.gcrf_to_itrf(r_gcrf, v_gcrf, tt_ns, tt_ns, 0.0, 0.0, 0.0, 0.0, 0.0)
+        assert all(math.isfinite(c) for c in (*r, *v)), (tt_ns, r, v)
+    for tt_ns in (-j3000_ns - 1, j3000_ns + 1):
+        try:
+            sl.gcrf_to_itrf(r_gcrf, v_gcrf, tt_ns, tt_ns, 0.0, 0.0, 0.0, 0.0, 0.0)
+        except ValueError as refused:
+            assert f"tt_ns = {tt_ns} ns is outside J1000.0 to J3000.0" in str(refused), str(refused)
+        else:
+            raise AssertionError(f"tt_ns = {tt_ns} was rotated")
+
+    # An arc of 3.2e10 s from J2000 ends past J3000.0 (3.15576e10 s) but far inside the calendar's
+    # range, so the series' span and nothing else refuses it -- before a grid is allocated.
+    r0, v0 = circular_state(500e3, math.radians(51.6))
+    j2 = 1.08262668e-3
+    refusals = {
+        "propagate_j2_itrf_dense": lambda: sl.propagate_j2_itrf_dense(
+            r0, v0, 3.2e10, MU, j2, RE, 0, 0
+        ),
+        "propagate_j2_itrf_eop_dense": lambda: sl.propagate_j2_itrf_eop_dense(
+            r0, v0, 60.0, MU, j2, RE, 0, 3.2e10,
+            [0.0, 60.0], [0.0] * 2, [0.0] * 2, [0.1] * 2, [0.0] * 2, [0.0] * 2,
+        ),
+    }
+    for name, call in refusals.items():
+        try:
+            call()
+        except ValueError as refused:
+            assert "carries TT outside J1000.0 to J3000.0" in str(refused), (name, str(refused))
+        else:
+            raise AssertionError(f"{name} integrated an arc past J3000.0")
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_"):

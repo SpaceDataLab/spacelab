@@ -150,6 +150,7 @@ fn rotation_rows(t: f64) -> [[f64; 3]; 3] {
         Angle::from_arcseconds(between(EOP_START.dy, EOP_END.dy)),
         between(EOP_START.lod, EOP_END.lod),
     )
+    .unwrap()
     .rotation
     .matrix()
     .rows

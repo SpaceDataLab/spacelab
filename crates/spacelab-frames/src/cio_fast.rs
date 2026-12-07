@@ -17,12 +17,12 @@
 //! from the series, so every query is correct and only the uncovered ones are slow.
 //!
 //! **Input it cannot answer is refused, by a [`CioError`].** A span, a query time or an
-//! Earth-orientation value that is not finite, and a grid or query that moves either epoch past the
-//! range an [`Epoch`] holds (the calendar's `i32` years), have no rotation; the constructor and the
-//! queries return the error rather than panic or carry a NaN input through. A query inside the grid
-//! ([`CioInterpolator::covers`]) is always answered: the constructor has checked both of its ends.
-//! The CIP series has a narrower domain of its own, which it does not yet refuse: between 15 000
-//! and 20 000 years from J2000 its `X` passes 1 and the exact chain, and so this one, turns NaN.
+//! Earth-orientation value that is not finite, a grid or query that moves either epoch past the
+//! range an [`Epoch`] holds (the calendar's `i32` years), and one whose TT leaves J1000.0 to
+//! J3000.0, the span the IAU 2006/2000A CIP series is stated for ([`spacelab_fa::cio`], *Domain*),
+//! have no rotation; the constructor and the queries return the error rather than panic or carry a
+//! NaN input through. A query inside the grid ([`CioInterpolator::covers`]) is always answered: the
+//! constructor has checked both of its ends.
 //!
 //! Polar motion `(xp, yp)`, the CIP offsets `(dx, dy)` and the length-of-day are held fixed over the
 //! span — that is the approximation this type does make, and it is the one that decides the answer
@@ -78,8 +78,14 @@ pub enum CioError {
     /// The grid, or a query the grid does not reach, moves the arc's TT or UT1 epoch outside the
     /// range an [`Epoch`] holds, the calendar's `i32` years.
     OutsideEpochRange,
-    /// The grid's nodes, one per 600 s of the span, cannot be allocated.
+    /// The grid's nodes, one per 600 s of the span, cannot be allocated. The series' span holds
+    /// the grid to two millennia, 1.1e8 nodes and 3.4 GB, so this is the answer only where an
+    /// allocation that size fails, as on a 32-bit target.
     GridTooLarge,
+    /// The grid, or a query the grid does not reach, carries the arc's TT outside J1000.0 to
+    /// J3000.0, the span the IAU 2006/2000A CIP series is stated for ([`spacelab_fa::cio`],
+    /// *Domain*).
+    OutsideCipSeries,
 }
 
 impl core::fmt::Display for CioError {
@@ -90,6 +96,10 @@ impl core::fmt::Display for CioError {
                 "the arc moves its epoch outside the range an Epoch holds, the calendar's i32 years"
             }
             Self::GridTooLarge => "the interpolation grid over this span cannot be allocated",
+            Self::OutsideCipSeries => {
+                "the arc carries TT outside J1000.0 to J3000.0, the span the IAU 2006/2000A CIP \
+                 series is stated for"
+            }
         })
     }
 }
@@ -120,6 +130,18 @@ struct Node {
     sp: f64,
 }
 
+/// The four scalars at `tt`, or [`CioError::OutsideCipSeries`] outside the span the series are
+/// stated for.
+fn node_at(tt: Epoch<Tt>) -> Result<Node, CioError> {
+    let (x, y) = cip_xy(tt).ok_or(CioError::OutsideCipSeries)?;
+    Ok(Node {
+        x,
+        y,
+        s: cio_locator_s(tt, x, y).ok_or(CioError::OutsideCipSeries)?,
+        sp: tio_locator(tt).radians(),
+    })
+}
+
 /// A GCRF→ITRF transform provider that interpolates the slow precession-nutation geometry from a grid
 /// precomputed over the propagation span, applying the exact Earth Rotation Angle per query.
 ///
@@ -140,7 +162,8 @@ struct Node {
 ///     Epoch::from_ns_since_j2000(ut1.ns_since_j2000() + dt).unwrap(),
 ///     Epoch::from_ns_since_j2000(tt.ns_since_j2000() + dt).unwrap(),
 ///     zero, zero, zero, zero, 0.0,
-/// );
+/// )
+/// .unwrap();
 /// let rows = exact.rotation.matrix().rows;
 /// for (a, b) in fast.rotation_rows(1_234.5).unwrap().iter().flatten().zip(rows.iter().flatten()) {
 ///     assert!((a - b).abs() < 1e-15);
@@ -174,6 +197,8 @@ impl CioInterpolator {
     /// [`CioError::NotFinite`] if `span` or any of the five Earth-orientation values is not finite;
     /// [`CioError::OutsideEpochRange`] if the grid, the span and a stencil of margin at each end,
     /// carries `epoch_tt` or `epoch_ut1` outside the range an [`Epoch`] holds;
+    /// [`CioError::OutsideCipSeries`] if it carries `epoch_tt` outside J1000.0 to J3000.0, so that
+    /// an arc ending within a stencil of margin, 4800 s to 5400 s, of either end is refused too;
     /// [`CioError::GridTooLarge`] if its nodes cannot be allocated.
     #[allow(clippy::too_many_arguments)] // two epochs, the span, and the five fixed EOP scalars
     pub fn new(
@@ -200,13 +225,23 @@ impl CioInterpolator {
         let margin = STENCIL as f64 * GRID_DT;
         let t_start = span.min(0.0) - margin;
         let steps = ((span.abs() + 2.0 * margin) / GRID_DT).ceil();
+        let ends = [t_start, t_start + steps * GRID_DT];
         // Both ends of the grid on both scales, before the node count is cast or allocated: inside
         // them every node and every covered query moves its epoch by less, so stays in range.
-        for t in [t_start, t_start + steps * GRID_DT] {
+        for t in ends {
             moved(epoch_tt, t).map_err(|_| CioError::OutsideEpochRange)?;
             moved(epoch_ut1, t).map_err(|_| CioError::OutsideEpochRange)?;
         }
-        // Both ends are inside the range, so `steps` is below 2.3e14: the cast is exact.
+        // The series' span is one interval and the nodes run monotonically from one end of the grid
+        // to the other, so both ends inside it put every node inside it. Checked before anything is
+        // allocated, so the domain decides the refusal rather than the allocator, and before the
+        // loop, which would sum the series at up to 10⁸ nodes before it reached one outside.
+        for t in ends {
+            if cip_xy(moved(epoch_tt, t)?).is_none() {
+                return Err(CioError::OutsideCipSeries);
+            }
+        }
+        // Both ends are inside two millennia, so `steps` is below 1.1e8: the cast is exact.
         let count = steps as usize + 1;
         let mut nodes = Vec::new();
         nodes
@@ -214,11 +249,7 @@ impl CioInterpolator {
             .map_err(|_| CioError::GridTooLarge)?;
         for i in 0..count {
             let ti = t_start + i as f64 * GRID_DT;
-            let tt = moved(epoch_tt, ti)?;
-            let (x, y) = cip_xy(tt);
-            let s = cio_locator_s(tt, x, y);
-            let sp = tio_locator(tt).radians();
-            nodes.push(Node { x, y, s, sp });
+            nodes.push(node_at(moved(epoch_tt, ti)?)?);
         }
         Ok(Self {
             nodes,
@@ -238,8 +269,9 @@ impl CioInterpolator {
     /// # Errors
     ///
     /// [`CioError::NotFinite`] for a `t` that is not finite; [`CioError::OutsideEpochRange`] for a
-    /// `t` the grid does not reach that carries either epoch outside the range an [`Epoch`] holds.
-    /// A `t` the grid covers is always answered.
+    /// `t` the grid does not reach that carries either epoch outside the range an [`Epoch`] holds,
+    /// and [`CioError::OutsideCipSeries`] for one that carries TT outside J1000.0 to J3000.0. A `t`
+    /// the grid covers is always answered.
     pub fn rotation(&self, t: f64) -> Result<Rotation<Gcrf, Itrf>, CioError> {
         let node = self.interpolate(t)?;
         let ut1 = moved(self.epoch_ut1, t)?;
@@ -305,14 +337,7 @@ impl CioInterpolator {
 
     /// The four scalars evaluated from the series, for a query the grid does not reach.
     fn exact_node(&self, t: f64) -> Result<Node, CioError> {
-        let tt = moved(self.epoch_tt, t)?;
-        let (x, y) = cip_xy(tt);
-        Ok(Node {
-            x,
-            y,
-            s: cio_locator_s(tt, x, y),
-            sp: tio_locator(tt).radians(),
-        })
+        node_at(moved(self.epoch_tt, t)?)
     }
 
     /// Degree-`(STENCIL−1)` Lagrange interpolation of the four scalars at propagation time `t`.
@@ -365,6 +390,11 @@ mod tests {
 
     const ZERO: Angle = Angle::from_radians(0.0);
 
+    /// J1000.0 and J3000.0 on TT, the ends of the span the CIP series are stated for: ten Julian
+    /// centuries, 365 250 days, either side of J2000.
+    const J1000_NS: i128 = -365_250 * spacelab_core::time::NS_PER_DAY;
+    const J3000_NS: i128 = 365_250 * spacelab_core::time::NS_PER_DAY;
+
     /// An interpolator over `span` seconds from TT `tt_ns`, with UT1 69 s behind it.
     fn built(tt_ns: i128, span: f64) -> Result<CioInterpolator, CioError> {
         let (tt, ut1) = (
@@ -401,6 +431,7 @@ mod tests {
             )
             .unwrap();
             let exact = gcrf_to_itrf(ut1, tt, xp, yp, zero, zero, 0.0)
+                .unwrap()
                 .rotation
                 .matrix()
                 * r;
@@ -450,6 +481,7 @@ mod tests {
             )
             .unwrap();
             let exact = gcrf_to_itrf(ut1, tt, xp, yp, zero, zero, 0.0)
+                .unwrap()
                 .rotation
                 .matrix()
                 * r;
@@ -498,6 +530,7 @@ mod tests {
             Epoch::<Tt>::from_ns_since_j2000(epoch_tt.ns_since_j2000() + (t * 1e9).round() as i128)
                 .unwrap();
         let exact = gcrf_to_itrf(ut1, tt, xp, yp, zero, zero, 0.0)
+            .unwrap()
             .rotation
             .matrix()
             * r;
@@ -531,8 +564,13 @@ mod tests {
             let ns = (t * 1e9).round() as i128;
             let ut1 = Epoch::<Ut1>::from_ns_since_j2000(epoch_ut1.ns_since_j2000() + ns).unwrap();
             let tt = Epoch::<Tt>::from_ns_since_j2000(epoch_tt.ns_since_j2000() + ns).unwrap();
-            let exact = gcrf_to_itrf(ut1, tt, xp, yp, dx, dy, 0.0).rotation.matrix() * r;
+            let exact = gcrf_to_itrf(ut1, tt, xp, yp, dx, dy, 0.0)
+                .unwrap()
+                .rotation
+                .matrix()
+                * r;
             let zeroed = gcrf_to_itrf(ut1, tt, xp, yp, zero, zero, 0.0)
+                .unwrap()
                 .rotation
                 .matrix()
                 * r;
@@ -611,6 +649,7 @@ mod tests {
             let ut1 = Epoch::<Ut1>::from_ns_since_j2000(epoch_ut1.ns_since_j2000() + ns).unwrap();
             let tt = Epoch::<Tt>::from_ns_since_j2000(epoch_tt.ns_since_j2000() + ns).unwrap();
             let exact = gcrf_to_itrf(ut1, tt, zero, zero, zero, zero, 0.0)
+                .unwrap()
                 .rotation
                 .matrix()
                 * r;
@@ -638,6 +677,7 @@ mod tests {
             let cio = CioInterpolator::new(epoch_ut1, epoch_tt, span, zero, zero, zero, zero, lod)
                 .unwrap();
             let scalar = gcrf_to_itrf(epoch_ut1, epoch_tt, zero, zero, zero, zero, lod)
+                .unwrap()
                 .omega
                 .norm();
             let interpolated = cio.transform(span * 0.37).unwrap().omega.norm();
@@ -657,7 +697,7 @@ mod tests {
 
     /// Each input the constructor cannot build from is refused by its kind (rule 23): a span or
     /// any of the five Earth-orientation values that is not finite, a span that leaves the range,
-    /// and a grid too large to allocate — 1.3e17 s, the whole range, is 2.3e14 nodes or 7 PB.
+    /// and a grid of the whole range, 1.3e17 s, which leaves the series' span.
     #[test]
     fn the_constructor_refuses_what_it_cannot_build_by_kind() {
         let (tt, ut1) = (Epoch::<Tt>::J2000, Epoch::<Ut1>::J2000);
@@ -688,24 +728,25 @@ mod tests {
                 "span {span}"
             );
         }
+        // A grid of 2.3e14 nodes, 7 PB, that the range admits is refused by the series' span before
+        // the allocator is asked: inside the span no grid exceeds 3.4 GB, which a 64-bit allocator
+        // grants, so `GridTooLarge` has no input that reaches it here.
         let first = Epoch::<Tt>::MIN.ns_since_j2000() + 69_000_000_000 + 10_000_000_000_000;
         let whole = 1.3e17;
-        assert_eq!(built(first, whole).err(), Some(CioError::GridTooLarge));
+        assert_eq!(built(first, whole).err(), Some(CioError::OutsideCipSeries));
     }
 
     /// The constructor's range check sits on the grid's last node, on each scale, to the
     /// nanosecond: an arc of 3600 s has its last node 8400 s past the epoch (a stencil of margin,
-    /// rounded up to a whole 600 s step). One nanosecond later is refused, and a query past that
-    /// node is refused while every query the grid covers is answered.
+    /// rounded up to a whole 600 s step). There the grid passes the range check and is refused by
+    /// the series, two million millennia past J3000.0; one nanosecond later it is refused by the
+    /// range. The kind of the refusal is what places the check.
     #[test]
     fn the_range_check_is_the_last_node_on_each_scale() {
         let last_tt = Epoch::<Tt>::MAX.ns_since_j2000() - 8_400_000_000_000;
-        let cio = built(last_tt, 3_600.0).unwrap();
-        assert!(cio.covers(8_400.0) && !cio.covers(8_400.001));
-        assert!(cio.rotation(8_400.0).is_ok());
         assert_eq!(
-            cio.rotation(8_400.001).err(),
-            Some(CioError::OutsideEpochRange)
+            built(last_tt, 3_600.0).err(),
+            Some(CioError::OutsideCipSeries)
         );
         assert_eq!(
             built(last_tt + 1, 3_600.0).err(),
@@ -715,10 +756,58 @@ mod tests {
         // UT1 sits below TT, so its end is the one the grid reaches first going back.
         let first_ut1 = Epoch::<Ut1>::MIN.ns_since_j2000() + 4_800_000_000_000;
         let tt_ns = first_ut1 + 69_000_000_000;
-        assert!(built(tt_ns, 3_600.0).is_ok());
+        assert_eq!(
+            built(tt_ns, 3_600.0).err(),
+            Some(CioError::OutsideCipSeries)
+        );
         assert_eq!(
             built(tt_ns - 1, 3_600.0).err(),
             Some(CioError::OutsideEpochRange)
+        );
+    }
+
+    /// The series' span bounds the grid on TT, to the nanosecond, at both ends: an arc of 3600 s
+    /// has its first node 4800 s before the epoch and its last 8400 s after it. A grid one
+    /// nanosecond past either end of J1000.0 to J3000.0 is refused, and a query past the last node
+    /// is refused by the series while every query the grid covers is answered (rule 23).
+    #[test]
+    fn the_series_span_bounds_the_grid_and_the_queries() {
+        let last = J3000_NS - 8_400_000_000_000;
+        let cio = built(last, 3_600.0).unwrap();
+        assert!(cio.covers(8_400.0) && !cio.covers(8_400.001));
+        assert!(cio.rotation(8_400.0).is_ok());
+        assert_eq!(
+            cio.rotation(8_400.001).err(),
+            Some(CioError::OutsideCipSeries)
+        );
+        assert_eq!(
+            built(last + 1, 3_600.0).err(),
+            Some(CioError::OutsideCipSeries)
+        );
+
+        let first = J1000_NS + 4_800_000_000_000;
+        let cio = built(first, 3_600.0).unwrap();
+        assert!(cio.covers(-4_800.0) && !cio.covers(-4_800.001));
+        assert!(cio.transform(-4_800.0).is_ok());
+        assert_eq!(
+            cio.transform(-4_800.001).err(),
+            Some(CioError::OutsideCipSeries)
+        );
+        assert_eq!(
+            built(first - 1, 3_600.0).err(),
+            Some(CioError::OutsideCipSeries)
+        );
+        // A grid wholly outside the span is refused before a node is summed, and so is an arc of
+        // two centuries that starts one century before J3000.0: at its far end, before 340 MB of
+        // nodes are allocated and the 5.3e6 inside are summed.
+        assert_eq!(
+            built(J3000_NS + 1_000_000_000_000_000_000, 60.0).err(),
+            Some(CioError::OutsideCipSeries)
+        );
+        let century = 36_525 * spacelab_core::time::NS_PER_DAY;
+        assert_eq!(
+            built(J3000_NS - century, 6.4e9).err(),
+            Some(CioError::OutsideCipSeries)
         );
     }
 
@@ -740,22 +829,20 @@ mod tests {
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(64))]
 
-        /// Any epoch on the range, at its middle or within a day of either end; a span small enough
-        /// to build in a test, or past the whole range, or not finite; any query time: nothing
-        /// panics, a refused query is refused by kind, and every query the grid covers is answered
-        /// (S2, rule 23). A span between 2e4 s and 1.4e17 s builds a grid of up to 2.3e14 nodes,
-        /// which is the cost the constructor exists to pay, not a test input.
-        ///
-        /// The answer is finite within 32 years of J2000. At the ends of the range it is not: the
-        /// IAU 2006/2000A CIP series itself, which the exact chain sums too, leaves `|X| < 1`
-        /// between 15 000 and 20 000 years out, and `gcrf_to_itrf` returns NaN there. That is the
-        /// series' own domain, not this type's.
+        /// Any epoch on the range, at its middle, within a day of either end, or within two days of
+        /// either end of the CIP series' span; a span small enough to build in a test, or past the
+        /// whole range, or not finite; any query time: nothing panics, a refused query is refused by
+        /// kind, every query the grid covers is answered, and every answer is finite (S2, rule 23).
+        /// A span between 2e4 s and 1.4e17 s builds a grid of up to 2.3e14 nodes, which is the cost
+        /// the constructor exists to pay, not a test input.
         #[test]
         fn nothing_panics_and_a_covered_query_is_always_answered(
             tt_ns in prop_oneof![
                 Just(Epoch::<Tt>::MIN.ns_since_j2000() + 69_000_000_000)
                     .prop_flat_map(|lo| lo..lo + 86_400_000_000_000),
                 (-1_000_000_000_000_000_000_i128..1_000_000_000_000_000_000),
+                (J1000_NS - 172_800_000_000_000)..(J1000_NS + 172_800_000_000_000),
+                (J3000_NS - 172_800_000_000_000)..(J3000_NS + 172_800_000_000_000),
                 Just(Epoch::<Tt>::MAX.ns_since_j2000())
                     .prop_flat_map(|hi| hi - 86_400_000_000_000..=hi),
             ],
@@ -770,19 +857,28 @@ mod tests {
             match built(tt_ns, span) {
                 Ok(cio) => {
                     let got = cio.rotation_rows(t);
-                    let near_j2000 = tt_ns.abs() <= 1_000_000_000_000_000_000;
                     if cio.covers(t) {
-                        let rows = got.unwrap();
-                        prop_assert!(!near_j2000 || rows.iter().flatten().all(|v| v.is_finite()));
+                        prop_assert!(got.is_ok());
                     } else if !t.is_finite() {
                         prop_assert_eq!(got, Err(CioError::NotFinite));
-                    } else if got.is_err() {
-                        prop_assert_eq!(got, Err(CioError::OutsideEpochRange));
+                    } else if let Err(e) = got {
+                        prop_assert!(
+                            matches!(e, CioError::OutsideEpochRange | CioError::OutsideCipSeries),
+                            "{:?}",
+                            e
+                        );
+                    }
+                    if let Ok(rows) = got {
+                        prop_assert!(rows.iter().flatten().all(|v| v.is_finite()), "{:?}", rows);
                     }
                     prop_assert_eq!(cio.transform(t).is_ok(), cio.rotation(t).is_ok());
                 }
                 Err(e) if !span.is_finite() => prop_assert_eq!(e, CioError::NotFinite),
-                Err(e) => prop_assert_eq!(e, CioError::OutsideEpochRange),
+                Err(e) => prop_assert!(
+                    matches!(e, CioError::OutsideEpochRange | CioError::OutsideCipSeries),
+                    "{:?}",
+                    e
+                ),
             }
         }
     }

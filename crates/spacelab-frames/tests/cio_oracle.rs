@@ -67,7 +67,8 @@ fn gcrf_to_itrf_distance_to_pyerfa_cio_pipeline() {
             mas(v[4]),
             mas(v[5]),
             0.0,
-        );
+        )
+        .unwrap();
         let mut reference = [0.0; 9];
         reference.copy_from_slice(&v[6..15]);
         distances.push(max_element_gap(&xf.rotation.matrix().rows, &reference));
@@ -95,7 +96,7 @@ fn each_celestial_pole_offset_moves_the_matrix_by_its_own_size() {
     let zero = Angle::from_radians(0.0);
     let pole = Angle::from_arcseconds(0.1);
 
-    let base = gcrf_to_itrf(ut1, tt, pole, pole, zero, zero, 0.0);
+    let base = gcrf_to_itrf(ut1, tt, pole, pole, zero, zero, 0.0).unwrap();
     let base_rows = base.rotation.matrix().rows;
     let mut flat = [0.0; 9];
     for i in 0..3 {
@@ -104,7 +105,7 @@ fn each_celestial_pole_offset_moves_the_matrix_by_its_own_size() {
         }
     }
     let moved_by = |dx: Angle, dy: Angle| {
-        let m = gcrf_to_itrf(ut1, tt, pole, pole, dx, dy, 0.0);
+        let m = gcrf_to_itrf(ut1, tt, pole, pole, dx, dy, 0.0).unwrap();
         max_element_gap(&m.rotation.matrix().rows, &flat)
     };
 
@@ -158,6 +159,7 @@ fn the_rotation_rate_is_the_era_rate_slowed_by_the_length_of_day() {
     for (lod, expected) in LOD_SECONDS.into_iter().zip(ROTATION_RATE_MAXIMA) {
         for rate in [
             gcrf_to_itrf(ut1, tt, zero, zero, zero, zero, lod)
+                .unwrap()
                 .omega
                 .norm(),
             teme_to_itrf(ut1, tt, zero, zero, lod).omega.norm(),
@@ -176,6 +178,7 @@ fn the_rotation_rate_is_the_era_rate_slowed_by_the_length_of_day() {
     // is 0.46 m of equatorial displacement after one day — above the metre-level agreement the
     // frame chain is validated to, so it is not something the transform may quietly drop.
     let slowed = gcrf_to_itrf(ut1, tt, zero, zero, zero, zero, 0.0018)
+        .unwrap()
         .omega
         .norm();
     assert!(

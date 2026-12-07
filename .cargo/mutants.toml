@@ -260,8 +260,8 @@ exclude_re = [
     # whether the query is inside its own stencil, and that is asserted as an index by the
     # `debug_assert!` in `interpolate` — which is why the ±4 mutants die and these two do not.
     # Centring is a quality choice with no measurable consequence on this grid, not a tested property.
-    "cio_fast\\.rs:328:61: replace \\+ with - in CioInterpolator::interpolate",
-    "cio_fast\\.rs:328:61: replace \\+ with \\* in CioInterpolator::interpolate",
+    "cio_fast\\.rs:353:61: replace \\+ with - in CioInterpolator::interpolate",
+    "cio_fast\\.rs:353:61: replace \\+ with \\* in CioInterpolator::interpolate",
 
     # `mean_response_time: if span > 0.0 { span / 2.0 } else { 0.0 }` on the no-passes path. At
     # `span == 0` the two agree at `0.0 / 2.0 == 0.0`; below zero both take the else. The one
@@ -3403,8 +3403,8 @@ exclude_re = [
     # a negative one, so `f < 0.0` is false always and the body under it is unreachable. (The high
     # half *is* reachable — a tiny negative `turns` rounds `f` up to exactly `1.0` — and
     # `the_turns_reduction_leaves_no_angle_outside_one_turn` kills those mutants.)
-    "cio\\.rs:197:11: replace \\+= with -= in reduce_turns_to_radians",
-    "cio\\.rs:197:11: replace \\+= with \\*= in reduce_turns_to_radians",
+    "cio\\.rs:261:11: replace \\+= with -= in reduce_turns_to_radians",
+    "cio\\.rs:261:11: replace \\+= with \\*= in reduce_turns_to_radians",
 
     # Same shape in `reduce_seconds_to_radians`, where the multiply by 86400 does make a negative
     # residue possible in principle — and only in principle. `reduced < 0` needs `86400·floor(q)` to
@@ -4149,20 +4149,20 @@ exclude_re = [
     # `propagate_ias15_dense` appears once, not twice: IAS15 predicts its b-polynomial from the first
     # step, so `%` there does move the answer far enough for
     # `interpreter_tests::the_dense_ephemerides_interpolate_the_orbit_they_integrated` to catch it.
-    "lib\\.rs:1064:19: replace / with \\* in propagate_ias15_dense",
-    "lib\\.rs:1092:18: replace / with % in propagate_dense",
-    "lib\\.rs:1092:18: replace / with \\* in propagate_dense",
-    "lib\\.rs:1185:18: replace / with % in propagate_geopotential_dense",
-    "lib\\.rs:1185:18: replace / with \\* in propagate_geopotential_dense",
-    "lib\\.rs:1387:18: replace / with % in propagate_geopotential_itrf_dense",
-    "lib\\.rs:1387:18: replace / with \\* in propagate_geopotential_itrf_dense",
-    "lib\\.rs:1451:18: replace / with % in propagate_j2_itrf_dense",
-    "lib\\.rs:1451:18: replace / with \\* in propagate_j2_itrf_dense",
-    "lib\\.rs:1746:18: replace / with % in propagate_relativistic_dense",
-    "lib\\.rs:2389:18: replace / with % in propagate_drag_dense",
-    "lib\\.rs:2389:18: replace / with \\* in propagate_drag_dense",
-    "lib\\.rs:2467:18: replace / with % in propagate_luni_solar_dense",
-    "lib\\.rs:2467:18: replace / with \\* in propagate_luni_solar_dense",
+    "lib\\.rs:1094:19: replace / with \\* in propagate_ias15_dense",
+    "lib\\.rs:1122:18: replace / with % in propagate_dense",
+    "lib\\.rs:1122:18: replace / with \\* in propagate_dense",
+    "lib\\.rs:1215:18: replace / with % in propagate_geopotential_dense",
+    "lib\\.rs:1215:18: replace / with \\* in propagate_geopotential_dense",
+    "lib\\.rs:1417:18: replace / with % in propagate_geopotential_itrf_dense",
+    "lib\\.rs:1417:18: replace / with \\* in propagate_geopotential_itrf_dense",
+    "lib\\.rs:1481:18: replace / with % in propagate_j2_itrf_dense",
+    "lib\\.rs:1481:18: replace / with \\* in propagate_j2_itrf_dense",
+    "lib\\.rs:1790:18: replace / with % in propagate_relativistic_dense",
+    "lib\\.rs:2433:18: replace / with % in propagate_drag_dense",
+    "lib\\.rs:2433:18: replace / with \\* in propagate_drag_dense",
+    "lib\\.rs:2511:18: replace / with % in propagate_luni_solar_dense",
+    "lib\\.rs:2511:18: replace / with \\* in propagate_luni_solar_dense",
 
     # --- `spacelab-capi`. Both patterns carry the crate path, unlike the `lib\.rs:` forms above:
     # --- two crates now have a mutated `lib.rs`, and a bare line:col would match either.

@@ -575,8 +575,9 @@ impl<A: Acceleration> Acceleration for EarthFixed<A> {
 /// sub-satellite point — closing the accumulated-precession error (about 1.5 km a day at present
 /// epochs) that the fixed-axis [`EarthFixed`] leaves on the table.
 ///
-/// The rotation is passed as a closure `t ↦ GCRF→ITRF` (row-major, e.g.
-/// `spacelab_frames::gcrf_to_itrf(..).rotation.matrix().rows`) so this crate takes no frames
+/// The rotation is passed as a closure `t ↦ GCRF→ITRF` (row-major, e.g. the
+/// `rotation.matrix().rows` of the transform `spacelab_frames::gcrf_to_itrf(..)` answers inside
+/// its TT span, which the caller checks before it builds the closure) so this crate takes no frames
 /// dependency: the Earth-orientation model lives with the caller, this wrapper only applies it.
 /// `t` is seconds from the same epoch the propagation and the closure share. Written over [`Scalar`],
 /// so the STM still comes from AD.

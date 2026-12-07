@@ -81,7 +81,8 @@ fn our_gcrf() -> StateVector<spacelab_frames::Gcrf> {
         Angle::from_arcseconds(DX_ARCSEC),
         Angle::from_arcseconds(DY_ARCSEC),
         LOD_SECONDS,
-    );
+    )
+    .unwrap();
     transform
         .inverse()
         .state(StateVector::<Itrf>::new(R_ITRF, V_ITRF))

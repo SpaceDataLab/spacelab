@@ -673,7 +673,8 @@ fn teme_to_itrf_state(
 /// fixed axis; this is the frame the geopotential must be evaluated in for the tesseral terms to be
 /// correct. Epochs are integer nanoseconds since J2000 on each scale; `xp`/`yp` in radians; `lod` in
 /// seconds. The CIP series and frame chain are validated against pyerfa to < 5e-14. Raises `ValueError`
-/// for an epoch outside the calendar's `i32` years.
+/// for an epoch outside the calendar's `i32` years, and for a TT outside J1000.0 to J3000.0, the span
+/// the IAU 2006/2000A series is stated for (Capitaine, Wallace & Chapront 2003, §6.1.2).
 #[pyfunction]
 #[allow(clippy::too_many_arguments)] // state, epoch on two scales, and the five EOP quantities
 fn gcrf_to_itrf(
@@ -713,7 +714,7 @@ fn gcrf_to_itrf_state(
     dx_rad: f64,
     dy_rad: f64,
     lod_seconds: f64,
-) -> Result<([f64; 3], [f64; 3]), OutsideEpochRange> {
+) -> Result<([f64; 3], [f64; 3]), GcrfRefused> {
     let ut1 = epoch_in::<Ut1>(ut1_ns, "ut1_ns")?;
     let tt = epoch_in::<Tt>(tt_ns, "tt_ns")?;
     let tf = frames_gcrf_to_itrf(
@@ -724,9 +725,38 @@ fn gcrf_to_itrf_state(
         Angle::from_radians(dx_rad),
         Angle::from_radians(dy_rad),
         lod_seconds,
-    );
+    )
+    .ok_or(GcrfRefused::OutsideCipSeries { tt_ns })?;
     let sv = tf.state(StateVector::<Gcrf>::new(vec3(r_gcrf), vec3(v_gcrf)));
     Ok((arr(sv.position.vector), arr(sv.velocity.vector)))
+}
+
+/// Why [`gcrf_to_itrf_state`] has no answer: an epoch outside the range, or a TT outside J1000.0 to
+/// J3000.0, the span the IAU 2006/2000A CIP series is stated for. A plain Rust error, like
+/// [`OutsideEpochRange`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum GcrfRefused {
+    Epoch(OutsideEpochRange),
+    OutsideCipSeries { tt_ns: i128 },
+}
+
+impl From<OutsideEpochRange> for GcrfRefused {
+    fn from(e: OutsideEpochRange) -> Self {
+        Self::Epoch(e)
+    }
+}
+
+impl core::fmt::Display for GcrfRefused {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Epoch(e) => e.fmt(f),
+            Self::OutsideCipSeries { tt_ns } => write!(
+                f,
+                "tt_ns = {tt_ns} ns is outside J1000.0 to J3000.0, the span the IAU 2006/2000A \
+                 CIP series is stated for"
+            ),
+        }
+    }
 }
 
 /// Two-body propagation with switchable precision: the same 8th-order symplectic method (`yoshida8`)
@@ -1533,6 +1563,17 @@ fn propagate_j2_itrf_eop_dense(
              and eop_dut1, leaves the range of an epoch, the calendar's i32 years"
         )));
     }
+    // The closure rotates at TT moved by `t + tt_minus_utc_s`. The series' span is one interval
+    // and TT moves monotonically in `t`, so the arc's two ends decide whether it stays inside; the
+    // check above has put both in the range of an epoch.
+    let in_series = |t: f64| spacelab_fa::cip_xy(moved(epoch_utc_tt, t + tt_minus_utc_s)).is_some();
+    if !in_series(t_lo) || !in_series(t_hi) {
+        return Err(PyValueError::new_err(format!(
+            "an arc of t1 = {t1} s from epoch_utc_ns = {epoch_utc_ns} ns, moved by tt_minus_utc_s, \
+             carries TT outside J1000.0 to J3000.0, the span the IAU 2006/2000A CIP series is \
+             stated for"
+        )));
+    }
     let rotate = move |t: f64| {
         let xp = lerp_at(&eop_t, &eop_xp, t);
         let yp = lerp_at(&eop_t, &eop_yp, t);
@@ -1542,7 +1583,11 @@ fn propagate_j2_itrf_eop_dense(
         // `tt_minus_utc_s` and every `eop_dut1` are finite by the check above.
         let tt = moved(epoch_utc_tt, t + tt_minus_utc_s);
         let ut1 = moved(epoch_utc_ut1, t + dut1);
-        frames_gcrf_to_itrf(
+        #[expect(
+            clippy::expect_used,
+            reason = "the entry checked TT at both ends of [0, t1] against the series' span"
+        )]
+        let transform = frames_gcrf_to_itrf(
             ut1,
             tt,
             Angle::from_radians(xp),
@@ -1551,9 +1596,8 @@ fn propagate_j2_itrf_eop_dense(
             Angle::from_radians(dy),
             0.0,
         )
-        .rotation
-        .matrix()
-        .rows
+        .expect("the entry checked that the arc keeps TT inside the CIP series' span");
+        transform.rotation.matrix().rows
     };
     let sys = Plain(Newtonian((
         PointMass { mu },
@@ -7867,6 +7911,39 @@ mod tests {
         assert_eq!(epoch.to_string(), inner.to_string());
     }
 
+    /// A TT the CIP series is not stated for is refused by name, to the nanosecond: J1000.0 and
+    /// J3000.0 are answered, the nanosecond outside each is not, and an epoch the range refuses
+    /// keeps its own message. The interpolated frame refuses an arc that reaches past J3000.0 by the
+    /// same kind (rule 23, Ф34.P).
+    #[test]
+    fn a_tt_outside_the_cip_series_is_refused_by_name() {
+        const J3000_NS: i128 = 365_250 * 86_400 * 1_000_000_000;
+        let (r, v) = ([7.0e6, 0.0, 0.0], [0.0, 7.5e3, 0.0]);
+        let at = |tt_ns| gcrf_to_itrf_state(r, v, 0, tt_ns, 0.0, 0.0, 0.0, 0.0, 0.0);
+        for tt_ns in [-J3000_NS, J3000_NS] {
+            assert!(at(tt_ns).is_ok(), "{tt_ns}");
+        }
+        for tt_ns in [-J3000_NS - 1, J3000_NS + 1] {
+            let refused = at(tt_ns);
+            assert_eq!(refused, Err(GcrfRefused::OutsideCipSeries { tt_ns }));
+            let message = refused.unwrap_err().to_string();
+            assert!(message.contains(&format!("tt_ns = {tt_ns} ns is outside J1000.0 to J3000.0")));
+        }
+        let Err(GcrfRefused::Epoch(inner)) = at(i128::MAX) else {
+            panic!("an epoch of i128::MAX ns was rotated or refused by the series");
+        };
+        assert_eq!(GcrfRefused::Epoch(inner).to_string(), inner.to_string());
+
+        // 3.2e10 s from J2000 is the year 3014.
+        assert_eq!(
+            cio_fast(0, 0, 3.2e10, 0.0, 0.0, 0.0, 0.0).err(),
+            Some(ArcRefused::Grid {
+                span: 3.2e10,
+                error: CioError::OutsideCipSeries
+            })
+        );
+    }
+
     #[expect(
         clippy::cast_precision_loss,
         reason = "the range ends are 7e16 s, 8 s an ulp, and the cases stand half a day off them"
@@ -10019,11 +10096,11 @@ mod tests {
         );
         assert_eq!(
             gcrf_to_itrf_state(r, v, 0, above, 0.0, 0.0, 0.0, 0.0, 0.0),
-            Err(OutsideEpochRange {
+            Err(GcrfRefused::Epoch(OutsideEpochRange {
                 name: "tt_ns",
                 ns: above,
                 scale: Tt::NAME
-            })
+            }))
         );
         assert!(
             teme_to_itrf_state(
@@ -10072,7 +10149,8 @@ mod tests {
             Angle::from_radians(1e-9),
             Angle::from_radians(-2e-9),
             lod,
-        );
+        )
+        .unwrap();
         let sv = tf.state(StateVector::<Gcrf>::new(vec3(r), vec3(v)));
         assert_eq!(
             (r_gcrf, v_gcrf),
@@ -13507,7 +13585,9 @@ def one_row(x):
     /// The EOP-series propagator checks the TT move `t + tt_minus_utc_s` and the UT1 move
     /// `t + dUT1` up to a day from the epoch range, and `eop_t` for order, before it integrates.
     /// Every case has `t1 <= 0`, which the integrator refuses before its first stage, so an arc the
-    /// entry lets through ends in that refusal instead of in an integration; the high end of `t1`
+    /// entry lets through ends in that refusal instead of in an integration -- or, where the range
+    /// check lets TT through but past J1000.0 or J3000.0, in the CIP series' refusal, which comes
+    /// after it; the high end of `t1`
     /// itself is `an_arc_is_in_range_up_to_a_day_from_either_end`'s, since an arc let through there
     /// would be integrated. The range is not
     /// symmetric about J2000, so `-(hi + 10 days)` is inside while `hi + 10 days` is not; that case
@@ -13543,25 +13623,23 @@ def one_row(x):
             refused.to_string()
         };
         Python::attach(|py| {
-            for (t1, tt_minus_utc, dut1, answered) in [
-                (0.0, 69.184, 0.3, true),
-                (lo + 2.0 * DAY, 0.0, 0.0, true),
-                (lo + DAY / 2.0, 0.0, 0.0, false),
-                (0.0, hi - 2.0 * DAY, 0.0, true),
-                (0.0, hi - DAY / 2.0, 0.0, false),
-                (0.0, lo + DAY / 2.0, 0.0, false),
-                (0.0, -(hi + 10.0 * DAY), 0.0, true),
-                (0.0, 0.0, hi - 2.0 * DAY, true),
-                (0.0, 0.0, hi - DAY / 2.0, false),
-                (0.0, 0.0, lo + DAY / 2.0, false),
-                (0.0, 0.0, -(hi + 10.0 * DAY), true),
+            let integrator = "dense propagation failed";
+            let range = "leaves the range of an epoch";
+            let series = "carries TT outside J1000.0 to J3000.0";
+            for (t1, tt_minus_utc, dut1, wanted) in [
+                (0.0, 69.184, 0.3, integrator),
+                (lo + 2.0 * DAY, 0.0, 0.0, series),
+                (lo + DAY / 2.0, 0.0, 0.0, range),
+                (0.0, hi - 2.0 * DAY, 0.0, series),
+                (0.0, hi - DAY / 2.0, 0.0, range),
+                (0.0, lo + DAY / 2.0, 0.0, range),
+                (0.0, -(hi + 10.0 * DAY), 0.0, series),
+                (0.0, 0.0, hi - 2.0 * DAY, integrator),
+                (0.0, 0.0, hi - DAY / 2.0, range),
+                (0.0, 0.0, lo + DAY / 2.0, range),
+                (0.0, 0.0, -(hi + 10.0 * DAY), integrator),
             ] {
                 let message = run(py, t1, tt_minus_utc, vec![0.0, 600.0], dut1);
-                let wanted = if answered {
-                    "dense propagation failed"
-                } else {
-                    "leaves the range of an epoch"
-                };
                 assert!(
                     message.contains(wanted),
                     "t1 {t1}, TT - UTC {tt_minus_utc}, dUT1 {dut1}: {message}"

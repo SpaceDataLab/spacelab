@@ -519,6 +519,7 @@ fn model_pass(
                 zero,
                 o.lod,
             )
+            .unwrap()
             .rotation
             .matrix()
             .rows

@@ -73,6 +73,7 @@ fn transform(
         arcsec(dy * 1e-3),
         lod,
     )
+    .expect("a TT within sixty years of J2000 is inside the CIP series' span")
 }
 
 /// Largest absolute deviation of `m·mᵀ` from the identity.

@@ -26,13 +26,13 @@ fn gcrf_to_itrf_into_agrees_with_the_scalar_path() {
         })
         .collect();
 
-    let identity = gcrf_to_itrf(Epoch::J2000, Epoch::J2000, zero, zero, zero, zero, 0.0);
+    let identity = gcrf_to_itrf(Epoch::J2000, Epoch::J2000, zero, zero, zero, zero, 0.0).unwrap();
     let mut out = vec![identity; epochs.len()];
-    gcrf_to_itrf_into(&epochs, &mut out);
+    assert_eq!(gcrf_to_itrf_into(&epochs, &mut out), Ok(()));
 
     // The batch is exactly the scalar path with zero CIP offsets, epoch by epoch.
     for (o, batched) in epochs.iter().zip(&out) {
-        let scalar = gcrf_to_itrf(o.ut1, o.tt, o.xp, o.yp, zero, zero, o.lod_seconds);
+        let scalar = gcrf_to_itrf(o.ut1, o.tt, o.xp, o.yp, zero, zero, o.lod_seconds).unwrap();
         assert_eq!(*batched, scalar, "batch and scalar diverged");
     }
 }
@@ -49,5 +49,5 @@ fn gcrf_to_itrf_into_refuses_a_short_output() {
         lod_seconds: 0.0,
     }];
     let mut out: [Transform<Gcrf, Itrf>; 0] = [];
-    gcrf_to_itrf_into(&epochs, &mut out);
+    let _ = gcrf_to_itrf_into(&epochs, &mut out);
 }

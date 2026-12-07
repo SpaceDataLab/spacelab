@@ -304,6 +304,7 @@ fn build_arc(sp3_text: &str, series: &EopSeries, sat: SatId) -> Arc {
             Angle::from_radians(0.0),
             e.orientation.lod_seconds + sd.dlod_seconds,
         )
+        .unwrap()
         .rotation
         .matrix()
         .rows;

@@ -705,6 +705,10 @@ pub unsafe extern "C" fn sl_teme_to_itrf(
 
 /// GCRF to ITRF by the IAU 2006/2000A CIO chain. See the header.
 ///
+/// # Panics
+/// Does not panic. An `int64_t` TT is within 292 years of J2000, inside J1000.0 to J3000.0, the
+/// span the CIP series is stated for, so the chain never refuses it.
+///
 /// # Safety
 /// `in` points at one initialised `sl_state`; `out` is writable for one.
 #[unsafe(no_mangle)]
@@ -733,6 +737,12 @@ pub unsafe extern "C" fn sl_gcrf_to_itrf(
         }
         // SAFETY: checked non-null just above; the caller states it is initialised.
         let state = unsafe { *r#in };
+        // An `int64_t` TT is within 292 years of J2000, inside J1000.0 to J3000.0, the span the CIP
+        // series is stated for (`an_int64_tt_is_inside_the_cip_series_span`).
+        #[expect(
+            clippy::expect_used,
+            reason = "an int64_t TT is within 292 years of J2000, inside the series' ten centuries"
+        )]
         let transform = frames_gcrf_to_itrf(
             Epoch::<Ut1>::from_ns_since_j2000_i64(ut1_ns),
             Epoch::<Tt>::from_ns_since_j2000_i64(tt_ns),
@@ -741,7 +751,8 @@ pub unsafe extern "C" fn sl_gcrf_to_itrf(
             Angle::from_radians(dx_rad),
             Angle::from_radians(dy_rad),
             lod_seconds,
-        );
+        )
+        .expect("an int64_t TT lies inside J1000.0 to J3000.0");
         let sv = transform.state(StateVector::<Gcrf>::new(
             to_vec3(state.position),
             to_vec3(state.velocity),
@@ -7725,9 +7736,37 @@ fn check_eop_arc(
     }
 }
 
+/// What the arc of an EOP-series propagator has to be before its closure can rotate the frame: TT
+/// moved by `t + tt_minus_utc_s`, for `t` in `[0, t1]`, stays inside J1000.0 to J3000.0, the span
+/// the IAU 2006/2000A CIP series is stated for. `SL_ERR_DOMAIN` otherwise. The span is one
+/// interval and TT moves monotonically in `t`, so the two ends decide it; [`check_eop_arc`] has
+/// put both in the range of an epoch.
+fn check_eop_arc_series(
+    who: &str,
+    epoch_utc_ns: i64,
+    t1_seconds: f64,
+    tt_minus_utc_s: f64,
+) -> Result<(), i32> {
+    let epoch = Epoch::<Tt>::from_ns_since_j2000_i64(epoch_utc_ns);
+    let inside = |t: f64| spacelab_fa::cip_xy(moved(epoch, t + tt_minus_utc_s)).is_some();
+    if inside(t1_seconds.min(0.0)) && inside(t1_seconds.max(0.0)) {
+        Ok(())
+    } else {
+        Err(fail(
+            SL_ERR_DOMAIN,
+            format!(
+                "{who}: an arc of t1_seconds = {t1_seconds} from epoch_utc_ns = {epoch_utc_ns}, \
+                 moved by tt_minus_utc_s, carries TT outside J1000.0 to J3000.0, the span the \
+                 IAU 2006/2000A CIP series is stated for"
+            ),
+        ))
+    }
+}
+
 /// The interpolated GCRF→ITRF provider one `sl_eop` describes, over `[0, span]`, or the refusal
 /// that says why there is none: `SL_ERR_INVALID_ARGUMENT` for an Earth-orientation value that is
-/// not finite, `SL_ERR_DOMAIN` for an arc that leaves the range of an epoch or cannot be gridded.
+/// not finite, `SL_ERR_DOMAIN` for an arc that leaves the range of an epoch or the span of the CIP
+/// series, or cannot be gridded.
 fn cio_over(who: &str, eop: SlEop, span: f64) -> Result<CioInterpolator, i32> {
     CioInterpolator::new(
         Epoch::<Ut1>::from_ns_since_j2000_i64(eop.epoch_ut1_ns),
@@ -7742,7 +7781,9 @@ fn cio_over(who: &str, eop: SlEop, span: f64) -> Result<CioInterpolator, i32> {
     .map_err(|e| {
         let status = match e {
             CioError::NotFinite => SL_ERR_INVALID_ARGUMENT,
-            CioError::OutsideEpochRange | CioError::GridTooLarge => SL_ERR_DOMAIN,
+            CioError::OutsideEpochRange | CioError::OutsideCipSeries | CioError::GridTooLarge => {
+                SL_ERR_DOMAIN
+            }
         };
         fail(status, format!("{who}: an arc of t1_seconds = {span}: {e}"))
     })
@@ -8469,6 +8510,10 @@ pub unsafe extern "C" fn sl_ephemeris_j2_itrf(
 /// The series must be sorted by `t_seconds` and hold at least two rows; a query outside it
 /// saturates at the nearest end rather than extrapolating a measured quantity.
 ///
+/// # Panics
+/// Does not panic. The entry refuses an arc that carries TT outside J1000.0 to J3000.0, so the
+/// chain is only asked for a TT it answers.
+///
 /// # Safety
 /// `in` points at one initialised `sl_state`; `series` is readable for `n` `sl_eop_sample`; `out`
 /// is writable for one pointer.
@@ -8504,6 +8549,7 @@ pub unsafe extern "C" fn sl_ephemeris_j2_itrf_series(
         let rows = unsafe { core::slice::from_raw_parts(series, n) }.to_vec();
         if let Err(status) = check_eop_series(WHO, &rows)
             .and_then(|()| check_eop_arc(WHO, epoch_utc_ns, t1_seconds, tt_minus_utc_s, &rows))
+            .and_then(|()| check_eop_arc_series(WHO, epoch_utc_ns, t1_seconds, tt_minus_utc_s))
         {
             return status;
         }
@@ -8516,7 +8562,11 @@ pub unsafe extern "C" fn sl_ephemeris_j2_itrf_series(
             // `tt_minus_utc_s` and every `dut1_seconds` are finite by the checks above.
             let tt = moved(epoch_utc_tt, t + tt_minus_utc_s);
             let ut1 = moved(epoch_utc_ut1, t + dut1);
-            frames_gcrf_to_itrf(
+            #[expect(
+                clippy::expect_used,
+                reason = "the entry checked TT at both ends of [0, t1] against the series' span"
+            )]
+            let transform = frames_gcrf_to_itrf(
                 ut1,
                 tt,
                 Angle::from_radians(lerp_at(&rows, |s| s.xp_rad, t)),
@@ -8525,9 +8575,8 @@ pub unsafe extern "C" fn sl_ephemeris_j2_itrf_series(
                 Angle::from_radians(lerp_at(&rows, |s| s.dy_rad, t)),
                 0.0,
             )
-            .rotation
-            .matrix()
-            .rows
+            .expect("the entry checked that the arc keeps TT inside the CIP series' span");
+            transform.rotation.matrix().rows
         };
         let sys = Plain(Newtonian((
             PointMass { mu },
@@ -15529,6 +15578,7 @@ mod tests {
             Angle::from_radians(dy),
             lod,
         )
+        .unwrap()
         .state(StateVector::<Gcrf>::new(
             to_vec3(s.position),
             to_vec3(s.velocity),
@@ -21002,6 +21052,135 @@ mod tests {
                 verdict,
                 if answered { Ok(()) } else { Err(SL_ERR_DOMAIN) },
                 "t1 {t1}, TT - UTC {tt_minus_utc_s}, dUT1 {dut1}"
+            );
+        }
+    }
+
+    /// `sl_gcrf_to_itrf` cannot be refused for its epoch, which is why it has no status for it: an
+    /// `int64_t` TT reaches 292 years from J2000, and the CIP series answers on J1000.0 to J3000.0.
+    /// Both ends of the `int64_t` range are answered, through the binding, with a finite state.
+    #[test]
+    fn an_int64_tt_is_inside_the_cip_series_span() {
+        let s = circular_state(7_000_000.0, 51.6_f64.to_radians());
+        for ns in [i64::MIN, i64::MAX] {
+            let tt = Epoch::<Tt>::from_ns_since_j2000_i64(ns);
+            assert!(spacelab_fa::cip_xy(tt).is_some(), "TT {ns}");
+            let mut out = s;
+            // SAFETY: both pointers are to locals of the right type.
+            let status = unsafe {
+                sl_gcrf_to_itrf(&raw const s, ns, ns, 0.0, 0.0, 0.0, 0.0, 0.0, &raw mut out)
+            };
+            assert_eq!(status, SL_OK, "TT {ns}");
+            let parts = [
+                out.position.x,
+                out.position.y,
+                out.position.z,
+                out.velocity.x,
+            ];
+            assert!(parts.iter().all(|v| v.is_finite()), "TT {ns}: {out:?}");
+        }
+    }
+
+    /// Rule 23 at the C boundary (Ф34.P): an arc whose TT leaves J1000.0 to J3000.0, the span the
+    /// CIP series is stated for, is refused by status before anything integrates, through the
+    /// interpolated frame and through the EOP series. The C API's epochs are `int64_t`, 292 years
+    /// from J2000, so it is the span or `tt_minus_utc_s` that carries TT out. Before the refusal
+    /// the frame was read past the span in silence, and turned NaN some 16 000 years out.
+    #[test]
+    fn an_arc_outside_the_cip_series_is_refused_by_status() {
+        let s0 = circular_state(7_000_000.0, 51.6_f64.to_radians());
+        let fixed = |t1: f64| {
+            sample_ephemeris(
+                // SAFETY: `s0` is a live local as long as the call reads or writes;
+                // `sample_ephemeris` passes `out` writable for one handle; `EOP` is a static.
+                |out| unsafe {
+                    sl_ephemeris_j2_itrf(
+                        &raw const s0,
+                        t1,
+                        MU_EARTH,
+                        1.082_626_68e-3,
+                        RE_EARTH,
+                        &raw const EOP,
+                        1e-11,
+                        out,
+                    )
+                },
+                60.0,
+            )
+            .err()
+        };
+        // 3.1e10 s from 2023 is the year 3005.
+        assert_eq!(fixed(3.1e10), Some(SL_ERR_DOMAIN));
+        assert!(
+            last_error().contains("J1000.0 to J3000.0"),
+            "{}",
+            last_error()
+        );
+
+        let row = |t_seconds: f64| SlEopSample {
+            t_seconds,
+            xp_rad: 0.0,
+            yp_rad: 0.0,
+            dut1_seconds: 0.1,
+            dx_rad: 0.0,
+            dy_rad: 0.0,
+        };
+        let rows = [row(0.0), row(120.0)];
+        let series = |tt_minus_utc_s: f64| {
+            sample_ephemeris(
+                // SAFETY: `s0` and `rows` are live, each as long as the call reads or writes;
+                // `sample_ephemeris` passes `out` writable for one handle.
+                |out| unsafe {
+                    sl_ephemeris_j2_itrf_series(
+                        &raw const s0,
+                        60.0,
+                        MU_EARTH,
+                        1.082_626_68e-3,
+                        RE_EARTH,
+                        0,
+                        tt_minus_utc_s,
+                        rows.as_ptr(),
+                        rows.len(),
+                        1e-11,
+                        out,
+                    )
+                },
+                60.0,
+            )
+            .err()
+        };
+        assert_eq!(series(69.184), None);
+        for tt_minus_utc_s in [3.2e10, -3.2e10] {
+            assert_eq!(
+                series(tt_minus_utc_s),
+                Some(SL_ERR_DOMAIN),
+                "{tt_minus_utc_s}"
+            );
+            assert!(
+                last_error().contains("J1000.0 to J3000.0"),
+                "{}",
+                last_error()
+            );
+        }
+    }
+
+    /// The series check's edges are J1000.0 and J3000.0 themselves, on the arc's first and last
+    /// TT: an arc of 60 s whose last TT is J3000.0 is answered, and 10 µs later, three ulps of
+    /// `tt_minus_utc_s` there, it is refused; likewise an arc whose first TT is J1000.0. A check
+    /// on one end only, or on `t1` without `tt_minus_utc_s`, fails one of the four.
+    #[test]
+    fn the_arc_series_check_refuses_past_j1000_and_j3000() {
+        const J3000_S: f64 = 31_557_600_000.0;
+        for (t1, tt_minus_utc_s, answered) in [
+            (60.0, J3000_S - 60.0, true),
+            (60.0, J3000_S - 60.0 + 1e-5, false),
+            (60.0, -J3000_S, true),
+            (60.0, -J3000_S - 1e-5, false),
+        ] {
+            assert_eq!(
+                check_eop_arc_series("test", 0, t1, tt_minus_utc_s),
+                if answered { Ok(()) } else { Err(SL_ERR_DOMAIN) },
+                "t1 {t1}, TT - UTC {tt_minus_utc_s}"
             );
         }
     }

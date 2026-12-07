@@ -73,6 +73,10 @@ pub fn tirs_to_itrf(xp: Angle, yp: Angle, sp: Angle) -> Rotation<Tirs, Itrf> {
 /// offsets (IERS EOP) correct the CIP position from the model; the CIO locator `s`
 /// stays the model value. Pass zero for the pure IAU 2006/2000A pole.
 ///
+/// `None` where TT is outside J1000.0 to J3000.0, the span the IAU 2006/2000A `X, Y, s` series are
+/// stated for ([`spacelab_fa::cio`], *Domain*): there is no pole to rotate about. UT1 needs no
+/// check of its own, as the Earth Rotation Angle is linear in it on the whole range.
+///
 /// The angular velocity is the Earth's spin about the Celestial Intermediate Pole.
 /// The CIP is the CIRS `z`-axis by construction, so the rate vector is `(0,0,ω)` in
 /// CIRS and is rotated back into the GCRF (the `From` frame) here — unlike TEME,
@@ -90,16 +94,19 @@ pub fn tirs_to_itrf(xp: Angle, yp: Angle, sp: Angle) -> Rotation<Tirs, Itrf> {
 /// let tt = Epoch::<Tt>::from_ns_since_j2000_i64(788_400_000_000_000_000); // 9125 days after J2000
 /// let ut1 = Epoch::<Ut1>::from_ns_since_j2000(788_400_000_000_000_000 - 69_000_000_000).unwrap();
 /// let zero = Angle::from_radians(0.0);
-/// let t = gcrf_to_itrf(ut1, tt, zero, zero, zero, zero, 0.0);
+/// let t = gcrf_to_itrf(ut1, tt, zero, zero, zero, zero, 0.0).unwrap();
 /// // The Earth spins about the CIP, (X, Y, √(1 − X² − Y²)) in the GCRS (IERS 2010 Eq. 5.10). The
 /// // module's G1 bound on the GCRS→CIRS matrix, 4.5e-16, times ω is 3.3e-20 rad/s.
-/// let (x, y) = cip_xy(tt);
+/// let (x, y) = cip_xy(tt).unwrap();
 /// let cip = [x, y, (1.0 - x * x - y * y).sqrt()];
 /// for (w, c) in [t.omega.x, t.omega.y, t.omega.z].into_iter().zip(cip) {
 ///     assert!((w - EARTH_ROTATION_RATE * c).abs() < 1e-19);
 /// }
 /// // And the whole chain is a proper rotation.
 /// assert!((t.rotation.matrix().determinant() - 1.0).abs() < 1e-15);
+/// // A thousand years and a day after J2000 the series is not stated, and there is no transform.
+/// let late = Epoch::<Tt>::from_days_since_j2000(365_251.0).unwrap();
+/// assert!(gcrf_to_itrf(ut1, late, zero, zero, zero, zero, 0.0).is_none());
 /// ```
 #[must_use]
 pub fn gcrf_to_itrf(
@@ -110,16 +117,16 @@ pub fn gcrf_to_itrf(
     dx: Angle,
     dy: Angle,
     lod_seconds: f64,
-) -> Transform<Gcrf, Itrf> {
-    let (x, y) = cip_xy(tt);
-    let s = cio_locator_s(tt, x, y);
+) -> Option<Transform<Gcrf, Itrf>> {
+    let (x, y) = cip_xy(tt)?;
+    let s = cio_locator_s(tt, x, y)?;
     // dx/dy are the IERS celestial-pole offsets: correct the CIP position, keep the model s.
     let q = gcrf_to_cirs(x + dx.radians(), y + dy.radians(), s);
     let rotation: Rotation<Gcrf, Itrf> =
         tirs_to_itrf(xp, yp, tio_locator(tt)) * cirs_to_tirs(era(ut1)) * q;
     let rate = EARTH_ROTATION_RATE * (1.0 - lod_seconds / 86_400.0);
     let omega = q.inverse().matrix() * Vec3::new(0.0, 0.0, rate);
-    Transform::new(rotation, omega)
+    Some(Transform::new(rotation, omega))
 }
 
 /// Build a GCRF→ITRF transform for each epoch, writing into a caller-provided slice.
@@ -128,10 +135,18 @@ pub fn gcrf_to_itrf(
 /// loop is the same four-orders-of-magnitude win described on [`Orientation`] and
 /// [`crate::teme_to_itrf_into`].
 ///
+/// # Errors
+///
+/// The index of the first epoch whose TT [`gcrf_to_itrf`] refuses, outside J1000.0 to J3000.0.
+/// The slots before it hold their transforms; it and those after it are left as they were.
+///
 /// # Panics
 ///
 /// If `out` is shorter than `epochs`.
-pub fn gcrf_to_itrf_into(epochs: &[Orientation], out: &mut [Transform<Gcrf, Itrf>]) {
+pub fn gcrf_to_itrf_into(
+    epochs: &[Orientation],
+    out: &mut [Transform<Gcrf, Itrf>],
+) -> Result<(), usize> {
     assert!(
         out.len() >= epochs.len(),
         "output slice holds {} of {} epochs",
@@ -140,15 +155,23 @@ pub fn gcrf_to_itrf_into(epochs: &[Orientation], out: &mut [Transform<Gcrf, Itrf
     );
     // The coverage batch uses the pure model pole; sub-milliarcsecond CIP offsets are negligible there.
     let zero = Angle::from_radians(0.0);
-    for (o, slot) in epochs.iter().zip(out.iter_mut()) {
-        *slot = gcrf_to_itrf(o.ut1, o.tt, o.xp, o.yp, zero, zero, o.lod_seconds);
+    for (i, (o, slot)) in epochs.iter().zip(out.iter_mut()).enumerate() {
+        *slot = gcrf_to_itrf(o.ut1, o.tt, o.xp, o.yp, zero, zero, o.lod_seconds).ok_or(i)?;
     }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)] // a panicking test is a failing test
     use super::*;
+    use proptest::prelude::*;
+    use spacelab_core::time::NS_PER_DAY;
+
+    /// J1000.0 and J3000.0 on TT, the ends of the span `spacelab_fa`'s `X, Y, s` series are stated
+    /// for: ten Julian centuries, 365 250 days, either side of J2000.
+    const J1000_NS: i128 = -365_250 * NS_PER_DAY;
+    const J3000_NS: i128 = 365_250 * NS_PER_DAY;
 
     /// TT days since J2000 of the chain gate: `t = 0.06`, a century and half a century either side
     /// of J2000, and two centuries out — the epochs `spacelab_fa` holds `X, Y, s` at.
@@ -319,6 +342,7 @@ mod tests {
                 dy,
                 0.0,
             )
+            .unwrap()
             .rotation
             .matrix()
             .rows;
@@ -475,6 +499,84 @@ mod tests {
                     (got - want).abs() < 4.5e-16,
                     "(X, Y, s) = ({x}, {y}, {s}): {got} against {want}"
                 );
+            }
+        }
+    }
+
+    /// The transform answers on the first and last nanosecond of TT the series are stated for and
+    /// refuses the one outside, at both ends, whatever UT1 is (rule 23). Before the refusal the
+    /// chain turned NaN only where `X² + Y²` passed 1, about 16 000 years out.
+    #[test]
+    fn the_transform_refuses_the_nanosecond_outside_the_series_span() {
+        let zero = Angle::from_radians(0.0);
+        for (ns, inside) in [
+            (J1000_NS - 1, false),
+            (J1000_NS, true),
+            (J3000_NS, true),
+            (J3000_NS + 1, false),
+        ] {
+            let tt = Epoch::<Tt>::from_ns_since_j2000(ns).unwrap();
+            for ut1 in [
+                Epoch::<Ut1>::J2000,
+                Epoch::<Ut1>::from_ns_since_j2000(ns).unwrap(),
+            ] {
+                assert_eq!(
+                    gcrf_to_itrf(ut1, tt, zero, zero, zero, zero, 0.0).is_some(),
+                    inside,
+                    "TT {ns}, UT1 {}",
+                    ut1.ns_since_j2000()
+                );
+            }
+        }
+    }
+
+    /// The batch stops at the first epoch it cannot rotate and names it: the slots before hold
+    /// their transforms, it and the ones after keep what they held.
+    #[test]
+    fn the_batch_names_the_first_epoch_it_refuses() {
+        let zero = Angle::from_radians(0.0);
+        let at = |ns| Orientation {
+            ut1: Epoch::<Ut1>::from_ns_since_j2000(ns).unwrap(),
+            tt: Epoch::<Tt>::from_ns_since_j2000(ns).unwrap(),
+            xp: zero,
+            yp: zero,
+            lod_seconds: 0.0,
+        };
+        let epochs = [at(0), at(J3000_NS), at(J3000_NS + 1), at(0)];
+        let filler = gcrf_to_itrf(Epoch::J2000, Epoch::J2000, zero, zero, zero, zero, 0.0).unwrap();
+        let mut out = [filler; 4];
+        assert_eq!(gcrf_to_itrf_into(&epochs, &mut out), Err(2));
+        let far = gcrf_to_itrf(epochs[1].ut1, epochs[1].tt, zero, zero, zero, zero, 0.0).unwrap();
+        assert_eq!(out, [filler, far, filler, filler]);
+        assert_eq!(gcrf_to_itrf_into(&epochs[..2], &mut out), Ok(()));
+    }
+
+    proptest! {
+        /// Any TT and UT1 of the whole range an `Epoch` holds, TT also within four days of either
+        /// end of the series' span, and any polar motion, pole offset and LOD of the observed size:
+        /// nothing panics, the transform exists exactly where TT is inside the span, and there every
+        /// entry of the rotation and the angular velocity is finite (S2, rule 23).
+        #[test]
+        fn any_epoch_is_rotated_inside_the_span_and_refused_outside(
+            tt_ns in prop_oneof![
+                Epoch::<Tt>::MIN.ns_since_j2000()..=Epoch::<Tt>::MAX.ns_since_j2000(),
+                (J1000_NS - 4 * NS_PER_DAY)..(J1000_NS + 4 * NS_PER_DAY),
+                (J3000_NS - 4 * NS_PER_DAY)..(J3000_NS + 4 * NS_PER_DAY),
+            ],
+            ut1_ns in Epoch::<Ut1>::MIN.ns_since_j2000()..=Epoch::<Ut1>::MAX.ns_since_j2000(),
+            eop in proptest::array::uniform4(-1e-5..1e-5_f64),
+            lod in -0.01..0.01_f64,
+        ) {
+            let tt = Epoch::<Tt>::from_ns_since_j2000(tt_ns).unwrap();
+            let ut1 = Epoch::<Ut1>::from_ns_since_j2000(ut1_ns).unwrap();
+            let [xp, yp, dx, dy] = eop.map(Angle::from_radians);
+            let got = gcrf_to_itrf(ut1, tt, xp, yp, dx, dy, lod);
+            prop_assert_eq!(got.is_some(), (J1000_NS..=J3000_NS).contains(&tt_ns));
+            if let Some(t) = got {
+                let rows = t.rotation.matrix().rows;
+                let omega = [t.omega.x, t.omega.y, t.omega.z];
+                let mut entries = rows.iter().flatten().chain(&omega);
+                prop_assert!(entries.all(|v| v.is_finite()), "{:?}", t);
             }
         }
     }

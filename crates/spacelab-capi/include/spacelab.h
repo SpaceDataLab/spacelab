@@ -228,6 +228,9 @@ sl_status sl_teme_to_itrf(const sl_state *in, int64_t ut1_ns, int64_t tt_ns, dou
  * rotation, polar motion. `dx_rad` and `dy_rad` are the observed celestial-pole offsets. Unlike
  * `sl_teme_to_itrf` the pole is tracked exactly rather than approximated by a fixed axis; this is
  * the frame the tesseral geopotential must be evaluated in. Validated against pyerfa to < 5e-14.
+ * The IAU 2006/2000A series is stated for TT from J1000.0 to J3000.0 (Capitaine, Wallace & Chapront
+ * 2003, section 6.1.2); an int64_t epoch lies within 292 years of J2000, inside it, so no epoch
+ * this function takes is refused for it.
  */
 sl_status sl_gcrf_to_itrf(const sl_state *in, int64_t ut1_ns, int64_t tt_ns, double xp_rad,
                           double yp_rad, double dx_rad, double dy_rad, double lod_seconds,
@@ -634,7 +637,9 @@ sl_status sl_ephemeris_drag(const sl_state *in, double t1_seconds, uint32_t degr
  *
  * An entry point that takes one answers SL_ERR_INVALID_ARGUMENT for a double field that is not
  * finite, and SL_ERR_DOMAIN for an arc whose interpolation grid would carry an epoch outside the
- * calendar's int32 years or cannot be allocated.
+ * calendar's int32 years, or TT outside J1000.0 to J3000.0, the span the IAU 2006/2000A CIP series
+ * is stated for, or cannot be allocated. The grid reaches 4800 s to 5400 s past each end of the
+ * arc, so an arc that ends that close to J1000.0 or J3000.0 is refused too.
  */
 typedef struct sl_eop {
     int64_t epoch_tt_ns;  /* the arc's start on TT, nanoseconds since J2000 */
@@ -737,7 +742,9 @@ typedef struct sl_eop_sample {
  * in `t_seconds` and hold at least two rows, and every field of every row must be finite, as must
  * `tt_minus_utc_s`; a query outside it saturates at the nearest end rather than extrapolating a
  * quantity that is measured and not modelled. An arc that `tt_minus_utc_s` or a `dut1_seconds`
- * would carry within a day of either end of the calendar's int32 years answers SL_ERR_DOMAIN.
+ * would carry within a day of either end of the calendar's int32 years answers SL_ERR_DOMAIN, as
+ * does one whose TT, `epoch_utc_ns` moved by `t + tt_minus_utc_s` for `t` in [0, t1_seconds],
+ * leaves J1000.0 to J3000.0, the span the IAU 2006/2000A CIP series is stated for.
  */
 sl_status sl_ephemeris_j2_itrf_series(const sl_state *in, double t1_seconds, double mu, double j2,
                                       double earth_radius_m, int64_t epoch_utc_ns,

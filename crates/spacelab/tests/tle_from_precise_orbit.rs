@@ -19,7 +19,7 @@
 //! ### LAGEOS-1, ILRS weekly combination (`ilrsa.orb.lageos1.250111`, SLRF2020)
 //!
 //! Six elements fitted over 2025-01-05 00:58 → 2025-01-06 00:58 on a 10-minute subsample, then
-//! evaluated against the same product over the following three days. 24 iterations:
+//! evaluated against the same product over the following three days:
 //!
 //! | span | samples | position RMS | worst |
 //! |---|---|---|---|
@@ -35,15 +35,28 @@
 //! ### The drag term on an orbit with no drag
 //!
 //! Adding `B*` as a seventh parameter is the sharpest result here, and it is not the flattering
-//! one. The fit lands on `B* = −3.23×10⁻¹` earth radii⁻¹ — four decades above anything atmospheric
-//! drag produces, and *negative*, which is thrust. It does not improve the fit span at all
-//! (109.2 m either way), and it cuts the three-day prediction from 416.8 m to **184.5 m**.
+//! one. The least-squares point is `B* = −3.26×10⁻¹` earth radii⁻¹ — four decades above anything
+//! atmospheric drag produces, and *negative*, which is thrust. It does not improve the fit span at
+//! all (109.2 m either way), and it cuts the three-day prediction from 416.8 m to **183.5 m**.
 //!
-//! So the seventh parameter is worth a factor of 2.3 in prediction while being physically
-//! meaningless. That is what an absorbing parameter does: SGP4's along-track secular rate is wrong
-//! for this orbit, `B*` is the only handle the model has on the along-track secular rate, and the
-//! estimator uses it as one. Anyone reading a fitted `B*` as a ballistic coefficient — for a
-//! re-entry prediction, for an area-to-mass estimate — is reading model error.
+//! So at the least-squares point the seventh parameter is worth a factor of 2.3 in prediction while
+//! being physically meaningless. That is what an absorbing parameter does: SGP4's along-track
+//! secular rate is wrong for this orbit, `B*` is the only handle the model has on the along-track
+//! secular rate, and the estimator uses it as one. Anyone reading a fitted `B*` as a ballistic
+//! coefficient — for a re-entry prediction, for an area-to-mass estimate — is reading model error.
+//!
+//! The factor is the point's, not the data's. `B*` correlates −0.96 with the mean motion, its
+//! formal 1σ at the post-fit residual is 0.64, and with `B*` held at each tenth from −0.8 to +0.3 the
+//! six refitted elements fit the day within 0.3 m RMS of one another and predict from 167 m to 684 m.
+//! The step of the finite-difference Jacobian decides whether the solver reaches that point at all.
+//! [`TLE_FIT_STEPS_WITH_DRAG`]'s `1e-9`, sized for the ISS, moves LAGEOS by 7.5×10⁻⁸ m over the
+//! day, within an order of SGP4's own rounding: the quotient is 84.9 m per unit of `B*` where every
+//! step from `1e-7` to `1e-2` gives 74.94, and the last bits of the platform's `sin` and `cos`
+//! under SGP4 (Ф34.O) move that error and the fixed point with it. With it the fitted `B*` stopped
+//! at −0.357 (glibc), at −0.165 on the iteration cap (glibc moved by one ulp on half its results)
+//! and at +0.490, predicting 839.5 m, on Windows. This test steps `B*` by `1e-4`, where the
+//! quotient is the same to five digits, and the fit reaches the least-squares point on each of the
+//! arithmetics measured: −0.3260, 183.5 m.
 //!
 //! ### GPS G02, IGS final combination (`IGS0OPSFIN_20250010000`, IGS20/ITRF2020, 900 s grid)
 //!
@@ -285,7 +298,12 @@ fn report(label: &str, fit: &ConverterFit<6>, elements: &Elements) {
     );
 }
 
-/// The seven-parameter fit and what it predicts: the fitted `B*` and the prediction-span RMS.
+/// The step on `B*` for LAGEOS, earth radii⁻¹: a 7.5 mm move over the fit day, where every step from
+/// `1e-7` to `1e-2` gives the same quotient and SGP4's rounding is six decades down (the module
+/// documentation).
+const LAGEOS_DRAG_STEP: f64 = 1e-4;
+
+/// The seven-parameter fit and what it predicts: the fit, and the prediction-span RMS.
 ///
 /// At 5900 km there is no atmosphere, so whatever `B*` absorbs here is model error wearing a drag
 /// term's units — and the question worth asking is whether it predicts better anyway.
@@ -294,10 +312,12 @@ fn fit_with_drag(
     template: &Elements,
     fit_samples: &[TrajectorySample],
     prediction: &[TrajectorySample],
-) -> (f64, f64) {
+) -> (ConverterFit<7>, f64) {
     let seven = TleModel::parameters_with_drag(template);
+    let mut steps = TLE_FIT_STEPS_WITH_DRAG;
+    steps[6] = LAGEOS_DRAG_STEP;
     let with_drag = converter()
-        .fit_by_finite_difference(model, fit_samples, &seven, &TLE_FIT_STEPS_WITH_DRAG)
+        .fit_by_finite_difference(model, fit_samples, &seven, &steps)
         .expect("B* is observable on this arc, physical or not");
     let elements = model.elements_with_drag(&with_drag.parameters);
     let propagator = Satellite::from_elements(&elements, Convention::Reference)
@@ -305,10 +325,13 @@ fn fit_with_drag(
     let ahead = residual_statistics(&propagator, prediction)
         .expect("SGP4 carries the drag-fitted elements too");
     println!(
-        "  with B* = {:.4e}: fit-span RMS {:.1} m, prediction RMS {:.1} m",
-        with_drag.parameters[6], with_drag.residuals.position_rms, ahead.position_rms
+        "  with B* = {:.4e}: {} iterations, fit-span RMS {:.1} m, prediction RMS {:.1} m",
+        with_drag.parameters[6],
+        with_drag.report.iterations,
+        with_drag.residuals.position_rms,
+        ahead.position_rms
     );
-    (with_drag.parameters[6], ahead.position_rms)
+    (with_drag, ahead.position_rms)
 }
 
 /// Print the fitted element set, parse it back with the crate's own reader, and measure what the
@@ -379,7 +402,8 @@ fn a_tle_fitted_to_one_day_of_a_precise_slr_arc_predicts_the_next_three_to_kilom
         ahead.samples, ahead.position_rms, ahead.worst_position
     );
 
-    let (drag_term, drag_ahead) = fit_with_drag(&model, &template, &fit_samples, &prediction);
+    let (with_drag, drag_ahead) = fit_with_drag(&model, &template, &fit_samples, &prediction);
+    let drag_term = with_drag.parameters[6];
     let printed_fit = print_and_reparse(&elements, &fit_samples);
     println!(
         "  printed element set over the fit span: RMS {:.1} m against the fit's {:.1} m",
@@ -400,10 +424,21 @@ fn a_tle_fitted_to_one_day_of_a_precise_slr_arc_predicts_the_next_three_to_kilom
         "three-day prediction RMS {:.1} m",
         ahead.position_rms
     );
-    // Measured: B* = −0.323 earth radii⁻¹, four decades above anything atmospheric and negative
+    // Seven parameters hold the six's least-squares point among theirs, so their minimum is no
+    // worse; a fit that stops above it stopped short of the minimum, as the ISS-sized `B*` step did
+    // on Windows (109.7 m against 109.2 m).
+    assert!(with_drag.report.converged, "{:?}", with_drag.report);
+    assert!(
+        with_drag.report.cost <= fit.report.cost,
+        "seven parameters cost {:.6e} against six parameters' {:.6e}",
+        with_drag.report.cost,
+        fit.report.cost
+    );
+    // Measured: B* = −0.326 earth radii⁻¹, four decades above anything atmospheric and negative
     // besides, for no improvement at all over the fit span (109.2 m either way) and a factor of 2.3
-    // over the prediction span (416.8 → 184.5 m). The parameter is absorbing SGP4's along-track
-    // secular error, which is the only thing B* can reach, and it is not a ballistic coefficient.
+    // over the prediction span (416.8 → 183.5 m) at the least-squares point, which the data do not
+    // pin (the module documentation). The parameter is absorbing SGP4's along-track secular error,
+    // which is the only thing B* can reach, and it is not a ballistic coefficient.
     assert!(
         drag_term.abs() > 1e-2,
         "B* came back at {drag_term:.4e}, which would be a physically plausible drag term and is \

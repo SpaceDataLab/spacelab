@@ -24,7 +24,7 @@ doctest = false
 workspace = true
 
 [dependencies]
-spacelab-python = { path = "../spacelab-python", version = "0.3.0" }
+spacelab-python = { path = "../spacelab-python", version = "0.4.0" }
 pyo3 = { version = "0.30", features = ["abi3-py311", "abi3t-py315"] }
 
 [features]

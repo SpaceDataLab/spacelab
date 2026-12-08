@@ -4,12 +4,14 @@
 
 ## Context
 
-`tools/error-enums.py` reads rustdoc's JSON of the 29 published crates, so it counts what a user can
-name, once, in the crate that defines it. On 2026-12-07 it finds 70 public error enums in 19 crates:
-55 implement `core::error::Error`, and 15 are named `…Error` without the impl. Four are
-`#[non_exhaustive]`: `BrouwerLyddaneError`, `ConverterError`, `DsstError` and `TleError`. The other
-66 are exhaustive. The private tree and its public cut hold the same 70: no excluded root defines a
-public enum.
+`tools/error-enums.py` reads rustdoc's JSON of the published crates, so it counts what a user can
+name, once, in the crate that defines it. On 2026-12-07, in the 29 crates that 0.3.0 published, it
+finds 70 public error enums in 19 crates: 55 implement `core::error::Error`, and 15 are named
+`…Error` without the impl. Four are `#[non_exhaustive]`: `BrouwerLyddaneError`, `ConverterError`,
+`DsstError` and `TleError`. The other 66 are exhaustive. The private tree and its public cut hold
+the same 70: no excluded root defines a public enum. `spacelab-scenario`, new in 0.4.0, was written
+to this decision: its `ScenarioError` and `RunError` are `#[non_exhaustive]` from the start, which
+makes 72 in 20 of the 30 published crates.
 
 On an exhaustive public enum a new variant is a breaking change, because a caller's `match` without
 a wildcard no longer compiles. The library adds variants on purpose: outside its domain a function

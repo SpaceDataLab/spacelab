@@ -87,7 +87,9 @@ SINCE = re.compile(r"^<!-- since (v\d+\.\d+\.\d+): (.+) -->$")
 KINDS = ("results", "breaking")
 # A cell border; `\|` is a pipe inside a cell.
 BORDER = re.compile(r"(?<!\\)\|")
-# The cut deletes a line that carries this token; here it is only stripped.
+# The cut deletes a line that carries this token; here it is only stripped. It is spelt in two
+# parts because the cut would otherwise delete this definition from the public tree.
+PRIVATE = "@" + "private"
 
 # `type(scope):` with an optional `!` for a breaking change. Scopes are comma-separated and are not
 # constrained to ASCII: `docs(Ф0.2)` is real history and refusing it would lose a commit.

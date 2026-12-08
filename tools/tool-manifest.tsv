@@ -3,8 +3,8 @@
 # Tab-separated: engine, its version string, the SHA-256 of the file that runs (symlinks resolved,
 # launcher scripts followed), the rpm that owns it (`-`: none), and the gate it serves.
 engine	version	sha256	package	gate
-maxima	Maxima 5.50post	b77ff9a5b6d631b41f48e93975852587b0cfe9cb890046ba52375fc99353996a	maxima-runtime-sbcl-5.50.0^20261110git46bc24b-1.fc45.x86_64	verify.sh: maxima *, maxima+pari ellipsoid_geodesic, oracle_constants.py
-fricas	FriCAS 1.4.0	968864cafc716d54f711060bcf822de3ca5fc4112cf768170372427ef1c56a7a	fricas-1.4.0-2.fc45.x86_64	verify.sh: fricas footprint.input
+maxima	Maxima 5.50post	35135e5aba7900c13c2f7a2d0fdc0d42c84ab0fec80b15c2268813b91a2516ac	maxima-runtime-sbcl-5.50.0^20261207git4270a94-2.fc45.x86_64	verify.sh: maxima *, maxima+pari ellipsoid_geodesic, oracle_constants.py
+fricas	FriCAS 1.4.0	ad48ad7caa41eeab333b295c7529882e748bdc7c2388b9dfcb4ab750c56cb4d1	fricas-1.4.0-5.fc45.x86_64	verify.sh: fricas footprint.input
 pari-gp	2.17.4	c6d6c0c680fe459318fb241e224a00ac6607aa4731169b4aae944029d71fed2b	pari-gp-2.17.4-2.fc45.x86_64	verify.sh: pari *, gp *, maxima+pari ellipsoid_geodesic
 gap	GAP 4.16.1	c8621517a683eff659ce7204c490e8c83ecf52dfcd28143144a75e2222816a8a	gap-4.16.1-1.fc45.x86_64	verify.sh: g *
 octave	GNU Octave (x86_64-redhat-linux-gnu) version 11.3.0	a4df48b5efc5df40c1551582c999c2adcc4f3d1449926d5a5644d0c0bd767936	octave-6:11.3.0-4.fc45.x86_64	verify.sh: octave *

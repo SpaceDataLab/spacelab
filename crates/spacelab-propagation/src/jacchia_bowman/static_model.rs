@@ -88,7 +88,7 @@ pub fn mean_molar_mass_mixing(z: f64) -> f64 {
 /// log10 of n(H) at 500 km in m^-3, from the profile temperature at 500 km
 /// (SR332 p. 9, eq. (7); SR313 p. 7 numbers).
 pub fn log10_hydrogen_500(t500: f64) -> f64 {
-    let l = t500.log10();
+    let l = libm::log10(t500);
     H500_COEFFS[0] + H500_COEFFS[1] * l + H500_COEFFS[2] * l * l + LOG10_CM3_PER_M3
 }
 
@@ -115,7 +115,7 @@ fn mixing_region(p: &Profile, z: f64, max_step: f64) -> NumberDensities {
         z,
         max_step,
     ) * M_PER_KM;
-    let rho = RHO0 * (mz / m90) * (T0 / p.temperature(z)) * (-integral / R_STAR).exp();
+    let rho = RHO0 * (mz / m90) * (T0 / p.temperature(z)) * libm::exp(-integral / R_STAR);
     // eqs. (2)-(4)
     let n_total = AVOGADRO * rho / mz;
     let ratio = mz / M_BAR_0;
@@ -140,13 +140,14 @@ pub fn static_state_with_step(p: &Profile, z: f64, max_step: f64) -> StaticState
         // eq. (6): n(z) = n(105) (T(105)/T(z))^(1 + alpha) exp(-M/R* int g/T dz)
         let t_ratio = p.temperature(Z_HOMOPAUSE) / temperature;
         let integral = g_over_t_integral(p, Z_HOMOPAUSE, z, max_step) / R_STAR;
-        let diffuse =
-            |n0: f64, m: f64, alpha: f64| n0 * t_ratio.powf(1.0 + alpha) * (-m * integral).exp();
+        let diffuse = |n0: f64, m: f64, alpha: f64| {
+            n0 * libm::pow(t_ratio, 1.0 + alpha) * libm::exp(-m * integral)
+        };
         let h = if z >= Z_HYDROGEN {
             let t500 = p.temperature(Z_HYDROGEN);
-            let n500 = 10f64.powf(log10_hydrogen_500(t500));
+            let n500 = libm::pow(10.0, log10_hydrogen_500(t500));
             let integral_h = g_over_t_integral(p, Z_HYDROGEN, z, max_step) / R_STAR;
-            n500 * (t500 / temperature) * (-M_H * integral_h).exp()
+            n500 * (t500 / temperature) * libm::exp(-M_H * integral_h)
         } else {
             0.0
         };

@@ -153,12 +153,29 @@ fn converges_superlinearly_on_smooth_functions_not_by_bisection() {
     }
 }
 
+/// `x^n` by the multiplication chain of compiler-rt's `__powidf2`, which is what `f64::powi` runs
+/// on Linux and macOS. On Windows MSVC `f64::powi` is the C runtime's `pow` instead, rounded once
+/// rather than at every product: case 11 cost 91 evaluations there, not 95 (Ф34.O).
+fn powi(x: f64, n: u32) -> f64 {
+    let (mut base, mut bits, mut product) = (x, n, 1.0);
+    loop {
+        if bits & 1 == 1 {
+            product *= base;
+        }
+        bits >>= 1;
+        if bits == 0 {
+            return product;
+        }
+        base *= base;
+    }
+}
+
 /// The measured cost of `brent` on a battery whose arithmetic is bit-reproducible.
 ///
-/// Only polynomials and rationals: `+ - * /` and `powi` are exact IEEE operations, so these counts
-/// are the same on every platform, where `cos` and `exp` come from the system libm and may differ
-/// in the last ulp — enough to move an evaluation count, not enough to matter numerically. The
-/// transcendental cases stay under the loose bound above.
+/// Only polynomials and rationals: `+ - * /` are correctly rounded IEEE operations and [`powi`] is
+/// a fixed chain of them, so these counts are the same on every platform, where `cos` and `exp`
+/// come from the system libm and may differ in the last ulp — enough to move an evaluation count,
+/// not enough to matter numerically. The transcendental cases stay under the loose bound above.
 ///
 /// Each entry is `(f, a, b, tol, evaluations)`. The brackets are deliberately varied in shape:
 /// tight and wide, symmetric about zero and skewed, roots at the centre and hard against an
@@ -169,15 +186,15 @@ const COST: &[(fn(f64) -> f64, f64, f64, f64, u32)] = &[
     (|x| x * x * x - 2.0 * x - 5.0,         2.0,   3.0,   1e-12,  8),
     (|x| x * x - 2.0,                       0.0,   2.0,   1e-12,  9),
     (|x| x * x - 2.0,                       1.0,   2.0,   1e-12,  8),
-    (|x| x.powi(5) - x - 1.0,               1.0,   2.0,   1e-12, 10),
-    (|x| x.powi(7) - 1.0,                   0.5,   1.5,   1e-12, 11),
+    (|x| powi(x, 5) - x - 1.0,              1.0,   2.0,   1e-12, 10),
+    (|x| powi(x, 7) - 1.0,                  0.5,   1.5,   1e-12, 11),
     (|x| (x - 1.0) * (x - 2.0) * (x - 3.0), 0.5,   1.5,   1e-12, 10),
     (|x| (x * x - 4.0) / (x * x + 1.0),     0.0,   3.0,   1e-12, 10),
     (|x| 1.0 / x - 3.0,                     0.1,   1.0,   1e-12, 11),
     (|x| 1e9 * (x - 0.5),                   0.0,   1.0,   1e-12,  3),
-    (|x| (x - 0.3).powi(3),                 0.0,   1.0,   1e-10, 85),
-    (|x| (x - 0.3).powi(5),                 0.0,   1.0,   1e-10, 90),
-    (|x| (x - 0.3).powi(25),                0.0,   1.0,   1e-10, 95),
+    (|x| powi(x - 0.3, 3),                  0.0,   1.0,   1e-10, 85),
+    (|x| powi(x - 0.3, 5),                  0.0,   1.0,   1e-10, 90),
+    (|x| powi(x - 0.3, 25),                 0.0,   1.0,   1e-10, 95),
     (|x| x * x - 1.0,                       0.0,   1e3,   1e-12, 24),
     (|x| x * x - 2.0,                      -1e3,   1.0,   1e-12, 27),
     (|x| x - 3e-7,                          0.0,   1e-6,  1e-18,  4),
@@ -190,7 +207,7 @@ const COST: &[(fn(f64) -> f64, f64, f64, f64, u32)] = &[
     (|x| x - 999.9,                        -1e3,   1e3,   1e-12,  3),
     (|x| x * x * x - 0.008,                -2.0,   2.0,   1e-12, 16),
     (|x| x * x * x + 2.0 * x - 5.0,        -5.0,   5.0,   1e-12, 13),
-    (|x| x.powi(5) - 19.2,                 -4.0,   4.0,   1e-12, 14),
+    (|x| powi(x, 5) - 19.2,                -4.0,   4.0,   1e-12, 14),
     (|x| (x - 5.5) / (x * x + 1.0),        -6.0,   6.0,   1e-12,  3),
     // |f| far from unity, where a ratio of function values is the only scale-free quantity.
     (|x| 1e300 * (x - 1.3),                 0.0,   2.0,   1e-12,  4),
@@ -203,7 +220,7 @@ const COST: &[(fn(f64) -> f64, f64, f64, f64, u32)] = &[
     // A flat cubic root approached from a bracket wide enough that `b` and `a` are far apart and of
     // opposite sign for most of the descent, where `b − a` and `b + a` are genuinely different
     // numbers — the reset of `d` after `c` is re-established.
-    (|x| (x - 0.1).powi(3),                -2.0,   5.0,   1e-12, 111),
+    (|x| powi(x - 0.1, 3),                 -2.0,   5.0,   1e-12, 111),
 ];
 
 #[test]
@@ -338,7 +355,7 @@ fn the_acceptance_margin_decides_where_the_last_interpolated_step_lands() {
     // A loose tolerance on a wide bracket is what exposes it: the margin only bites once `|xm|` is
     // within a few multiples of `tol1`, which here is the last step rather than a limit never
     // reached. Measured, not chosen — the numbers below are what the algorithm produces.
-    let br = brent(|x: f64| x.powi(9) - 0.5, -0.125, 8.0, 1e-1).expect("bracketed");
+    let br = brent(|x: f64| powi(x, 9) - 0.5, -0.125, 8.0, 1e-1).expect("bracketed");
     assert_valid_bracket(&br, 1e-1);
     assert_eq!(br.evaluations, 12);
     assert_eq!(br.lo, 0.873_522_294_155_801_1, "lo {}", br.lo);

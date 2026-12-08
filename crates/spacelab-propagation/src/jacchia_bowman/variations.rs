@@ -38,7 +38,7 @@ pub struct SolarIndices {
 /// FSbar = F10bar W_T + S10bar (1 - W_T), W_T = (F10bar/240)^(1/4) (B08 p. 5, eq. (1)).
 /// As printed: no clamp of W_T at 1 (census Sec. 5, item 1).
 pub fn fs_bar(ix: &SolarIndices) -> f64 {
-    let w = (ix.f10_bar / FS_WEIGHT_REF).powf(FS_WEIGHT_EXP);
+    let w = libm::pow(ix.f10_bar / FS_WEIGHT_REF, FS_WEIGHT_EXP);
     ix.f10_bar * w + ix.s10_bar * (1.0 - w)
 }
 
@@ -66,11 +66,11 @@ pub fn diurnal_ratio(lat: f64, dec: f64, hour_angle: f64) -> f64 {
     let h = hour_angle;
     let tau = wrap_pi(
         h + DIURNAL_BETA_DEG.to_radians()
-            + DIURNAL_P_DEG.to_radians() * (h + DIURNAL_GAMMA_DEG.to_radians()).sin(),
+            + DIURNAL_P_DEG.to_radians() * libm::sin(h + DIURNAL_GAMMA_DEG.to_radians()),
     );
-    let c = eta.cos().powf(DIURNAL_M);
-    let s = theta.sin().powf(DIURNAL_M);
-    1.0 + DIURNAL_R * (s + (c - s) * (0.5 * tau).cos().powf(DIURNAL_N))
+    let c = libm::pow(libm::cos(eta), DIURNAL_M);
+    let s = libm::pow(libm::sin(theta), DIURNAL_M);
+    1.0 + DIURNAL_R * (s + (c - s) * libm::pow(libm::cos(0.5 * tau), DIURNAL_N))
 }
 
 /// Local solar time in hours, [0, 24), from the hour angle of the sun (rad).
@@ -87,7 +87,7 @@ pub fn local_solar_time_hours(hour_angle: f64) -> f64 {
 pub fn delta_tc_b06(f10: f64, lst_hours: f64, lat: f64, z: f64) -> f64 {
     let f = (f10 - DTC_F_OFFSET) / DTC_F_SCALE;
     let t = lst_hours / HOURS_PER_DAY;
-    let phi = lat.cos();
+    let phi = libm::cos(lat);
     let t2 = t * t;
     let t3 = t2 * t;
     let t4 = t3 * t;
@@ -137,8 +137,8 @@ pub fn semiannual_log10(ix: &SolarIndices, z: f64, doy: f64) -> f64 {
     let fsm =
         FSM_WEIGHTS[0] * ix.f10_bar + FSM_WEIGHTS[1] * ix.s10_bar + FSM_WEIGHTS[2] * ix.m10_bar;
     let w = TAU * (doy - OMEGA_DAY_OFFSET) / OMEGA_YEAR_DAYS;
-    let (s1, c1) = w.sin_cos();
-    let (s2, c2) = (2.0 * w).sin_cos();
+    let (s1, c1) = libm::sincos(w);
+    let (s2, c2) = libm::sincos(2.0 * w);
     let c = SEMIANNUAL_C;
     let gt = c[0]
         + c[1] * s1
@@ -154,10 +154,10 @@ pub fn semiannual_log10(ix: &SolarIndices, z: f64, doy: f64) -> f64 {
 /// Phi = (MJD - 36204)/365.2422 (SR332 p. 44, 46, eqs. (23)-(24); census Sec. 1).
 pub fn seasonal_latitudinal_log10(z: f64, lat: f64, mjd: f64) -> f64 {
     let dz = z - SEASLAT_Z_REF;
-    let s = SEASLAT_AMP * dz * (-SEASLAT_DECAY * dz).exp();
+    let s = SEASLAT_AMP * dz * libm::exp(-SEASLAT_DECAY * dz);
     let phase = (mjd - MJD_1958_JAN_1) / TROPICAL_YEAR_DAYS;
-    let p = (TAU * phase + SEASLAT_PHASE).sin();
-    let sin_lat = lat.sin();
+    let p = libm::sin(TAU * phase + SEASLAT_PHASE);
+    let sin_lat = libm::sin(lat);
     // phi/|phi| sin^2(phi) = sin(phi) |sin(phi)| for |phi| <= pi/2, and 0 at the equator.
     s * p * sin_lat * sin_lat.abs()
 }

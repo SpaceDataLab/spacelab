@@ -11,7 +11,7 @@ use std::f64::consts::FRAC_2_PI;
 
 /// Inflection-point temperature T_x(T_inf), K (SR313 p. 9, eq. (9)).
 pub fn inflection_temperature(t_inf: f64) -> f64 {
-    TX_A + TX_B * t_inf + TX_C * (TX_K * t_inf).exp()
+    TX_A + TX_B * t_inf + TX_C * libm::exp(TX_K * t_inf)
 }
 
 /// The temperature profile T(z) for one exospheric temperature.
@@ -53,7 +53,9 @@ impl Profile {
             self.tx + self.gx * d * (1.0 + d2 * (QUARTIC_C3_OVER_G + QUARTIC_C4_OVER_G * d))
         } else {
             // eq. (13)
-            self.tx + self.a * (self.gx / self.a * d * (1.0 + PROFILE_B * d.powf(PROFILE_N))).atan()
+            self.tx
+                + self.a
+                    * libm::atan(self.gx / self.a * d * (1.0 + PROFILE_B * libm::pow(d, PROFILE_N)))
         }
     }
 
@@ -63,7 +65,7 @@ impl Profile {
         if d <= 0.0 {
             self.gx * (1.0 + d * d * (3.0 * QUARTIC_C3_OVER_G + 4.0 * QUARTIC_C4_OVER_G * d))
         } else {
-            let dn = d.powf(PROFILE_N);
+            let dn = libm::pow(d, PROFILE_N);
             let u = self.gx / self.a * d * (1.0 + PROFILE_B * dn);
             self.gx * (1.0 + PROFILE_B * (PROFILE_N + 1.0) * dn) / (1.0 + u * u)
         }

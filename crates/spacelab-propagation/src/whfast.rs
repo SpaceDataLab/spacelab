@@ -417,7 +417,7 @@ fn whfast_deriv<A: Acceleration>(
     r: &[f64; 3],
     v: &[f64; 3],
 ) -> [f64; 6] {
-    let inv_r3 = (r[0] * r[0] + r[1] * r[1] + r[2] * r[2]).powf(-1.5);
+    let inv_r3 = libm::pow(r[0] * r[0] + r[1] * r[1] + r[2] * r[2], -1.5);
     let ap = pert.acceleration::<f64>(t, r, v);
     [
         v[0],

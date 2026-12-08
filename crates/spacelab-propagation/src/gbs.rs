@@ -183,7 +183,7 @@ pub fn integrate_gbs<const N: usize>(
             t += h;
             let expo = 1.0 / (2.0 * j as f64 - 1.0);
             let fac = if err > 0.0 {
-                (SAFE * (1.0 / err).powf(expo)).clamp(FACMIN, FACMAX)
+                (SAFE * libm::pow(1.0 / err, expo)).clamp(FACMIN, FACMAX)
             } else {
                 FACMAX
             };
@@ -197,7 +197,7 @@ pub fn integrate_gbs<const N: usize>(
             }
         } else {
             let expo = 1.0 / (2.0 * kmax_try as f64 - 1.0);
-            let fac = (SAFE * (1.0 / last_err).powf(expo)).clamp(FACMIN, 0.7);
+            let fac = (SAFE * libm::pow(1.0 / last_err, expo)).clamp(FACMIN, 0.7);
             h *= fac;
         }
         // What a pass has to leave behind, in place of the two one-sided `h < min_step` checks that
@@ -247,7 +247,7 @@ mod tests {
     const EXP_TIGHT: u32 = 155;
     const ORBIT_LOOSE: u32 = 711;
     const ORBIT_TIGHT: u32 = 2160;
-    const POLE_REJECT: u32 = 6482; // the pole run, which is all rejection branch and step floor
+    const POLE_REJECT: u32 = 8072; // the pole run, which is all rejection branch and step floor
     // The pole again, from a nonzero epoch over a span of 4. This one was **106 809** before the
     // progress invariant landed, and the drop is the invariant working rather than a measurement
     // that moved: at `t0 = 1000` the span-relative floor is `4e-14` while `ulp(1002)` is `1.137e-13`,
@@ -257,8 +257,8 @@ mod tests {
     // controller then grew it by `FACMAX` to `2.273e-13` and the run spent another 71 020
     // evaluations oscillating around that wall before `h` finally fell under `4e-14`. None of that
     // work moved `t`.
-    const SHIFTED_POLE: u32 = 35_789;
-    const CEILING: u32 = 3661; // the quadrature run, whose accepted orders spread across 5..8
+    const SHIFTED_POLE: u32 = 40_259;
+    const CEILING: u32 = 3455; // the quadrature run, whose accepted orders spread across 5..8
 
     /// y' = y on [0,1]; exact solution e. High order must hit e to near machine precision.
     struct Exponential;
@@ -658,7 +658,7 @@ mod tests {
     struct Quadrature;
     impl DynamicalSystem<1> for Quadrature {
         fn derivative(&self, t: f64, _y: &[f64; 1], dydt: &mut [f64; 1]) {
-            dydt[0] = t.cos();
+            dydt[0] = libm::cos(t);
         }
     }
 
@@ -776,7 +776,8 @@ mod tests {
     /// the two runs that merely sit at the top (`orbit 1e-12`, twenty orbits at 1e-15) cost exactly
     /// the same 24 036 evaluations, while the three with a spread of accepted orders separate:
     /// 21 927 → 22 593, 60 083 → 63 528, and this one, 3661 → 2973. It is the cheapest of the three
-    /// and has the widest margin.
+    /// and has the widest margin. Those were measured on glibc's `pow` and `cos`; on `libm`'s, since
+    /// Ф34.O, this run is 3455 → 3412.
     #[test]
     fn the_working_order_stops_at_its_ceiling() {
         let sys = Counted {
@@ -787,7 +788,7 @@ mod tests {
         let y = integrate_gbs(
             &sys,
             t0,
-            &[t0.sin()],
+            &[libm::sin(t0)],
             t1,
             4.0,
             Tolerance::new(1e-16, 1e-16),

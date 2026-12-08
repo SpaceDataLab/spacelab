@@ -405,10 +405,10 @@ the round-off legs of Ф28.K–M.
 **`pow`.** It gets a domain check, not a constant. libm 0.2.16's `pow` is FreeBSD's. When
 2³¹ + 2¹¹ ≤ |y| < 2⁶⁴ + 2⁴⁴ and |x| is in [1 − 2⁻²¹, 1 + 2⁻²⁰), it approximates log x by a short
 series, and there it is 635 ulp off at a published input. `derivations/libm_pow_sites.tsv` reads all
-142 calls of `libm::pow` in `crates/` and writes down the range of each base and exponent: 83 in
-library code, 55 in tests and 4 in examples. 126 cannot reach that region, because the exponent is
+161 calls of `libm::pow` in `crates/` and writes down the range of each base and exponent: 101 in
+library code, 56 in tests and 4 in examples. 143 cannot reach that region, because the exponent is
 bounded far below 2³¹ or the base is far from 1. No caller in the tree passes an exponent anywhere
-near 2³¹. 16 calls take the exponent from their caller and do not refuse one above 2³¹, with a base
+near 2³¹. 18 calls take the exponent from their caller and do not refuse one above 2³¹, with a base
 that can be next to 1. They are open:
 
 - the five generic forwarders, `Scalar::powf` for f64, `Dual::powf`, `HyperDual::powf`,
@@ -421,6 +421,13 @@ that can be next to 1. They are open:
   in `sdtm_candidate`, the nitric oxide's `kn` and the shape's `p` (each checked only for finiteness);
 - `dtm2020` and `nrlmsise00`'s diffusive profile, (T₁₂₀/T)^(1 + α + γ): as the temperature gradient
   vanishes, γ grows without bound and the base goes to 1 at the same time.
+- the step controller of `driver::integrate` (two calls), whose exponents are `step_exponent` and
+  `beta` of the public trait `Method`: 0.125 and 0 for DOP853, 0.17 and 0.04 for DOPRI5, any value
+  for a caller's own method, on an error norm that can be next to 1.
+
+Nineteen of the 161 were `f64::powf` until Ф34.O: the step controllers of `driver`, `gbs`, `ias15`
+and `taylor`, the Kepler terms of `mercurius` and `whfast`, JB2008's profile, and one test's force.
+`f64::powf` is the platform's `pow` in a `std` build, so they now call `libm::pow`.
 
 A result through an open call is not covered by any constant. `verify.sh` §9 fails when the calls of
 `libm::pow` per file differ from the ledger, so a new call is read before it is committed.
@@ -660,6 +667,16 @@ Library code has two variable exponents. Every other variable or two-digit expon
 The other library calls have a one-digit literal exponent: at most 8u, or 9u for a negative one.
 `spacelab-autodiff`'s `Dual::powi` and `HyperDual::powi` call `libm::pow`. Which elementary-function
 layer the `no_std` code uses (CORE-MATH or `libm`) is still open; this audit does not depend on it.
+
+All of this is binary powering only where `__powidf2` exists. A Windows MSVC target has none: there
+LLVM lowers a `powi` whose exponent is not a constant to the C runtime's `pow` (`llc` 23.1.6 on
+`llvm.powi.f64.i32`), and an unoptimised build, which is what `cargo test` runs, passes every
+exponent to `f64::powi` as a variable. So shipped code calls `spacelab_propagation::float::powi`,
+the same binary powering written out, whose test holds it to `f64::powi`'s bits wherever `__powidf2`
+exists, and the tests that pin a count use a copy of it (`spacelab-coverage`'s Brent battery cost
+91 evaluations on Windows where it costs 95). `spacelab-sgp4`'s `10.0.powi(e)` stays, because that
+crate has no `libm` dependency; on Windows its row of the table rests on the UCRT's `pow`, which was
+not measured (Ф34.O).
 
 ### 1.5 Claims from openai/math, kept unverified (Ф28.G)
 

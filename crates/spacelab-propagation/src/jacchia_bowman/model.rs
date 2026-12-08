@@ -164,7 +164,7 @@ pub fn evaluate(input: &Input) -> Result<Output, Error> {
     let sa = semiannual_log10(ix, z, doy);
     let sl = seasonal_latitudinal_log10(z, input.sat_lat, input.mjd);
     let fac = high_altitude_factor(ix.f10_bar, z);
-    let density = state.density * 10f64.powf(sa + sl) * fac;
+    let density = state.density * libm::pow(10.0, sa + sl) * fac;
 
     Ok(Output {
         density,

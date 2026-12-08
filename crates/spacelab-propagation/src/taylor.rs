@@ -354,12 +354,12 @@ fn taylor_step<const N: usize, const M: usize>(
         norm_pm1 = norm_pm1.max(yj[i].c[order - 1].abs());
     }
     let hp = if norm_p > 0.0 {
-        (tol / norm_p).powf(1.0 / order as f64)
+        libm::pow(tol / norm_p, 1.0 / order as f64)
     } else {
         max_h
     };
     let hpm1 = if norm_pm1 > 0.0 {
-        (tol / norm_pm1).powf(1.0 / (order - 1) as f64)
+        libm::pow(tol / norm_pm1, 1.0 / (order - 1) as f64)
     } else {
         max_h
     };

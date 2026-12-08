@@ -69,6 +69,7 @@ use std::vec::Vec;
 
 use crate::DenseOutput;
 use crate::driver::{IntegrationError, Trajectory};
+use crate::float::powi;
 
 /// Number of substep nodes (`h₀ = 0 … h₇`).
 const STAGES: usize = 8;
@@ -316,7 +317,7 @@ fn ias15_pc<const D: usize, F: Fn(&[f64; D]) -> [f64; D]>(
     // reading it as an acceleration that cancelled.
     let integrator_error = if a0_max == 0.0 { 0.0 } else { b6_max / a0_max };
     let dt_new = if integrator_error > 0.0 && integrator_error.is_finite() {
-        dt * (EPSILON / integrator_error).powf(1.0 / 7.0)
+        dt * libm::pow(EPSILON / integrator_error, 1.0 / 7.0)
     } else if integrator_error == 0.0 {
         dt / SAFETY // forces cancel to rounding — grow freely
     } else {
@@ -455,7 +456,8 @@ pub fn integrate_ias15<const D: usize, F: Fn(&[f64; D]) -> [f64; D]>(
 /// branch it sits in has just measured below `SAFETY`.
 fn predict_next_step<const D: usize>(q: f64, b: &mut [[f64; D]; NB], e: &mut [[f64; D]; NB]) {
     debug_assert!(q <= 1.0 / SAFETY, "step ratio {q} escaped the growth cap");
-    let (q2, q3, q4, q5, q6, q7) = (q * q, q * q * q, q.powi(4), q.powi(5), q.powi(6), q.powi(7));
+    let (q2, q3) = (q * q, q * q * q);
+    let (q4, q5, q6, q7) = (powi(q, 4), powi(q, 5), powi(q, 6), powi(q, 7));
     for i in 0..D {
         let (b0, b1, b2, b3, b4, b5, b6) = (
             b[0][i], b[1][i], b[2][i], b[3][i], b[4][i], b[5][i], b[6][i],

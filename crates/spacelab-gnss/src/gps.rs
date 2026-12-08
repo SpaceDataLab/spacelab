@@ -750,7 +750,7 @@ mod tests {
                 "the relativistic term is odd in E"
             );
             assert!(
-                (plus - amplitude * ek.sin()).abs() < 1e-24,
+                (plus - amplitude * libm::sin(ek)).abs() < 1e-24,
                 "the relativistic term goes as sin E"
             );
         }

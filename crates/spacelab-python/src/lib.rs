@@ -430,7 +430,11 @@ fn grid_cells(lats_deg: Vec<f64>, lons_deg: Vec<f64>) -> Vec<([f64; 3], [f64; 3]
     for &lat in &lats_deg {
         for &lon in &lons_deg {
             let (phi, lam) = (lat.to_radians(), lon.to_radians());
-            let up = Vec3::new(phi.cos() * lam.cos(), phi.cos() * lam.sin(), phi.sin());
+            let up = Vec3::new(
+                Scalar::cos(phi) * Scalar::cos(lam),
+                Scalar::cos(phi) * Scalar::sin(lam),
+                Scalar::sin(phi),
+            );
             out.push((arr(up.scale(RE_EARTH)), arr(up)));
         }
     }
@@ -461,9 +465,11 @@ fn coverage_metrics(
     let n = (MU_EARTH / (a * a * a)).sqrt();
     let sat_at = move |t: f64| {
         let u = phase + n * t;
-        let (cu, su) = (u.cos(), u.sin());
-        let (cr, sr) = (raan.cos(), raan.sin());
-        let (ci, si) = (inc.cos(), inc.sin());
+        // `Scalar`'s f64 methods are `libm`'s, the same bits on every platform; `u.cos()` is the
+        // platform's C library (Ф34.O).
+        let (cu, su) = (Scalar::cos(u), Scalar::sin(u));
+        let (cr, sr) = (Scalar::cos(raan), Scalar::sin(raan));
+        let (ci, si) = (Scalar::cos(inc), Scalar::sin(inc));
         let eci = Vec3::new(
             a * (cu * cr - su * sr * ci),
             a * (cu * sr + su * cr * ci),
@@ -586,9 +592,11 @@ fn access_windows(
     let n = (MU_EARTH / (a * a * a)).sqrt();
     let sat_at = move |t: f64| {
         let u = phase + n * t;
-        let (cu, su) = (u.cos(), u.sin());
-        let (cr, sr) = (raan.cos(), raan.sin());
-        let (ci, si) = (inc.cos(), inc.sin());
+        // `Scalar`'s f64 methods are `libm`'s, the same bits on every platform; `u.cos()` is the
+        // platform's C library (Ф34.O).
+        let (cu, su) = (Scalar::cos(u), Scalar::sin(u));
+        let (cr, sr) = (Scalar::cos(raan), Scalar::sin(raan));
+        let (ci, si) = (Scalar::cos(inc), Scalar::sin(inc));
         let eci = Vec3::new(
             a * (cu * cr - su * sr * ci),
             a * (cu * sr + su * cr * ci),
@@ -5187,7 +5195,7 @@ impl DecayAtmosphere for DecayExponential {
             .sqrt();
         self.scale
             * self.reference_density
-            * ((self.reference_radius - radius) / self.scale_height).exp()
+            * Scalar::exp((self.reference_radius - radius) / self.scale_height)
     }
 
     fn velocity(&self, position: [f64; 3]) -> [f64; 3] {

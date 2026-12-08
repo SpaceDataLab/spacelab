@@ -21,7 +21,7 @@ const ECC: f64 = 0.1;
 fn state0() -> ([f64; 3], [f64; 3], f64) {
     let r_p = SEMI_MAJOR * (1.0 - ECC);
     let v_p = (MU * (1.0 + ECC) / (SEMI_MAJOR * (1.0 - ECC))).sqrt();
-    let period = std::f64::consts::TAU * (SEMI_MAJOR.powi(3) / MU).sqrt();
+    let period = std::f64::consts::TAU * (SEMI_MAJOR * SEMI_MAJOR * SEMI_MAJOR / MU).sqrt();
     ([r_p, 0.0, 0.0], [0.0, v_p, 0.0], period)
 }
 
@@ -281,9 +281,9 @@ fn ias15_costs_what_its_warm_start_earns() {
     let expected = [
         // (a, e, force evaluations, accepted steps, rejected steps)
         (8_000e3, 0.0, 1662, 73, 0),
-        (8_000e3, 0.1, 2718, 121, 0),
-        (10_000e3, 0.7, 6132, 321, 1),
-        (10_000e3, 0.9, 8537, 472, 1),
+        (8_000e3, 0.1, 2711, 121, 0),
+        (10_000e3, 0.7, 6160, 321, 1),
+        (10_000e3, 0.9, 8544, 472, 1),
     ];
     let mut previous_calls = 0;
     for (a, e, calls_ref, steps_ref, rejected_ref) in expected {
@@ -535,7 +535,7 @@ fn ias15_measures_its_span_from_whatever_epoch_it_is_given() {
             calls.get()
         );
         assert!(err < 1e-3, "epoch {t0:e}: {err:.3e} m from the exact orbit");
-        assert_eq!(calls.get(), 1391, "epoch {t0:e}: force evaluations");
+        assert_eq!(calls.get(), 1384, "epoch {t0:e}: force evaluations");
 
         // `integrate_ias15_dense` carries its own copy of the same span arithmetic, so the plain
         // driver's fixture leaves the duplicate untested.
@@ -560,7 +560,7 @@ fn ias15_measures_its_span_from_whatever_epoch_it_is_given() {
         );
         assert_eq!(
             calls.get(),
-            1391,
+            1384,
             "epoch {t0:e}: force evaluations, dense driver"
         );
 
@@ -753,8 +753,9 @@ fn ias15_costs_the_same_whatever_length_unit_the_orbit_is_given_in() {
     println!("IAS15 units: {calls_metre} evaluations in metres, {calls_km} in kilometres");
     // A band and not equality, because 1e-3 is not a power of two: the two runs are the same
     // decisions taken on differently rounded numbers, and a step boundary can fall either side.
-    // Measured 2711 against 2718 as written -- 0.26% -- and 2711 against 1871, 31% apart, with the
-    // sweep's `db6/a7` mutated to `db6*a7`. The band has two orders of margin either way.
+    // Measured 2711 against 2711 as written (2711 against 2718, 0.26%, on glibc's `pow` before
+    // Ф34.O) and 2711 against 1871, 31% apart, with the sweep's `db6/a7` mutated to `db6*a7`. The
+    // band has two orders of margin either way.
     let spread = i64::from(calls_km) - i64::from(calls_metre);
     assert!(
         spread.abs() * 100 <= i64::from(calls_metre),
@@ -806,7 +807,7 @@ fn ias15_pays_a_measured_price_for_a_step_far_larger_than_the_dynamics() {
         "IAS15 oversized step: {calls} evaluations, x(1) = {:.3e}",
         r[0]
     );
-    assert_eq!(calls, 1_233_516, "{calls} evaluations");
+    assert_eq!(calls, 1_232_825, "{calls} evaluations");
     // Not an accuracy assertion but its opposite: |x| must be nowhere near the true |x| <= 1, so the
     // count above is not being read off a run that accidentally worked.
     assert!(r[0].abs() > 1e100, "x(1) = {:.3e} is not the runaway", r[0]);
@@ -825,14 +826,14 @@ fn ias15_pays_a_measured_price_for_a_step_far_larger_than_the_dynamics() {
 /// it is what a caller who does not know the dynamics passes.
 #[test]
 fn ias15_adapts_a_first_step_that_spans_the_whole_orbit() {
-    for (e, calls_ref) in [(0.0, 947u32), (0.5, 2621), (0.95, 5065)] {
-        let period = std::f64::consts::TAU * (SEMI_MAJOR.powi(3) / MU).sqrt();
+    for (e, calls_ref) in [(0.0, 947u32), (0.5, 2586), (0.95, 5002)] {
+        let period = std::f64::consts::TAU * (SEMI_MAJOR * SEMI_MAJOR * SEMI_MAJOR / MU).sqrt();
         let rp = SEMI_MAJOR * (1.0 - e);
         let vp = (MU * (1.0 + e) / rp).sqrt();
         let calls = std::cell::Cell::new(0u32);
         let counted = |s: &[f64; 2]| {
             calls.set(calls.get() + 1);
-            let r3 = (s[0] * s[0] + s[1] * s[1]).powf(1.5);
+            let r3 = libm::pow(s[0] * s[0] + s[1] * s[1], 1.5);
             [-MU * s[0] / r3, -MU * s[1] / r3]
         };
         let (r, v) = integrate_ias15::<2, _>(
@@ -898,5 +899,5 @@ fn ias15_costs_what_a_weak_central_force_earns() {
     let rel = ((energy(&r, &v) - e0) / e0).abs();
     println!("IAS15 Eros orbit: {calls} evaluations, relative energy error {rel:.3e}");
     assert!(rel < 1e-13, "energy error {rel:.3e}");
-    assert_eq!(calls, 8803, "{calls} evaluations");
+    assert_eq!(calls, 8796, "{calls} evaluations");
 }

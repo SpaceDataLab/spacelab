@@ -4351,9 +4351,11 @@ fn circular_ground_track(a: f64, inc: f64, raan: f64, phase: f64) -> impl Fn(f64
     let n = (MU_EARTH / (a * a * a)).sqrt();
     move |t: f64| {
         let u = phase + n * t;
-        let (cu, su) = (u.cos(), u.sin());
-        let (cr, sr) = (raan.cos(), raan.sin());
-        let (ci, si) = (inc.cos(), inc.sin());
+        // `Scalar`'s f64 methods are `libm`'s, the same bits on every platform; `u.cos()` is the
+        // platform's C library (Ф34.O).
+        let (cu, su) = (Scalar::cos(u), Scalar::sin(u));
+        let (cr, sr) = (Scalar::cos(raan), Scalar::sin(raan));
+        let (ci, si) = (Scalar::cos(inc), Scalar::sin(inc));
         let eci = Vec3::new(
             a * (cu * cr - su * sr * ci),
             a * (cu * sr + su * cr * ci),
@@ -4445,7 +4447,11 @@ pub unsafe extern "C" fn sl_grid_cells(
         let mut cells = Vec::with_capacity(lat_count * lon_count);
         for &phi in lats {
             for &lam in lons {
-                let up = Vec3::new(phi.cos() * lam.cos(), phi.cos() * lam.sin(), phi.sin());
+                let up = Vec3::new(
+                    Scalar::cos(phi) * Scalar::cos(lam),
+                    Scalar::cos(phi) * Scalar::sin(lam),
+                    Scalar::sin(phi),
+                );
                 cells.push(from_state(up.scale(RE_EARTH), up));
             }
         }
@@ -12172,7 +12178,7 @@ impl DecayAtmosphere for CapiDecayAtmosphere {
             .sqrt();
         self.scale
             * self.reference_density
-            * ((self.reference_radius - radius) / self.scale_height).exp()
+            * Scalar::exp((self.reference_radius - radius) / self.scale_height)
     }
 
     fn velocity(&self, position: [f64; 3]) -> [f64; 3] {

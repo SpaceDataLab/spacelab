@@ -97,6 +97,7 @@
 )]
 
 use crate::driver::{DEFAULT_MAX_STEPS, IntegrationError, step_count};
+use crate::float::powi;
 use crate::ias15::integrate_ias15;
 use crate::whfast::kepler_drift;
 
@@ -110,7 +111,7 @@ pub fn changeover(d: f64, r_lo: f64, r_hi: f64) -> f64 {
         0.0
     } else {
         let y = (d - r_lo) / (r_hi - r_lo);
-        6.0 * y.powi(5) - 15.0 * y.powi(4) + 10.0 * y.powi(3)
+        6.0 * powi(y, 5) - 15.0 * powi(y, 4) + 10.0 * powi(y, 3)
     }
 }
 
@@ -163,7 +164,7 @@ where
     // The near half: the central term plus the remaining fraction `1 − K`, which is what IAS15
     // integrates. At `K = 1` this is exactly the Kepler problem.
     let near_force = |rr: &[f64; 3]| {
-        let inv_r3 = (rr[0] * rr[0] + rr[1] * rr[1] + rr[2] * rr[2]).powf(-1.5);
+        let inv_r3 = libm::pow(rr[0] * rr[0] + rr[1] * rr[1] + rr[2] * rr[2], -1.5);
         let k = changeover(encounter(rr), r_lo, r_hi);
         let p = pert(rr);
         [

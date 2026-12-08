@@ -1958,7 +1958,7 @@ exclude_re = [
     # `the_splittings_refuse_the_arguments_they_document`; `mu >= 0.0` in particular is the one that
     # needed a state inside the changeover band to see, since IAS15 integrates a massless centre
     # without complaint.
-    "mercurius\\.rs:145:24: replace > with >= in integrate_mercurius",
+    "mercurius\\.rs:146:24: replace > with >= in integrate_mercurius",
 
     # The step epoch, `let from = t + f64::from(k) * half` and the accumulator `t += step`.
     #
@@ -1979,11 +1979,11 @@ exclude_re = [
     # `mercurius_resolves_a_close_encounter_a_fixed_step_whfast_misses` pins the answer to 20 m
     # against a DOP853 reference at 1e-13 while `mercurius_does_not_wreck_a_weakly_perturbed_orbit`
     # pins |dE/E| to 1e-5 over 20 revolutions.
-    "mercurius\\.rs:211:26: replace \\+ with - in integrate_mercurius",
-    "mercurius\\.rs:211:26: replace \\+ with \\* in integrate_mercurius",
-    "mercurius\\.rs:187:41: replace \\* with \\+ in integrate_mercurius",
-    "mercurius\\.rs:187:41: replace \\* with / in integrate_mercurius",
-    "mercurius\\.rs:226:11: replace \\+= with -= in integrate_mercurius",
+    "mercurius\\.rs:212:26: replace \\+ with - in integrate_mercurius",
+    "mercurius\\.rs:212:26: replace \\+ with \\* in integrate_mercurius",
+    "mercurius\\.rs:188:41: replace \\* with \\+ in integrate_mercurius",
+    "mercurius\\.rs:188:41: replace \\* with / in integrate_mercurius",
+    "mercurius\\.rs:227:11: replace \\+= with -= in integrate_mercurius",
 
     # --- crates/spacelab-propagation/src/mri.rs ---
 
@@ -2547,13 +2547,13 @@ exclude_re = [
 
     # `if err < CONVERGENCE`, the predictor--corrector break, tied to `<=`. `err` is `db6_max /
     # a7_max`, a quotient of two computed doubles, and it would have to equal `1e-16` bit for bit.
-    "ias15\\.rs:290:16: replace < with <= in ias15_pc",
+    "ias15\\.rs:291:16: replace < with <= in ias15_pc",
 
     # `if dt_new / dt < SAFETY`, the rejection test, tied at a ratio of exactly 0.25. `dt_new` is
     # `dt · (EPSILON / integrator_error)^(1/7)`, so the tie needs a seventh root to land on 0.25 bit
     # for bit. The second clause this test used to carry, `&& dt < t1 - t`, is gone: it was not the
     # redundancy the earlier note here claimed but a live accuracy hole, and #224 removed it.
-    "ias15\\.rs:391:24: replace < with <= in integrate_ias15",
+    "ias15\\.rs:392:24: replace < with <= in integrate_ias15",
 
     # --- The growth cap, `if dt_next / dt > 1.0 / SAFETY { dt_next = dt / SAFETY }`, and the value
     # --- it assigns. NOT proved — bounded search. The cap is reachable only where
@@ -2568,10 +2568,10 @@ exclude_re = [
     # --- that small drives `b₆` to exactly zero and the run spends the climb in the equality case.
     # --- Reaching the window needs an error positive but under 6.1e-14, and no fixture built here
     # --- has landed in it.
-    "ias15\\.rs:355:25: replace > with >= in integrate_ias15",
-    "ias15\\.rs:355:25: replace > with == in integrate_ias15",
-    "ias15\\.rs:439:26: replace / with % in integrate_ias15",
-    "ias15\\.rs:439:26: replace / with \\* in integrate_ias15",
+    "ias15\\.rs:356:25: replace > with >= in integrate_ias15",
+    "ias15\\.rs:356:25: replace > with == in integrate_ias15",
+    "ias15\\.rs:440:26: replace / with % in integrate_ias15",
+    "ias15\\.rs:440:26: replace / with \\* in integrate_ias15",
 
     # `integrate_ias15_dense` carries its own copy of the rejection test and of the growth cap —
     # `584:24` against `370:24`, `636:25`/`637:26` against `417:25`/`418:26` — character for
@@ -2583,10 +2583,10 @@ exclude_re = [
     # `ias15_drifts_in_a_straight_line_when_no_force_acts`, where the force-free arm returns exactly
     # `dt / SAFETY` and the cap fires on the equality it would have assigned anyway, and
     # `ias15_throws_away_a_first_step_far_too_large_for_the_perigee`, which exercises the other side.
-    "ias15\\.rs:605:24: replace < with <= in integrate_ias15_dense",
-    "ias15\\.rs:657:25: replace > with >= in integrate_ias15_dense",
-    "ias15\\.rs:658:26: replace / with % in integrate_ias15_dense",
-    "ias15\\.rs:658:26: replace / with \\* in integrate_ias15_dense",
+    "ias15\\.rs:607:24: replace < with <= in integrate_ias15_dense",
+    "ias15\\.rs:659:25: replace > with >= in integrate_ias15_dense",
+    "ias15\\.rs:660:26: replace / with % in integrate_ias15_dense",
+    "ias15\\.rs:660:26: replace / with \\* in integrate_ias15_dense",
 
     # --- `signal/insar.rs`, `draw_cut`. The Bresenham step directions
     # --- `let (sr, sc) = (if r < tr { 1 } else { -1 }, if c < tc { 1 } else { -1 })`, each tied to
@@ -4149,20 +4149,20 @@ exclude_re = [
     # `propagate_ias15_dense` appears once, not twice: IAS15 predicts its b-polynomial from the first
     # step, so `%` there does move the answer far enough for
     # `interpreter_tests::the_dense_ephemerides_interpolate_the_orbit_they_integrated` to catch it.
-    "lib\\.rs:1094:19: replace / with \\* in propagate_ias15_dense",
-    "lib\\.rs:1122:18: replace / with % in propagate_dense",
-    "lib\\.rs:1122:18: replace / with \\* in propagate_dense",
-    "lib\\.rs:1215:18: replace / with % in propagate_geopotential_dense",
-    "lib\\.rs:1215:18: replace / with \\* in propagate_geopotential_dense",
-    "lib\\.rs:1417:18: replace / with % in propagate_geopotential_itrf_dense",
-    "lib\\.rs:1417:18: replace / with \\* in propagate_geopotential_itrf_dense",
-    "lib\\.rs:1481:18: replace / with % in propagate_j2_itrf_dense",
-    "lib\\.rs:1481:18: replace / with \\* in propagate_j2_itrf_dense",
-    "lib\\.rs:1790:18: replace / with % in propagate_relativistic_dense",
-    "lib\\.rs:2473:18: replace / with % in propagate_drag_dense",
-    "lib\\.rs:2473:18: replace / with \\* in propagate_drag_dense",
-    "lib\\.rs:2551:18: replace / with % in propagate_luni_solar_dense",
-    "lib\\.rs:2551:18: replace / with \\* in propagate_luni_solar_dense",
+    "lib\\.rs:1102:19: replace / with \\* in propagate_ias15_dense",
+    "lib\\.rs:1130:18: replace / with % in propagate_dense",
+    "lib\\.rs:1130:18: replace / with \\* in propagate_dense",
+    "lib\\.rs:1223:18: replace / with % in propagate_geopotential_dense",
+    "lib\\.rs:1223:18: replace / with \\* in propagate_geopotential_dense",
+    "lib\\.rs:1425:18: replace / with % in propagate_geopotential_itrf_dense",
+    "lib\\.rs:1425:18: replace / with \\* in propagate_geopotential_itrf_dense",
+    "lib\\.rs:1489:18: replace / with % in propagate_j2_itrf_dense",
+    "lib\\.rs:1489:18: replace / with \\* in propagate_j2_itrf_dense",
+    "lib\\.rs:1798:18: replace / with % in propagate_relativistic_dense",
+    "lib\\.rs:2481:18: replace / with % in propagate_drag_dense",
+    "lib\\.rs:2481:18: replace / with \\* in propagate_drag_dense",
+    "lib\\.rs:2559:18: replace / with % in propagate_luni_solar_dense",
+    "lib\\.rs:2559:18: replace / with \\* in propagate_luni_solar_dense",
 
     # --- `spacelab-capi`. Both patterns carry the crate path, unlike the `lib\.rs:` forms above:
     # --- two crates now have a mutated `lib.rs`, and a bare line:col would match either.

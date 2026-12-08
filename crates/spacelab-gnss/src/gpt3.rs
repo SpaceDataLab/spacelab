@@ -163,10 +163,10 @@ impl Harmonics {
         // so coef = (day_of_year / 365.25) · 2π.
         let coef = (day_of_year / 365.25) * 2.0 * PI;
         Self {
-            cos1: coef.cos(),
-            sin1: coef.sin(),
-            cos2: (2.0 * coef).cos(),
-            sin2: (2.0 * coef).sin(),
+            cos1: libm::cos(coef),
+            sin1: libm::sin(coef),
+            cos2: libm::cos(2.0 * coef),
+            sin2: libm::sin(2.0 * coef),
         }
     }
 }
@@ -248,11 +248,11 @@ impl GridEntry {
         let temperature = t0 + dtdh * corrected_height;
 
         let p0 = self.pressure.evaluate(h) * 0.01;
-        let pressure = p0 * factor.exp();
+        let pressure = p0 * libm::exp(factor);
 
         let e0 = qv * p0 / (0.622 + 0.378 * qv);
         let lambda = self.lambda.evaluate(h);
-        let water_vapor = e0 * (factor * (1.0 + lambda)).exp();
+        let water_vapor = e0 * libm::exp(factor * (1.0 + lambda));
 
         CornerEval {
             ah: self.ah.evaluate(h),

@@ -477,8 +477,12 @@ pub fn integrate<const N: usize, M: Method<N>>(
             step.error_norm
         };
 
-        let fac11 = if err > 0.0 { err.powf(expo1) } else { FACC2 };
-        let fac = (fac11 / facold.powf(beta) / SAFE).clamp(FACC2, FACC1);
+        let fac11 = if err > 0.0 {
+            libm::pow(err, expo1)
+        } else {
+            FACC2
+        };
+        let fac = (fac11 / libm::pow(facold, beta) / SAFE).clamp(FACC2, FACC1);
         let h_new = h / fac;
 
         if err <= 1.0 {

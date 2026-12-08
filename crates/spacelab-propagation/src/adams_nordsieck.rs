@@ -173,7 +173,7 @@ impl<const N: usize> Nordsieck<N> {
         }
         let mut acc = 0.0;
         for c in 0..N {
-            acc += (e[c] / (1.0 + yp[c].abs())).powi(2);
+            acc += crate::float::powi(e[c] / (1.0 + yp[c].abs()), 2);
         }
         (acc / N as f64).sqrt()
     }

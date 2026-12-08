@@ -3,6 +3,7 @@
 
     python3 tools/check-changelog.py --check [--release vX.Y.Z]
     python3 tools/check-changelog.py --since | --next   # the versions the next release's notes name
+    python3 tools/check-changelog.py --baseline         # the commit the previous release was cut from
 
 The changelog is generated (`tools/gen-changelog.py`), so a `fix:` always lands under `Fixed`. What
 a subject cannot carry is whether the fix moves a number a user may have stored, and nothing made
@@ -114,6 +115,13 @@ def problems(gen, release: str | None) -> tuple[list[str], str]:
 
 def main() -> int:
     gen = load_generator()
+    if "--baseline" in sys.argv:
+        notes = gen.pending()
+        if notes is None:
+            print("no notes for the next release in docs/releases/", file=sys.stderr)
+            return 1
+        print(gen.baseline(notes))
+        return 0
     if "--since" in sys.argv or "--next" in sys.argv:
         notes = gen.pending()
         if notes is None:

@@ -200,12 +200,20 @@ def main() -> int:
         done = run(base, "check-changelog.py", "--check")
         if done.returncode != 0:
             failures.append(f"the clean tree fails:\n{done.stderr}")
+        first = git(base, "rev-parse", "v0.1.0^{commit}").strip()
 
         untagged = Path(tmp) / "untagged"
         git(Path(tmp), "clone", "-q", "--no-tags", str(base), str(untagged))
         done = run(untagged, "check-changelog.py", "--check")
         if done.returncode != 0:
             failures.append(f"the clean tree without tags fails:\n{done.stderr}")
+        for repo in (base, untagged):
+            done = run(repo, "check-changelog.py", "--baseline")
+            if done.stdout.strip() != first:
+                failures.append(
+                    f"--baseline in {repo.name} printed `{done.stdout.strip()}`, not {first}"
+                    f"{done.stderr}"
+                )
 
         bumped = Path(tmp) / "bumped"
         shutil.copytree(base, bumped)

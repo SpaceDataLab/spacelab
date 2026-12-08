@@ -93,6 +93,7 @@ checker-tests:
 #                 CHANGELOG.md shows them (`tools/check-changelog.py`)
 #   projection    CHANGELOG.md is what the generator writes (`tools/gen-changelog.py --check`)
 #   semver        `cargo semver-checks` of each published crate against the last release on crates.io
+#                 (a crate new since then has none, and is listed as not checked)
 #   semver-python the bridge crate on its default features: its two others exclude each other
 #   error-enums   every public error enum is `#[non_exhaustive]` (ADR 0004)
 #   verify        `derivations/verify.sh --strict`; in the public tree, its named skips and no other
@@ -107,10 +108,22 @@ release-check out=(env_var_or_default("CARGO_TARGET_DIR", "target") / "release-c
     root=$PWD
     rm -rf "$out" && mkdir -p "$out"
     py() { uv run --no-project python -I "$@"; }
-    since=$(py tools/check-changelog.py --since) && next=$(py tools/check-changelog.py --next) || exit 1
-    # `publish = false` crates have no baseline on crates.io.
-    excludes=$(cargo metadata --no-deps --format-version 1 --locked | py -c 'import json, sys
-    print(" ".join("--exclude " + p["name"] for p in json.load(sys.stdin)["packages"] if p["publish"] == []))')
+    since=$(py tools/check-changelog.py --since) && next=$(py tools/check-changelog.py --next) \
+        && base=$(py tools/check-changelog.py --baseline) || exit 1
+    # A crate with no release at the baseline has nothing on crates.io to compare against.
+    unreleased=$(cargo metadata --no-deps --format-version 1 --locked | py -c 'import json, subprocess, sys, tomllib
+    from pathlib import Path
+    for p in json.load(sys.stdin)["packages"]:
+        if p["publish"] == []:
+            print(p["name"], "publish = false")
+            continue
+        rel = Path(p["manifest_path"]).relative_to(Path.cwd()).as_posix()
+        then = subprocess.run(["git", "show", f"{sys.argv[1]}:{rel}"], capture_output=True, text=True)
+        if then.returncode:
+            print(p["name"], "new since the baseline")
+        elif tomllib.loads(then.stdout)["package"].get("publish", True) is False:
+            print(p["name"], "publish = false at the baseline")' "$base") || exit 1
+    excludes=$(awk 'NF { printf "--exclude %s ", $1 }' <<<"$unreleased")
     step_version() {
         local have
         have=$(py -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
@@ -120,6 +133,8 @@ release-check out=(env_var_or_default("CARGO_TARGET_DIR", "target") / "release-c
     step_changelog() { py tools/check-changelog.py --check; }
     step_projection() { py tools/gen-changelog.py --check; }
     step_semver() {
+        echo "not checked, no v$since on crates.io:"
+        sed 's/^/  /' <<<"$unreleased"
         # shellcheck disable=SC2086
         timeout 3600 cargo semver-checks --workspace --baseline-version "$since" $excludes \
             --exclude spacelab-python --color never

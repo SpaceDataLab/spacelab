@@ -502,6 +502,8 @@ miri target="x86_64-unknown-linux-gnu":
         "binary_id(spacelab-capi::access) & test(=the_access_entry_point_refuses_a_short_buffer_and_null_pointers)"
         # every SGP4 access scan of the reference, batched and per station
         "binary_id(spacelab-capi::access) & test(=the_c_abi_returns_the_access_reference_to_the_bit)"
+        # every SGP4 access scan of the reference, held to the edge bound off glibc
+        "binary_id(spacelab-capi::access) & test(=the_c_abi_returns_the_access_reference_within_the_edge_bound)"
         # every tabulated access scan of the reference, batched and per station
         "binary_id(spacelab-capi::access) & test(=the_c_abi_returns_the_tabulated_reference_to_the_bit)"
         # every row of the time-scale reference
@@ -510,6 +512,10 @@ miri target="x86_64-unknown-linux-gnu":
         "binary_id(spacelab-capi::zone) & test(=the_c_abi_returns_the_zone_reference)"
         # every zone access scan of the reference
         "binary_id(spacelab-capi::zone) & test(=the_c_abi_returns_the_zone_access_reference_to_the_bit)"
+        # every zone access scan of the reference, held to the edge bound off glibc
+        "binary_id(spacelab-capi::zone) & test(=the_c_abi_returns_the_zone_access_reference_within_the_edge_bound)"
+        # all 666 SGP4-VER states through the C library and the crate (did not finish in 4 hours)
+        "binary_id(spacelab-capi::sgp4_ver) & test(=the_c_library_reproduces_sgp4_ver_everywhere_both_answer)"
     )
     # Isolation off: the C ABI's integration tests read committed fixtures and source files through
     # `std::fs`. Deterministic floats: the precision of `f64::sin` and its kin "can even differ within

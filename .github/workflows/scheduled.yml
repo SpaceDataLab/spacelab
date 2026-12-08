@@ -87,6 +87,9 @@ jobs:
   miri:
     if: github.repository == 'SpaceDataLab/spacelab' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    # The subset runs in 11 to 21 minutes; a test that joins it unexcluded and runs for hours fails
+    # the job here instead of holding a runner for GitHub's 6-hour limit.
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:

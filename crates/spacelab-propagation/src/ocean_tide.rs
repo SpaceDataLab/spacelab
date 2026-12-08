@@ -50,7 +50,7 @@
 //! runtime `max_degree`. The bundled [`crate::ocean_tide_fes2004`] (FES2004, degree 6) is the
 //! reproducible Orekit gate; [`crate::ocean_tide_fes2014`] (FES2014b) is the modern production table,
 //! full to degree/order 100 — the same Doodson-keyed prograde/retrograde shape, evaluated to whatever
-//! `max_degree` the caller sets (0..=`GRID_MAX`) with no recompile. Another model (GOT5.5, …) drops in
+//! `max_degree` the caller sets (0..=`GeoPotential::MAX_DEGREE`) with no recompile. Another model (GOT5.5, …) drops in
 //! by machine-generating a sibling table (same generator shape) and passing it here. Modern models are
 //! the intended production default; FES2004 at degree 6 stays as the Orekit gate.
 //!
@@ -98,11 +98,11 @@
 #![allow(
     clippy::many_single_char_names,
     clippy::similar_names,
-    clippy::doc_markdown,
-    // The ΔC̄/ΔS̄ grid, admittance channels, and flattened coefficients are fixed GRID_MAX-sized
-    // stack arrays by design (no_std, no alloc); the runtime degree bounds the work, not the size.
-    clippy::large_stack_arrays
+    clippy::doc_markdown
 )]
+
+use alloc::vec;
+use alloc::vec::Vec;
 
 use spacelab_autodiff::Scalar;
 
@@ -110,16 +110,6 @@ use crate::GeoPotential;
 use crate::forces::Acceleration;
 use crate::ocean_tide_admittance::InferredWave;
 use crate::ocean_tide_fes2004::OceanTideWave;
-
-/// Highest degree/order the fixed-size grids can hold, sizing every stack array here. Matches the
-/// geopotential's [`GeoPotential::MAX_DEGREE`] so any table can be evaluated to the field's ceiling
-/// without heap allocation; each [`OceanTide`] picks its actual evaluation degree at runtime via
-/// [`OceanTide::max_degree`] (`0..=GRID_MAX`), so the FES2004 gate stays degree 6 while FES2014b can
-/// run to 100+. The grids grow to `(GRID_MAX+1)²`; that is ~0.23 MB for `[[[f64; 2]; …]; …]`, on the
-/// stack, no alloc — the same fixed-array-by-degree trade the [`GeoPotential`] itself makes.
-const GRID_MAX: usize = GeoPotential::MAX_DEGREE;
-/// Number of `(n, m)` cells with `2 ≤ n ≤ GRID_MAX`, `0 ≤ m ≤ n` — the flattened-coefficient bound.
-const N_COEFFS: usize = count_cells(GRID_MAX);
 
 /// Count the `(n, m)` cells with `2 ≤ n ≤ max_degree`, `0 ≤ m ≤ n` (`Σ_{n=2}^{max} (n+1)`). `const`
 /// so it sizes the fixed coefficient array; matches the runtime flatten loop in [`OceanTide`].
@@ -138,7 +128,7 @@ const fn count_cells(max_degree: usize) -> usize {
 /// `mu_earth`/`re_earth` must equal the static [`GeoPotential`]'s `μ`/`Rₑ`. `waves`/`scale` are the
 /// tide table (e.g. [`crate::ocean_tide_fes2004::FES2004_WAVES`] and
 /// [`crate::ocean_tide_fes2004::SCALE`]). `max_degree` is the highest degree/order to evaluate
-/// (`0..=GRID_MAX`): the FES2004 gate uses 6 (Orekit-exact), a modern table like
+/// (`0..=GeoPotential::MAX_DEGREE`): the FES2004 gate uses 6 (Orekit-exact), a modern table like
 /// [`crate::ocean_tide_fes2014::FES2014B_WAVES`] uses up to 100. `rotate` gives the GCRF→ITRF matrix
 /// (row-major) at time `t` (seconds from epoch); `delaunay_gmst` returns `(GMST, [l, l′, F, D, Ω])` in
 /// radians at `t` — the caller owns the UT1/TT time scales, exactly as for
@@ -152,10 +142,10 @@ pub struct OceanTide<R, F> {
     pub waves: &'static [OceanTideWave],
     /// Coefficient scale for `waves` (FES2004: 10⁻¹¹, [`crate::ocean_tide_fes2004::SCALE`]).
     pub scale: f64,
-    /// Highest degree/order to evaluate, `0..=GRID_MAX`. Rows in `waves`/`admittance` with degree
+    /// Highest degree/order to evaluate, `0..=GeoPotential::MAX_DEGREE`. Rows in `waves`/`admittance` with degree
     /// above this are skipped and the field is built only to here — so one table can be run at any
     /// resolution the caller needs (FES2004 gate at 6, FES2014b at 100) without a recompile. Values
-    /// above `GRID_MAX` are a programming error (the fixed grids are sized to `GRID_MAX`).
+    /// above `GeoPotential::MAX_DEGREE` are a programming error (the geopotential builds no field above it).
     pub max_degree: usize,
     /// Admittance-inferred minor waves ([`crate::ocean_tide_admittance`]). `&[]` disables inference
     /// (explicit-wave-only, the Orekit-exact default); `ADMITTANCE_SPLINE` (FES) or `ADMITTANCE_LINEAR`
@@ -198,16 +188,19 @@ fn doodson_theta(doodson: u32, gamma: f64, delaunay: [f64; 5]) -> f64 {
 
 impl<R, F> OceanTide<R, F> {
     /// Ocean-tide ΔC̄nm, ΔS̄nm (Eq. 6.15) summed over all waves, as `grid[n][m] = [ΔC̄nm, ΔS̄nm]` for
-    /// `2 ≤ n ≤ self.max_degree`. The grid is sized to `GRID_MAX` (fixed, no alloc) but only cells up
-    /// to `self.max_degree` are filled — higher-degree rows in `waves` are skipped, so the same table
+    /// `2 ≤ n ≤ self.max_degree`. The grid is `(self.max_degree+1)²` cells on the heap, and only cells
+    /// up to `self.max_degree` are filled — higher-degree rows in `waves` are skipped, so the same table
     /// evaluates at whatever resolution the caller set. Depends only on time through `gmst` and the
     /// Delaunay arguments `[l, l′, F, D, Ω]` (all radians); the satellite position enters only later,
     /// in the gradient. When `self.admittance` is non-empty, each inferred minor wave adds its own
     /// Eq. 6.15 term, its prograde/retrograde coefficients the real-weighted sum of its majors' (below).
     #[must_use]
-    fn delta_cs(&self, gmst: f64, delaunay: [f64; 5]) -> [[[f64; 2]; GRID_MAX + 1]; GRID_MAX + 1] {
+    fn delta_cs(&self, gmst: f64, delaunay: [f64; 5]) -> Vec<Vec<[f64; 2]>> {
         let gamma = gmst + core::f64::consts::PI;
-        let mut grid = [[[0.0_f64; 2]; GRID_MAX + 1]; GRID_MAX + 1];
+        // On the heap, sized by the degree evaluated: at the geopotential's ceiling the grid, the
+        // admittance channels and the flattened coefficients take ~0.9 MB, which overflowed Windows'
+        // 1 MB main-thread stack when they were fixed-size stack arrays.
+        let mut grid = vec![vec![[0.0_f64; 2]; self.max_degree + 1]; self.max_degree + 1];
         for wave in self.waves {
             let theta = doodson_theta(wave.doodson, gamma, delaunay);
             let (sin, cos) = libm::sincos(theta);
@@ -234,16 +227,11 @@ impl<R, F> OceanTide<R, F> {
     /// four coefficient channels `(C⁺,S⁺,C⁻,S⁻)ₙₘ` are assembled as `Σ weight·(reference major)ₙₘ`
     /// (real weights from [`crate::ocean_tide_admittance`]), then folded in under the minor's own
     /// Doodson argument. A reference major absent from `self.waves` contributes nothing.
-    fn add_admittance(
-        &self,
-        gamma: f64,
-        delaunay: [f64; 5],
-        grid: &mut [[[f64; 2]; GRID_MAX + 1]; GRID_MAX + 1],
-    ) {
+    fn add_admittance(&self, gamma: f64, delaunay: [f64; 5], grid: &mut [Vec<[f64; 2]>]) {
         for inferred in self.admittance {
             // Inferred (C⁺, S⁺, C⁻, S⁻) per (n, m), in the table's coefficient units (scale applied
             // below, exactly as for the explicit waves).
-            let mut chan = [[[0.0_f64; 4]; GRID_MAX + 1]; GRID_MAX + 1];
+            let mut chan = vec![vec![[0.0_f64; 4]; self.max_degree + 1]; self.max_degree + 1];
             for &(ref_doodson, weight) in inferred.refs {
                 let Some(major) = self.waves.iter().find(|w| w.doodson == ref_doodson) else {
                     continue;
@@ -294,14 +282,12 @@ impl<R: Fn(f64) -> [[f64; 3]; 3], F: Fn(f64) -> (f64, [f64; 5])> Acceleration fo
         let grid = self.delta_cs(gmst, delaunay);
         // Flatten the used triangle (2 ≤ n ≤ self.max_degree, 0 ≤ m ≤ n) into GeoPotential input;
         // `n`/`m` are the coefficients' degree/order (they go into each tuple), not merely grid
-        // indices. `n_used` counts the cells actually written, so only that prefix is passed on.
-        let mut coeffs = [(0usize, 0usize, 0.0_f64, 0.0_f64); N_COEFFS];
-        let mut n_used = 0;
+        // indices.
+        let mut coeffs = Vec::with_capacity(count_cells(self.max_degree));
         #[allow(clippy::needless_range_loop)]
         for n in 2..=self.max_degree {
             for m in 0..=n {
-                coeffs[n_used] = (n, m, grid[n][m][0], grid[n][m][1]);
-                n_used += 1;
+                coeffs.push((n, m, grid[n][m][0], grid[n][m][1]));
             }
         }
 
@@ -312,7 +298,7 @@ impl<R: Fn(f64) -> [[f64; 3]; 3], F: Fn(f64) -> (f64, [f64; 5])> Acceleration fo
             self.mu_earth,
             self.re_earth,
             self.max_degree,
-            &coeffs[..n_used],
+            &coeffs,
         ) {
             Some(geo) => {
                 let full = geo.acceleration::<S>(S::from_f64(0.0), &rf, &zero);
@@ -349,6 +335,9 @@ mod tests {
     )]
     use super::*;
     use crate::ocean_tide_fes2004::{FES2004_WAVES, SCALE};
+
+    /// The highest degree an [`OceanTide`] evaluates, the geopotential's ceiling.
+    const GRID_MAX: usize = GeoPotential::MAX_DEGREE;
 
     // Orekit `OceanTides` (FES2004, IERS 2010, degree = order = 6, no pole tide, no interpolation) at
     // 2024-01-01T00:00:00 UTC — emitted by `tools/orekit-oracle` into `orekit_ocean_tide.csv`. The
@@ -1192,5 +1181,22 @@ mod tests {
             "FES2014b acceleration non-finite: {a:?}"
         );
         assert!(a.iter().any(|&c| c != 0.0), "FES2014b acceleration is zero");
+    }
+
+    /// The acceleration at the geopotential's ceiling runs on a 1 MiB stack: Windows gives its main
+    /// thread 1 MiB, and the grids and flattened coefficients, when they were fixed-size stack
+    /// arrays, overflowed it, so the module's own doc example failed there.
+    #[test]
+    fn the_acceleration_fits_a_one_mebibyte_stack() {
+        let a = std::thread::Builder::new()
+            .stack_size(1 << 20)
+            .spawn(|| fes2014b_tide(GRID_MAX).acceleration::<f64>(0.0, &SAT_ITRF, &[0.0; 3]))
+            .expect("spawn")
+            .join()
+            .expect("no overflow");
+        assert!(
+            a.iter().all(|c| c.is_finite()) && a.iter().any(|&c| c != 0.0),
+            "{a:?}"
+        );
     }
 }

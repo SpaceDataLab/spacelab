@@ -72,6 +72,7 @@ const GRID_DT: f64 = 600.0;
 
 /// Why a [`CioInterpolator`] was not built, or a query not answered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CioError {
     /// The span, a query time or an Earth-orientation value is NaN or infinite.
     NotFinite,

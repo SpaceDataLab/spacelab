@@ -125,6 +125,7 @@ const NS_PER_SECOND: f64 = 1e9;
 
 /// Why a scan was refused. A refused scan returns no window.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum AccessError {
     /// A station's latitude is outside `[−π/2, π/2]`, or a coordinate is not finite.
     Station,

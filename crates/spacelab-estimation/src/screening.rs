@@ -63,6 +63,7 @@ pub struct CloseApproach {
 /// Why a scan could not be run to the end of its span. Each variant names the argument that was
 /// wrong and its value, so that "nothing found" is never the report for a malformed request.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum ScreeningError {
     /// The sample interval is not a positive, finite number of seconds.
     Step(f64),

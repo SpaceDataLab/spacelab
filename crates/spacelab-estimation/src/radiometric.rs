@@ -74,6 +74,7 @@ use crate::multistatic::{TdoaGeometry, tdoa};
 
 /// Why a radiometric observable could not be formed.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum RadiometricError {
     /// A ramp table with no segments. Every observable here is an integral over the table, and an
     /// empty table makes that integral silently zero rather than undefined.

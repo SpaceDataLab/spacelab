@@ -66,6 +66,7 @@ use crate::sampling::Rng;
 
 /// Why a particle update could not be performed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ParticleError {
     /// Every particle's posterior weight is zero or non-finite: the observation is inconsistent with
     /// the entire sample. Renormalising is impossible, and continuing would either divide by zero or

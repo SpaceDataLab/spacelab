@@ -51,6 +51,7 @@ use crate::satellite::SGP4_XP_EPHEMERIS_TYPE;
 /// CCSDS keyword at fault. It deliberately does not echo the offending text: this parser's input is
 /// a network download, and an error message is a place untrusted bytes end up in a log.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum OmmError {
     /// The CSV had no header row to name its columns.
     MissingHeader,

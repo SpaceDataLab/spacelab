@@ -52,6 +52,7 @@ const STREAMING: u32 = 0xFFFF_FFFF;
 
 /// Why a byte slice could not be read as a NetCDF classic file.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum NetcdfError {
     /// The first four bytes are not `CDF\x01` or `CDF\x02`.
     NotClassic([u8; 4]),

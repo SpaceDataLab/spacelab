@@ -60,6 +60,7 @@ use crate::unscented::cholesky;
 
 /// Why an ensemble update could not be performed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum EnsembleError {
     /// The innovation covariance `P_yy = B Bᵀ/(M−1) + R` admits no Cholesky factor, so the gain is
     /// undefined. With a positive-definite `R` this cannot happen from the sample term, which is

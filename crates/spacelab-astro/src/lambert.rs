@@ -611,6 +611,7 @@ fn izzo_bracket(
 
 /// Why [`lambert_multirev`] returned no transfer.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum LambertError {
     /// The time of flight is not finite and positive.
     InvalidTimeOfFlight,

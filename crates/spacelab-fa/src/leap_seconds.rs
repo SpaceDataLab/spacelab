@@ -91,6 +91,7 @@ const TABLE: [Entry; 28] = [
 
 /// Why a UTC instant could not be converted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum LeapError {
     /// Before 1972, `TAI - UTC` was fractional and drifting. Not modelled.
     BeforeIntegerSecondEra,

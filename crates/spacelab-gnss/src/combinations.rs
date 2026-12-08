@@ -113,6 +113,7 @@ pub fn carrier_frequency(system: char, band: char) -> Option<f64> {
 
 /// A refusal to build a [`FrequencyPair`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CombinationError {
     /// A frequency was not finite and positive.
     NonPositiveFrequency,

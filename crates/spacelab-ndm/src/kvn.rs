@@ -36,6 +36,7 @@ pub const COVARIANCE_ENTRIES: usize = 21;
 
 /// Why a Navigation Data Message could not be read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum NdmError {
     /// The file does not open with the version keyword this message type requires.
     ///

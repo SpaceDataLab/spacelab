@@ -70,6 +70,7 @@ use crate::modifier::Observable;
 
 /// Why a multi-terminal geometry could not be built.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum MultistaticError {
     /// A leg was declared to arrive no later than it was emitted. Reported at construction, so an
     /// assembled geometry is one light can traverse in the order the epochs claim.

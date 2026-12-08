@@ -178,6 +178,7 @@ pub struct TargeterReport {
 
 /// Why a run could not be completed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TargeterError {
     /// The sequence returned `None`.
     SequenceFailed {

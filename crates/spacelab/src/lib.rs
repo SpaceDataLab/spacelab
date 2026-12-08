@@ -73,6 +73,7 @@ const TT_MINUS_TAI_NS: i128 = 32_184_000_000;
 
 /// Why the Earth's orientation at an instant could not be established.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum EarthOrientationError {
     /// The leap-second table could not answer for this date.
     Leap(LeapError),

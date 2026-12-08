@@ -112,6 +112,7 @@ const PI_TAIL: f64 = 1.224_646_799_147_353_2e-16;
 /// Why a launch quantity was not computed: input outside the model's domain is refused, never
 /// answered.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum LaunchError {
     /// The latitude is not finite, or its magnitude exceeds `π/2`.
     BadLatitude,

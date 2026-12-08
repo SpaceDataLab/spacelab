@@ -127,6 +127,7 @@ pub struct RtsSmoother<const N: usize> {
 
 /// Why a backward step could not be taken.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum RtsError {
     /// The predicted covariance `P⁻ₖ₊₁` is singular, so the smoother gain `P⁺ Φᵀ (P⁻)⁻¹` does not
     /// exist: the prediction is deterministic along this direction, and no amount of future data

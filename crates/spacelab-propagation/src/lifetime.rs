@@ -245,6 +245,7 @@ pub enum Lifetime {
 /// Why a lifetime could not be predicted. Every variant names the argument that was wrong and its
 /// value, so that a plausible-looking answer is never the report for a malformed request.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum LifetimeError {
     /// The horizon is not a positive, finite number of seconds.
     Horizon(f64),

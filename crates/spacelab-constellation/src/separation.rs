@@ -69,6 +69,7 @@ pub const Q_ALLOWANCE: f64 = 32.0 * f64::EPSILON;
 
 /// Why a minimum separation was not computed: input outside the model is refused, never answered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SeparationError {
     /// Fewer than two satellites: a dimension is zero, or the shell is one satellite.
     NoPair,

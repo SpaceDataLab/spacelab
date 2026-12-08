@@ -25,6 +25,7 @@ const WGS72_EQUATORIAL_RADIUS_M: f64 = 6_378_135.0;
 
 /// Why a satellite could not be built, or a state could not be produced.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PropagationError {
     /// The two-line element set could not be read.
     MalformedElements,

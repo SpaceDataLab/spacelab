@@ -209,6 +209,7 @@ impl<const N: usize> Srif<N> {
 
 /// Why a solve failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SrifError {
     /// The information matrix is singular: a state direction is unobserved. The offending diagonal
     /// index is reported rather than a fabricated estimate returned.

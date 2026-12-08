@@ -74,6 +74,7 @@ use crate::unscented::UnscentedParams;
 /// Why a model bank could not be built or stepped. Each variant names the model or row responsible,
 /// because with `M` hypotheses running "the filter failed" is not a diagnosis.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ImmError {
     /// A row of the transition matrix is not a probability distribution: it has a negative or
     /// non-finite entry, or it does not sum to one. Row `i` is `P(· | model i)`, so it must.

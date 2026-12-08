@@ -40,6 +40,7 @@ pub use sphere::{VoronoiCell, spherical_delaunay, spherical_voronoi};
 /// have no tolerance to tune and no iteration to fail to converge, so the only way they do not produce
 /// an answer is that the input does not have one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum GeometryError {
     /// Fewer points than the construction needs: three for a 2-D triangulation or hull, four for a
     /// 3-D hull. The field is how many distinct points were supplied.

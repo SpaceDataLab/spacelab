@@ -795,6 +795,7 @@ pub struct Rinex4Nav {
 /// [`Rinex4Nav::rejected`] and the walk continues, because a navigation file is a concatenation of
 /// independent messages and one corrupt satellite is not a reason to discard the other ninety.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Rinex4Error {
     /// No `RINEX VERSION / TYPE` record, or its file-type column is not `N`.
     NotNavigationData,

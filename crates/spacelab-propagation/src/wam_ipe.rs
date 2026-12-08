@@ -42,6 +42,7 @@ use crate::netcdf_classic::{Dataset, NetcdfError};
 
 /// Why a file could not be read as a WAM-IPE fixed-height density field.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum WamIpeError {
     /// The bytes are not a readable NetCDF classic file.
     Netcdf(NetcdfError),

@@ -196,6 +196,7 @@ struct Circular {
 
 /// Why an Eckstein–Hechler model could not be built — the three regimes where the theory is invalid.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum EcksteinHechlerError {
     /// Orbit is (almost) equatorial (`sin²i < 10⁻¹⁰`); the model is singular there.
     AlmostEquatorial {

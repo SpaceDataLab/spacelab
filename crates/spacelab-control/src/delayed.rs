@@ -151,6 +151,7 @@ impl<const N: usize> InitialValue<N, ConstantHistory<N>> {
 
 /// Why a delayed integration could not run.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum DelayError {
     /// The delay list was empty, or a delay was not finite and strictly positive.
     Delays,

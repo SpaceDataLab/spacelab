@@ -103,6 +103,7 @@ pub struct Sighting {
 
 /// Why an initial orbit could not be determined.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum IodError {
     /// A line of sight is not a unit vector, or an input is not finite. The offending sighting is
     /// named rather than repaired.

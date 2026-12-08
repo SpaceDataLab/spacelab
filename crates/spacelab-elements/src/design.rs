@@ -238,6 +238,7 @@ pub struct MeanOrbitDesign {
 
 /// Why [`design_mean_orbit`] found no orbit.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum DesignError {
     /// A number is not finite, `μ`, `Rₑ`, `ω⊕`, `J₂` or a semi-major axis is not positive, an
     /// inclination is outside `(0, π)`, or an eccentricity is negative.

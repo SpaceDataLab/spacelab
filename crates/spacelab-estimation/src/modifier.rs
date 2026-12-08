@@ -65,6 +65,7 @@ use crate::radiometric::{CoronaSeries, PlasmaSignature, RadiometricError, solar_
 
 /// Why a modifier could not be built.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ModifierError {
     /// An estimated parameter was addressed past the end of the parameter vector. Reported at
     /// construction, so an assembled chain can only read a parameter that exists.

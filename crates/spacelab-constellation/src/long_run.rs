@@ -166,6 +166,7 @@ impl LongRun {
 
 /// Why the statistics were not computed: input outside the domain is refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum LongRunError {
     /// The inclination is not finite or not in `[0, π]`.
     BadInclination,

@@ -77,6 +77,7 @@ pub struct Terms {
 
 /// Why an input cannot be evaluated.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum Error {
     /// An input field is NaN or infinite.
     NonFiniteInput,

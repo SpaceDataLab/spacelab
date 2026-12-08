@@ -4706,7 +4706,9 @@ fn access_status(e: &spacelab::access::AccessError) -> i32 {
         | AccessError::Tolerance
         | AccessError::Samples => SL_ERR_INVALID_ARGUMENT,
         AccessError::EarthOrientation { .. } | AccessError::BelowSurface { .. } => SL_ERR_DOMAIN,
-        AccessError::Propagation { .. } => SL_ERR_COMPUTE,
+        // SGP4's own failure, `AccessError::Propagation`, and, since `AccessError` is
+        // `#[non_exhaustive]` (ADR 0004), a variant this match has not mapped yet.
+        _ => SL_ERR_COMPUTE,
     }
 }
 
@@ -5837,6 +5839,8 @@ pub unsafe extern "C" fn sl_klobuchar_iono_delay(
                 SL_ERR_INVALID_ARGUMENT,
                 format!("sl_klobuchar_iono_delay: {e}"),
             ),
+            // `KlobucharError` is `#[non_exhaustive]` (ADR 0004).
+            Err(e) => fail(SL_ERR_COMPUTE, format!("sl_klobuchar_iono_delay: {e}")),
         }
     })
 }
@@ -7817,6 +7821,8 @@ fn cio_over(who: &str, eop: SlEop, span: f64) -> Result<CioInterpolator, i32> {
             CioError::OutsideEpochRange | CioError::OutsideCipSeries | CioError::GridTooLarge => {
                 SL_ERR_DOMAIN
             }
+            // `CioError` is `#[non_exhaustive]` (ADR 0004).
+            _ => SL_ERR_COMPUTE,
         };
         fail(status, format!("{who}: an arc of t1_seconds = {span}: {e}"))
     })

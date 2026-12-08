@@ -87,6 +87,7 @@ pub trait Method<const N: usize> {
 
 /// Why an integration could not complete.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum IntegrationError {
     /// The step size fell below `min_step` while still failing the tolerance — the problem is too
     /// stiff or too discontinuous for this non-stiff method. Reported, never silently accepted:

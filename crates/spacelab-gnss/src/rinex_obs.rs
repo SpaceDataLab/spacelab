@@ -226,6 +226,7 @@ pub struct RinexObs {
 /// Every variant carries positions and counts only. Echoing the offending text would copy
 /// attacker-controlled bytes into whatever consumes the error.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum RinexObsError {
     /// No `RINEX VERSION / TYPE` record, or its file-type column is not `O`.
     NotObservationData,

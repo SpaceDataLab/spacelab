@@ -52,6 +52,7 @@ pub struct Event {
 
 /// Why [`find_events_rate_bounded`] refused its arguments.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ScanError {
     /// `max_rate` was not a positive, finite number.
     BadRate,

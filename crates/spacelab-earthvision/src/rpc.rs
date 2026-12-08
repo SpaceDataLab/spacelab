@@ -168,6 +168,7 @@ pub struct RationalPolynomialCamera {
 /// sole thing distinguishing an answer from a non-answer was a count equal to the private iteration
 /// cap, and the singular case did not even set that.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum InverseError {
     /// Newton spent its whole iteration budget with the correction still above tolerance — the pixel
     /// has no ground point at this height, or one too far outside the RPC's normalisation box to be

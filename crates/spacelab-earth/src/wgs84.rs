@@ -47,6 +47,7 @@ pub struct Geodetic {
 
 /// Why a Cartesian position has no geodetic coordinates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum GeodeticError {
     /// The point lies inside a small region around the Earth's centre where
     /// Vermeille's solution loses its footing.

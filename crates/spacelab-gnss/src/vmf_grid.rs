@@ -63,6 +63,7 @@ impl VmfCoefficients {
 
 /// A failure while parsing a VMF grid file.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum VmfGridError {
     /// No `! Data_types:` line naming VMF1 or VMF3.
     MissingDataType,

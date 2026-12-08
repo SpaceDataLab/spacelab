@@ -62,6 +62,7 @@ fn leap_kind(e: LeapError) -> &'static str {
         LeapError::SpuriousLeapSecond => "spurious-leap-second",
         LeapError::OutsideCalendar => "outside-calendar",
         LeapError::OutsideTdbSeries => "outside-tdb-series",
+        other => panic!("a refusal this test does not name: {other:?}"),
     }
 }
 
@@ -352,6 +353,7 @@ fn reference() -> String {
                     let kind = match e {
                         EarthOrientationError::Leap(e) => leap_kind(e),
                         EarthOrientationError::Eop(e) => eop_kind(&e),
+                        other => panic!("a refusal this test does not name: {other:?}"),
                     };
                     writeln!(out, "ut1\t{name}\t{}\trefused\t{kind}", label_text(l)).unwrap();
                 }

@@ -563,6 +563,7 @@ fn kind(e: &ZoneError) -> &'static str {
         ZoneError::Edge { .. } => "edge",
         ZoneError::SelfIntersecting { .. } => "intersecting",
         ZoneError::Point => "point",
+        other => panic!("a refusal this test does not name: {other:?}"),
     }
 }
 

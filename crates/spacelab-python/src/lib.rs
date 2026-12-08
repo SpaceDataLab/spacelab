@@ -6139,24 +6139,27 @@ pyo3::create_exception!(
      left the model's domain."
 );
 
-/// The exception an access refusal is raised as: an argument the API refuses is a `ValueError`,
-/// an instant the frame chain cannot answer for the time error that says why, SGP4's own failure
-/// `PropagationError`, and an instant a zone's satellite is not above the ellipsoid
-/// `BelowSurfaceError`.
+/// The exception an access refusal is raised as: an argument the API refuses (`Station`, `Mask`,
+/// `Interval`, `Tolerance`, `Samples`) is a `ValueError`, an instant the frame chain cannot answer
+/// for the time error that says why, SGP4's own failure `PropagationError`, and an instant a zone's
+/// satellite is not above the ellipsoid `BelowSurfaceError`. The enums are `#[non_exhaustive]`
+/// (ADR 0004): a variant not mapped yet is a `ValueError`, the base of every class here.
 fn access_err(e: &spacelab::access::AccessError, message: String) -> PyErr {
     use spacelab::access::AccessError;
     match e {
-        AccessError::Station
-        | AccessError::Mask
-        | AccessError::Interval
-        | AccessError::Tolerance
-        | AccessError::Samples => PyValueError::new_err(message),
-        AccessError::EarthOrientation { error, .. } => match error {
-            spacelab::EarthOrientationError::Leap(_) => LeapSecondError::new_err(message),
-            spacelab::EarthOrientationError::Eop(e) => eop_err(e, message),
-        },
+        AccessError::EarthOrientation { error, .. } => orientation_err(error, message),
         AccessError::Propagation { .. } => PropagationError::new_err(message),
         AccessError::BelowSurface { .. } => BelowSurfaceError::new_err(message),
+        _ => PyValueError::new_err(message),
+    }
+}
+
+/// The exception a time-chain refusal is raised as; an unmapped variant is a `ValueError`.
+fn orientation_err(e: &spacelab::EarthOrientationError, message: String) -> PyErr {
+    match e {
+        spacelab::EarthOrientationError::Leap(_) => LeapSecondError::new_err(message),
+        spacelab::EarthOrientationError::Eop(e) => eop_err(e, message),
+        _ => PyValueError::new_err(message),
     }
 }
 
@@ -6541,6 +6544,8 @@ fn eop_err(e: &spacelab_eop::EopError, message: String) -> PyErr {
         | EopError::Header { .. }
         | EopError::NotMonotonic { .. } => EopParseError::new_err(message),
         EopError::Gap { .. } | EopError::OutOfRange { .. } => EopRangeError::new_err(message),
+        // `EopError` is `#[non_exhaustive]` (ADR 0004).
+        _ => PyValueError::new_err(message),
     }
 }
 
@@ -6619,10 +6624,7 @@ fn utc_to_ut1(py: Python<'_>, series: &PyEopSeries, utc: Vec<UtcLabel>) -> PyRes
         py,
         &utc,
         |u| spacelab::utc_to_ut1(u, &series.inner).map(Epoch::ns_since_j2000),
-        |e, message| match e {
-            spacelab::EarthOrientationError::Leap(_) => LeapSecondError::new_err(message),
-            spacelab::EarthOrientationError::Eop(e) => eop_err(e, message),
-        },
+        orientation_err,
     )
 }
 

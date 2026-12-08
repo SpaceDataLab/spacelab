@@ -92,6 +92,7 @@
 /// the diagonal that failed — because that is what tells a caller *which* state or channel is
 /// responsible.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum HInfinityError {
     /// `M = P⁻¹ − γ Q̄ + Hᵀ V⁻¹ H` is not positive-definite, so the minimax problem this γ poses has
     /// no solution at this covariance: the disturbance is allowed more energy than the estimator can

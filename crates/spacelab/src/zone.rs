@@ -86,6 +86,7 @@ const CROSSING_TOL_M: f64 = 1e-9;
 
 /// Why a zone, or a point asked about it, was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ZoneError {
     /// Fewer than three vertices.
     TooFewVertices,

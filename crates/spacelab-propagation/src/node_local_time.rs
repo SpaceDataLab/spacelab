@@ -87,6 +87,7 @@ const AGM_STEPS: usize = 40;
 /// Why a local time or a drift was not computed: input outside the model's domain is refused, never
 /// answered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum NodeTimeError {
     /// The node is not finite, the inclination is outside `[0, π]`, or the plane is the equator of
     /// date and has no node.

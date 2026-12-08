@@ -187,6 +187,7 @@ impl OrbitBound {
 
 /// Why a sensor could not be constructed.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum SensorError {
     /// The mask elevation is outside `(-pi/2, pi/2)`, where `sin` stops being invertible.
     ElevationOutOfRange {

@@ -55,6 +55,7 @@ use core::num::NonZeroUsize;
 /// `T(0) != 1`, so the channel gains or loses photons at zero absorber, and nothing downstream can
 /// tell that from a real band.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum GasError {
     /// No terms at all. A channel with no absorption is one term of unit weight at zero rate, which
     /// is what the fixture writes; an empty list is a parse that went wrong.

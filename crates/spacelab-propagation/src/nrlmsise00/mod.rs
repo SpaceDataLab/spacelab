@@ -200,6 +200,7 @@ pub struct Nrlmsise00Output {
 
 /// Why NRLMSISE-00 has no answer at an input.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum Nrlmsise00Error {
     /// The model's thermosphere is a Bates–Walker temperature profile, `T = T∞ − (T∞ − T_lb)
     /// e^{−σζ}` with `σ = g0/(T∞ − T_lb)`, rising from `T_lb` at 120 km to the exospheric

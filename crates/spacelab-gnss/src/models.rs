@@ -69,6 +69,7 @@ fn wrap_day(x: f64) -> f64 {
 
 /// A refusal of [`klobuchar_iono_delay`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum KlobucharError {
     /// The constellation broadcasts no coefficient set this algorithm evaluates. Galileo broadcasts
     /// NeQuick-G's effective ionisation level instead; BeiDou's D1/D2 coefficients belong to the BDS

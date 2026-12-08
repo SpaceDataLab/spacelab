@@ -121,6 +121,7 @@ pub const SUN_DIRECTION_RATE: f64 = 37_300.0 * (PI / 180.0) / JULIAN_CENTURY;
 /// Why an eclipse statistic was not computed: input outside the model's domain is refused, never
 /// answered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum EclipseError {
     /// A radius is not finite and positive, or the orbit is not above the body: `r ≤ R`.
     BadRadius,

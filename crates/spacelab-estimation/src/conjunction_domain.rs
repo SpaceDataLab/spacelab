@@ -536,6 +536,7 @@ fn exceeds(indicator: f64, limit: f64) -> bool {
 /// Why a conjunction could not be checked against the 2-D model's domain. Each variant names the
 /// input that was wrong, because "no violation" is the answer a caller acts on by doing nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DomainError {
     /// A component of the relative position or velocity at TCA is not finite.
     NonFiniteState,

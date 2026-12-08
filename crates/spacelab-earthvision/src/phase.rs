@@ -51,6 +51,7 @@ use crate::mie;
 /// is not a modelling choice with worse accuracy — it is a photon budget that does not close, and
 /// the Monte Carlo has no way to notice downstream.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PhaseError {
     /// A grid of fewer than two nodes, or grids of differing length.
     GridTooShort,

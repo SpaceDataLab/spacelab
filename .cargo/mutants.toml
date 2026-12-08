@@ -260,8 +260,8 @@ exclude_re = [
     # whether the query is inside its own stencil, and that is asserted as an index by the
     # `debug_assert!` in `interpolate` — which is why the ±4 mutants die and these two do not.
     # Centring is a quality choice with no measurable consequence on this grid, not a tested property.
-    "cio_fast\\.rs:353:61: replace \\+ with - in CioInterpolator::interpolate",
-    "cio_fast\\.rs:353:61: replace \\+ with \\* in CioInterpolator::interpolate",
+    "cio_fast\\.rs:354:61: replace \\+ with - in CioInterpolator::interpolate",
+    "cio_fast\\.rs:354:61: replace \\+ with \\* in CioInterpolator::interpolate",
 
     # `mean_response_time: if span > 0.0 { span / 2.0 } else { 0.0 }` on the no-passes path. At
     # `span == 0` the two agree at `0.0 / 2.0 == 0.0`; below zero both take the else. The one
@@ -273,7 +273,7 @@ exclude_re = [
     # `let kind = if sign_next > 0 { Rising } else { Falling }`, reached only inside
     # `sign_prev != 0 && sign_next != 0 && sign_prev != sign_next`. `sign_of` returns `-1`, `0` or
     # `+1`, so `sign_next ∈ {−1, +1}` here and `> 0` and `>= 0` agree on both.
-    "event\\.rs:204:41: replace > with >= in scan",
+    "event\\.rs:205:41: replace > with >= in scan",
 
     # --- `brent`'s acceptance rule. Proved unreachable or provably indistinguishable. ---
 
@@ -284,26 +284,26 @@ exclude_re = [
     # Acceptance requires `2p < 3·xm·q − |tol1·q|` with `p = |p| ≥ 0`, which forces `xm·q > 0`; so
     # `q` carries the sign of `xm` and `d = p/q` does too. At `|d| == tol1` that makes `d` exactly
     # the `sign(xm)·tol1` the else branch adds.
-    "root\\.rs:220:20: replace > with >= in brent",
+    "root\\.rs:221:20: replace > with >= in brent",
 
     # `b += if xm > 0.0 { tol1 } else { -tol1 }`. `xm == 0.0` is unreachable: `xm` is not reassigned
     # after `let xm = 0.5 * (c - b)`, the convergence test returns when `xm.abs() <= tol1`, and
     # `tol1 = 2ε|b| + tol/2 > 0` because `tol > 0` is checked on entry. So `|xm| > tol1 > 0`
     # wherever this is evaluated.
-    "root\\.rs:223:24: replace > with >= in brent",
+    "root\\.rs:224:24: replace > with >= in brent",
 
     # `if (fb > 0.0) == (fc > 0.0)`, left operand. `fb == ±0` does reach here, but the block it
     # guards writes only `c`, `fc`, `d` and `e`. The next iteration cannot swap (`|fc| < |fb| = 0`
     # is false) and returns at `if fb == 0.0` with a bracket built from `b` and `evals` alone —
     # neither of which the block touches. The difference is real and unobservable.
-    "root\\.rs:234:16: replace > with >= in brent",
+    "root\\.rs:235:16: replace > with >= in brent",
 
     # Same test, right operand. `fc` is never ±0 here: it is written in exactly three places, and
     # each writes a value already known to be nonzero — before the loop (the endpoint check returned
     # if `fa == 0`); inside the swap, whose guard `fc.abs() < fb.abs()` forces `fb != 0` and whose
     # body sets `fc` to that `fb`; and in this block's `fc = fa`, where `fa` is the `fb` that passed
     # the loop's `if fb == 0.0` return.
-    "root\\.rs:234:30: replace > with >= in brent",
+    "root\\.rs:235:30: replace > with >= in brent",
 
     # --- The two below are NOT proofs. Each is a measure-zero tie whose reachable instances were
     # --- shown to produce the identical step, plus a bounded search that found no counterexample:
@@ -319,7 +319,7 @@ exclude_re = [
     # `p = −2·xm` and `q = 2`, and `p/q` comes out as exactly `xm` — with the sign flip for negative
     # `xm` and without it for positive — so an accepted step is the bisection step itself. Only
     # opposite signs in the inverse-quadratic branch are unproved.
-    "root\\.rs:183:40: replace > with >= in brent",
+    "root\\.rs:184:40: replace > with >= in brent",
 
     # NOT a proof. `if libm::fabs(dx) < 1e-14` in `Cr3bp::collinear_points`, the Newton break, tied
     # to `<=`. The two differ only when the correction is exactly `1e-14`, and `dx` is the quotient
@@ -374,8 +374,8 @@ exclude_re = [
     # `every_multi_revolution_arc_is_the_one_lagrange_s_equation_gives_at_100_digits` allow.
     "lambert\\.rs:584:19: replace \\* with / in izzo_bracket",
     "lambert\\.rs:584:24: replace < with <= in izzo_bracket",
-    "lambert\\.rs:724:17: replace \\* with / in lambert_multirev",
-    "lambert\\.rs:724:24: replace < with <= in lambert_multirev",
+    "lambert\\.rs:725:17: replace \\* with / in lambert_multirev",
+    "lambert\\.rs:725:24: replace < with <= in lambert_multirev",
 
     # --- `lambert.rs` again, the single-revolution solver as #290 and #292 left it. Twelve survivors,
     # three kinds, and the measurement that separates them is `examples/lambert_domain_probe.rs`:
@@ -437,14 +437,14 @@ exclude_re = [
     # `N = |r1|D + δ2 d13×r1 + δ3 r1×d12` carries a factor that vanishes with it, so
     # `|N| == 0` and the `D`/`N` check returns it. `gibbs_refuses_positions_that_are_not_one_orbit`
     # presents exactly that input and gets the same answer through the longer path.
-    "crates/spacelab-astro/src/iod\\.rs:230:18: replace \\|\\| with && in gibbs",
+    "crates/spacelab-astro/src/iod\\.rs:231:18: replace \\|\\| with && in gibbs",
 
     # `rho1 - damping * step1 > 0.0 && rho3 - damping * step3 > 0.0`, both tied to `>=`. They part only
     # when a damped Newton step lands a range at exactly zero — the object exactly at the observer,
     # which is the case the halving exists to step around. `damping` is a power of two, so that needs
     # `step == rho·2^k` bit for bit between two doubles computed from different Jacobian entries.
-    "crates/spacelab-astro/src/iod\\.rs:718:39: replace > with >= in gooding",
-    "crates/spacelab-astro/src/iod\\.rs:718:71: replace > with >= in gooding",
+    "crates/spacelab-astro/src/iod\\.rs:719:39: replace > with >= in gooding",
+    "crates/spacelab-astro/src/iod\\.rs:719:71: replace > with >= in gooding",
 
     # --- `laplace`'s degeneracy guard and range scan: the five `seal-laplace3` leaves behind.
     #
@@ -457,7 +457,7 @@ exclude_re = [
     # `shape.abs() < 1e-12`, tied to `<=`. They part only where the normalised triple product is
     # exactly the double nearest 1e-12 — one specific double out of a quotient of two cross-product
     # norms. No geometry can be aimed at it.
-    "crates/spacelab-astro/src/iod\\.rs:420:42: replace < with <= in laplace",
+    "crates/spacelab-astro/src/iod\\.rs:421:42: replace < with <= in laplace",
 
     # `previous * value <= 0.0 && previous != 0.0`, the product turned into a quotient. It is the
     # same sign test: the conjunct already rules out `previous == 0.0`, and `previous * value` and
@@ -466,12 +466,12 @@ exclude_re = [
     # consecutive values stays finite. They part only where `value` is exactly `0.0`, a sampled
     # abscissa landing on a root of the octic: the product form brackets it, the quotient form gets
     # `±inf` and does not.
-    "crates/spacelab-astro/src/iod\\.rs:452:21: replace \\* with / in laplace",
+    "crates/spacelab-astro/src/iod\\.rs:453:21: replace \\* with / in laplace",
 
     # `rho > 0.0`, tied to `>=`. The filter drops a range behind the observer; the two part only at
     # `rho == 0.0` exactly, the object *at* the observer, where the line of sight that produced the
     # sighting would have had to be a zero vector.
-    "crates/spacelab-astro/src/iod\\.rs:458:20: replace > with >= in laplace",
+    "crates/spacelab-astro/src/iod\\.rs:459:20: replace > with >= in laplace",
 
     # Both ends of the scan bracket `[0.01|R|, 1000|R|]`, each *widened* rather than narrowed:
     # `0.01 * scale -> 0.01 / scale` drops the bottom from `0.01|R|` to `0.01/|R|` — 6.2e4 m to
@@ -486,8 +486,8 @@ exclude_re = [
     # and nothing here exhibits a Laplace octic with more than one positive root — that would need
     # the multiple-solution geometry Gauss's method is also known for. The *narrowing* counterpart,
     # `0.01 * scale -> 0.01 + scale`, is caught, by `laplace_is_given_a_target_below_the_observer`.
-    "crates/spacelab-astro/src/iod\\.rs:446:26: replace \\* with / in laplace",
-    "crates/spacelab-astro/src/iod\\.rs:447:43: replace / with \\* in laplace",
+    "crates/spacelab-astro/src/iod\\.rs:447:26: replace \\* with / in laplace",
+    "crates/spacelab-astro/src/iod\\.rs:448:43: replace / with \\* in laplace",
 
     # --- `edl.rs`. The FNPEG corrector's acceptance test.
 
@@ -536,7 +536,7 @@ exclude_re = [
     # which on the step where `e` is the current bracket width is exactly `xm` — again the bisection
     # step, so only `e` differs. When `min1` binds, the tie is an exact float coincidence between a
     # quotient and `3·xm·q − |tol1·q|`.
-    "root\\.rs:205:24: replace < with <= in brent",
+    "root\\.rs:206:24: replace < with <= in brent",
 
     # --- `optimal.rs`. Two provable no-ops, four tolerance ties, and a Newton that is
     # --- self-correcting in the same sense as `lambert`'s. Every measurement below is the worst
@@ -735,7 +735,7 @@ exclude_re = [
     # the safeguarded loop ends on the same root. Measured: the budget test's mean (8.26)
     # and worst (19), the unit-system sweep's most steps (34) and worst split closure (6.514e3), and
     # the crawl test's 19 steps are all unchanged.
-    "kepler\\.rs:206:31: replace < with <= in universal_anomaly",
+    "kepler\\.rs:207:31: replace < with <= in universal_anomaly",
 
     # `if dir * kepler(outer).0 >= 0.0`, the bracket walk's sign test, rewritten as a quotient. For
     # finite nonzero `F` the two predicates are the same; they part at `F == ±0`, where the product
@@ -743,7 +743,7 @@ exclude_re = [
     # at an infinite `F` of the sign opposite to `dt`'s, which a strictly increasing `F` through the
     # finite `F(0) = −√μ·dt` cannot take. Measured: one call in the budget test costs one extra
     # step, 8.27 against 8.26 mean, and the rest of the crate's tests pass.
-    "kepler\\.rs:274:16: replace \\* with / in universal_anomaly_from",
+    "kepler\\.rs:275:16: replace \\* with / in universal_anomaly_from",
 
     # `if f < 0.0 { lo = chi } else { hi = chi }`, tied to `<=`. Provable, not measured. The two
     # differ only at `f == 0`, and there `chi` is the root: the baseline assigns `hi = chi` and the
@@ -751,7 +751,7 @@ exclude_re = [
     # and the Newton step on the next line is `chi − 0/fp = chi`, which sets `settled` and returns
     # before the crawl test is reached. Same double, same iteration count — which the budget test
     # confirms.
-    "kepler\\.rs:317:14: replace < with <= in universal_anomaly_from",
+    "kepler\\.rs:318:14: replace < with <= in universal_anomaly_from",
 
     # The magnitude of `F`'s round-off floor, `8ε·(|t₁| + |t₂| + |t₃| + |t₄|)`: `8.0 * ε` turned into
     # `8.0 + ε·Σ`, one `+` of the sum into `−`, the last into `*`. The floor decides only whether a
@@ -763,22 +763,22 @@ exclude_re = [
     # and the crawl test's 19 steps, all unchanged; the rest of the crate's tests pass. A threshold,
     # not a constant of the problem: any value between the evaluation's true error and the size of a
     # step Newton still has to take does the same work.
-    "kepler\\.rs:257:13: replace \\* with \\+ in universal_anomaly_from",
-    "kepler\\.rs:258:31: replace \\+ with - in universal_anomaly_from",
-    "kepler\\.rs:258:48: replace \\+ with - in universal_anomaly_from",
-    "kepler\\.rs:258:65: replace \\+ with - in universal_anomaly_from",
-    "kepler\\.rs:258:65: replace \\+ with \\* in universal_anomaly_from",
+    "kepler\\.rs:258:13: replace \\* with \\+ in universal_anomaly_from",
+    "kepler\\.rs:259:31: replace \\+ with - in universal_anomaly_from",
+    "kepler\\.rs:259:48: replace \\+ with - in universal_anomaly_from",
+    "kepler\\.rs:259:65: replace \\+ with - in universal_anomaly_from",
+    "kepler\\.rs:259:65: replace \\+ with \\* in universal_anomaly_from",
 
     # `2.0 * |newton − chi| > before_last` -> `>=`, `rtsafe`'s test of a step that does not halve
     # the one before last. They part only where twice the step equals that earlier step bit for bit;
     # either way the iteration after the next halves the bracket at the latest, which is all the rule
     # promises. Measured: budget, sweep and crawl tests unchanged, as above.
-    "kepler\\.rs:336:55: replace > with >= in universal_anomaly_from",
+    "kepler\\.rs:337:55: replace > with >= in universal_anomaly_from",
 
     # `|F| > floor` -> `>=`. They part only where `|F|` equals the floor bit for bit, a product of
     # `8ε` and a sum of four magnitudes; there the baseline still lets a non-halving Newton step run
     # and the mutant bisects once. Measured: budget, sweep and crawl tests unchanged, as above.
-    "kepler\\.rs:336:86: replace > with >= in universal_anomaly_from",
+    "kepler\\.rs:337:86: replace > with >= in universal_anomaly_from",
 
     # --- crates/spacelab-elements/src/brouwer_lyddane.rs ---
 
@@ -812,12 +812,12 @@ exclude_re = [
     # over the 30-case budget grid and the 20-case round-trip grid: identical least (5), worst (6)
     # and mean (5.200) corrections, and all six round-trip residuals identical to the last digit.
     # `&& ||` is not on this list: the round-trip test kills all five.
-    "eckstein_hechler\\.rs:694:35: replace < with <= in osculating_to_mean",
-    "eckstein_hechler\\.rs:695:32: replace < with <= in osculating_to_mean",
+    "eckstein_hechler\\.rs:695:35: replace < with <= in osculating_to_mean",
     "eckstein_hechler\\.rs:696:32: replace < with <= in osculating_to_mean",
-    "eckstein_hechler\\.rs:697:31: replace < with <= in osculating_to_mean",
-    "eckstein_hechler\\.rs:698:34: replace < with <= in osculating_to_mean",
-    "eckstein_hechler\\.rs:699:35: replace < with <= in osculating_to_mean",
+    "eckstein_hechler\\.rs:697:32: replace < with <= in osculating_to_mean",
+    "eckstein_hechler\\.rs:698:31: replace < with <= in osculating_to_mean",
+    "eckstein_hechler\\.rs:699:34: replace < with <= in osculating_to_mean",
+    "eckstein_hechler\\.rs:700:35: replace < with <= in osculating_to_mean",
 
     # --- crates/spacelab-elements/src/keplerian.rs ---
 
@@ -1210,118 +1210,118 @@ exclude_re = [
     # `re + z2` with `z2 = ZN3[ZN3.len() - 1]`, which the shipped node table sets to exactly
     # `0.0`, so `re + z2` and `re - z2` are the same double. Pinned by
     # `the_node_tables_carry_the_invariants_the_equivalences_rest_on`.
-    "nrlmsise00/mod\\.rs:663:56: replace \\+ with - in densm",
+    "nrlmsise00/mod\\.rs:664:56: replace \\+ with - in densm",
     # `plg[2][6]` and `plg[2][7]`, the degree-6 and degree-7 associated Legendre functions of
     # order 2. The reference fills them and this port follows, but the only expression that
     # reads either is `p[78] * plg[2][7]`, and `p[78]` is `0.0` in every array — so the whole
     # chain is dead arithmetic. Kept rather than deleted because the fill is the reference's
     # recursion and a coefficient set that uses the term would need it back; the invariant that
     # makes it dead is asserted instead.
-    "nrlmsise00/mod\\.rs:828:25: replace \\* with \\+ in globe7",
-    "nrlmsise00/mod\\.rs:828:29: replace \\* with \\+ in globe7",
-    "nrlmsise00/mod\\.rs:828:43: replace - with \\+ in globe7",
-    "nrlmsise00/mod\\.rs:828:43: replace - with / in globe7",
-    "nrlmsise00/mod\\.rs:828:49: replace \\* with \\+ in globe7",
-    "nrlmsise00/mod\\.rs:828:49: replace \\* with / in globe7",
-    "nrlmsise00/mod\\.rs:828:64: replace / with % in globe7",
-    "nrlmsise00/mod\\.rs:828:64: replace / with \\* in globe7",
     "nrlmsise00/mod\\.rs:829:25: replace \\* with \\+ in globe7",
     "nrlmsise00/mod\\.rs:829:29: replace \\* with \\+ in globe7",
-    "nrlmsise00/mod\\.rs:829:29: replace \\* with / in globe7",
     "nrlmsise00/mod\\.rs:829:43: replace - with \\+ in globe7",
     "nrlmsise00/mod\\.rs:829:43: replace - with / in globe7",
     "nrlmsise00/mod\\.rs:829:49: replace \\* with \\+ in globe7",
+    "nrlmsise00/mod\\.rs:829:49: replace \\* with / in globe7",
     "nrlmsise00/mod\\.rs:829:64: replace / with % in globe7",
     "nrlmsise00/mod\\.rs:829:64: replace / with \\* in globe7",
+    "nrlmsise00/mod\\.rs:830:25: replace \\* with \\+ in globe7",
+    "nrlmsise00/mod\\.rs:830:29: replace \\* with \\+ in globe7",
+    "nrlmsise00/mod\\.rs:830:29: replace \\* with / in globe7",
+    "nrlmsise00/mod\\.rs:830:43: replace - with \\+ in globe7",
+    "nrlmsise00/mod\\.rs:830:43: replace - with / in globe7",
+    "nrlmsise00/mod\\.rs:830:49: replace \\* with \\+ in globe7",
+    "nrlmsise00/mod\\.rs:830:64: replace / with % in globe7",
+    "nrlmsise00/mod\\.rs:830:64: replace / with \\* in globe7",
     # `p[22]` is `0.0` in all eleven arrays `globe7` is called with, so this term is `±0.0` and
     # the operator that combines it cannot be seen.
     # `the_node_tables_carry_the_invariants_the_equivalences_rest_on` pins the coefficient; a
     # table that gives it a value re-opens the mutant.
-    "nrlmsise00/mod\\.rs:860:53: replace \\+ with - in globe7",
-    "nrlmsise00/mod\\.rs:860:61: replace \\* with / in globe7",
+    "nrlmsise00/mod\\.rs:861:53: replace \\+ with - in globe7",
+    "nrlmsise00/mod\\.rs:861:61: replace \\* with / in globe7",
     # `p[111]` is `0.0` in all eleven arrays `globe7` is called with, so this term is `±0.0` and
     # the operator that combines it cannot be seen.
     # `the_node_tables_carry_the_invariants_the_equivalences_rest_on` pins the coefficient; a
     # table that gives it a value re-opens the mutant.
-    "nrlmsise00/mod\\.rs:961:72: replace \\+ with - in globe7",
-    "nrlmsise00/mod\\.rs:961:81: replace \\* with / in globe7",
+    "nrlmsise00/mod\\.rs:962:72: replace \\+ with - in globe7",
+    "nrlmsise00/mod\\.rs:962:81: replace \\* with / in globe7",
     # `p[114]` is `0.0` in all eleven arrays `globe7` is called with, so this term is `±0.0` and
     # the operator that combines it cannot be seen.
     # `the_node_tables_carry_the_invariants_the_equivalences_rest_on` pins the coefficient; a
     # table that gives it a value re-opens the mutant.
-    "nrlmsise00/mod\\.rs:973:33: replace \\+ with - in globe7",
-    "nrlmsise00/mod\\.rs:973:42: replace \\* with / in globe7",
+    "nrlmsise00/mod\\.rs:974:33: replace \\+ with - in globe7",
+    "nrlmsise00/mod\\.rs:974:42: replace \\* with / in globe7",
     # `p[81]` is `0.0` in all eleven arrays `globe7` is called with, so this term is `±0.0` and
     # the operator that combines it cannot be seen.
     # `the_node_tables_carry_the_invariants_the_equivalences_rest_on` pins the coefficient; a
     # table that gives it a value re-opens the mutant.
-    "nrlmsise00/mod\\.rs:981:17: replace \\* with / in globe7",
-    "nrlmsise00/mod\\.rs:981:24: replace \\+ with - in globe7",
+    "nrlmsise00/mod\\.rs:982:17: replace \\* with / in globe7",
+    "nrlmsise00/mod\\.rs:982:24: replace \\+ with - in globe7",
     # `p[137]` is `0.0` in all eleven arrays `globe7` is called with, so this term is `±0.0` and
     # the operator that combines it cannot be seen.
     # `the_node_tables_carry_the_invariants_the_equivalences_rest_on` pins the coefficient; a
     # table that gives it a value re-opens the mutant.
-    "nrlmsise00/mod\\.rs:988:17: replace \\* with / in globe7",
-    "nrlmsise00/mod\\.rs:988:24: replace \\+ with - in globe7",
+    "nrlmsise00/mod\\.rs:989:17: replace \\* with / in globe7",
+    "nrlmsise00/mod\\.rs:989:24: replace \\+ with - in globe7",
     # `p[78]` is `0.0` in all eleven arrays `globe7` is called with, so this term is `±0.0` and
     # the operator that combines it cannot be seen.
     # `the_node_tables_carry_the_invariants_the_equivalences_rest_on` pins the coefficient; a
     # table that gives it a value re-opens the mutant.
-    "nrlmsise00/mod\\.rs:986:62: replace \\+ with - in globe7",
+    "nrlmsise00/mod\\.rs:987:62: replace \\+ with - in globe7",
     # `p[134` and `p[135]` is `0.0` in all eleven arrays `globe7` is called with, so this term
     # is `±0.0` and the operator that combines it cannot be seen.
     # `the_node_tables_carry_the_invariants_the_equivalences_rest_on` pins the coefficient; a
     # table that gives it a value re-opens the mutant.
-    "nrlmsise00/mod\\.rs:1003:53: replace \\+ with - in globe7",
-    "nrlmsise00/mod\\.rs:1003:62: replace \\* with / in globe7",
-    "nrlmsise00/mod\\.rs:1003:76: replace \\+ with \\* in globe7",
-    "nrlmsise00/mod\\.rs:1003:76: replace \\+ with - in globe7",
-    "nrlmsise00/mod\\.rs:1003:85: replace \\* with / in globe7",
+    "nrlmsise00/mod\\.rs:1004:53: replace \\+ with - in globe7",
+    "nrlmsise00/mod\\.rs:1004:62: replace \\* with / in globe7",
+    "nrlmsise00/mod\\.rs:1004:76: replace \\+ with \\* in globe7",
+    "nrlmsise00/mod\\.rs:1004:76: replace \\+ with - in globe7",
+    "nrlmsise00/mod\\.rs:1004:85: replace \\* with / in globe7",
     # `p[116` and `p[117]` is `0.0` in all eleven arrays `globe7` is called with, so this term
     # is `±0.0` and the operator that combines it cannot be seen.
     # `the_node_tables_carry_the_invariants_the_equivalences_rest_on` pins the coefficient; a
     # table that gives it a value re-opens the mutant.
-    "nrlmsise00/mod\\.rs:1020:49: replace \\+ with - in globe7",
-    "nrlmsise00/mod\\.rs:1020:58: replace \\* with / in globe7",
-    "nrlmsise00/mod\\.rs:1020:72: replace \\+ with \\* in globe7",
-    "nrlmsise00/mod\\.rs:1020:72: replace \\+ with - in globe7",
-    "nrlmsise00/mod\\.rs:1020:81: replace \\* with / in globe7",
+    "nrlmsise00/mod\\.rs:1021:49: replace \\+ with - in globe7",
+    "nrlmsise00/mod\\.rs:1021:58: replace \\* with / in globe7",
+    "nrlmsise00/mod\\.rs:1021:72: replace \\+ with \\* in globe7",
+    "nrlmsise00/mod\\.rs:1021:72: replace \\+ with - in globe7",
+    "nrlmsise00/mod\\.rs:1021:81: replace \\* with / in globe7",
     # `p99` is `pset` when `p[99]` is zero and `p[99]` otherwise, and `p[99]` is `2.0` — which
     # is `pset` — in all fourteen arrays `glob7s` is called with. Both arms therefore produce
     # `2.0`.
-    "nrlmsise00/mod\\.rs:1044:24: replace == with != in glob7s",
+    "nrlmsise00/mod\\.rs:1045:24: replace == with != in glob7s",
     # The wrong-parameter-set escape. It is unreachable for the same reason: `p99` always equals
     # `pset`, so the guard above it never fires and the sign of the value it would return is not
     # observable. Kept because it is the reference's own refusal, and a future table that reuses
     # `glob7s` with a different `p[99]` would need it.
-    "nrlmsise00/mod\\.rs:1047:16: delete - in glob7s",
+    "nrlmsise00/mod\\.rs:1048:16: delete - in glob7s",
     # `t71` and `t72` are `p[11]` and `p[12]` times a product, and both coefficients are `0.0`
     # in all fourteen `glob7s` arrays, so the product is `±0.0` either way. The one input that
     # would separate them is `cd14` being exactly zero, which needs `cos` of a multiple of the
     # day angle to be exactly `0.0` — not an f64.
-    "nrlmsise00/mod\\.rs:1074:39: replace \\* with / in glob7s",
     "nrlmsise00/mod\\.rs:1075:39: replace \\* with / in glob7s",
+    "nrlmsise00/mod\\.rs:1076:39: replace \\* with / in glob7s",
     # `+ t71` and `+ t72`, which are exactly zero by the entry above, so adding and subtracting
     # them are the same operation.
-    "nrlmsise00/mod\\.rs:1076:57: replace \\+ with - in glob7s",
-    "nrlmsise00/mod\\.rs:1077:56: replace \\+ with - in glob7s",
+    "nrlmsise00/mod\\.rs:1077:57: replace \\+ with - in glob7s",
+    "nrlmsise00/mod\\.rs:1078:56: replace \\+ with - in glob7s",
     # A scale factor read from `PDL`, which is exactly `1.0` at these three entries, so
     # multiplying by it and dividing by it are the same operation.
-    "nrlmsise00/mod\\.rs:1281:27: replace \\* with / in gts7_impl",
-    "nrlmsise00/mod\\.rs:1396:30: replace \\* with / in gts7_impl",
-    "nrlmsise00/mod\\.rs:1764:25: replace \\* with / in gts7_impl",
+    "nrlmsise00/mod\\.rs:1282:27: replace \\* with / in gts7_impl",
+    "nrlmsise00/mod\\.rs:1397:30: replace \\* with / in gts7_impl",
+    "nrlmsise00/mod\\.rs:1765:25: replace \\* with / in gts7_impl",
     # A scale factor read from `PDM`, exactly `1.0` at `PDM[5][1]` and `PDM[6][1]`, as above.
-    "nrlmsise00/mod\\.rs:1679:32: replace \\* with / in gts7_impl",
-    "nrlmsise00/mod\\.rs:1751:32: replace \\* with / in gts7_impl",
+    "nrlmsise00/mod\\.rs:1680:32: replace \\* with / in gts7_impl",
+    "nrlmsise00/mod\\.rs:1752:32: replace \\* with / in gts7_impl",
     # The total mass density below the turbopause, where `gtd7` has already set atomic oxygen,
     # hydrogen, nitrogen and anomalous oxygen to exactly zero. The terms carrying them are
     # `±0.0` and the operator joining them is not observable.
     # `the_total_mass_density_is_the_molar_sum_of_the_species` is what pins the identity the
     # rest of the expression has to satisfy, in both regimes and at the exact `72.5 km` join.
-    "nrlmsise00/mod\\.rs:2016:13: replace \\+ with - in gtd7",
-    "nrlmsise00/mod\\.rs:2020:13: replace \\+ with - in gtd7",
-    "nrlmsise00/mod\\.rs:2021:13: replace \\+ with \\* in gtd7",
+    "nrlmsise00/mod\\.rs:2017:13: replace \\+ with - in gtd7",
     "nrlmsise00/mod\\.rs:2021:13: replace \\+ with - in gtd7",
+    "nrlmsise00/mod\\.rs:2022:13: replace \\+ with \\* in gtd7",
+    "nrlmsise00/mod\\.rs:2022:13: replace \\+ with - in gtd7",
     #
     # === (b) unreachable while the input contract holds ===
     # `exp1 > 0.99999` — the magnetic-activity saturation. `exp1` is `exp(-10800·|p[51]| / (1 +
@@ -1331,17 +1331,17 @@ exclude_re = [
     # `the_input_domain_is_reported_at_every_edge`; the numeric bound is computed from the
     # tables rather than quoted, in
     # `the_node_tables_carry_the_invariants_the_equivalences_rest_on`.
-    "nrlmsise00/mod\\.rs:909:21: replace > with == in globe7",
-    "nrlmsise00/mod\\.rs:909:21: replace > with >= in globe7",
+    "nrlmsise00/mod\\.rs:910:21: replace > with == in globe7",
+    "nrlmsise00/mod\\.rs:910:21: replace > with >= in globe7",
     # `p[24] < 1e-4` — a floor under a coefficient that the shipped tables never approach:
     # `p[24]` is between `0.0538` and `0.0867` in all eleven arrays, five hundred times the
     # floor.
-    "nrlmsise00/mod\\.rs:912:32: replace < with <= in globe7",
-    "nrlmsise00/mod\\.rs:912:32: replace < with == in globe7",
+    "nrlmsise00/mod\\.rs:913:32: replace < with <= in globe7",
+    "nrlmsise00/mod\\.rs:913:32: replace < with == in globe7",
     # `p44 < 0.0` — the same shape. `p[43]` is between `0.0641` and `0.0982` in all eleven
     # arrays and never reaches zero, let alone crosses it.
-    "nrlmsise00/mod\\.rs:932:16: replace < with <= in globe7",
-    "nrlmsise00/mod\\.rs:932:16: replace < with == in globe7",
+    "nrlmsise00/mod\\.rs:933:16: replace < with <= in globe7",
+    "nrlmsise00/mod\\.rs:933:16: replace < with == in globe7",
     #
     # === (c) equivalent by exact floating-point arithmetic ===
     # `ccor`'s two saturating arms are exact, not approximate. `e^70` is `2.5e30`, so above the
@@ -1353,36 +1353,36 @@ exclude_re = [
     # `the_chemistry_corrections_are_logistics_with_the_landmarks_to_prove_it` asserts that bit
     # for bit against the continuous form at the cut, past it, at an infinite exponent and over
     # five orders of `r`.
-    "nrlmsise00/mod\\.rs:358:10: replace > with == in ccor",
-    "nrlmsise00/mod\\.rs:358:10: replace > with >= in ccor",
-    "nrlmsise00/mod\\.rs:361:10: replace < with <= in ccor",
-    "nrlmsise00/mod\\.rs:361:10: replace < with == in ccor",
+    "nrlmsise00/mod\\.rs:359:10: replace > with == in ccor",
+    "nrlmsise00/mod\\.rs:359:10: replace > with >= in ccor",
+    "nrlmsise00/mod\\.rs:362:10: replace < with <= in ccor",
+    "nrlmsise00/mod\\.rs:362:10: replace < with == in ccor",
     # `||` versus `&&` on `ccor2`'s upper cut. They differ only when exactly one exponent is
     # past `+70`, and there the fall-through still returns `1.0`: half of `e^70` in the
     # denominator leaves the quotient below an ulp of zero whatever the other exponent does. The
     # test drives that asymmetric case directly — five pairs of disagreeing scale heights, one
     # exponent past a cut and the other short of it — rather than inferring it from the
     # symmetric one.
-    "nrlmsise00/mod\\.rs:373:20: replace \\|\\| with && in ccor2",
+    "nrlmsise00/mod\\.rs:374:20: replace \\|\\| with && in ccor2",
     # `ccor2`'s arms, for the same reason as `ccor`'s above. The denominator is the mean of two
     # exponentials rather than one, which moves the break-even to `1.4e14` but changes nothing
     # else.
-    "nrlmsise00/mod\\.rs:373:12: replace > with == in ccor2",
-    "nrlmsise00/mod\\.rs:373:12: replace > with >= in ccor2",
-    "nrlmsise00/mod\\.rs:373:27: replace > with == in ccor2",
-    "nrlmsise00/mod\\.rs:373:27: replace > with >= in ccor2",
-    "nrlmsise00/mod\\.rs:376:12: replace < with <= in ccor2",
-    "nrlmsise00/mod\\.rs:376:12: replace < with == in ccor2",
-    "nrlmsise00/mod\\.rs:376:28: replace < with <= in ccor2",
-    "nrlmsise00/mod\\.rs:376:28: replace < with == in ccor2",
+    "nrlmsise00/mod\\.rs:374:12: replace > with == in ccor2",
+    "nrlmsise00/mod\\.rs:374:12: replace > with >= in ccor2",
+    "nrlmsise00/mod\\.rs:374:27: replace > with == in ccor2",
+    "nrlmsise00/mod\\.rs:374:27: replace > with >= in ccor2",
+    "nrlmsise00/mod\\.rs:377:12: replace < with <= in ccor2",
+    "nrlmsise00/mod\\.rs:377:12: replace < with == in ccor2",
+    "nrlmsise00/mod\\.rs:377:28: replace < with <= in ccor2",
+    "nrlmsise00/mod\\.rs:377:28: replace < with == in ccor2",
     # `splint`'s bisection bracket, at a query that lands exactly on a node. Both brackets then
     # return `ya[k]` bit for bit: the normalised distances come out `1.0` and `0.0`, which
     # annihilate the two cubic terms exactly.
-    "nrlmsise00/mod\\.rs:504:18: replace > with >= in splint",
+    "nrlmsise00/mod\\.rs:505:18: replace > with >= in splint",
     # `splini`'s accumulation bounds, at a query exactly on a node. The extra iteration the
     # mutant takes integrates over an interval of zero width and contributes exactly `+0.0`.
-    "nrlmsise00/mod\\.rs:559:14: replace > with >= in splini",
-    "nrlmsise00/mod\\.rs:562:23: replace < with <= in splini",
+    "nrlmsise00/mod\\.rs:560:14: replace > with >= in splini",
+    "nrlmsise00/mod\\.rs:563:23: replace < with <= in splini",
     # `if alt > node { alt } else { node }` — a maximum written as a branch, so at the tie both
     # arms evaluate to the same double and nothing downstream can tell which one produced it.
     # The sweep does put cases exactly on every node altitude, which is why the *other* altitude
@@ -1390,27 +1390,27 @@ exclude_re = [
     # input that separates the bit patterns is `alt = -0.0` against a node of `+0.0`, and `zeta`
     # reads `z` only through `re + z` and `z - zlb`, where the two signed zeros give identical
     # results.
-    "nrlmsise00/mod\\.rs:612:20: replace > with >= in densm",
-    "nrlmsise00/mod\\.rs:706:20: replace > with >= in densu",
-    "nrlmsise00/mod\\.rs:720:24: replace > with >= in densu",
+    "nrlmsise00/mod\\.rs:613:20: replace > with >= in densm",
+    "nrlmsise00/mod\\.rs:707:20: replace > with >= in densu",
+    "nrlmsise00/mod\\.rs:721:24: replace > with >= in densu",
     # The barometric exponent's clamp, tied at exactly `50.0`. Both arms then compute `exp(-50)`
     # from the same double. The clamp itself is not dead code and not excluded:
     # `the_barometric_exponent_clamps_keep_the_density_finite` drives all four through the
     # private helpers' own node arguments, which kills the `>` -> `==` half of the family.
-    "nrlmsise00/mod\\.rs:639:17: replace > with >= in densm",
-    "nrlmsise00/mod\\.rs:673:17: replace > with >= in densm",
-    "nrlmsise00/mod\\.rs:751:13: replace > with >= in densu",
-    "nrlmsise00/mod\\.rs:767:13: replace > with >= in densu",
+    "nrlmsise00/mod\\.rs:640:17: replace > with >= in densm",
+    "nrlmsise00/mod\\.rs:674:17: replace > with >= in densm",
+    "nrlmsise00/mod\\.rs:752:13: replace > with >= in densu",
+    "nrlmsise00/mod\\.rs:768:13: replace > with >= in densu",
     # `altt` is `max(alt, zn2[0])` written as a branch, so the two arms return the same double
     # at the tie and no test can separate `>` from `>=` there. The sweep drives that altitude
     # exactly — `72.5 km` is one of its node cases — which is what makes this an equivalence
     # rather than an untested boundary.
-    "nrlmsise00/mod\\.rs:1866:29: replace > with >= in gtd7",
+    "nrlmsise00/mod\\.rs:1867:29: replace > with >= in gtd7",
     # The mixing weight below the turbopause. At `alt == zmix` the guarded assignment computes
     # `1.0 - (zn2[0] - zmix) / (zn2[0] - zmix)`, and `x / x` is exactly `1.0` for every finite
     # non-zero `x`, so it stores exactly the `0.0` the variable already holds. The sweep drives
     # `62.5 km`.
-    "nrlmsise00/mod\\.rs:1966:18: replace > with >= in gtd7",
+    "nrlmsise00/mod\\.rs:1967:18: replace > with >= in gtd7",
     # The `1 km` floor under the measured local scale height, tied at exactly `1000.0`. Reaching
     # it needs a layer whose density falls by exactly `e^-10` over `10 km`; swept over `0..1500
     # km`, every 15° of latitude and three activity levels — `11 739` points — the tightest
@@ -1924,7 +1924,7 @@ exclude_re = [
     # `a_step_floor_above_the_controller_stops_mid_span_and_not_at_the_end`,
     # `the_controller_pays_what_its_constants_say_it_should` and
     # `the_first_step_is_capped_by_the_span_and_not_by_a_ratio_of_its_ends`.
-    "driver\\.rs:462:18: replace > with >= in integrate",
+    "driver\\.rs:463:18: replace > with >= in integrate",
 
     # --- crates/spacelab-propagation/src/gj.rs ---
 
@@ -2495,7 +2495,7 @@ exclude_re = [
     # applied, so the two forms differ only in whether one further iteration runs, and that iteration
     # moves the answer by under `1e-12` in normalised units — under a nanopixel at the 512-pixel
     # scales this camera uses.
-    "rpc\\.rs:287:21: replace < with <= in RationalPolynomialCamera::inverse",
+    "rpc\\.rs:288:21: replace < with <= in RationalPolynomialCamera::inverse",
 
     # --- `density_calibration.rs`. The recursion's own coefficient vanishes where the guard fires.
     #
@@ -3239,9 +3239,9 @@ exclude_re = [
     # `(mean + 50√(mean+1))·64` by ≥ 3194. Past `b ≈ 1e6` the `1 << 20` cap binds for every form
     # including the original. A test that told them apart would be asserting the size of the margin,
     # which is the one thing about it that carries no meaning.
-    "conjunction\\.rs:576:18: replace \\+ with \\* in poisson_terms",
-    "conjunction\\.rs:576:43: replace \\+ with \\* in poisson_terms",
-    "conjunction\\.rs:576:50: replace \\+ with \\* in poisson_terms",
+    "conjunction\\.rs:577:18: replace \\+ with \\* in poisson_terms",
+    "conjunction\\.rs:577:43: replace \\+ with \\* in poisson_terms",
+    "conjunction\\.rs:577:50: replace \\+ with \\* in poisson_terms",
 
     # --- spacelab-estimation: rts.rs ------------------------------------------------------------
     #
@@ -3255,7 +3255,7 @@ exclude_re = [
     #
     # Measured over 200 random systems, N = 2..6: the gain matrix agreed in every entry to 0.0e0,
     # not to a tolerance.
-    "rts\\.rs:212:29: replace \\+ with \\* in RtsSmoother<N>::step",
+    "rts\\.rs:213:29: replace \\+ with \\* in RtsSmoother<N>::step",
 
     # `right[i][j] = Σ gain[i][k] · Ŝₖ₊₁[k][j]` accumulated with `-=` yields exactly `−C Ŝₖ₊₁`, and
     # that block enters only as the right half of `[ Y | C Ŝ ]`, which the sweep below triangularises
@@ -3268,7 +3268,7 @@ exclude_re = [
     # invariant holds bit-for-bit and `self.s = left` is unreachable from `right`'s sign.
     #
     # Measured over the same 200 random systems: the smoothed factor agreed to 0.0e0 relative.
-    "rts\\.rs:176:25: replace \\+= with -= in RtsSmoother<N>::step",
+    "rts\\.rs:177:25: replace \\+= with -= in RtsSmoother<N>::step",
 
     # --- spacelab-propagation: density_data.rs --------------------------------------------------
     #
@@ -3318,7 +3318,7 @@ exclude_re = [
     # NIELL_BH_AMP[0], NIELL_CH_AMP[0]). Each coefficient is therefore `avg - 0.0 * cos_coef`, and
     # `0.0 * x` is `0.0` for every finite `x`, so the seasonal phase cannot reach the result and
     # neither branch of `t0` is observable. The wet factor has no season at all.
-    "models\\.rs:312:26: replace < with <= in niell_mapping",
+    "models\\.rs:313:26: replace < with <= in niell_mapping",
 
     # GMF and VMF1 pick `c10h`, `c11h` and `psi` by `latitude < 0.0`, so `<=` differs only at
     # latitude exactly +/-0.0. There `1 - cos(latitude)` is exactly `+0.0`, and it multiplies the
@@ -3326,8 +3326,8 @@ exclude_re = [
     # finite and positive on both branches, so `ch` is `c0h` bit for bit. Neither function reads
     # `psi` anywhere else -- GMF's seasonal `a` term is `cos(phase)`, one phase on both hemispheres --
     # so these two are equivalent, not merely close.
-    "models\\.rs:485:41: replace < with <= in gmf_mapping",
-    "models\\.rs:555:41: replace < with <= in vmf1_mapping",
+    "models\\.rs:486:41: replace < with <= in gmf_mapping",
+    "models\\.rs:556:41: replace < with <= in vmf1_mapping",
 
     # `cos(phase + psi)` becomes `cos(phase - psi)`. `psi` is 0 or PI: at 0, `fl(phase - 0)` is
     # `phase` exactly; at PI, `cos(u - PI) = cos(u + PI) = -cos(u)` identically, so the mutant is the
@@ -3338,8 +3338,8 @@ exclude_re = [
     # `|d ln m / dc|` peaks at 16.1 on the horizon (Maxima, `a` in [1.1e-3, 1.5e-3], `c` in
     # [0.062, 0.071]; 0.136 at 5 degrees): the hydrostatic factor moves by at most 6.4e-17
     # relative, under one ulp. The wet factor does not read `ch`.
-    "models\\.rs:492:33: replace \\+ with - in gmf_mapping",
-    "models\\.rs:562:33: replace \\+ with - in vmf1_mapping",
+    "models\\.rs:493:33: replace \\+ with - in gmf_mapping",
+    "models\\.rs:563:33: replace \\+ with - in vmf1_mapping",
 
     # --- spacelab-gpu ------------------------------------------------------------------------------
     #
@@ -3536,9 +3536,9 @@ exclude_re = [
     # second. The substantive behaviour — which days move, by how much, and that the anchor does not
     # — is pinned by `destep_dut1_removes_a_leap_jump_anchored_at_the_base` and
     # `destep_dut1_undoes_a_jump_below_the_base_by_moving_the_earlier_days`.
-    "finals\\.rs:249:23: replace > with >= in destep_dut1",
-    "finals\\.rs:256:23: replace > with >= in destep_dut1",
-    "finals\\.rs:477:31: replace > with >= in EopSeries::at_mjd",
+    "finals\\.rs:250:23: replace > with >= in destep_dut1",
+    "finals\\.rs:257:23: replace > with >= in destep_dut1",
+    "finals\\.rs:478:31: replace > with >= in EopSeries::at_mjd",
 
     # The same shape one level up: where the daily/hole boundary sits, between 1 and 2 days.
     #
@@ -3547,7 +3547,7 @@ exclude_re = [
     # exists to separate them; a series spaced exactly 1.5 days apart is not a thing the format can
     # produce, and at the tie interpolating and refusing are equally honest. That a 2-day hole *is*
     # refused is pinned by `a_hole_in_the_series_is_refused_not_interpolated`.
-    "finals\\.rs:421:28: replace > with >= in EopSeries::at_mjd",
+    "finals\\.rs:422:28: replace > with >= in EopSeries::at_mjd",
 
     # Range reductions in front of a sine, replaced by a shift of exactly one full turn.
     #
@@ -3806,18 +3806,18 @@ exclude_re = [
     # degrees-to-radians factor on those three angles feeds a value nothing observes. (The
     # inclination's factor does reach `n₀"`, and is pinned by
     # `the_brouwer_mean_motion_is_the_published_un_kozai_recursion`.)
-    "satellite\\.rs:383:38: replace \\* with / in Satellite::from_elements",
-    "satellite\\.rs:383:38: replace \\* with \\+ in Satellite::from_elements",
-    "satellite\\.rs:385:42: replace \\* with / in Satellite::from_elements",
-    "satellite\\.rs:385:42: replace \\* with \\+ in Satellite::from_elements",
-    "satellite\\.rs:386:35: replace \\* with / in Satellite::from_elements",
-    "satellite\\.rs:386:35: replace \\* with \\+ in Satellite::from_elements",
+    "satellite\\.rs:384:38: replace \\* with / in Satellite::from_elements",
+    "satellite\\.rs:384:38: replace \\* with \\+ in Satellite::from_elements",
+    "satellite\\.rs:386:42: replace \\* with / in Satellite::from_elements",
+    "satellite\\.rs:386:42: replace \\* with \\+ in Satellite::from_elements",
+    "satellite\\.rs:387:35: replace \\* with / in Satellite::from_elements",
+    "satellite\\.rs:387:35: replace \\* with \\+ in Satellite::from_elements",
 
     # `norm() < WGS72_EQUATORIAL_RADIUS_M` → `<=` is the re-entry test at a radius equal to the
     # reference equator to the bit. SGP4 arrives there through eight transcendental terms; no
     # element set in the published verification file lands within 10⁻⁹ m of it, and an object
     # sitting exactly on the reference surface is decayed either way you answer.
-    "satellite\\.rs:524:28: replace < with <= in Satellite::propagate_minutes",
+    "satellite\\.rs:525:28: replace < with <= in Satellite::propagate_minutes",
 
     # The `propagate_many_into` guard chooses how the work is split, not what it computes. Both
     # branches assign satellite `i`, epoch `j` to `out[i·t + j]` and call the same
@@ -3828,9 +3828,9 @@ exclude_re = [
     # `either_empty_side_of_the_batch_takes_the_sequential_path`, which is what leaves only these
     # three: each still refuses both degenerate shapes and differs from the original solely in
     # which non-degenerate batches it hands to threads.
-    "satellite\\.rs:648:16: replace <= with > in propagate_many_into",
-    "satellite\\.rs:648:41: replace < with <= in propagate_many_into",
-    "satellite\\.rs:648:45: replace \\* with \\+ in propagate_many_into",
+    "satellite\\.rs:649:16: replace <= with > in propagate_many_into",
+    "satellite\\.rs:649:41: replace < with <= in propagate_many_into",
+    "satellite\\.rs:649:45: replace \\* with \\+ in propagate_many_into",
 
     # --- `estimation/se3.rs`. The small-angle split, at the split and one decade wide of it.
     #
@@ -4016,7 +4016,7 @@ exclude_re = [
     # difference 2.2e-16 rad (1 ulp) and worst height difference 7.5e-9 m, against test tolerances of
     # 1e-10 rad and 1e-6 m. (The subtractive form does lose accuracy for `s > 1e5`; the reachable
     # domain has `s <= 6.0e-4`.)
-    "wgs84\\.rs:138:32: replace \\+ with - in itrf_to_geodetic",
+    "wgs84\\.rs:139:32: replace \\+ with - in itrf_to_geodetic",
 
     # `year % 100 != 0 || year % 400 == 0`, the century half of the Gregorian leap rule in
     # `parse_epoch`. SINEX carries a **two-digit** year and pivots on `yy < 50`, so the years this
@@ -4273,14 +4273,14 @@ exclude_re = [
     # `norm = row` where `row == norm` already, which is the identity, and there is no other
     # difference: nothing else in the loop body reads `row` or `norm`. A running maximum written this
     # way is equivalent under `>=` for every input, not merely for the reachable ones.
-    "process_noise\\.rs:158:16: replace > with >= in matrix_exp",
+    "process_noise\\.rs:159:16: replace > with >= in matrix_exp",
 
     # `for row in (col + 1)..N` in the pivot search → `*`, giving `(col * 1)..N` = `col..N`. The extra
     # first iteration compares `|lu[col][col]|` against `best`, which was initialised to exactly that
     # value one line above, and `candidate > best` is false for `x > x`. Neither `best` nor `pivot`
     # moves, so the scan is bit-identical. (The `>=` mutant on the very next line is *not* equivalent
     # and is killed by `solve_pivots_and_breaks_ties_toward_the_first_row`.)
-    "process_noise\\.rs:497:25: replace \\+ with \\* in solve",
+    "process_noise\\.rs:498:25: replace \\+ with \\* in solve",
 
     # --- `robust.rs`. Three sites where the mutation cannot reach a different double.
 
@@ -4477,7 +4477,7 @@ exclude_re = [
     # so `|ρ̂| − 1.0` is exact by Sterbenz and is an integer multiple of `2⁻⁵³`. `fl(1e-9)` is not one:
     # `1e-9·2⁵³ = 9007199.254740993` is not an integer, so `fl(1e-9) = m·2⁻⁸²` with `m` odd, and no
     # multiple of `2⁻⁵³` equals it. The comparison has no tie to make.
-    "crates/spacelab-astro/src/iod\\.rs:191:67: replace > with >= in validate",
+    "crates/spacelab-astro/src/iod\\.rs:192:67: replace > with >= in validate",
 
     # `n1 == 0.0 || n2 == 0.0 || n3 == 0.0` -> `&&`, the zero-length screen in `gibbs`. Each disjunct
     # is a shortcut for a check below it that returns the *same* `IodError::Degenerate`, so weakening
@@ -4489,7 +4489,7 @@ exclude_re = [
     # `gibbs_refuses_positions_that_are_not_one_orbit` asserts the later check answers for the
     # zero vector. (`dn == 0.0 || nn == 0.0` -> `&&` was a tie here too while `D` was the classical
     # sum; from the chords, `D = r₂×r₃ ≠ 0` at `r₁ = 0`, the answer is `√(µ/0)`, and it is caught.)
-    "crates/spacelab-astro/src/iod\\.rs:230:31: replace \\|\\| with && in gibbs",
+    "crates/spacelab-astro/src/iod\\.rs:231:31: replace \\|\\| with && in gibbs",
 
     # The scan that brackets the 8th-degree polynomial — its lower bound `0.01·|R₂|`, the geometric
     # sample spacing `lo·(hi/lo)^(i/N)`, and the sign-change test. Six mutants, one proof: the scan
@@ -4506,18 +4506,18 @@ exclude_re = [
     # `f64`s. That pin was widened from `1e-12` relative to bit-exact for this block: a tolerance
     # sees none of these, because `ρ₁` cancels `r₂³` between numerator and denominator and `r₂`
     # reaches the ranges only through corrections of order `μτ²/r₂³`, 1e-5 on the shortest triple.
-    "crates/spacelab-astro/src/iod\\.rs:524:26: replace \\* with / in gauss_ranges",
-    "crates/spacelab-astro/src/iod\\.rs:525:43: replace / with \\* in gauss_ranges",
-    "crates/spacelab-astro/src/iod\\.rs:525:58: replace / with % in gauss_ranges",
-    "crates/spacelab-astro/src/iod\\.rs:532:21: replace \\* with / in gauss_ranges",
-    "crates/spacelab-astro/src/iod\\.rs:532:36: replace && with \\|\\| in gauss_ranges",
-    "crates/spacelab-astro/src/iod\\.rs:532:55: replace && with \\|\\| in gauss_ranges",
+    "crates/spacelab-astro/src/iod\\.rs:525:26: replace \\* with / in gauss_ranges",
+    "crates/spacelab-astro/src/iod\\.rs:526:43: replace / with \\* in gauss_ranges",
+    "crates/spacelab-astro/src/iod\\.rs:526:58: replace / with % in gauss_ranges",
+    "crates/spacelab-astro/src/iod\\.rs:533:21: replace \\* with / in gauss_ranges",
+    "crates/spacelab-astro/src/iod\\.rs:533:36: replace && with \\|\\| in gauss_ranges",
+    "crates/spacelab-astro/src/iod\\.rs:533:55: replace && with \\|\\| in gauss_ranges",
 
     # `ranges.iter().all(|&rho| rho > 0.0)` -> `>=`, the physical filter. The two differ only for a
     # slant range of exactly `0.0`, which puts the object exactly at its observer — and there the
     # unit line of sight `validate` requires cannot have been formed, because the direction from a
     # point to itself has no norm. There is no input behind the case the mutant decides differently.
-    "crates/spacelab-astro/src/iod\\.rs:535:63: replace > with >= in gauss_ranges",
+    "crates/spacelab-astro/src/iod\\.rs:536:63: replace > with >= in gauss_ranges",
 
     # `first == 0.0 || third == 0.0 || tau1 == 0.0 || tau3 == 0.0` -> `&&`, the divide-by-zero screen
     # in `ranges_at`. Every disjunct is redundant with the `is_finite` filter the function ends on:
@@ -4525,15 +4525,15 @@ exclude_re = [
     # whichever is zero makes its quotient `±∞` for a nonzero numerator or `NaN` for a zero one, and
     # `[ρ₁, ρ₂, ρ₃].all(is_finite)` then returns the same `None`. Two of the four cannot arise at
     # all: `validate` has already required `t₁ < t₂ < t₃`, so `tau1` and `tau3` are nonzero.
-    "crates/spacelab-astro/src/iod\\.rs:555:21: replace \\|\\| with && in ranges_at",
-    "crates/spacelab-astro/src/iod\\.rs:555:37: replace \\|\\| with && in ranges_at",
-    "crates/spacelab-astro/src/iod\\.rs:555:52: replace \\|\\| with && in ranges_at",
+    "crates/spacelab-astro/src/iod\\.rs:556:21: replace \\|\\| with && in ranges_at",
+    "crates/spacelab-astro/src/iod\\.rs:556:37: replace \\|\\| with && in ranges_at",
+    "crates/spacelab-astro/src/iod\\.rs:556:52: replace \\|\\| with && in ranges_at",
 
     # `let low_side = f(lo) < 0.0` -> `<=` in `bisect`. `bisect` has exactly one call site, and the
     # condition guarding it requires `previous != 0.0`, where `previous` *is* `f(lo)` — the same
     # deterministic closure at the same argument. `f(lo) == 0.0` is unreachable, so the two spellings
     # agree at every call the function receives.
-    "crates/spacelab-astro/src/iod\\.rs:581:26: replace < with <= in bisect",
+    "crates/spacelab-astro/src/iod\\.rs:582:26: replace < with <= in bisect",
 
     # `axis.x.abs() <= axis.y.abs() && …` -> `>`, the seed choice in `perpendicular_basis`. The
     # function's contract is *an* orthonormal basis of the plane perpendicular to `axis`, and the
@@ -4545,13 +4545,13 @@ exclude_re = [
     # and the Newton step solves `J δ = f`, so a common rotation gives `(RJ)⁻¹(Rf) = J⁻¹f`. Measured
     # with the converged state pinned bit for bit at three seeds in
     # `gooding_survives_seeds_that_are_not_gausss`: the mutant returns the identical `f64`s.
-    "crates/spacelab-astro/src/iod\\.rs:600:32: replace <= with > in perpendicular_basis",
+    "crates/spacelab-astro/src/iod\\.rs:601:32: replace <= with > in perpendicular_basis",
 
     # `residual < 1e-13` -> `<=`, Newton's convergence test. The two differ only where `residual` —
     # `hypot` of two differences of projected directions — is bit-exactly `fl(1e-13)`, and nothing in
     # the domain produces that value by construction. Where it did, the mutant would accept an
     # iterate the original refines once more from a point already at the tolerance.
-    "crates/spacelab-astro/src/iod\\.rs:690:21: replace < with <= in gooding",
+    "crates/spacelab-astro/src/iod\\.rs:691:21: replace < with <= in gooding",
 
     # `determinant == 0.0 || !determinant.is_finite()` -> `&&`, the singular-Jacobian escape. `0.0`
     # is finite, so the mutant's conjunction is never true and the guard is gone — and every path it
@@ -4562,7 +4562,7 @@ exclude_re = [
     # zero-valued steps instead, leaving the iterate unmoved, so the loop repeats identically and
     # returns that same residual after its 60 passes. What the guard buys is how long it takes, not
     # what it answers.
-    "crates/spacelab-astro/src/iod\\.rs:703:31: replace \\|\\| with && in gooding",
+    "crates/spacelab-astro/src/iod\\.rs:704:31: replace \\|\\| with && in gooding",
 
     # `!rho1.is_finite() || !rho3.is_finite()` -> `&&`, the post-step finiteness check. For the two
     # to disagree exactly one range must be non-finite, and the guard above has already taken the way
@@ -4571,7 +4571,7 @@ exclude_re = [
     # earlier. What is left is a numerator that overflows `f64` while the determinant does not, which
     # needs an observer within a few orders of `1.8e308` — `validate` asks only that it be finite, so
     # it is expressible — and there both branches return an error, differing only in which one.
-    "crates/spacelab-astro/src/iod\\.rs:725:30: replace \\|\\| with && in gooding",
+    "crates/spacelab-astro/src/iod\\.rs:726:30: replace \\|\\| with && in gooding",
     # --- `seal-robust-vector`: the vector-measurement robust updates (#283) ---------------------
     #
     # `prior + noise` -> `prior - noise` in `huber_weight`. `nominal` is read in exactly one place, the
@@ -4643,7 +4643,7 @@ exclude_re = [
     # gamma = 0.1: `P` and `S` identical to the last bit, so no assertion on the filter's output can
     # separate the two. The other three survivors of `seal-hinf` were a genuine blind spot and are
     # closed by `the_recursion_holds_in_three_dimensions_with_no_symmetry_to_hide_behind`.
-    "hinf\\.rs:366:25: replace \\+= with -= in HInfinityFilter<N>::step",
+    "hinf\\.rs:367:25: replace \\+= with -= in HInfinityFilter<N>::step",
 
     # --- `seal-imm`: the model bank's log-domain maximum (#272) -----------------------------------
     #
@@ -4651,7 +4651,7 @@ exclude_re = [
     # *value*, not an index, and the mutant differs only on a tie — where it assigns the value that is
     # already there. Every consumer reads `exp(log_likelihood[j] - best)`, so the two are the same
     # function of the same numbers, not two functions that agree on the fixture.
-    "imm\\.rs:349:34: replace > with >= in InteractingMultipleModel<N, M, L>::reweigh",
+    "imm\\.rs:350:34: replace > with >= in InteractingMultipleModel<N, M, L>::reweigh",
 
     # `(x̂ⱼ[a] − x̄[a]) · (x̂ⱼ[b] − x̄[b])` -> `+` on either factor, in the combination and in the mixing.
     # Both are the moment-matched sum `Σ wⱼ [Pⱼ + spreadⱼ]` with weights that sum to one, and there the
@@ -4666,10 +4666,10 @@ exclude_re = [
     # `the_combination_and_the_mixing_are_the_same_moment_match` still matches its hand-computed matrix
     # to the last bit. Away from a fixture of exact binary fractions the two differ by the rounding of
     # the cancelled term, which is below any tolerance a covariance can be asserted at.
-    "imm\\.rs:296:55: replace - with \\+ in InteractingMultipleModel<N, M, L>::combined",
-    "imm\\.rs:296:89: replace - with \\+ in InteractingMultipleModel<N, M, L>::combined",
-    "imm\\.rs:337:55: replace - with \\+ in InteractingMultipleModel<N, M, L>::mix_into",
-    "imm\\.rs:337:89: replace - with \\+ in InteractingMultipleModel<N, M, L>::mix_into",
+    "imm\\.rs:297:55: replace - with \\+ in InteractingMultipleModel<N, M, L>::combined",
+    "imm\\.rs:297:89: replace - with \\+ in InteractingMultipleModel<N, M, L>::combined",
+    "imm\\.rs:338:55: replace - with \\+ in InteractingMultipleModel<N, M, L>::mix_into",
+    "imm\\.rs:338:89: replace - with \\+ in InteractingMultipleModel<N, M, L>::mix_into",
 
     # --- `seal-geometry`: predicate calls whose sign is already decided (#275) --------------------
     #
@@ -4859,13 +4859,13 @@ exclude_re = [
     # forecast measurement sample, and it feeds `P_xy` and `P_yy` alike — in both the companion factor
     # is centred, so both sums are unchanged. What separates the mutant in `f64` is the rounding of
     # the mean pass, which enters the unmutated sum at the same size.
-    "ensemble\\.rs:158:36: replace - with \\+ in EnsembleKalman<N, M>::covariance",
-    "ensemble\\.rs:160:50: replace - with \\+ in EnsembleKalman<N, M>::covariance",
-    "ensemble\\.rs:229:31: replace - with \\+ in EnsembleKalman<N, M>::update",
-    "ensemble\\.rs:231:45: replace - with \\+ in EnsembleKalman<N, M>::update",
-    "ensemble\\.rs:234:45: replace - with \\+ in EnsembleKalman<N, M>::update",
-    "particle\\.rs:325:38: replace - with \\+ in ParticleFilter<N, M>::covariance",
-    "particle\\.rs:327:56: replace - with \\+ in ParticleFilter<N, M>::covariance",
+    "ensemble\\.rs:159:36: replace - with \\+ in EnsembleKalman<N, M>::covariance",
+    "ensemble\\.rs:161:50: replace - with \\+ in EnsembleKalman<N, M>::covariance",
+    "ensemble\\.rs:230:31: replace - with \\+ in EnsembleKalman<N, M>::update",
+    "ensemble\\.rs:232:45: replace - with \\+ in EnsembleKalman<N, M>::update",
+    "ensemble\\.rs:235:45: replace - with \\+ in EnsembleKalman<N, M>::update",
+    "particle\\.rs:326:38: replace - with \\+ in ParticleFilter<N, M>::covariance",
+    "particle\\.rs:328:56: replace - with \\+ in ParticleFilter<N, M>::covariance",
 
     # A symmetric draw, negated, is the same draw. `ξ ~ N(0, I)` gives `−ξ ~ N(0, I)`, and the draws
     # are independent across members and independent of the state they are added to, so the mutated
@@ -4878,28 +4878,28 @@ exclude_re = [
     # output — `Rng::correlated_normal` — and there it is pinned by
     # `the_correlated_draw_is_the_factor_times_the_standard_draws`, so a flipped factor is caught at
     # the source even though it is invisible at every consumer.
-    "ensemble\\.rs:119:37: replace \\+ with - in EnsembleKalman<N, M>::from_mean_and_covariance_sqrt",
-    "ensemble\\.rs:189:43: replace \\+ with - in EnsembleKalman<N, M>::predict",
-    "ensemble\\.rs:262:48: replace \\+ with - in EnsembleKalman<N, M>::update",
-    "particle\\.rs:163:39: replace \\+ with - in ParticleFilter<N, M>::from_mean_and_covariance_sqrt",
-    "particle\\.rs:199:45: replace \\+ with - in ParticleFilter<N, M>::predict",
+    "ensemble\\.rs:120:37: replace \\+ with - in EnsembleKalman<N, M>::from_mean_and_covariance_sqrt",
+    "ensemble\\.rs:190:43: replace \\+ with - in EnsembleKalman<N, M>::predict",
+    "ensemble\\.rs:263:48: replace \\+ with - in EnsembleKalman<N, M>::update",
+    "particle\\.rs:164:39: replace \\+ with - in ParticleFilter<N, M>::from_mean_and_covariance_sqrt",
+    "particle\\.rs:200:45: replace \\+ with - in ParticleFilter<N, M>::predict",
 
     # `if value > peak { peak = value }` with `>=` assigns the value that is already there. The NaN
     # case, where the two forms could differ, is consumed by the `is_nan` test two lines above.
-    "particle\\.rs:232:22: replace > with >= in ParticleFilter<N, M>::update",
+    "particle\\.rs:233:22: replace > with >= in ParticleFilter<N, M>::update",
 
     # A back substitution's extra iteration, reading a not-yet-written zero: `(i + 1)..D` mutated to
     # `(i * 1)..D` adds the term `factor[i][i] · u[i]`, and `u[i]` is still its initialised `0.0` at
     # that point, so `sum -= 0.0` — bit-identical, not close. The same shape as the `srukf.rs` entry
     # `reseal-robust-vector` argued.
-    "ensemble\\.rs:293:21: replace \\+ with \\* in solve_spd",
+    "ensemble\\.rs:294:21: replace \\+ with \\* in solve_spd",
 
     # `cumulative` pins `cdf[M−1]` to exactly 1, and every comb point is `(i + u)/M` with `u < 1` and
     # `i ≤ M−1`, hence strictly below 1. So the `take_while` stops at the last edge whether the slice
     # ends at `M − 1` or at `M`, and the cursor cannot leave the particle set either way. The bound is
     # still load-bearing — without it a point of exactly 1 would index one past the end — but no draw
     # this generator produces reaches it.
-    "particle\\.rs:358:33: replace - with / in comb",
+    "particle\\.rs:359:33: replace - with / in comb",
 
     # --- `earthvision/image_quality.rs`. A modulus cannot see the phase, or the sign, of its sum.
     #
@@ -4912,11 +4912,11 @@ exclude_re = [
     # same |F(f)| for every f, and the MTF is a magnitude by definition: a slanted-edge measurement
     # has no phase reference, because where the edge sits in the patch is not a property of the
     # camera.
-    "image_quality\\.rs:152:31: replace \\+ with - in SlantedEdge::mtf",
-    "image_quality\\.rs:152:37: replace - with \\+ in SlantedEdge::mtf",
-    "image_quality\\.rs:154:16: replace \\+= with -= in SlantedEdge::mtf",
-    "image_quality\\.rs:155:16: replace -= with \\+= in SlantedEdge::mtf",
-    "image_quality\\.rs:156:16: replace \\+= with -= in SlantedEdge::mtf",
+    "image_quality\\.rs:153:31: replace \\+ with - in SlantedEdge::mtf",
+    "image_quality\\.rs:153:37: replace - with \\+ in SlantedEdge::mtf",
+    "image_quality\\.rs:155:16: replace \\+= with -= in SlantedEdge::mtf",
+    "image_quality\\.rs:156:16: replace -= with \\+= in SlantedEdge::mtf",
+    "image_quality\\.rs:157:16: replace \\+= with -= in SlantedEdge::mtf",
 
     # --- `earthvision/image_quality.rs`. A scan that cannot reach the sample the guard is about.
     #
@@ -4929,8 +4929,8 @@ exclude_re = [
     # and so on up to `v[len−1] <= level`, contradicting the peak. So the walk only ever tests the
     # comparison at indices where the two operators agree. The forward branch is the same argument
     # read the other way, with `v[0]` the peak.
-    "image_quality\\.rs:231:52: replace > with >= in crossing",
-    "image_quality\\.rs:238:30: replace > with >= in crossing",
+    "image_quality\\.rs:232:52: replace > with >= in crossing",
+    "image_quality\\.rs:239:30: replace > with >= in crossing",
 
     # --- `earthvision/image_quality.rs`. Three algebraic identities in the edge fit and the binning.
     #
@@ -4946,9 +4946,9 @@ exclude_re = [
     # `span` — and the normalisation `(v − start)/span` is `(−v − (−start))/(−span)`, the same
     # number. The contrast test upstream reads `|span|`. The ESF is the only thing that leaves the
     # function, so the sign of what it was built from is not observable anywhere.
-    "image_quality\\.rs:275:65: replace \\* with / in fit_edge_line",
-    "image_quality\\.rs:291:24: replace - with \\+ in fit_edge_line",
-    "image_quality\\.rs:383:29: replace \\+= with -= in analyse_slanted_edge",
+    "image_quality\\.rs:276:65: replace \\* with / in fit_edge_line",
+    "image_quality\\.rs:292:24: replace - with \\+ in fit_edge_line",
+    "image_quality\\.rs:384:29: replace \\+= with -= in analyse_slanted_edge",
 
     # --- `earthvision/image_quality.rs`. A window with no deviation is a window that was rejected.
     #
@@ -4958,7 +4958,7 @@ exclude_re = [
     # equal, so all eight ring comparisons `ring[i] >= centre` are true, so the walk around the ring
     # has zero transitions, so `transitions <= 2` skips it before it can contribute. Every deviation
     # in the list is therefore positive, and so is any median of them.
-    "image_quality\\.rs:562:23: replace > with >= in snr_homogeneous_area",
+    "image_quality\\.rs:563:23: replace > with >= in snr_homogeneous_area",
 
     # --- `earthvision/image_quality.rs`. Four exact-boundary comparisons, on quantities that are
     # fitted rather than chosen.
@@ -4975,10 +4975,10 @@ exclude_re = [
     # `367:25 <`→`<=`/`==` by `a_step_at_exactly_the_contrast_floor_is_measured`, which does sit on
     # its boundary exactly — the contrast floor is a config field, so a step edge can be built to
     # equal it in f64.
-    "image_quality\\.rs:162:33: replace < with <= in SlantedEdge::mtf",
-    "image_quality\\.rs:308:17: replace > with >= in fit_edge_line",
-    "image_quality\\.rs:367:14: replace < with <= in analyse_slanted_edge",
-    "image_quality\\.rs:378:22: replace < with <= in analyse_slanted_edge",
+    "image_quality\\.rs:163:33: replace < with <= in SlantedEdge::mtf",
+    "image_quality\\.rs:309:17: replace > with >= in fit_edge_line",
+    "image_quality\\.rs:368:14: replace < with <= in analyse_slanted_edge",
+    "image_quality\\.rs:379:22: replace < with <= in analyse_slanted_edge",
 
     # --- `earthvision/image_quality.rs`. Resampling at unit factor, and a clamp that only binds
     # where the two taps it feeds are the same pixel.
@@ -4997,11 +4997,11 @@ exclude_re = [
     # `h + 1` or `h / 1` cannot index past the end. And the clamp binds only when `sy > h_src − 1`,
     # where `y0 = h_src − 1` and `y1 = min(y0 + 1, h_src − 1) = y0`: the two taps are the same
     # pixel, and `top·(1 − ty) + top·ty = top` for whatever `ty` the clamp left behind.
-    "image_quality\\.rs:656:40: replace < with <= in resample",
-    "image_quality\\.rs:669:87: replace - with \\+ in resample",
-    "image_quality\\.rs:669:87: replace - with / in resample",
+    "image_quality\\.rs:657:40: replace < with <= in resample",
     "image_quality\\.rs:670:87: replace - with \\+ in resample",
     "image_quality\\.rs:670:87: replace - with / in resample",
+    "image_quality\\.rs:671:87: replace - with \\+ in resample",
+    "image_quality\\.rs:671:87: replace - with / in resample",
 
     # --- `earthvision/image_quality.rs`. Which side the one-pixel step is taken to.
     #
@@ -5013,8 +5013,8 @@ exclude_re = [
     # is quoted against a product specification, where the interesting disagreement is the 1.6 %
     # between the measured 0.5078 m and the nominal 0.5 m; a tolerance that rejected a step in the
     # other direction would have to be five decades tighter than the quantity it is checking.
-    "image_quality\\.rs:736:45: replace \\+ with - in ground_sample_distance",
-    "image_quality\\.rs:737:36: replace \\+ with - in ground_sample_distance",
+    "image_quality\\.rs:737:45: replace \\+ with - in ground_sample_distance",
+    "image_quality\\.rs:738:36: replace \\+ with - in ground_sample_distance",
 
     # --- `earthvision/radiative_transfer.rs`. A threshold with nothing on the other side of it.
     #
@@ -5079,7 +5079,7 @@ exclude_re = [
     # This is an equivalence in the arithmetic, not a gap in the tests — `solve` is already
     # exercised on a permutation matrix, which forces a pivot swap, and on a tied first column,
     # which forces the strict comparison to decline one.
-    "process_noise\\.rs:483:25: replace \\+ with \\* in solve",
+    "process_noise\\.rs:484:25: replace \\+ with \\* in solve",
 
     # --- `estimation/rts.rs`. A square-root factor is signed; the covariance it factors is not.
     #
@@ -5105,7 +5105,7 @@ exclude_re = [
     # `f64` bits. Measured over four chained backward steps on a 3-state chain with a full,
     # asymmetric seed factor: `state()` and `covariance_sqrt()` agree bit for bit, all twelve
     # words. No assertion on any observable can separate them.
-    "rts\\.rs:240:25: replace \\+= with -= in RtsSmoother<N>::step",
+    "rts\\.rs:241:25: replace \\+= with -= in RtsSmoother<N>::step",
 
     # `if mid <= low || mid >= high { break }` in `lifetime::refine` — the guard that stops the
     # bisection when the bracket has run out of `f64` rather than out of tolerance. With `&&` the
@@ -5119,7 +5119,7 @@ exclude_re = [
     # Neither endpoint moves again, so the returned `Lifetime` is identical and only the cost is
     # not: 2 100 propagations where the guard needs about 50. Termination is bounded either way by
     # the counted loop, which is what makes this a cost mutant and not a hang.
-    "lifetime\\.rs:580:23: replace \\|\\| with && in refine",
+    "lifetime\\.rs:581:23: replace \\|\\| with && in refine",
 
     # `DecayAtmosphere::next_jump`'s default, `INFINITY`, read by `lifetime::advance` as "no jump". 0.0
     # and -1.0 are not later than any `t >= 0`, which the same test reads the same way, so they are
@@ -5132,8 +5132,8 @@ exclude_re = [
     # The first step a segment attempts, `end - t`, in `lifetime::advance`. It is a hint: the driver
     # takes `h0.min(t1 - t0)` itself, so `end + t` is the same step, and `end / t` starts small and
     # grows. The answer moves inside the tolerance and only the cost changes.
-    "lifetime\\.rs:393:23: replace - with \\+ in advance",
-    "lifetime\\.rs:393:23: replace - with / in advance",
+    "lifetime\\.rs:394:23: replace - with \\+ in advance",
+    "lifetime\\.rs:394:23: replace - with / in advance",
 
     # --- `sgp4/tle.rs`. A sign test on a value two early returns have already made finite and
     # non-zero.
@@ -5170,7 +5170,7 @@ exclude_re = [
     # exists, and `is_empty` is false for all of them. The method is present because a type carrying
     # `len` without `is_empty` is a trap for the reader, which its own doc comment says; a method
     # written to be always false cannot be shown to be false by a test that only ever sees it false.
-    "lambda\\.rs:330:9: replace Reduction::is_empty -> bool with false",
+    "lambda\\.rs:331:9: replace Reduction::is_empty -> bool with false",
     #
     # `if cost < bound` in `Reduction::search` — the Schnorr-Euchner pruning test, against `<=`. The
     # two differ only on a node whose partial cost equals the bound exactly, and what happens to such
@@ -5203,7 +5203,7 @@ exclude_re = [
     # identity and three tie pairs bit-for-bit, and
     # `the_node_budget_is_reachable_and_refuses_rather_than_truncates`, which stands either side of
     # `MAX_SEARCH_NODES` — prints byte-identical output.
-    "lambda\\.rs:484:21: replace < with <= in Reduction::search",
+    "lambda\\.rs:485:21: replace < with <= in Reduction::search",
 
     # --- `gnss/cycle_slip.rs`. A back-substitution step that reads a not-yet-written zero, and two
     # --- fit variables the least-squares prediction is invariant under.
@@ -5232,7 +5232,7 @@ exclude_re = [
     # 1e-20 to 1e20 with both signs and with exact zeros, infinities and NaNs drawn deliberately.
     # 14 900 of them differ between the two forms, and all 14 900 differ only in the sign bit of a
     # component that is zero in both.
-    "crates/spacelab-gnss/src/cycle_slip\\.rs:383:20: replace \\+ with \\* in solve",
+    "crates/spacelab-gnss/src/cycle_slip\\.rs:384:20: replace \\+ with \\* in solve",
 
     # `span` is `max |t - t_ref|` and `scale` is `span` where that is positive and `1.0` where it is
     # not. Both mutants change only which positive, finite number `scale` ends up being: `- -> +`
@@ -5265,8 +5265,8 @@ exclude_re = [
     # separated one would be pinning which scale the platform's arithmetic rounds best under. At the
     # order 2 fit the module is written for, that departure is 1.5e-14 of a geometry-free series of
     # about 0.1 m, i.e. 1e-15 m against a threshold in centimetres.
-    "crates/spacelab-gnss/src/cycle_slip\\.rs:324:27: replace - with \\+ in predict",
-    "crates/spacelab-gnss/src/cycle_slip\\.rs:326:25: replace > with < in predict",
+    "crates/spacelab-gnss/src/cycle_slip\\.rs:325:27: replace - with \\+ in predict",
+    "crates/spacelab-gnss/src/cycle_slip\\.rs:327:25: replace > with < in predict",
 
     # `conjunction_domain.rs`'s curvilinear search (#322), eight mutants across three private
     # helpers. They are one family: every one is a **tie-break or a convergence tolerance**, and
@@ -5325,14 +5325,14 @@ exclude_re = [
     # move is anything `UsageViolations::assess` reads: the minimum by 1.8e-15 and the width by
     # 1.4e-15, both machine noise. `CurvilinearEncounter::time_of_minimum` is an accessor no check
     # consumes.
-    "crates/spacelab-estimation/src/conjunction_domain\\.rs:623:22: replace < with <= in bracket_minimum",
-    "crates/spacelab-estimation/src/conjunction_domain\\.rs:649:19: replace < with <= in golden_minimum",
-    "crates/spacelab-estimation/src/conjunction_domain\\.rs:662:36: replace \\* with / in golden_minimum",
-    "crates/spacelab-estimation/src/conjunction_domain\\.rs:666:15: replace < with == in golden_minimum",
-    "crates/spacelab-estimation/src/conjunction_domain\\.rs:666:15: replace < with > in golden_minimum",
-    "crates/spacelab-estimation/src/conjunction_domain\\.rs:666:15: replace < with <= in golden_minimum",
-    "crates/spacelab-estimation/src/conjunction_domain\\.rs:699:22: replace \\|\\| with && in unit_rise",
-    "crates/spacelab-estimation/src/conjunction_domain\\.rs:702:55: replace < with <= in unit_rise",
+    "crates/spacelab-estimation/src/conjunction_domain\\.rs:624:22: replace < with <= in bracket_minimum",
+    "crates/spacelab-estimation/src/conjunction_domain\\.rs:650:19: replace < with <= in golden_minimum",
+    "crates/spacelab-estimation/src/conjunction_domain\\.rs:663:36: replace \\* with / in golden_minimum",
+    "crates/spacelab-estimation/src/conjunction_domain\\.rs:667:15: replace < with == in golden_minimum",
+    "crates/spacelab-estimation/src/conjunction_domain\\.rs:667:15: replace < with > in golden_minimum",
+    "crates/spacelab-estimation/src/conjunction_domain\\.rs:667:15: replace < with <= in golden_minimum",
+    "crates/spacelab-estimation/src/conjunction_domain\\.rs:700:22: replace \\|\\| with && in unit_rise",
+    "crates/spacelab-estimation/src/conjunction_domain\\.rs:703:55: replace < with <= in unit_rise",
 
     # radiometric.rs — two survivors of `reseal-radiometric`, both proved rather than measured
     # against a tolerance.
@@ -5357,8 +5357,8 @@ exclude_re = [
     # five exponents (0, 0.7, 2.7, 4.3, 5) the worst relative difference between the two orders is
     # **5.909e-16**, three orders of magnitude inside the 1e-14 the closed-form cross-check asserts.
     # An assertion that separated them would be pinning a summation order, not an integral.
-    "crates/spacelab-estimation/src/radiometric\\.rs:389:77: replace < with <= in RampTable<'a>::integral",
-    "crates/spacelab-estimation/src/radiometric\\.rs:966:28: replace \\+ with - in tanh_sinh_cosine_power_integral",
+    "crates/spacelab-estimation/src/radiometric\\.rs:390:77: replace < with <= in RampTable<'a>::integral",
+    "crates/spacelab-estimation/src/radiometric\\.rs:967:28: replace \\+ with - in tanh_sinh_cosine_power_integral",
 
     # `damped_step`'s Cholesky pivot guard, `sum <= 0.0 || sum.is_nan()` -> `&&`. The guard is an
     # early exit, not the only exit: the function's last act is `delta.iter().any(|d| !d.is_finite())
@@ -5376,8 +5376,8 @@ exclude_re = [
     # array was initialised with — `delta[i]` is assigned on the line *after* the sum is formed. The
     # extra term is therefore `l[i][i] * 0.0 = 0.0` at every `i`, including `i = C-1` where the
     # unmutated range is empty. Same sum, same quotient, bit for bit, at every dimension.
-    "crates/spacelab-astro/src/targeting\\.rs:472:31: replace \\|\\| with && in damped_step",
-    "crates/spacelab-astro/src/targeting\\.rs:492:21: replace \\+ with \\* in damped_step",
+    "crates/spacelab-astro/src/targeting\\.rs:473:31: replace \\|\\| with && in damped_step",
+    "crates/spacelab-astro/src/targeting\\.rs:493:21: replace \\+ with \\* in damped_step",
 
     # Six `|` -> `^` mutants across the RTCM bit reader, the RTCM frame scanner and the NTRIP base64
     # encoder. All six are the same identity: `a | b` and `a ^ b` differ only where `a` and `b` share
@@ -5399,9 +5399,9 @@ exclude_re = [
     # No test can separate these, because there is no input on which the two operators disagree. The
     # `|` stays because it is what the assembly *means*; an `^` would be a reader's puzzle.
     "crates/spacelab-gnss/src/rtcm\\.rs:155:34: replace \\| with \\^ in Bits<'a>::u64",
-    "crates/spacelab-gnss/src/rtcm\\.rs:763:63: replace \\| with \\^ in <impl Iterator for RtcmDecoder<'a>>::next",
-    "crates/spacelab-gnss/src/rtcm\\.rs:771:17: replace \\| with \\^ in <impl Iterator for RtcmDecoder<'a>>::next",
+    "crates/spacelab-gnss/src/rtcm\\.rs:764:63: replace \\| with \\^ in <impl Iterator for RtcmDecoder<'a>>::next",
     "crates/spacelab-gnss/src/rtcm\\.rs:772:17: replace \\| with \\^ in <impl Iterator for RtcmDecoder<'a>>::next",
+    "crates/spacelab-gnss/src/rtcm\\.rs:773:17: replace \\| with \\^ in <impl Iterator for RtcmDecoder<'a>>::next",
     "crates/spacelab-gnss/src/ntrip\\.rs:115:41: replace \\| with \\^ in base64",
     "crates/spacelab-gnss/src/ntrip\\.rs:115:66: replace \\| with \\^ in base64",
 
@@ -5434,8 +5434,8 @@ exclude_re = [
     # (`GraphError::Disconnected`) and refuses `N < 2` (`TooFewAgents`), so both hypotheses hold for
     # every graph that exists. The bound degrades as `1 − 1/(2N)`, so reaching equality in `f64`
     # would need `N > 2 × 10¹⁵` — an array dimension, so not reachable at all.
-    "crates/spacelab-control/src/formation\\.rs:194:24: replace / with \\* in Graph<N>::laplacian_eigen",
-    "crates/spacelab-control/src/formation\\.rs:194:24: replace / with % in Graph<N>::laplacian_eigen",
+    "crates/spacelab-control/src/formation\\.rs:195:24: replace / with \\* in Graph<N>::laplacian_eigen",
+    "crates/spacelab-control/src/formation\\.rs:195:24: replace / with % in Graph<N>::laplacian_eigen",
 
     # `let tol = 4.0 * f64::EPSILON * if total > dt { total } else { dt }` — the larger of the two,
     # written as a branch. At `total == dt` the branches return the same number, which is the only
@@ -5456,7 +5456,7 @@ exclude_re = [
     # mutant runs the identical number of iterations (15 and 3) and lands on the identical
     # `sign(H)`. The two mutants of the same predicate that *do* change the count, `<` and `==`, are
     # caught by `the_norm_scaling_costs_the_iterations_the_measurement_says_it_does`.
-    "crates/spacelab-control/src/orbit\\.rs:318:31: replace > with >= in matrix_sign",
+    "crates/spacelab-control/src/orbit\\.rs:319:31: replace > with >= in matrix_sign",
 
     # `for j in (i + 1)..N` in the symmetrisation of `P`, rewritten to `(i * 1)..N`. The extra
     # iteration is `j == i`, which computes `f64::midpoint(p[i][i], p[i][i])` and writes it back
@@ -5466,7 +5466,7 @@ exclude_re = [
     # rewrite in `is_symmetric` is *not* equivalent, because `NaN != NaN` on the diagonal is
     # observable, and it is caught by
     # `a_matrix_is_symmetric_about_its_off_diagonal_pairs_and_not_its_diagonal`.
-    "crates/spacelab-control/src/orbit\\.rs:402:21: replace \\+ with \\* in stable_subspace_solution",
+    "crates/spacelab-control/src/orbit\\.rs:403:21: replace \\+ with \\* in stable_subspace_solution",
 
     # `magnitude < f64::MIN_POSITIVE`, where `magnitude = √(d₀² + d₁² + d₂²)`. The sum of squares is
     # either `0` or at least `2⁻¹⁰⁷⁴`, so its square root is either `0` or at least `2⁻⁵³⁷` — five
@@ -5475,7 +5475,7 @@ exclude_re = [
     # the same comparison *is* killable, because a non-zero `d ≈ 1e-197` whose squares underflow
     # gives `magnitude == 0`, and
     # `a_command_whose_magnitude_underflowed_is_refused_rather_than_scaled` kills it.
-    "crates/spacelab-control/src/orbit\\.rs:701:48: replace < with <= in ElementFeedback::acceleration",
+    "crates/spacelab-control/src/orbit\\.rs:702:48: replace < with <= in ElementFeedback::acceleration",
 
     # The saturation branch, `if commanded > self.max_acceleration`, where
     # `commanded = p·‖d‖`. `>` and `>=` differ only when the product is bit-exactly the limit, and
@@ -5486,7 +5486,7 @@ exclude_re = [
     # is a property of `f64` division and not of the controller. The `*`→`/` mutant of `commanded`
     # is a real difference and is caught by
     # `the_saturated_command_is_exactly_the_limit_and_the_branch_reads_the_product`.
-    "crates/spacelab-control/src/orbit\\.rs:706:35: replace > with >= in ElementFeedback::acceleration",
+    "crates/spacelab-control/src/orbit\\.rs:707:35: replace > with >= in ElementFeedback::acceleration",
 
     # `if lag < 0.0 { return 0.0 }` in `StormKernel::weight`, rewritten to `<=`. At `lag == 0.0` the
     # unmutated body runs and computes `(e^{-0/τ_r} − e^{-0/τ_o})/(τ_r − τ_o)`. `-0.0/τ` is `-0.0`
@@ -5522,7 +5522,7 @@ exclude_re = [
     # last node, and the corner of weight 0 above it is skipped, never read. The value is the same
     # to the bit. The node bound itself is caught by
     # `a_point_is_located_in_a_cell_that_has_both_its_nodes`.
-    "crates/spacelab-propagation/src/wam_ipe\\.rs:276:76: replace - with \\+ in WamIpeField::density",
-    "crates/spacelab-propagation/src/wam_ipe\\.rs:276:76: replace - with / in WamIpeField::density",
+    "crates/spacelab-propagation/src/wam_ipe\\.rs:277:76: replace - with \\+ in WamIpeField::density",
+    "crates/spacelab-propagation/src/wam_ipe\\.rs:277:76: replace - with / in WamIpeField::density",
 
 ]

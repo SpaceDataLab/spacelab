@@ -47,6 +47,7 @@ use std::fmt;
 
 /// A refusal to reduce a covariance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum LambdaError {
     /// The covariance is not square, or its side does not match the float vector's length.
     DimensionMismatch {

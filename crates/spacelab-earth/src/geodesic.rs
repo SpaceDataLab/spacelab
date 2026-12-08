@@ -125,6 +125,7 @@ pub struct GeodesicDirect {
 
 /// Why a geodesic problem has no answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum GeodesicError {
     /// A latitude, longitude, azimuth or distance is NaN or infinite.
     NonFinite,

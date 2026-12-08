@@ -68,6 +68,7 @@ impl SlipVerdict {
 
 /// A refusal to build a detector.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DetectorError {
     /// The threshold was not finite and positive. A non-positive threshold rejects every sample.
     NonPositiveThreshold,

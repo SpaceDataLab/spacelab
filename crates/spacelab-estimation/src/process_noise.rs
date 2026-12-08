@@ -90,6 +90,7 @@ use crate::unscented::cholesky;
 /// non-positive correlation time is a DMC parameter that was never set, and a non-finite input is
 /// usually a NaN that arrived from somewhere else entirely.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ProcessNoiseError {
     /// An entry of `F`, `Q_c`, or a parameter was NaN or infinite.
     NonFinite,

@@ -69,6 +69,7 @@ use core::f64::consts::TAU;
 /// number that is wrong, which is worse. Each variant below is one of the ways iquaflow's patch
 /// rejection says no.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum EdgeError {
     /// Fewer than eight rows or columns: too few sub-pixel phases to reconstruct anything.
     TooSmall,

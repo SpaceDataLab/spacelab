@@ -146,6 +146,7 @@ fn comb(a: f64, u: Vec3, b: f64, w: Vec3) -> Vec3 {
 
 /// Why [`propagate`] returned no state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum KeplerError {
     /// The universal Kepler equation was not solved: its residual did not change sign within a
     /// hundred doublings of the bracket, or the safeguarded iteration did not settle within its

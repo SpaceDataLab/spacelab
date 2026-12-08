@@ -29,6 +29,7 @@ const NS_MIDNIGHT_TO_NOON: i128 = 12 * 3_600 * 1_000_000_000;
 
 /// Something the Gregorian calendar does not admit.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum CalendarError {
     /// Month outside `1..=12`.
     Month(u8),

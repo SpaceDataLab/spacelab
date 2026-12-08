@@ -525,6 +525,7 @@ impl EncounterPlane {
 /// Why a conjunction geometry could not be assessed. Each variant names a specific ill-posed input
 /// rather than returning a fabricated probability.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ConjunctionError {
     /// The relative velocity is zero or non-finite, so the encounter B-plane (its normal) is undefined.
     DegenerateEncounterVelocity,

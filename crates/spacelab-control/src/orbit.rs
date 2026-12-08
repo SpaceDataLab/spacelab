@@ -62,6 +62,7 @@ use spacelab_propagation::linalg::lu_factor;
 
 /// Why an optimal gain could not be produced.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum LqrError {
     /// An entry of `A`, `B`, `Q` or `R` is not finite.
     NonFinite,

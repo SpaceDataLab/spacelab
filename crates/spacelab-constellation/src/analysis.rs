@@ -103,6 +103,7 @@ const DECISION_RESOLUTION: f64 = 1e-12;
 
 /// Why an α-characteristic was not computed: input outside its domain is refused, never answered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum AlphaError {
     /// `fold` is zero: no point is covered zero times.
     ZeroFold,

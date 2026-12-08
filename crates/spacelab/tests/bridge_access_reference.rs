@@ -324,12 +324,14 @@ fn kind(e: &AccessError) -> &'static str {
             EarthOrientationError::Eop(EopError::OutOfRange { .. }) => "out-of-range",
             EarthOrientationError::Eop(EopError::Gap { .. }) => "gap",
             EarthOrientationError::Eop(other) => panic!("a query cannot fail with {other:?}"),
+            other => panic!("a refusal this test does not name: {other:?}"),
         },
         AccessError::Propagation { error, .. } => match error {
             PropagationError::Decayed => "decayed",
             PropagationError::Diverged => "diverged",
             other => panic!("a built satellite cannot fail with {other:?}"),
         },
+        other => panic!("a refusal this test does not name: {other:?}"),
     }
 }
 

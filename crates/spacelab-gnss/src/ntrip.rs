@@ -135,6 +135,7 @@ fn check_field(what: &'static str, value: &str) -> Result<(), NtripError> {
 ///
 /// No variant carries a credential or a request body — an error that is logged must not be a leak.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum NtripError {
     /// A field that goes into the request line or a header holds a control character.
     InvalidField {
@@ -535,6 +536,7 @@ impl NtripClient {
 
 /// A connection failure: the socket's, or the caster's.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum ConnectError {
     /// The socket failed.
     Io(std::io::Error),

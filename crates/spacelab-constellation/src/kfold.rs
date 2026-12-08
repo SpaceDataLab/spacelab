@@ -96,6 +96,7 @@ pub struct SphericalCap {
 
 /// Why the areas were not computed: input outside the domain is refused, never answered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CapError {
     /// A centre is not finite or is the zero vector, so it names no point of the sphere.
     BadCentre {

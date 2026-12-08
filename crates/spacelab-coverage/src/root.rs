@@ -81,6 +81,7 @@ impl Bracket {
 
 /// Why a root could not be refined.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum RootError {
     /// `f(a)` and `f(b)` have the same sign, so no root is bracketed. The refiner does not guess.
     NotBracketed,

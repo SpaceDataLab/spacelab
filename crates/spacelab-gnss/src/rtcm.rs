@@ -381,6 +381,7 @@ pub enum Message {
 
 /// Why a well-framed payload could not be decoded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DecodeError {
     /// The payload ended before the message's own definition did.
     Truncated {

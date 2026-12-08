@@ -124,6 +124,7 @@ impl EopSample {
 
 /// Why an EOP record could not be read, or a query answered.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum EopError {
     /// A field did not parse as a number.
     Field {

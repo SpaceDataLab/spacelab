@@ -199,6 +199,7 @@ pub struct Swath {
 
 /// Why a repeat track or its gaps were not computed: input outside the domain is refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum RepeatTrackError {
     /// `Np` or `Nd` is zero.
     ZeroCount,

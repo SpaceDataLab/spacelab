@@ -2,6 +2,7 @@
 """Every commit a release must explain has a row in its notes, and the changelog shows it.
 
     python3 tools/check-changelog.py --check [--release vX.Y.Z]
+    python3 tools/check-changelog.py --since | --next   # the versions the next release's notes name
 
 The changelog is generated (`tools/gen-changelog.py`), so a `fix:` always lands under `Fixed`. What
 a subject cannot carry is whether the fix moves a number a user may have stored, and nothing made
@@ -112,13 +113,20 @@ def problems(gen, release: str | None) -> tuple[list[str], str]:
 
 
 def main() -> int:
+    gen = load_generator()
+    if "--since" in sys.argv or "--next" in sys.argv:
+        notes = gen.pending()
+        if notes is None:
+            print("no notes for the next release in docs/releases/", file=sys.stderr)
+            return 1
+        print((notes.since_tag if "--since" in sys.argv else notes.tag)[1:])
+        return 0
     if "--check" not in sys.argv:
         print(__doc__.strip().splitlines()[2], file=sys.stderr)
         return 2
     release = None
     if "--release" in sys.argv:
         release = sys.argv[sys.argv.index("--release") + 1]
-    gen = load_generator()
     try:
         found, summary = problems(gen, release)
     except SystemExit as stop:

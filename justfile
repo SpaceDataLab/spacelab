@@ -83,6 +83,81 @@ checker-tests:
     uv run --no-project python -I tools/test_verify_strict.py
     uv run --no-project python -I tools/test_tool_manifest.py
 
+# The gate a release passes before its tag (Ф32.A), run in the tree the tag will point at: the
+# public one, or this one as a rehearsal. Every step runs even after one is red, each logs to
+# `OUT/<step>.txt`, and the recipe exits 1 if any is red. Not a row of `gates`: it takes the better
+# part of an hour, and between releases the changelog lags by design (`tools/gen-changelog.py`).
+#
+#   version       Cargo.toml carries the version the next release's notes (`docs/releases/`) name
+#   changelog     every `fix` and breaking commit since the last release has a row in the notes, and
+#                 CHANGELOG.md shows them (`tools/check-changelog.py`)
+#   projection    CHANGELOG.md is what the generator writes (`tools/gen-changelog.py --check`)
+#   semver        `cargo semver-checks` of each published crate against the last release on crates.io
+#   semver-python the bridge crate on its default features: its two others exclude each other
+#   error-enums   every public error enum is `#[non_exhaustive]` (ADR 0004)
+#   verify        `derivations/verify.sh --strict`; in the public tree, its named skips and no other
+#   sbom          a CycloneDX 1.5 SBOM per crate of the committed tree in `OUT/sbom`, dated by HEAD
+#
+# Not here: the wheels of the five targets and the byte-identical rebuild from the tag, which need
+# cross toolchains and a pinned image this machine does not hold.
+release-check out=(env_var_or_default("CARGO_TARGET_DIR", "target") / "release-check"):
+    #!/usr/bin/env bash
+    set -uo pipefail
+    out={{out}}
+    root=$PWD
+    rm -rf "$out" && mkdir -p "$out"
+    py() { uv run --no-project python -I "$@"; }
+    since=$(py tools/check-changelog.py --since) && next=$(py tools/check-changelog.py --next) || exit 1
+    # `publish = false` crates have no baseline on crates.io.
+    excludes=$(cargo metadata --no-deps --format-version 1 --locked | py -c 'import json, sys
+    print(" ".join("--exclude " + p["name"] for p in json.load(sys.stdin)["packages"] if p["publish"] == []))')
+    step_version() {
+        local have
+        have=$(py -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
+        echo "Cargo.toml is at $have; the notes are for $next, since $since"
+        [ "$have" = "$next" ]
+    }
+    step_changelog() { py tools/check-changelog.py --check; }
+    step_projection() { py tools/gen-changelog.py --check; }
+    step_semver() {
+        # shellcheck disable=SC2086
+        timeout 3600 cargo semver-checks --workspace --baseline-version "$since" $excludes \
+            --exclude spacelab-python --color never
+    }
+    step_semver_python() {
+        timeout 1800 cargo semver-checks -p spacelab-python --default-features \
+            --baseline-version "$since" --color never
+    }
+    step_error_enums() { timeout 3600 py tools/error-enums.py --check; }
+    step_verify() { derivations/verify.sh --strict --names "$out/verify-names.txt"; }
+    step_sbom() {
+        local tree rc
+        tree=$(mktemp -d)
+        git archive HEAD | tar -x -C "$tree" \
+            && (cd "$tree" && SOURCE_DATE_EPOCH=$(git -C "$root" log -1 --format=%ct) \
+                timeout 600 cargo cyclonedx --spec-version 1.5 --format json) \
+            && mkdir -p "$out/sbom" && find "$tree" -name '*.cdx.json' -exec mv -t "$out/sbom" {} +
+        rc=$?
+        rm -rf "$tree"
+        echo "$(find "$out/sbom" -name '*.cdx.json' 2>/dev/null | wc -l) SBOMs in $out/sbom"
+        return $rc
+    }
+    rows=()
+    red=0
+    for name in version changelog projection semver semver_python error_enums verify sbom; do
+        start=${EPOCHREALTIME/[.,]/}
+        "step_$name" >"$out/$name.txt" 2>&1
+        code=$?
+        us=$(( ${EPOCHREALTIME/[.,]/} - start ))
+        if [ "$code" -eq 0 ]; then status=green; else status="red ($code)"; red=1; fi
+        [ "$code" -eq 124 ] && status="red (timeout)"
+        [ "$code" -eq 0 ] || { echo "── $name: $out/$name.txt"; tail -15 "$out/$name.txt"; echo; }
+        rows+=("$(printf '%-16s %-14s %6d.%ds' "${name//_/-}" "$status" $(( us / 1000000 )) $(( us / 100000 % 10 )))")
+    done
+    printf '%-16s %-14s %9s\n' step status time
+    printf '%s\n' "${rows[@]}"
+    exit "$red"
+
 # D-30: SDTM-1's frozen code and, with the corpus on disk, its frozen data. A deliberate change writes
 # a new baseline with `tools/check-sdtm-freeze.py --write` and a row in `docs/sdtm-selection-ledger.md`.
 freeze:

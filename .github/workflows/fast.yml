@@ -99,6 +99,17 @@ jobs:
         run: cargo build --workspace --examples --locked
       - name: no_std builds, and the same bits with and without std
         run: just no-std
+      # Alone, because the workspace's dev-dependencies turn on `num-traits/std` and `serde/std`,
+      # and then the `sgp4` crate's `f64` methods are the platform's C library (Ф34.O). The tree is
+      # read first: a `std` feature below `sgp4` would make this run the workspace's arithmetic.
+      - name: SGP4-VER on the arithmetic the C library ships
+        run: |
+          tree=$(cargo tree -p spacelab-capi -e features --target all --locked)
+          grep -q 'sgp4 feature "libm"' <<<"$tree"
+          if grep -E '^.*(num-traits|serde|serde_core|chrono|anyhow) feature "std"' <<<"$tree"; then
+            echo "a std feature reached sgp4's dependencies"; exit 1
+          fi
+          cargo test -p spacelab-capi --test sgp4_ver --locked
 
   # `rust-version` in Cargo.toml is a promise that the crates build on that compiler, and a dependency
   # can break it with no commit here (Cargo.toml says which one did). `ci.yml`'s `msrv` job builds at

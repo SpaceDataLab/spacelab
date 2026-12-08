@@ -47,7 +47,7 @@ jobs:
 
       - run: cargo fmt --all --check
 
-      # The 15 rows of `just gates` that run a checker, each its own step so a red one is named in
+      # The 16 rows of `just gates` that run a checker, each its own step so a red one is named in
       # the run's summary.
       # `python3` and not `uv run`: every checker is standard library only.
       - name: provenance of ports
@@ -80,6 +80,8 @@ jobs:
       # commit, so the signature is checked by `just gates` before a commit, not here.
       - name: credibility checklist
         run: python3 -I tools/check-credibility.py --check --without-signature
+      - name: no shipped call into the platform's libm
+        run: python3 -I tools/check-platform-libm.py --check
       # Against the commit this event starts from: a pull request's base, or the commit a push moved
       # from. A new branch reports an all-zero `before`, which falls back to the first parent.
       - name: mutation ledger, and anchors that moved since the base

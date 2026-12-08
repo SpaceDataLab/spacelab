@@ -57,7 +57,7 @@ CUT = ("tools/cut-public-tree.py", "CHANGELOG.md")
 # The registers whose lines naming a deleted root the cut drops.
 REGISTERS = ("docs/provenance.md", "docs/verification.md")
 # The per-site ledgers whose rows, data or comment, in a deleted root the cut drops.
-SITE_LEDGERS = ("derivations/libm_pow_sites.tsv",)
+SITE_LEDGERS = ("derivations/libm_pow_sites.tsv", "derivations/platform_libm_sites.tsv")
 
 DOCUMENT = {".md", ".tex"}
 COMMENT = {

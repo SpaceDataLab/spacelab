@@ -9,7 +9,8 @@
 //!
 //! `powi` is the exception: a multiplication chain in both builds, because `f64::powi` is the C
 //! runtime's `pow` on Windows MSVC (Ф34.O). The `std`-gated modules call it and `libm::` for every
-//! other elementary function, so no build of this crate calls the platform's C library.
+//! other elementary function, so no build of this crate calls the platform's C library
+//! (`tools/check-platform-libm.py`).
 
 /// `a·b + c`, rounded once.
 #[inline]

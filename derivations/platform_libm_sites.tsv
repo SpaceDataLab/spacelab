@@ -1,0 +1,255 @@
+# Calls into the platform's C math library in shipped code (plans/20 Ф34.O, plans/18 Ф32.C), checked by tools/check-platform-libm.py.
+# In a std build f64::sin, cos, tan, asin, acos, atan, atan2, sin_cos, sinh, cosh, tanh, asinh, acosh, atanh, exp, exp2, exp_m1, ln, log, log2, log10, ln_1p, powf, cbrt and hypot (and the f32 ones) lower to the target's C library: glibc, the UCRT, Apple's libm. They differ in the last bit, so a bit or count pin held on Linux moves on Windows and macOS (platforms run 2026-12-07: 9 of 3 869 tests on each).
+# f64::powi is platform-dependent too: on Windows MSVC LLVM has no __powidf2 and lowers a powi whose exponent is not a constant to the CRT's pow (llc 23.1.6 on llvm.powi.f64.i32: `callq pow` for x86_64-pc-windows-msvc, `__powidf2` for x86_64-unknown-linux-gnu and aarch64-apple-darwin). Shipped code takes powi through a multiplication chain of its own, the one __powidf2 runs, so Linux bits do not move.
+# Not looked for, because IEEE 754 rounds them correctly or exactly on every platform: sqrt, mul_add (fusedMultiplyAdd; the UCRT's fma is assumed conforming, not measured), abs, floor, ceil, round, trunc, fract, min, max, clamp, copysign, signum, recip, to_degrees and to_radians (one product), rem_euclid and % (fmod is exact), bit casts.
+# Register (read by the check): each file's count of what the text scan finds outside #[cfg(test)], #[cfg(kani)] and #[test] items, by name.
+#   trait    = the receiver is not f64/f32 (cargo clippy with disallowed-methods on every f64/f32 method above finds none there): a generic S: Scalar, whose f64 impl is libm (spacelab-autodiff is no_std, so it can be nothing else), a dual number, DoubleDouble, or a type's own method.
+#   platform = an f64/f32 call into the platform's library that stays: the crate has no libm dependency, and adding one is a dependency change Ф34.O does not make. The check refuses a platform row in a crate that depends on libm.
+# Through dependencies, outside this scan: sgp4 2.4 under its libm feature calls f64 methods with num_traits::Float in scope. When any crate sgp4 depends on links std (num-traits/std, serde/std, chrono/std; anise's nalgebra, proptest and criterion turn them on), std's inherent f64 methods are in scope inside sgp4 too and win over the trait's, so every workspace test build and the Python bridge run SGP4 on the platform's library, while `cargo build -p spacelab-capi` (no dev-dependencies, nothing below sgp4 links std) runs it on libm. hifitime (Epoch::from_et_seconds) and anise's rotate/convert_fk in spacelab-ephemeris, and h3o 0.11 with its default std feature in spacelab-grid, call f64 methods.
+# Columns: path	name	count	route	reason
+crates/spacelab-autodiff/src/double_double.rs	exp	2	trait	DoubleDouble's own exp on DoubleDouble receivers
+crates/spacelab-autodiff/src/double_double.rs	ln	1	trait	DoubleDouble's own ln on a DoubleDouble receiver
+crates/spacelab-autodiff/src/double_double.rs	sin_cos	3	trait	DoubleDouble's own sin_cos on DoubleDouble receivers
+crates/spacelab-elements/src/eckstein_hechler.rs	cos	7	trait	the module's dual number Ud, whose sin and cos call libm::sincos (eckstein_hechler.rs:148, :156)
+crates/spacelab-elements/src/eckstein_hechler.rs	sin	7	trait	the module's dual number Ud, whose sin and cos call libm::sincos (eckstein_hechler.rs:148, :156)
+crates/spacelab-eop/src/subdaily.rs	cos	5	platform	f64 method (cargo clippy); spacelab-eop has no libm dependency (subdaily_correction)
+crates/spacelab-eop/src/subdaily.rs	sin	5	platform	f64 method (cargo clippy); spacelab-eop has no libm dependency (subdaily_correction)
+crates/spacelab-estimation/src/measurement.rs	atan2	4	trait	generic S: Scalar (f64 impl spacelab-autodiff/src/scalar.rs, libm by name), Dual or Jet
+crates/spacelab-estimation/src/modifier.rs	ln	2	trait	generic S: Scalar (f64 impl spacelab-autodiff/src/scalar.rs, libm by name), Dual or Jet
+crates/spacelab-estimation/src/radiometric.rs	atan2	1	trait	generic S: Scalar (f64 impl spacelab-autodiff/src/scalar.rs, libm by name), Dual or Jet
+crates/spacelab-estimation/src/radiometric.rs	cos	2	trait	generic S: Scalar (f64 impl spacelab-autodiff/src/scalar.rs, libm by name), Dual or Jet
+crates/spacelab-estimation/src/radiometric.rs	powf	4	trait	generic S: Scalar (f64 impl spacelab-autodiff/src/scalar.rs, libm by name), Dual or Jet
+crates/spacelab-estimation/src/radiometric.rs	sin	4	trait	generic S: Scalar (f64 impl spacelab-autodiff/src/scalar.rs, libm by name), Dual or Jet
+crates/spacelab-gnss/src/models.rs	cos	1	trait	generic S: Scalar (f64 impl spacelab-autodiff/src/scalar.rs, libm by name), Dual or Jet
+crates/spacelab-gnss/src/models.rs	sin	5	trait	generic S: Scalar (f64 impl spacelab-autodiff/src/scalar.rs, libm by name), Dual or Jet
+crates/spacelab-gpu/src/batch_sgp4.rs	atan2	1	platform	f64/f32 method (cargo clippy); spacelab-gpu (publish = false) has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	cos	27	platform	f64/f32 method (cargo clippy); spacelab-gpu (publish = false) has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	powf	5	platform	f64/f32 method (cargo clippy); spacelab-gpu (publish = false) has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	powi	58	platform	f64/f32 method (cargo clippy); spacelab-gpu (publish = false) has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	sin	24	platform	f64/f32 method (cargo clippy); spacelab-gpu (publish = false) has no libm dependency
+crates/spacelab-gpu/src/lib.rs	sin	2	platform	f64/f32 method (cargo clippy); spacelab-gpu (publish = false) has no libm dependency
+crates/spacelab-propagation/src/earth_radiation.rs	ln	1	trait	generic S: Scalar (f64 impl spacelab-autodiff/src/scalar.rs, libm by name), Dual or Jet
+crates/spacelab-propagation/src/forces.rs	cos	1	trait	generic S: Scalar (f64 impl spacelab-autodiff/src/scalar.rs, libm by name), Dual or Jet
+crates/spacelab-propagation/src/forces.rs	exp	1	trait	generic S: Scalar (f64 impl spacelab-autodiff/src/scalar.rs, libm by name), Dual or Jet
+crates/spacelab-propagation/src/forces.rs	sin	1	trait	generic S: Scalar (f64 impl spacelab-autodiff/src/scalar.rs, libm by name), Dual or Jet
+crates/spacelab-propagation/src/harris_priester/atmosphere.rs	exp	1	trait	generic S: Scalar (f64 impl spacelab-autodiff/src/scalar.rs, libm by name), Dual or Jet
+crates/spacelab-propagation/src/maneuver.rs	atan2	1	trait	generic S: Scalar (f64 impl spacelab-autodiff/src/scalar.rs, libm by name), Dual or Jet
+crates/spacelab-propagation/src/maneuver.rs	cos	1	trait	generic S: Scalar (f64 impl spacelab-autodiff/src/scalar.rs, libm by name), Dual or Jet
+crates/spacelab-propagation/src/maneuver.rs	sin	1	trait	generic S: Scalar (f64 impl spacelab-autodiff/src/scalar.rs, libm by name), Dual or Jet
+crates/spacelab-propagation/src/nrlmsise00/atmosphere.rs	exp	1	trait	generic S: Scalar (f64 impl spacelab-autodiff/src/scalar.rs, libm by name), Dual or Jet
+crates/spacelab-propagation/src/sdtm/atmosphere.rs	exp	1	trait	generic S: Scalar (f64 impl spacelab-autodiff/src/scalar.rs, libm by name), Dual or Jet
+crates/spacelab-sensors/src/ellipsoid_grid.rs	gamma	2	trait	an accessor named gamma on the grid's cells, not f64::gamma
+crates/spacelab-sgp4/src/tle.rs	log10	1	platform	f64 method (cargo clippy); spacelab-sgp4 has no libm dependency (tle::decimal_point_assumed, the B* and n-dot-dot field)
+crates/spacelab-sgp4/src/tle.rs	powi	1	platform	f64 method (cargo clippy); spacelab-sgp4 has no libm dependency (tle::decimal_point_assumed, the B* and n-dot-dot field)
+# inventory
+# Every call `cargo clippy` resolves to an f64/f32 method of the platform set in shipped code at 58df592 (lib targets, --all-features, disallowed-methods), 210 sites; read by line there.
+# per crate: spacelab-capi 12, spacelab-eop 10, spacelab-gnss 9, spacelab-gpu 117, spacelab-propagation 42, spacelab-python 18, spacelab-sgp4 2
+# per function: f32::sin 1, f64::atan 1, f64::atan2 1, f64::cos 54, f64::exp 9, f64::log10 2, f64::powf 23, f64::powi 67, f64::sin 49, f64::sin_cos 3
+# Columns: path	line	column	function	route after Ф34.O
+crates/spacelab-capi/src/lib.rs	4356	27	f64::cos	Scalar::cos(x): <f64 as spacelab_autodiff::Scalar>::cos, which calls libm::cos
+crates/spacelab-capi/src/lib.rs	4356	36	f64::sin	Scalar::sin(x): <f64 as spacelab_autodiff::Scalar>::sin, which calls libm::sin
+crates/spacelab-capi/src/lib.rs	4357	30	f64::cos	Scalar::cos(x): <f64 as spacelab_autodiff::Scalar>::cos, which calls libm::cos
+crates/spacelab-capi/src/lib.rs	4357	42	f64::sin	Scalar::sin(x): <f64 as spacelab_autodiff::Scalar>::sin, which calls libm::sin
+crates/spacelab-capi/src/lib.rs	4358	29	f64::cos	Scalar::cos(x): <f64 as spacelab_autodiff::Scalar>::cos, which calls libm::cos
+crates/spacelab-capi/src/lib.rs	4358	40	f64::sin	Scalar::sin(x): <f64 as spacelab_autodiff::Scalar>::sin, which calls libm::sin
+crates/spacelab-capi/src/lib.rs	4450	40	f64::cos	Scalar::cos(x): <f64 as spacelab_autodiff::Scalar>::cos, which calls libm::cos
+crates/spacelab-capi/src/lib.rs	4450	52	f64::cos	Scalar::cos(x): <f64 as spacelab_autodiff::Scalar>::cos, which calls libm::cos
+crates/spacelab-capi/src/lib.rs	4450	63	f64::cos	Scalar::cos(x): <f64 as spacelab_autodiff::Scalar>::cos, which calls libm::cos
+crates/spacelab-capi/src/lib.rs	4450	75	f64::sin	Scalar::sin(x): <f64 as spacelab_autodiff::Scalar>::sin, which calls libm::sin
+crates/spacelab-capi/src/lib.rs	4450	86	f64::sin	Scalar::sin(x): <f64 as spacelab_autodiff::Scalar>::sin, which calls libm::sin
+crates/spacelab-capi/src/lib.rs	12249	70	f64::exp	Scalar::exp(x): <f64 as spacelab_autodiff::Scalar>::exp, which calls libm::exp
+crates/spacelab-eop/src/subdaily.rs	129	22	f64::sin	open: platform; the crate has no libm dependency
+crates/spacelab-eop/src/subdaily.rs	129	37	f64::cos	open: platform; the crate has no libm dependency
+crates/spacelab-eop/src/subdaily.rs	130	22	f64::sin	open: platform; the crate has no libm dependency
+crates/spacelab-eop/src/subdaily.rs	130	37	f64::cos	open: platform; the crate has no libm dependency
+crates/spacelab-eop/src/subdaily.rs	141	24	f64::sin	open: platform; the crate has no libm dependency
+crates/spacelab-eop/src/subdaily.rs	141	39	f64::cos	open: platform; the crate has no libm dependency
+crates/spacelab-eop/src/subdaily.rs	142	24	f64::sin	open: platform; the crate has no libm dependency
+crates/spacelab-eop/src/subdaily.rs	142	39	f64::cos	open: platform; the crate has no libm dependency
+crates/spacelab-eop/src/subdaily.rs	160	38	f64::cos	open: platform; the crate has no libm dependency
+crates/spacelab-eop/src/subdaily.rs	161	38	f64::sin	open: platform; the crate has no libm dependency
+crates/spacelab-gnss/src/gpt3.rs	166	24	f64::cos	libm::cos
+crates/spacelab-gnss/src/gpt3.rs	167	24	f64::sin	libm::sin
+crates/spacelab-gnss/src/gpt3.rs	168	32	f64::cos	libm::cos
+crates/spacelab-gnss/src/gpt3.rs	169	32	f64::sin	libm::sin
+crates/spacelab-gnss/src/gpt3.rs	251	36	f64::exp	libm::exp
+crates/spacelab-gnss/src/gpt3.rs	255	58	f64::exp	libm::exp
+crates/spacelab-gpu/src/batch_sgp4.rs	84	33	f64::powf	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	85	41	f64::cos	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	85	47	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	85	75	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	85	84	f64::powf	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	86	26	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	88	34	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	88	73	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	88	91	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	96	22	f64::cos	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	97	28	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	98	27	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	99	28	f64::powf	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	110	38	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	112	26	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	114	29	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	115	26	f64::powf	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	119	42	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	119	75	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	120	68	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	120	89	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	121	35	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	125	39	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	127	45	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	127	84	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	128	48	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	129	48	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	129	69	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	130	38	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	130	58	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	133	53	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	133	74	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	140	43	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	140	77	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	144	60	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	146	45	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	147	46	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	147	79	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	148	47	f64::cos	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	153	41	f64::sin	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	154	27	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	155	27	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	157	37	f64::sin	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	159	37	f64::sin	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	198	41	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	208	42	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	208	81	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	209	25	f64::sin	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	210	36	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	211	73	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	215	32	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	216	33	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	216	58	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	219	43	f64::cos	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	219	50	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	220	74	f64::sin	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	220	93	f64::cos	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	251	87	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	257	55	f64::cos	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	257	62	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	265	36	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	266	39	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	267	29	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	271	39	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	272	39	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	273	39	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	274	22	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	275	69	f64::sin	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	280	56	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	281	47	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	289	34	f64::powf	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	292	54	f64::cos	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	293	50	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	294	54	f64::sin	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	298	41	f64::cos	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	298	58	f64::sin	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	299	29	f64::cos	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	299	46	f64::sin	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	305	23	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	305	37	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	310	28	f64::sin	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	310	45	f64::cos	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	311	38	f64::cos	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	311	55	f64::sin	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	315	31	f64::sin	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	316	31	f64::cos	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	317	21	f64::atan2	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	319	35	f64::powi	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	327	67	f64::cos	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	327	87	f64::sin	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	328	63	f64::cos	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	332	37	f64::sin	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	332	59	f64::cos	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	332	70	f64::sin	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	333	33	f64::cos	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	333	44	f64::cos	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	334	36	f64::cos	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	334	58	f64::cos	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	334	69	f64::sin	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	335	33	f64::sin	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	335	44	f64::cos	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	336	32	f64::sin	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	336	43	f64::sin	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	343	47	f64::sin	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	343	69	f64::cos	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	343	80	f64::cos	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	344	49	f64::cos	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	344	60	f64::sin	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	348	46	f64::cos	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	348	68	f64::cos	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	348	79	f64::cos	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	349	49	f64::sin	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	349	60	f64::sin	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	351	57	f64::sin	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/batch_sgp4.rs	351	68	f64::cos	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/lib.rs	206	41	f64::sin	open: platform; the crate has no libm dependency
+crates/spacelab-gpu/src/lib.rs	795	40	f32::sin	open: platform; the crate has no libm dependency
+crates/spacelab-propagation/src/adams_nordsieck.rs	176	49	f64::powi	crate::float::powi (binary powering, the chain of __powidf2)
+crates/spacelab-propagation/src/driver.rs	479	40	f64::powf	libm::pow
+crates/spacelab-propagation/src/driver.rs	480	35	f64::powf	libm::pow
+crates/spacelab-propagation/src/gbs.rs	186	37	f64::powf	libm::pow
+crates/spacelab-propagation/src/gbs.rs	200	48	f64::powf	libm::pow
+crates/spacelab-propagation/src/ias15.rs	319	43	f64::powf	libm::pow
+crates/spacelab-propagation/src/ias15.rs	458	57	f64::powi	crate::float::powi (binary powering, the chain of __powidf2)
+crates/spacelab-propagation/src/ias15.rs	458	68	f64::powi	crate::float::powi (binary powering, the chain of __powidf2)
+crates/spacelab-propagation/src/ias15.rs	458	79	f64::powi	crate::float::powi (binary powering, the chain of __powidf2)
+crates/spacelab-propagation/src/ias15.rs	458	90	f64::powi	crate::float::powi (binary powering, the chain of __powidf2)
+crates/spacelab-propagation/src/jacchia_bowman/model.rs	166	41	f64::powf	libm::pow
+crates/spacelab-propagation/src/jacchia_bowman/profile.rs	14	49	f64::exp	libm::exp
+crates/spacelab-propagation/src/jacchia_bowman/profile.rs	56	77	f64::powf	libm::pow
+crates/spacelab-propagation/src/jacchia_bowman/profile.rs	56	95	f64::atan	libm::atan
+crates/spacelab-propagation/src/jacchia_bowman/profile.rs	66	24	f64::powf	libm::pow
+crates/spacelab-propagation/src/jacchia_bowman/static_model.rs	91	18	f64::log10	libm::log10
+crates/spacelab-propagation/src/jacchia_bowman/static_model.rs	118	82	f64::exp	libm::exp
+crates/spacelab-propagation/src/jacchia_bowman/static_model.rs	144	56	f64::powf	libm::pow
+crates/spacelab-propagation/src/jacchia_bowman/static_model.rs	144	92	f64::exp	libm::exp
+crates/spacelab-propagation/src/jacchia_bowman/static_model.rs	147	30	f64::powf	libm::pow
+crates/spacelab-propagation/src/jacchia_bowman/static_model.rs	149	63	f64::exp	libm::exp
+crates/spacelab-propagation/src/jacchia_bowman/variations.rs	41	42	f64::powf	libm::pow
+crates/spacelab-propagation/src/jacchia_bowman/variations.rs	69	81	f64::sin	libm::sin
+crates/spacelab-propagation/src/jacchia_bowman/variations.rs	71	17	f64::cos	libm::cos
+crates/spacelab-propagation/src/jacchia_bowman/variations.rs	71	23	f64::powf	libm::pow
+crates/spacelab-propagation/src/jacchia_bowman/variations.rs	72	19	f64::sin	libm::sin
+crates/spacelab-propagation/src/jacchia_bowman/variations.rs	72	25	f64::powf	libm::pow
+crates/spacelab-propagation/src/jacchia_bowman/variations.rs	73	50	f64::cos	libm::cos
+crates/spacelab-propagation/src/jacchia_bowman/variations.rs	73	56	f64::powf	libm::pow
+crates/spacelab-propagation/src/jacchia_bowman/variations.rs	90	19	f64::cos	libm::cos
+crates/spacelab-propagation/src/jacchia_bowman/variations.rs	140	22	f64::sin_cos	libm::sincos
+crates/spacelab-propagation/src/jacchia_bowman/variations.rs	141	30	f64::sin_cos	libm::sincos
+crates/spacelab-propagation/src/jacchia_bowman/variations.rs	157	54	f64::exp	libm::exp
+crates/spacelab-propagation/src/jacchia_bowman/variations.rs	159	43	f64::sin	libm::sin
+crates/spacelab-propagation/src/jacchia_bowman/variations.rs	160	23	f64::sin	libm::sin
+crates/spacelab-propagation/src/mercurius.rs	113	17	f64::powi	crate::float::powi (binary powering, the chain of __powidf2)
+crates/spacelab-propagation/src/mercurius.rs	113	36	f64::powi	crate::float::powi (binary powering, the chain of __powidf2)
+crates/spacelab-propagation/src/mercurius.rs	113	55	f64::powi	crate::float::powi (binary powering, the chain of __powidf2)
+crates/spacelab-propagation/src/mercurius.rs	166	70	f64::powf	libm::pow
+crates/spacelab-propagation/src/taylor.rs	357	24	f64::powf	libm::pow
+crates/spacelab-propagation/src/taylor.rs	362	26	f64::powf	libm::pow
+crates/spacelab-propagation/src/whfast.rs	420	60	f64::powf	libm::pow
+crates/spacelab-python/src/lib.rs	435	36	f64::cos	Scalar::cos(x): <f64 as spacelab_autodiff::Scalar>::cos, which calls libm::cos
+crates/spacelab-python/src/lib.rs	435	48	f64::cos	Scalar::cos(x): <f64 as spacelab_autodiff::Scalar>::cos, which calls libm::cos
+crates/spacelab-python/src/lib.rs	435	59	f64::cos	Scalar::cos(x): <f64 as spacelab_autodiff::Scalar>::cos, which calls libm::cos
+crates/spacelab-python/src/lib.rs	435	71	f64::sin	Scalar::sin(x): <f64 as spacelab_autodiff::Scalar>::sin, which calls libm::sin
+crates/spacelab-python/src/lib.rs	435	82	f64::sin	Scalar::sin(x): <f64 as spacelab_autodiff::Scalar>::sin, which calls libm::sin
+crates/spacelab-python/src/lib.rs	466	27	f64::cos	Scalar::cos(x): <f64 as spacelab_autodiff::Scalar>::cos, which calls libm::cos
+crates/spacelab-python/src/lib.rs	466	36	f64::sin	Scalar::sin(x): <f64 as spacelab_autodiff::Scalar>::sin, which calls libm::sin
+crates/spacelab-python/src/lib.rs	467	30	f64::cos	Scalar::cos(x): <f64 as spacelab_autodiff::Scalar>::cos, which calls libm::cos
+crates/spacelab-python/src/lib.rs	467	42	f64::sin	Scalar::sin(x): <f64 as spacelab_autodiff::Scalar>::sin, which calls libm::sin
+crates/spacelab-python/src/lib.rs	468	29	f64::cos	Scalar::cos(x): <f64 as spacelab_autodiff::Scalar>::cos, which calls libm::cos
+crates/spacelab-python/src/lib.rs	468	40	f64::sin	Scalar::sin(x): <f64 as spacelab_autodiff::Scalar>::sin, which calls libm::sin
+crates/spacelab-python/src/lib.rs	591	27	f64::cos	Scalar::cos(x): <f64 as spacelab_autodiff::Scalar>::cos, which calls libm::cos
+crates/spacelab-python/src/lib.rs	591	36	f64::sin	Scalar::sin(x): <f64 as spacelab_autodiff::Scalar>::sin, which calls libm::sin
+crates/spacelab-python/src/lib.rs	592	30	f64::cos	Scalar::cos(x): <f64 as spacelab_autodiff::Scalar>::cos, which calls libm::cos
+crates/spacelab-python/src/lib.rs	592	42	f64::sin	Scalar::sin(x): <f64 as spacelab_autodiff::Scalar>::sin, which calls libm::sin
+crates/spacelab-python/src/lib.rs	593	29	f64::cos	Scalar::cos(x): <f64 as spacelab_autodiff::Scalar>::cos, which calls libm::cos
+crates/spacelab-python/src/lib.rs	593	40	f64::sin	Scalar::sin(x): <f64 as spacelab_autodiff::Scalar>::sin, which calls libm::sin
+crates/spacelab-python/src/lib.rs	5232	70	f64::exp	Scalar::exp(x): <f64 as spacelab_autodiff::Scalar>::exp, which calls libm::exp
+crates/spacelab-sgp4/src/tle.rs	727	34	f64::log10	open: platform; the crate has no libm dependency
+crates/spacelab-sgp4/src/tle.rs	733	46	f64::powi	open: platform; the crate has no libm dependency

@@ -427,7 +427,8 @@ that can be next to 1. They are open:
 
 Nineteen of the 161 were `f64::powf` until Ф34.O: the step controllers of `driver`, `gbs`, `ias15`
 and `taylor`, the Kepler terms of `mercurius` and `whfast`, JB2008's profile, and one test's force.
-`f64::powf` is the platform's `pow` in a `std` build, so they now call `libm::pow`.
+`f64::powf` is the platform's `pow` in a `std` build, so they now call `libm::pow`, and
+`derivations/platform_libm_sites.tsv` holds what is left of the platform's C library.
 
 A result through an open call is not covered by any constant. `verify.sh` §9 fails when the calls of
 `libm::pow` per file differ from the ledger, so a new call is read before it is committed.
@@ -674,9 +675,9 @@ LLVM lowers a `powi` whose exponent is not a constant to the C runtime's `pow` (
 exponent to `f64::powi` as a variable. So shipped code calls `spacelab_propagation::float::powi`,
 the same binary powering written out, whose test holds it to `f64::powi`'s bits wherever `__powidf2`
 exists, and the tests that pin a count use a copy of it (`spacelab-coverage`'s Brent battery cost
-91 evaluations on Windows where it costs 95). `spacelab-sgp4`'s `10.0.powi(e)` stays, because that
-crate has no `libm` dependency; on Windows its row of the table rests on the UCRT's `pow`, which was
-not measured (Ф34.O).
+91 evaluations on Windows where it costs 95). `tools/check-platform-libm.py` fails on any other
+`powi` in shipped code. `spacelab-sgp4`'s `10.0.powi(e)` stays, because that crate has no `libm`
+dependency; on Windows its row of the table rests on the UCRT's `pow`, which was not measured (Ф34.O).
 
 ### 1.5 Claims from openai/math, kept unverified (Ф28.G)
 

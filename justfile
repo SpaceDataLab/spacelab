@@ -32,6 +32,7 @@ gates:
         "doctests        uv run --no-project python -I tools/check-doctests.py --check"
         "generated       uv run --no-project python -I tools/check-generated.py --check"
         "credibility     uv run --no-project python -I tools/check-credibility.py --check"
+        "platform-libm   uv run --no-project python -I tools/check-platform-libm.py --check"
     )
     logs=$(mktemp -d)
     trap 'rm -rf "$logs"' EXIT
@@ -78,6 +79,7 @@ checker-tests:
     uv run --no-project python -I tools/test_check_credibility.py
     uv run --no-project python -I tools/test_check_changelog.py
     uv run --no-project python -I tools/test_error_enums.py
+    uv run --no-project python -I tools/test_check_platform_libm.py
     uv run --no-project python -I tools/test_celestrak_client.py
     uv run --no-project python -I tools/test_archive_hpo_forecast.py
     uv run --no-project python -I tools/test_verify_strict.py

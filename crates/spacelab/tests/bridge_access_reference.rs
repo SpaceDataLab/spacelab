@@ -13,6 +13,11 @@
 //! a rate bound a thousand times too small is shown to miss a window the dense scan finds, so the
 //! S2 check is known to fail when it should (rule 16).
 //!
+//! The reference's bits are SGP4's on glibc. Elsewhere the `sgp4` crate's `sin`, `cos`, `atan2`,
+//! `powf` and `powi` are the platform's C library, through num-traits' `std` implementation of
+//! `Float`, and the edges move in their last bits: there the file is held to the bound
+//! `sgp4_edge_bound/mod.rs` derives, every row but the windows still to the byte (Ф34.O).
+//!
 //! ```text
 //! SPACELAB_WRITE_BRIDGE_ACCESS=1 cargo test -p spacelab --test bridge_access_reference
 //! ```
@@ -34,6 +39,8 @@ use spacelab_core::UtcDateTime;
 use spacelab_eop::{EopError, EopSeries};
 use spacelab_fa::LeapError;
 use spacelab_sgp4::{PropagationError, Satellite};
+
+mod sgp4_edge_bound;
 
 const REFERENCE: &str = "tests/fixtures/bridge_access_reference.tsv";
 const WRITE: &str = "SPACELAB_WRITE_BRIDGE_ACCESS";
@@ -431,8 +438,13 @@ fn reference() -> String {
     out
 }
 
-/// The committed file is the Rust API's answer, byte for byte.
+/// The committed file is the Rust API's answer, byte for byte, on the C library that wrote it
+/// (`sgp4_edge_bound/mod.rs`).
 #[test]
+#[cfg_attr(
+    not(all(target_os = "linux", target_env = "gnu")),
+    ignore = "the reference's SGP4 bits are glibc's; the bounded test holds it here"
+)]
 fn the_reference_is_the_rust_api_on_its_scans() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(REFERENCE);
     let want = reference();
@@ -453,6 +465,56 @@ fn the_reference_is_the_rust_api_on_its_scans() {
              a deliberate change, and read the diff before committing it"
         );
     }
+}
+
+/// On every platform: the committed file is the Rust API's answer, every row to the byte but each
+/// window's edges, which are within `sgp4_edge_bound::edge_bound` of the API's.
+#[test]
+fn the_reference_is_the_rust_api_within_the_edge_bound() {
+    let have = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(REFERENCE))
+        .expect("the reference");
+    let agreement = sgp4_edge_bound::compare(&have, &reference())
+        .unwrap_or_else(|e| panic!("{REFERENCE}: {e}"));
+    println!(
+        "{} edges, the largest moved {:.3e} s, {:.3e} of its bound",
+        agreement.edges, agreement.worst_s, agreement.worst_share
+    );
+    assert!(agreement.edges > 300, "the reference lost its edges");
+}
+
+/// (The bound's `m`) Every edge inside a scan's span rises or falls faster than the floor
+/// `sgp4_edge_bound::edge_bound` divides by.
+#[test]
+fn every_edge_is_steeper_than_the_floor_the_edge_bound_takes() {
+    let (mut slowest, mut edges) = (f64::INFINITY, 0);
+    for (case, eop, per_station) in answered() {
+        let satellite = Satellite::from_tle(&case.tle.0, &case.tle.1).unwrap();
+        let source = eop.as_ref().map_or(EopSource::NoEop, EopSource::Series);
+        let l = case.start;
+        let start = UtcDateTime::new(l.0, l.1, l.2, l.3, l.4, l.5).unwrap();
+        let mask = elevation_mask(case.mask_deg.to_radians()).unwrap();
+        for (&(lat, lon, h), ws) in case.stations.iter().zip(&per_station) {
+            let station = Station::geodetic(lat.to_radians(), lon.to_radians(), h).unwrap();
+            let g = |t: f64| {
+                station.g(
+                    &mask,
+                    sgp4_itrf_position(&satellite, source, start, t).unwrap(),
+                )
+            };
+            for t in ws.iter().flat_map(|w| [w.rise, w.set]) {
+                if t > 0.0 && t < case.span {
+                    slowest = slowest.min(sgp4_edge_bound::slope(g, t));
+                    edges += 1;
+                }
+            }
+        }
+    }
+    println!("{edges} edges, the slowest at {slowest:.1} m/s");
+    assert!(
+        slowest > 2.0 * sgp4_edge_bound::SLOPE_FLOOR,
+        "an edge at {slowest:.1} m/s"
+    );
+    assert!(edges > 300, "too few edges to mean anything: {edges}");
 }
 
 /// Every refusal kind the API has is in the reference, so a bridge that mismaps one is caught.

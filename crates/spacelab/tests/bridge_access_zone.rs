@@ -17,6 +17,11 @@
 //! the API missed (S2). A scan under a rate bound a thousand times too small misses windows the
 //! dense scan finds, so the S2 check fails when it should (rule 16).
 //!
+//! The SGP4 scans' bits are glibc's. Elsewhere the `sgp4` crate's `sin`, `cos`, `atan2`, `powf` and
+//! `powi` are the platform's C library, through num-traits' `std` implementation of `Float`, and
+//! their edges move in the last bits: there the file is held to the bound `sgp4_edge_bound/mod.rs`
+//! derives, every other row, the tables' windows included, still to the byte (Ф34.O).
+//!
 //! ```text
 //! SPACELAB_WRITE_BRIDGE_ZONE_ACCESS=1 cargo test -p spacelab --test bridge_access_zone
 //! ```
@@ -45,6 +50,8 @@ use spacelab_earth::{
 use spacelab_eop::EopSeries;
 use spacelab_frames::EARTH_ROTATION_RATE;
 use spacelab_sgp4::Satellite;
+
+mod sgp4_edge_bound;
 
 const REFERENCE: &str = "tests/fixtures/bridge_access_zone_reference.tsv";
 const WRITE: &str = "SPACELAB_WRITE_BRIDGE_ZONE_ACCESS";
@@ -527,8 +534,13 @@ fn reference() -> String {
     out
 }
 
-/// The committed file is the Rust API's answer, byte for byte.
+/// The committed file is the Rust API's answer, byte for byte, on the C library that wrote it
+/// (`sgp4_edge_bound/mod.rs`).
 #[test]
+#[cfg_attr(
+    not(all(target_os = "linux", target_env = "gnu")),
+    ignore = "the reference's SGP4 bits are glibc's; the bounded test holds it here"
+)]
 fn the_zone_access_reference_is_the_rust_api_on_its_cases() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(REFERENCE);
     let want = reference();
@@ -549,6 +561,50 @@ fn the_zone_access_reference_is_the_rust_api_on_its_cases() {
              a deliberate change, and read the diff before committing it"
         );
     }
+}
+
+/// On every platform: the committed file is the Rust API's answer, every row to the byte but the
+/// SGP4 scans' windows, whose edges are within `sgp4_edge_bound::edge_bound` of the API's.
+#[test]
+fn the_zone_access_reference_is_the_rust_api_within_the_edge_bound() {
+    let have = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(REFERENCE))
+        .expect("the reference");
+    let agreement = sgp4_edge_bound::compare(&have, &reference())
+        .unwrap_or_else(|e| panic!("{REFERENCE}: {e}"));
+    println!(
+        "{} SGP4 edges, the largest moved {:.3e} s, {:.3e} of its bound",
+        agreement.edges, agreement.worst_s, agreement.worst_share
+    );
+    assert!(agreement.edges > 20, "the reference lost its SGP4 edges");
+}
+
+/// (The bound's `m`) Every edge of an SGP4 scan inside its span rises or falls faster than the
+/// floor `sgp4_edge_bound::edge_bound` divides by.
+#[test]
+fn every_sgp4_edge_is_steeper_than_the_floor_the_edge_bound_takes() {
+    let (mut slowest, mut edges) = (f64::INFINITY, 0);
+    for (case, track, per_zone) in answered() {
+        if track.sgp4.is_none() {
+            continue;
+        }
+        for (vertices, ws) in case.zones.iter().zip(per_zone) {
+            let zone = zone(vertices).unwrap();
+            let constraint = ZoneConstraint::new(&zone, case.access, case.mask_rad).unwrap();
+            let g = |t: f64| constraint.g(track.at(t)).unwrap();
+            for t in ws.iter().flat_map(|w| [w.rise, w.set]) {
+                if t > track.span.0 && t < track.span.1 {
+                    slowest = slowest.min(sgp4_edge_bound::slope(g, t));
+                    edges += 1;
+                }
+            }
+        }
+    }
+    println!("{edges} SGP4 edges, the slowest at {slowest:.1} m/s");
+    assert!(
+        slowest > 2.0 * sgp4_edge_bound::SLOPE_FLOOR,
+        "an edge at {slowest:.1} m/s"
+    );
+    assert!(edges > 20, "too few edges to mean anything: {edges}");
 }
 
 /// Every refusal kind a zone scan has is in the reference, and both access kinds and both sources

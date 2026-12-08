@@ -12,6 +12,12 @@
 //! same way. Every scan goes through `sl_access_zone_sgp4` or `sl_access_zone_tabulated`, all
 //! zones in one batch and then one zone at a time, and every window must come back with the same
 //! bits (S2), every refusal with the status the header names.
+//!
+//! The SGP4 scans' bits are glibc's, and they are the C ABI's only where SGP4 runs on glibc:
+//! elsewhere the `sgp4` crate's `sin`, `cos`, `atan2`, `powf` and `powi` are the platform's C
+//! library, through num-traits' `std` implementation of `Float`. There their windows are held to
+//! the bound `crates/spacelab/tests/sgp4_edge_bound/mod.rs` derives, the tables' windows still to
+//! the bit, and one zone at a time still returns the batch's windows to the bit (Ф34.O).
 
 #![expect(
     clippy::expect_used,
@@ -26,6 +32,9 @@
 use core::ffi::c_char;
 use std::ffi::CString;
 use std::path::Path;
+
+#[path = "../../spacelab/tests/sgp4_edge_bound/mod.rs"]
+mod sgp4_edge_bound;
 
 use spacelab_capi::{
     SL_ERR_BUFFER_TOO_SMALL, SL_ERR_DOMAIN, SL_ERR_INVALID_ARGUMENT, SL_OK, SlEopSeries, SlSgp4,
@@ -453,12 +462,11 @@ fn access(
     (status, windows)
 }
 
-/// (S2) Every scan of the zone access reference through the C ABI: the batch returns every window
-/// with the same bits and in the same order, one zone at a time returns the batch's windows of
-/// that zone, and every refusal is the status its kind names, nothing written. An access kind
-/// that is not an `sl_zone_access` is refused. Every row is counted.
-#[test]
-fn the_c_abi_returns_the_zone_access_reference_to_the_bit() {
+/// Every scan of the zone access reference through the C ABI: `hold` decides whether the batch's
+/// windows are the reference's, one zone at a time returns the batch's windows of that zone to the
+/// bit, and every refusal is the status its kind names, nothing written. An access kind that is
+/// not an `sl_zone_access` is refused. Every row is counted. The windows held.
+fn every_scan(mut hold: impl FnMut(&Scan, &[(usize, u64, u64)]) -> bool) -> usize {
     let (scans, rows) = scans();
     let (mut counted, mut windows, mut refusals) = (0, 0, 0);
     for scan in &scans {
@@ -476,12 +484,16 @@ fn the_c_abi_returns_the_zone_access_reference_to_the_bit() {
             continue;
         }
         assert_eq!(status, SL_OK, "{}", scan.name);
-        assert_eq!(got, scan.windows, "{}", scan.name);
+        assert!(
+            hold(scan, &got),
+            "{}: the batch {got:?} is not the reference's {:?}",
+            scan.name,
+            scan.windows
+        );
         windows += got.len();
         for (i, zone) in scan.zones.iter().enumerate() {
             let (status, alone) = access(&h, scan, core::slice::from_ref(zone));
-            let want: Vec<(u64, u64)> = scan
-                .windows
+            let want: Vec<(u64, u64)> = got
                 .iter()
                 .filter(|w| w.0 == i)
                 .map(|w| (w.1, w.2))
@@ -508,6 +520,38 @@ fn the_c_abi_returns_the_zone_access_reference_to_the_bit() {
         windows > 20 && refusals == 6,
         "the reference lost its cases"
     );
+    windows
+}
+
+/// (S2) The batch returns every window of the reference with the same bits and in the same order,
+/// where SGP4 runs on the C library that wrote it (`sgp4_edge_bound/mod.rs`).
+#[test]
+#[cfg_attr(
+    not(all(target_os = "linux", target_env = "gnu")),
+    ignore = "the reference's SGP4 bits are glibc's; the bounded test holds it here"
+)]
+fn the_c_abi_returns_the_zone_access_reference_to_the_bit() {
+    let windows = every_scan(|scan, got| got == scan.windows.as_slice());
+    println!("{windows} windows to the bit");
+}
+
+/// (S2) On every platform: the batch returns the reference's windows in the same order, a table's
+/// with the same bits and an SGP4 scan's each edge within `sgp4_edge_bound::edge_bound`.
+#[test]
+fn the_c_abi_returns_the_zone_access_reference_within_the_edge_bound() {
+    let mut agreement = sgp4_edge_bound::Agreement::default();
+    let windows = every_scan(|scan, got| {
+        if scan.sgp4.is_some() {
+            agreement.windows(&scan.windows, got, scan.tol)
+        } else {
+            got == scan.windows.as_slice()
+        }
+    });
+    println!(
+        "{windows} windows, the largest SGP4 edge moved {:.3e} s, {:.3e} of its bound",
+        agreement.worst_s, agreement.worst_share
+    );
+    assert!(agreement.edges > 20, "the reference lost its SGP4 edges");
 }
 
 /// The zone access entry points refuse null pointers, no zones, counts that sum past `SIZE_MAX`

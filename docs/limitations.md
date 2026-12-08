@@ -500,6 +500,18 @@ scope:
   benchmark has measured it. A window in which the zone's extreme passes the mask by less than a
   micrometre at the satellite's height can be lost, and the SGP4 scan carries the station scan's
   rate hypothesis, tested but not proved for SGP4, times `1 + |sin mask|` for any point.
+- **SGP4's last bits are the platform's C library's in a workspace build.** The `sgp4` crate calls
+  `num_traits::Float::sin`, `cos`, `atan2` and `powf` and `FloatCore::powi`, and num-traits forwards
+  them to `std`'s methods whenever `num-traits/std` is in the build: in every workspace build and in
+  the Python bridge, from `anise`'s `nalgebra`, `criterion` and `proptest`. The C library built
+  alone (`cargo build -p spacelab-capi`) runs them on `libm`. So an SGP4 state, and all that is
+  computed from one, differs between glibc, the UCRT and Apple's libm in its last bits until the
+  change to `sgp4` that calls `libm` by name ships (Ф34.O). The bridges' access and zone references
+  (`crates/spacelab/tests/bridge_access_reference.rs` and `bridge_access_zone.rs`,
+  `crates/spacelab-capi/tests/access.rs` and `zone.rs`) are held to the bit on glibc only; elsewhere
+  every SGP4 edge is held to `2(tol + 4ε|t|)` plus 4 mm over 100 m/s, 240 µs at their 100 µs `tol`
+  (derived in `crates/spacelab/tests/sgp4_edge_bound/mod.rs`), where Windows and macOS moved one by
+  at most 5.2e-10 s.
 - **`spacelab-astrometry` is otherwise Rust-only.** Exposing aberration in both bridges was the first
   time either depended on the crate at all; plate solving, TAN/SIP world coordinates, blind asterism
   matching and streak reduction are still unreachable from C and from Python. That is the #319 drift

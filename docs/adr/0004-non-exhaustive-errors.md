@@ -18,8 +18,8 @@ way to fail. `cargo semver-checks` against 0.3.0 reports four such variants sinc
 on its own a reason for a breaking release: `LeapError::OutsideCalendar` and
 `LeapError::OutsideTdbSeries`, `ConnectError::TimedOut` and `PropagationError::Sgp4XpElements`.
 
-Release 0.4.0 breaks the API in any case (`docs/releases/v0.4.0.md` lists 22 breaking commits), so it
-is the one release in which closing the enums costs a user nothing extra.
+Release 0.4.0 breaks the API in any case (`docs/releases/v0.4.0.md` lists the commits that do), so
+it is the one release in which closing the enums costs a user nothing extra.
 
 ## Decision
 

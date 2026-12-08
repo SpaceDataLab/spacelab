@@ -25,6 +25,7 @@ Build and run:
 
 import math
 import os
+import platform
 import struct
 import sys
 import sysconfig
@@ -2312,6 +2313,36 @@ def _bits(x):
     return f"{struct.unpack('<Q', struct.pack('<d', x))[0]:016x}"
 
 
+def _on_glibc():
+    """Whether the C library is glibc, which wrote the SGP4 references and reproduces their bits."""
+    return sys.platform == "linux" and platform.libc_ver()[0] == "glibc"
+
+
+def _edge_bound(tol, t):
+    """How far an SGP4 edge at `t` refined to `tol` may move between two arithmetics, s: the bound
+    `crates/spacelab/tests/sgp4_edge_bound/mod.rs` derives, 2(tol + 4 eps |t|) + 4 mm / (100 m/s)."""
+    return 2.0 * (tol + 4.0 * sys.float_info.epsilon * abs(t)) + 4.0 * 1e-3 / 100.0
+
+
+def _sgp4_windows_agree(got, want, tol):
+    """`got` against the reference's `want`, both `(index, rise bits, set bits)`, for an SGP4 scan.
+
+    On glibc, to the bit. Elsewhere the wheel's SGP4 calls the platform's C library through
+    num-traits, which rounds some calls differently in the last bit (Ф34.O), so there the windows
+    must be the same windows in the same order with every edge within `_edge_bound`.
+    """
+    if _on_glibc():
+        return got == want
+    return len(got) == len(want) and all(
+        g[0] == w[0]
+        and all(
+            abs(_f64_of(g[k]) - _f64_of(w[k])) <= _edge_bound(tol, _f64_of(w[k]))
+            for k in (1, 2)
+        )
+        for g, w in zip(got, want)
+    )
+
+
 def _label(fields):
     year, month, day, hour, minute = (int(f) for f in fields[:5])
     return (year, month, day, hour, minute, _f64_of(fields[5]))
@@ -2580,13 +2611,14 @@ def _access_scans():
 
 
 def test_access_windows_return_the_rust_reference_to_the_bit():
-    """Every scan of the Rust API's access reference, through the bridge, to the bit (S2).
+    """Every scan of the Rust API's access reference, through the bridge (S2): to the bit on glibc,
+    and elsewhere every SGP4 edge within the derived edge bound.
 
     `crates/spacelab/tests/bridge_access_reference.rs` holds the file to `spacelab::access` and the
     API to its mathematics; the C ABI's `tests/access.rs` holds the C ABI to the same file. Here the
-    whole station list goes in one call and then each station alone: every window must come back
-    with the same bits in the same order, every refusal as the exception its kind names, and every
-    row of the file is counted.
+    whole station list goes in one call and then each station alone: the batch must return the
+    reference's windows in the same order, each station alone the batch's windows to the bit, every
+    refusal as the exception its kind names, and every row of the file is counted.
     """
     root = os.path.join(os.path.dirname(__file__), "..", "..", "..")
     scans, rows = _access_scans()
@@ -2615,11 +2647,11 @@ def test_access_windows_return_the_rust_reference_to_the_bit():
             (i, _bits(rise), _bits(set_))
             for i, rise, set_ in sl.access_sgp4(*args, scan["stations"], *tail)
         ]
-        assert got == scan["windows"], scan["name"]
+        assert _sgp4_windows_agree(got, scan["windows"], scan["tol"]), scan["name"]
         windows += len(got)
         for i, station in enumerate(scan["stations"]):
             alone = [(_bits(r), _bits(t)) for _, r, t in sl.access_sgp4(*args, [station], *tail)]
-            assert alone == [(r, t) for j, r, t in scan["windows"] if j == i], (
+            assert alone == [(r, t) for j, r, t in got if j == i], (
                 f"{scan['name']}: station {i} alone"
             )
     assert counted == rows, "a row of the reference was not read"
@@ -2893,13 +2925,15 @@ def _zone_access_scans():
 
 
 def test_zone_access_windows_return_the_rust_reference_to_the_bit():
-    """Every scan of the Rust API's zone access reference, through the bridge, to the bit (S2).
+    """Every scan of the Rust API's zone access reference, through the bridge (S2): to the bit on
+    glibc, and elsewhere every SGP4 edge within the derived edge bound; tabulated scans to the bit.
 
     `crates/spacelab/tests/bridge_access_zone.rs` holds the file to `spacelab::access` and the API
     to its mathematics; the C ABI's `tests/zone.rs` holds the C ABI to the same file. Here the whole
-    zone list goes in one call and then each zone alone: every window must come back with the same
-    bits in the same order, every refusal as the exception its kind names, and every row of the
-    file is counted. An access kind other than "any" or "all" is refused too.
+    zone list goes in one call and then each zone alone: the batch must return the reference's
+    windows in the same order, each zone alone the batch's windows to the bit, every refusal as the
+    exception its kind names, and every row of the file is counted. An access kind other than "any"
+    or "all" is refused too.
     """
     root = os.path.join(os.path.dirname(__file__), "..", "..", "..")
     scans, rows = _zone_access_scans()
@@ -2937,11 +2971,14 @@ def test_zone_access_windows_return_the_rust_reference_to_the_bit():
             (i, _bits(rise), _bits(set_))
             for i, rise, set_ in scan_of(*head, scan["zones"], access, *tail)
         ]
-        assert got == scan["windows"], scan["name"]
+        if scan["sgp4"] is not None:
+            assert _sgp4_windows_agree(got, scan["windows"], scan["tol"]), scan["name"]
+        else:
+            assert got == scan["windows"], scan["name"]
         windows += len(got)
         for i, zone in enumerate(scan["zones"]):
             alone = [(_bits(r), _bits(t)) for _, r, t in scan_of(*head, [zone], access, *tail)]
-            assert alone == [(r, t) for j, r, t in scan["windows"] if j == i], (
+            assert alone == [(r, t) for j, r, t in got if j == i], (
                 f"{scan['name']}: zone {i} alone"
             )
         try:

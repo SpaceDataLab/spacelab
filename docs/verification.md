@@ -13800,8 +13800,8 @@ kernels are gated on hardware CI does not have, so nothing in it has a verificat
 `cargo publish --dry-run` is the wrong command for this tree and is deliberately not what CI runs: it
 resolves each crate against crates.io, where none of these exists, so it fails on the first
 intra-workspace dependency for a reason that has nothing to do with the code. `cargo semver-checks`
-is absent for a related reason — it compares against a published baseline and there is no release to
-compare with. It opens at the first tag.
+is not in CI either: it compares each published crate against its last release on crates.io, and it
+runs in `just release-check`, the gate a release passes before its tag.
 
 **`CHANGELOG.md` and `CITATION.cff` are generated and checked.** `tools/gen-changelog.py` projects
 723 lines from 740 commit subjects, grouped by conventional-commit type; `--check` runs in CI beside

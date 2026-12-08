@@ -128,7 +128,7 @@ release-check out=(env_var_or_default("CARGO_TARGET_DIR", "target") / "release-c
         timeout 1800 cargo semver-checks -p spacelab-python --default-features \
             --baseline-version "$since" --color never
     }
-    step_error_enums() { timeout 3600 py tools/error-enums.py --check; }
+    step_error_enums() { timeout 3600 uv run --no-project python -I tools/error-enums.py --check; }
     step_verify() { derivations/verify.sh --strict --names "$out/verify-names.txt"; }
     step_sbom() {
         local tree rc

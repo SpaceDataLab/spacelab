@@ -17,7 +17,7 @@ exclude.workspace = true
 all-features = true
 
 [dependencies]
-spacelab-core = { path = "../spacelab-core", version = "0.4.0" }
+spacelab-core = { path = "../spacelab-core", version = "0.4.1" }
 libm = "0.2"
 
 [dev-dependencies]

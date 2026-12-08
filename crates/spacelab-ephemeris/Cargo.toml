@@ -23,9 +23,9 @@ all-features = true
 # (rayon, dhall, csv, hyperdual) are never called here; loading, `translate`, `rotate` and
 # `convert_fk` need neither.
 anise = { version = "0.10", default-features = false }
-spacelab-core = { path = "../spacelab-core", version = "0.4.0" }
+spacelab-core = { path = "../spacelab-core", version = "0.4.1" }
 # For the Ephemeris-trait bridge, so a DE440 body can feed ThirdBody / SolarRadiationPressure.
-spacelab-propagation = { path = "../spacelab-propagation", version = "0.4.0" }
+spacelab-propagation = { path = "../spacelab-propagation", version = "0.4.1" }
 
 [dev-dependencies]
 spacelab-astro = { path = "../spacelab-astro" }

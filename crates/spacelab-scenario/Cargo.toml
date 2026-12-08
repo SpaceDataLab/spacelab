@@ -17,16 +17,16 @@ exclude.workspace = true
 all-features = true
 
 [dependencies]
-spacelab = { path = "../spacelab", version = "0.4.0" }
-spacelab-constellation = { path = "../spacelab-constellation", version = "0.4.0", features = ["std"] }
-spacelab-core = { path = "../spacelab-core", version = "0.4.0" }
-spacelab-coverage = { path = "../spacelab-coverage", version = "0.4.0" }
-spacelab-earth = { path = "../spacelab-earth", version = "0.4.0" }
-spacelab-elements = { path = "../spacelab-elements", version = "0.4.0" }
-spacelab-fa = { path = "../spacelab-fa", version = "0.4.0" }
-spacelab-frames = { path = "../spacelab-frames", version = "0.4.0" }
-spacelab-ndm = { path = "../spacelab-ndm", version = "0.4.0" }
-spacelab-sensors = { path = "../spacelab-sensors", version = "0.4.0" }
+spacelab = { path = "../spacelab", version = "0.4.1" }
+spacelab-constellation = { path = "../spacelab-constellation", version = "0.4.1", features = ["std"] }
+spacelab-core = { path = "../spacelab-core", version = "0.4.1" }
+spacelab-coverage = { path = "../spacelab-coverage", version = "0.4.1" }
+spacelab-earth = { path = "../spacelab-earth", version = "0.4.1" }
+spacelab-elements = { path = "../spacelab-elements", version = "0.4.1" }
+spacelab-fa = { path = "../spacelab-fa", version = "0.4.1" }
+spacelab-frames = { path = "../spacelab-frames", version = "0.4.1" }
+spacelab-ndm = { path = "../spacelab-ndm", version = "0.4.1" }
+spacelab-sensors = { path = "../spacelab-sensors", version = "0.4.1" }
 
 [dev-dependencies]
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }

@@ -16,8 +16,8 @@ publish = false
 workspace = true
 
 [dependencies]
-spacelab-astro = { path = "../spacelab-astro", version = "0.4.0" }
-spacelab-core = { path = "../spacelab-core", version = "0.4.0" }
+spacelab-astro = { path = "../spacelab-astro", version = "0.4.1" }
+spacelab-core = { path = "../spacelab-core", version = "0.4.1" }
 sgp4 = { version = "2.4", default-features = false, features = ["alloc", "serde", "libm"] }
 wgpu = "31"
 pollster = "1.0"

@@ -20,12 +20,12 @@ all-features = true
 workspace = true
 
 [dependencies]
-spacelab-core = { path = "../spacelab-core", version = "0.4.0" }
-spacelab-frames = { path = "../spacelab-frames", version = "0.4.0" }
+spacelab-core = { path = "../spacelab-core", version = "0.4.1" }
+spacelab-frames = { path = "../spacelab-frames", version = "0.4.1" }
 # Fitting an element set onto a reference trajectory is least squares, and the workspace has exactly
 # one least-squares solver. `spacelab-estimation` knows nothing about SGP4, so the edge runs this way
 # and only this way.
-spacelab-estimation = { path = "../spacelab-estimation", version = "0.4.0" }
+spacelab-estimation = { path = "../spacelab-estimation", version = "0.4.1" }
 # `libm`, not `std`: with `std` the propagator's sin, cos, atan2 and powf are the host's libm, so its
 # bits depend on the platform. The two features exclude each other (a compile error). With `libm`
 # they go through `num_traits::Float`, which is the `libm` crate only while nothing in the build turns

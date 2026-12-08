@@ -1,13 +1,15 @@
 //! SGP4-VER (AIAA 2006-6753) through the C ABI, on the arithmetic the C library ships (Ф34.O).
 //!
 //! `crates/spacelab-sgp4/tests/sgp4_verification.rs` holds the same element sets to the same
-//! reference, but in a workspace build: there `anise`, `proptest` and `criterion` turn on
-//! `num-traits/std` and `serde/std`, the `sgp4` crate then sees `std`'s inherent `f64::sin` and
-//! friends, which win over its `num_traits::Float` methods, and SGP4 runs on the platform's C
-//! library. `spacelab-capi` has no dev-dependencies, so `cargo test -p spacelab-capi --test sgp4_ver`
-//! resolves the crate graph `cargo build -p spacelab-capi` ships, where nothing below `sgp4` links
-//! `std` and every elementary function is `libm`'s. The fast workflow runs it that way, after
-//! checking with `cargo tree` that no `std` feature reached `sgp4`'s dependencies.
+//! reference, but in a workspace build: there `anise`'s `nalgebra`, `proptest` and `criterion` turn
+//! on `num-traits/std`. The `sgp4` crate calls `num_traits::Float::sin`, `cos`, `atan2`, `powf` and
+//! `FloatCore::powi`, and num-traits chooses its `impl Float for f64` by its own features: under
+//! `std` it forwards to `std`'s methods, the platform's C library, and only without `std` does its
+//! `libm` feature route them to `libm` (num-traits 0.2.19, `float_impl_std!`/`float_impl_libm!`).
+//! `spacelab-capi` has no dev-dependencies, so `cargo test -p spacelab-capi --test sgp4_ver`
+//! resolves the crate graph `cargo build -p spacelab-capi` ships, where num-traits has no `std` and
+//! every elementary function is `libm`'s. The fast workflow runs it that way, after checking with
+//! `cargo tree` that `num-traits/std` is not in that graph.
 //!
 //! The reference is `python-sgp4` on Vallado's C++, as in the Rust test, with its tolerances. A
 //! verification set whose checksum is wrong is refused by `sl_sgp4_open`, which checks it, so the

@@ -77,6 +77,7 @@ checker-tests:
     uv run --no-project python -I tools/test_check_generated.py
     uv run --no-project python -I tools/test_check_credibility.py
     uv run --no-project python -I tools/test_check_changelog.py
+    uv run --no-project python -I tools/test_error_enums.py
     uv run --no-project python -I tools/test_celestrak_client.py
     uv run --no-project python -I tools/test_archive_hpo_forecast.py
     uv run --no-project python -I tools/test_verify_strict.py

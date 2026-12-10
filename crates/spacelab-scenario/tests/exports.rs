@@ -728,6 +728,7 @@ fn one_satellite(epoch: UtcDateTime, duration_s: f64, outputs: Vec<Request>) -> 
         stations: Vec::new(),
         targets: Vec::new(),
         zones: Vec::new(),
+        delta_v_items: Vec::new(),
         outputs: outputs
             .into_iter()
             .map(|request| Output {

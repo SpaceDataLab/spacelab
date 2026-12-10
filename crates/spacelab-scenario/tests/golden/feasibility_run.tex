@@ -38,7 +38,7 @@
 A feasibility study run by \sltt{spacelab-{}scenario} \sltt{0.4.1}. Every number carries its kind: \sltt{EXACT} is a closed form or a finite exact procedure evaluated in binary64, \sltt{ENCLOSURE} an interval that holds the value, \sltt{SAMPLED} a root a scan located within the stated error. Times are seconds past the epoch on the naive UTC coordinate. Links are repository-{}relative: they resolve from the root of a checkout at the recorded revision.\par
 \hypertarget{record}{}\section*{Record}
 {\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
-\textbf{Scenario SHA-{}256} & \sltt{a9644f90fd639da0200f8961bc56bd040a3dc732ea6c8f53165dfe6cf464dfcc}\\
+\textbf{Scenario SHA-{}256} & \sltt{769d61cf491155e939fc3aeb71721a7784853df3ddbc472596b9f2d88db59431}\\
 \textbf{Library} & \sltt{spacelab-{}scenario} \sltt{0.4.1}\\
 \textbf{Library revision} & \sltt{*}\\
 \textbf{Library tree} & \sltt{*}\\
@@ -55,6 +55,23 @@ The run read no data file.\par
 \textbf{Duration} & \slnum{EXACT}{2592000}{\,s}{}\\
 \textbf{Force model} & \sltt{J2\_SECULAR}\\
 \textbf{Satellites} & \slname{SSO-{}MORNING}\newline \slname{W-{}1-{}1}\newline \slname{W-{}2-{}1}\\
+\end{longtable}}
+\subsection*{Delta-{}v items}
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}@{}}
+\textbf{Name} & \textbf{Item} & \textbf{Parameters} & \textbf{Margin}\\
+\hline
+\endhead
+\slname{RAISE} & \sltt{HOHMANN} & \sltt{FROM\_RADIUS} \slnum{EXACT}{6878.137}{\,km}{}\newline \sltt{TO\_RADIUS} \slnum{EXACT}{7078.137}{\,km}{} & \slnum{EXACT}{0.05}{}{}\\
+\slname{INJECTION-{}A} & \sltt{SEMI\_MAJOR\_AXIS\_CORRECTION} & \sltt{SEMI\_MAJOR\_AXIS} \slnum{EXACT}{7078.137}{\,km}{}\newline \sltt{DELTA\_SEMI\_MAJOR\_AXIS} \slnum{EXACT}{-5}{\,km}{} & \slnum{EXACT}{0.1}{}{}\\
+\slname{INJECTION-{}I} & \sltt{INCLINATION\_CORRECTION} & \sltt{SEMI\_MAJOR\_AXIS} \slnum{EXACT}{7078.137}{\,km}{}\newline \sltt{DELTA\_INCLINATION} \slnum{EXACT}{0.1}{\,deg}{} & \slnum{EXACT}{0.1}{}{}\\
+\slname{SPREAD} & \sltt{PLANE\_SPREAD\_BY\_TIME} & \sltt{SEMI\_MAJOR\_AXIS} \slnum{EXACT}{6928.137}{\,km}{}\newline \sltt{INCLINATION} \slnum{EXACT}{97.6}{\,deg}{}\newline \sltt{DELTA\_RA\_OF\_ASC\_NODE} \slnum{EXACT}{30}{\,deg}{}\newline \sltt{DRIFT\_TIME} \slnum{EXACT}{31557600}{\,s}{}\newline \sltt{FLOOR\_RADIUS} \slnum{EXACT}{6578.137}{\,km}{} & \slnum{EXACT}{0.1}{}{}\\
+\slname{SPREAD-{}DRIFT} & \sltt{PLANE\_SPREAD\_BY\_DRIFT\_ORBIT} & \sltt{SEMI\_MAJOR\_AXIS} \slnum{EXACT}{6928.137}{\,km}{}\newline \sltt{INCLINATION} \slnum{EXACT}{97.6}{\,deg}{}\newline \sltt{DELTA\_RA\_OF\_ASC\_NODE} \slnum{EXACT}{30}{\,deg}{}\newline \sltt{DRIFT\_SEMI\_MAJOR\_AXIS} \slnum{EXACT}{6828.137}{\,km}{}\newline \sltt{FLOOR\_RADIUS} \slnum{EXACT}{6578.137}{\,km}{} & \slnum{EXACT}{0.1}{}{}\\
+\slname{PHASE} & \sltt{PHASING} & \sltt{SEMI\_MAJOR\_AXIS} \slnum{EXACT}{6928.137}{\,km}{}\newline \sltt{PHASE} \slnum{EXACT}{90}{\,deg}{}\newline \sltt{REVOLUTIONS} \slnum{EXACT}{10}{}{}\newline \sltt{FLOOR\_RADIUS} \slnum{EXACT}{6578.137}{\,km}{} & \slnum{EXACT}{0.05}{}{}\\
+\slname{DRAG} & \sltt{DRAG\_MAKEUP} & \sltt{SEMI\_MAJOR\_AXIS} \slnum{EXACT}{6928.137}{\,km}{}\newline \sltt{DENSITY} \slnum{EXACT}{1e-13}{\,kg/m**3}{}\newline \sltt{BALLISTIC\_COEFFICIENT} \slnum{EXACT}{0.01}{\,m**2/kg}{}\newline \sltt{DURATION} \slnum{EXACT}{157788000}{\,s}{} & \slnum{EXACT}{0.5}{}{}\\
+\slname{AVOID} & \sltt{AVOIDANCE} & \sltt{MANOEUVRES\_PER\_YEAR} \slnum{EXACT}{2}{}{}\newline \sltt{PER\_MANOEUVRE} \slnum{EXACT}{0.5}{\,m/s}{}\newline \sltt{DURATION} \slnum{EXACT}{157788000}{\,s}{} & \slnum{EXACT}{0}{}{}\\
+\slname{DISPOSAL} & \sltt{DEORBIT} & \sltt{SEMI\_MAJOR\_AXIS} \slnum{EXACT}{6928.137}{\,km}{}\newline \sltt{PERIGEE\_RADIUS} \slnum{EXACT}{6428.137}{\,km}{} & \slnum{EXACT}{0.05}{}{}\\
+\slname{SPIRAL} & \sltt{EDELBAUM} & \sltt{FROM\_RADIUS} \slnum{EXACT}{6878.137}{\,km}{}\newline \sltt{TO\_RADIUS} \slnum{EXACT}{7078.137}{\,km}{}\newline \sltt{DELTA\_INCLINATION} \slnum{EXACT}{0.5}{\,deg}{} & \slnum{EXACT}{0.05}{}{}\\
+\slname{SPARE} & \sltt{IMPULSE} & \sltt{DELTA\_V} \slnum{EXACT}{10}{\,m/s}{} & \slnum{EXACT}{0}{}{}\\
 \end{longtable}}
 \hypertarget{figures}{}\section*{Figures}
 \begin{center}
@@ -441,5 +458,34 @@ Time constant & \slnum{ENCLOSURE}{6809.454476236781}{\,s}{ [\texttt{6809.4544762
 Least temperature & \slnum{ENCLOSURE}{312.19613766612594}{\,K}{ [\texttt{310.6599622971818}, \texttt{312.19613766612594}]\,K} & \slnum{ENCLOSURE}{242.51423947673308}{\,K}{ [\texttt{242.51423947673308}, \texttt{243.96313352168733}]\,K}\\
 Greatest temperature & \slnum{ENCLOSURE}{312.4706402133353}{\,K}{ [\texttt{310.6599622971818}, \texttt{312.4706402133353}]\,K} & \slnum{ENCLOSURE}{242.8251989585752}{\,K}{ [\texttt{242.8251989585752}, \texttt{244.44548686573833}]\,K}\\
 Shooting iterations & \slnum{EXACT}{3}{}{} & \slnum{EXACT}{3}{}{}\\
+\end{longtable}}
+\hypertarget{output-{}5}{}\section*{\sltt{output/5} \sltt{DELTA\_V\_BUDGET}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Capacity} & \slnum{EXACT}{1000}{\,m/s}{}\\
+\textbf{Status} & \sltt{DONE}\\
+\textbf{Evidence class} & \sltt{MATHEMATICAL\_GATE}\\
+\textbf{Gates} & \href{derivations/delta_v_budget.mac}{\sltt{derivations/delta\_v\_budget.mac}}\newline \href{derivations/delta_v_budget.gp}{\sltt{derivations/delta\_v\_budget.gp}}\newline \href{crates/spacelab-propagation/tests/delta_v.rs}{\sltt{crates/spacelab-{}propagation/tests/delta\_v.rs}}\newline \href{crates/spacelab-astro/src/lowthrust.rs}{\sltt{crates/spacelab-{}astro/src/lowthrust.rs}}\newline \href{crates/spacelab-scenario/tests/feasibility.rs}{\sltt{crates/spacelab-{}scenario/tests/feasibility.rs}}\\
+\textbf{Assumptions} & \slquote{Each item is the library\textquotesingle{}s at its inputs in SI: kilometres times 1000, degrees through Angle::from\_degrees, GM in km**3/s**2 times 1e9.}\newline \slquote{Impulsive burns between circular orbits and the transfer and phasing ellipses that join them, about a point mass; no launch-{}vehicle performance, finite-{}burn loss or mass ratio.}\newline \slquote{Plane spreading takes GM, J2 and its reference radius from the force model, with the first-{}order secular node rate only; under TWO\_BODY J2 is 0 on a radius of 6378137 m, the node does not precess and the item is refused (NO\_PRECESSION).}\newline \slquote{EDELBAUM\textquotesingle{}s circular speeds are sqrt(GM/r) at its two radii; the spiral is the averaged optimum at constant acceleration.}\newline \slquote{A DRAG\_MAKEUP or AVOIDANCE item is a rate, RATE, spent over its DURATION: its DELTA\_V is the product rounded to nearest, and TOTAL adds the product rounded upward.}\newline \slquote{TOTAL is the sum of (1 + MARGIN) DELTA\_V over the items with every sum and product rounded upward: at or above the exact sum of the items as stored. FITS = YES only when TOTAL is at most CAPACITY, so the verdict errs on the refusing side.}\newline \slquote{Every item is under H-{}libm, not outward-{}rounded.}\\
+\textbf{Limitations} & \href{docs/limitations.md\#lim-delta-v-budget}{\sltt{docs/limitations.md\#lim-{}delta-{}v-{}budget}}\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}@{}}
+\textbf{Item} & \textbf{Kind} & \textbf{Delta-{}v} & \textbf{Margin} & \textbf{Details}\\
+\hline
+\endhead
+\slname{RAISE} & \sltt{HOHMANN} & \slnum{EXACT}{108.31612114865024}{\,m/s}{} & \slnum{EXACT}{0.05}{}{} & first burn \slnum{EXACT}{54.352105657875846}{\,m/s}{}\newline second burn \slnum{EXACT}{53.964015490774386}{\,m/s}{}\newline transfer time \slnum{EXACT}{2900.615892963259}{\,s}{}\\
+\slname{INJECTION-{}A} & \sltt{SEMI\_MAJOR\_AXIS\_CORRECTION} & \slnum{EXACT}{2.6519211100758184}{\,m/s}{} & \slnum{EXACT}{0.1}{}{} & none\\
+\slname{INJECTION-{}I} & \sltt{INCLINATION\_CORRECTION} & \slnum{EXACT}{13.097449064690856}{\,m/s}{} & \slnum{EXACT}{0.1}{}{} & none\\
+\slname{SPREAD} & \sltt{PLANE\_SPREAD\_BY\_TIME} & \slnum{EXACT}{174.29687570920663}{\,m/s}{} & \slnum{EXACT}{0.1}{}{} & drift orbit \slnum{EXACT}{6771633.376290915}{\,m}{}\newline drift time \slnum{EXACT}{31557600}{\,s}{}\\
+\slname{SPREAD-{}DRIFT} & \sltt{PLANE\_SPREAD\_BY\_DRIFT\_ORBIT} & \slnum{EXACT}{110.68053798413555}{\,m/s}{} & \slnum{EXACT}{0.1}{}{} & drift orbit \slnum{EXACT}{6828137}{\,m}{}\newline drift time \slnum{EXACT}{50328198.0819298}{\,s}{}\\
+\slname{PHASE} & \sltt{PHASING} & \slnum{EXACT}{129.6659083942763}{\,m/s}{} & \slnum{EXACT}{0.05}{}{} & phasing orbit \slnum{EXACT}{6812181.504307679}{\,m}{}\newline other apsis \slnum{EXACT}{6696226.008615358}{\,m}{}\newline phasing time \slnum{EXACT}{55955.17994639428}{\,s}{}\\
+\slname{DRAG} & \sltt{DRAG\_MAKEUP} & \slnum{EXACT}{4.539053320592419}{\,m/s}{} & \slnum{EXACT}{0.5}{}{} & rate \slnum{EXACT}{2.876678404309846e-8}{\,m/s**2}{}\\
+\slname{AVOID} & \sltt{AVOIDANCE} & \slnum{EXACT}{4.999999999999999}{\,m/s}{} & \slnum{EXACT}{0}{}{} & rate \slnum{EXACT}{3.168808781402895e-8}{\,m/s**2}{}\\
+\slname{DISPOSAL} & \sltt{DEORBIT} & \slnum{EXACT}{143.3303417713122}{\,m/s}{} & \slnum{EXACT}{0.05}{}{} & none\\
+\slname{SPIRAL} & \sltt{EDELBAUM} & \slnum{EXACT}{149.89265873534018}{\,m/s}{} & \slnum{EXACT}{0.05}{}{} & from speed \slnum{EXACT}{7612.608173223869}{\,m/s}{}\newline to speed \slnum{EXACT}{7504.286490416995}{\,m/s}{}\\
+\slname{SPARE} & \sltt{IMPULSE} & \slnum{EXACT}{10}{\,m/s}{} & \slnum{EXACT}{0}{}{} & none\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Total} & \slnum{EXACT}{910.3733237878666}{\,m/s}{}\\
+\textbf{Fits the capacity} & \sltt{YES}\\
 \end{longtable}}
 \end{document}

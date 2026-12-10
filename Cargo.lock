@@ -2264,6 +2264,7 @@ version = "0.4.1"
 dependencies = [
  "proptest",
  "spacelab",
+ "spacelab-astro",
  "spacelab-constellation",
  "spacelab-core",
  "spacelab-coverage",

@@ -109,6 +109,17 @@
 //! ([`Refusal::NoConvergence`]); a radiator, an environment or a node the library refuses, or a
 //! node that receives no heat, refuses it as a domain ([`Refusal::Domain`]).
 //!
+//! **Δv budget** (Ф31.L, `spacelab_propagation::delta_v`). Each item of the scenario is the
+//! library's item at its inputs in SI (kilometres times 1 000, degrees through `Angle`, the
+//! gravitational parameter of the force model), Edelbaum's spiral `spacelab_astro::lowthrust::
+//! edelbaum_delta_v` at the circular speeds `√(µ/r)`, an impulse the Δv stated. Plane spreading
+//! takes `J₂` and its reference radius from the force model; under two-body motion `J₂ = 0` on
+//! WGS 84's `a`, the node does not precess, and the library refuses the item. A drag make-up or an
+//! avoidance allowance is a rate, spent over the item's duration. `DeltaVBudget` sums
+//! `(1 + margin)·Δv` with every sum and product rounded upward, so the total is at or above the
+//! exact sum of the items as stored and the verdict against a capacity errs on the refusing side.
+//! An item the library refuses refuses the output with its index ([`Refusal::Domain`]).
+//!
 //! Nothing here iterates a hash map or a thread pool: the order of every result is the scenario's,
 //! and the same scenario gives the same [`crate::write_results`] bytes on every run.
 
@@ -119,6 +130,7 @@ use spacelab::access::{Station, ZoneConstraint, elevation_mask};
 use spacelab::eop::{EopError, EopQuality, EopSeries};
 use spacelab::zone::Zone;
 use spacelab::{EarthOrientationError, EopSource, earth_orientation_at};
+use spacelab_astro::lowthrust::{EdelbaumError, edelbaum_delta_v};
 use spacelab_constellation::{
     SeparationError, SphericalCap, Walker, kfold_areas, walker_min_separation,
 };
@@ -129,11 +141,17 @@ use spacelab_earth::{SurfacePoint, itrf_to_geodetic};
 use spacelab_elements::KeplerianElements;
 use spacelab_fa::{LeapError, leap_table_status, tai_to_utc, utc_to_tai};
 use spacelab_frames::{EARTH_ROTATION_RATE, Gcrf, Itrf, Position, gcrf_to_itrf};
+use spacelab_propagation::delta_v::{
+    self, DeltaV, DeltaVBudget, DeltaVError, DeltaVRate, avoidance_allowance, deorbit, drag_makeup,
+    hohmann, inclination_correction, phasing, plane_spread_by_drift_orbit, plane_spread_by_time,
+    semi_major_axis_correction,
+};
 use spacelab_propagation::eclipse::{
     CircularOrbit, EclipseError, SUN_DIRECTION_RATE, beta_at, conical_eclipse, critical_beta,
     eclipse_fraction, eclipse_seasons,
 };
 use spacelab_propagation::ephemeris::{AnalyticSun, Ephemeris};
+use spacelab_propagation::launch::J2Field;
 use spacelab_propagation::power::{
     self, Battery, PowerError, PowerInput, SolarArray, power_budget,
 };
@@ -143,16 +161,16 @@ use spacelab_propagation::thermal::{
 use spacelab_sensors::{And, Cone, Constraint, CullBody, ElevationMask, OrbitBound, Reach};
 
 use crate::model::{
-    Breach, EarthOrientation, Faces, FieldOfView, ForceModel, GroundPoint, PanelAttitude,
-    PowerBudget, Request, Scenario, Sensor, Shadow, ThermalBalance, ThermalCase, TimeSystem,
-    WalkerPattern, WalkerShell, ZoneAccess,
+    Breach, DeltaVItem, DeltaVKind, EarthOrientation, Faces, FieldOfView, ForceModel, GroundPoint,
+    PanelAttitude, PowerBudget, Request, Scenario, Sensor, Shadow, ThermalBalance, ThermalCase,
+    TimeSystem, WalkerPattern, WalkerShell, ZoneAccess,
 };
 use crate::results::{
-    BetaSample, BetaTrack, Evidence, EvidenceClass, Footprint, GroundRole, GroundTrack,
-    InputRecord, Integrator, KfoldCoverage, Kind, OutputResult, PairWindows, Payload, Record,
-    Refusal, Revision, RevolutionPower, SatelliteEclipse, SatelliteElements, SatellitePower,
-    SatelliteThermal, ShellSeparation, Status, Study, ThermalCaseResult, TrackSample, Value,
-    WindowValue, ZoneWindows,
+    BetaSample, BetaTrack, DeltaVBudgetResult, DeltaVDetail, DeltaVItemResult, Evidence,
+    EvidenceClass, Footprint, GroundRole, GroundTrack, InputRecord, Integrator, KfoldCoverage,
+    Kind, OutputResult, PairWindows, Payload, Record, Refusal, Revision, RevolutionPower,
+    SatelliteEclipse, SatelliteElements, SatellitePower, SatelliteThermal, ShellSeparation, Status,
+    Study, ThermalCaseResult, TrackSample, Value, WindowValue, ZoneWindows,
 };
 
 /// The factor on an access scan's rate bound: ten per cent over the rotation the bound states,
@@ -1001,6 +1019,27 @@ const THERMAL_EVIDENCE: Evidence = Evidence {
     limitations: &["docs/limitations.md#lim-thermal-one-node"],
 };
 
+const DELTA_V_EVIDENCE: Evidence = Evidence {
+    class: EvidenceClass::MathematicalGate,
+    gates: &[
+        "derivations/delta_v_budget.mac",
+        "derivations/delta_v_budget.gp",
+        "crates/spacelab-propagation/tests/delta_v.rs",
+        "crates/spacelab-astro/src/lowthrust.rs",
+        "crates/spacelab-scenario/tests/feasibility.rs",
+    ],
+    assumptions: &[
+        "Each item is the library's at its inputs in SI: kilometres times 1000, degrees through Angle::from_degrees, GM in km**3/s**2 times 1e9.",
+        "Impulsive burns between circular orbits and the transfer and phasing ellipses that join them, about a point mass; no launch-vehicle performance, finite-burn loss or mass ratio.",
+        "Plane spreading takes GM, J2 and its reference radius from the force model, with the first-order secular node rate only; under TWO_BODY J2 is 0 on a radius of 6378137 m, the node does not precess and the item is refused (NO_PRECESSION).",
+        "EDELBAUM's circular speeds are sqrt(GM/r) at its two radii; the spiral is the averaged optimum at constant acceleration.",
+        "A DRAG_MAKEUP or AVOIDANCE item is a rate, RATE, spent over its DURATION: its DELTA_V is the product rounded to nearest, and TOTAL adds the product rounded upward.",
+        "TOTAL is the sum of (1 + MARGIN) DELTA_V over the items with every sum and product rounded upward: at or above the exact sum of the items as stored. FITS = YES only when TOTAL is at most CAPACITY, so the verdict errs on the refusing side.",
+        "Every item is under H-libm, not outward-rounded.",
+    ],
+    limitations: &["docs/limitations.md#lim-delta-v-budget"],
+};
+
 /// What a computation came to, before its evidence is attached.
 enum Outcome {
     Done(Payload),
@@ -1052,6 +1091,9 @@ fn output(
         }
         Request::PowerBudget(p) => power(scenario, clock, sats, p).with(POWER_EVIDENCE),
         Request::ThermalBalance(t) => thermal(sats, t).with(THERMAL_EVIDENCE),
+        Request::DeltaVBudget { capacity_m_s } => {
+            delta_v_budget(scenario, *capacity_m_s).with(DELTA_V_EVIDENCE)
+        }
         Request::KfoldCoverage { sensor } => {
             // `validate` has checked that the sensor exists.
             match scenario.sensors.iter().find(|s| &s.name == sensor) {
@@ -1718,6 +1760,280 @@ fn thermal(sats: &[Satellite], t: &ThermalBalance) -> Outcome {
         });
     }
     Outcome::Done(Payload::ThermalBalance(out))
+}
+
+/// The name a Δv item's refusal gives: the library error's in upper case.
+const fn delta_v_quantity(e: DeltaVError) -> &'static str {
+    match e {
+        DeltaVError::Radius => "RADIUS",
+        DeltaVError::Mu => "MU",
+        DeltaVError::Value => "VALUE",
+        DeltaVError::Margin => "MARGIN",
+        DeltaVError::Time => "TIME",
+        DeltaVError::Count => "COUNT",
+        DeltaVError::PlaneChange => "PLANE_CHANGE",
+        DeltaVError::Inclination => "INCLINATION",
+        DeltaVError::Field => "FIELD",
+        DeltaVError::NodeChange => "NODE_CHANGE",
+        DeltaVError::NoPrecession => "NO_PRECESSION",
+        DeltaVError::NoDriftOrbit => "NO_DRIFT_ORBIT",
+        DeltaVError::BelowFloor(_) => "BELOW_FLOOR",
+        DeltaVError::Floor => "FLOOR",
+        DeltaVError::Phase => "PHASE",
+        DeltaVError::Revolutions => "REVOLUTIONS",
+        DeltaVError::Perigee => "PERIGEE",
+        DeltaVError::Decay(_) => "DECAY",
+        // `DeltaVError` is non-exhaustive: a refusal it learns later is still a domain refusal.
+        _ => "DELTA_V",
+    }
+}
+
+/// The name an Edelbaum refusal gives.
+const fn edelbaum_quantity(e: EdelbaumError) -> &'static str {
+    match e {
+        EdelbaumError::Speed => "SPEED",
+        EdelbaumError::PlaneChange => "PLANE_CHANGE",
+        _ => "EDELBAUM",
+    }
+}
+
+/// How an item enters the budget: a Δv, or a rate over a duration.
+enum Spend {
+    Once(DeltaV),
+    Over(DeltaVRate, f64),
+}
+
+/// One item at its inputs in SI: its result and how it enters the budget.
+#[allow(
+    clippy::too_many_lines,
+    reason = "one arm per item kind: a table of library calls, not logic"
+)]
+fn delta_v_item(
+    item: &DeltaVItem,
+    mu: f64,
+    field: J2Field,
+) -> Result<(DeltaVItemResult, Spend), &'static str> {
+    let km = |x: f64| x * M_PER_KM;
+    let rad = |deg: f64| Angle::from_degrees(deg).radians();
+    let q = delta_v_quantity;
+    let x = Value::exact;
+    let (spend, detail) = match item.kind {
+        DeltaVKind::Hohmann {
+            from_radius_km,
+            to_radius_km,
+        } => {
+            let h = hohmann(km(from_radius_km), km(to_radius_km), mu).map_err(q)?;
+            let detail = DeltaVDetail::Hohmann {
+                first_burn_m_s: x(h.first.metres_per_second()),
+                second_burn_m_s: x(h.second.metres_per_second()),
+                transfer_time_s: x(h.time),
+            };
+            (Spend::Once(h.total()), detail)
+        }
+        DeltaVKind::SemiMajorAxisCorrection {
+            semi_major_axis_km,
+            delta_semi_major_axis_km,
+        } => {
+            let dv = semi_major_axis_correction(
+                km(semi_major_axis_km),
+                km(delta_semi_major_axis_km),
+                mu,
+            )
+            .map_err(q)?;
+            (Spend::Once(dv), DeltaVDetail::None)
+        }
+        DeltaVKind::InclinationCorrection {
+            semi_major_axis_km,
+            delta_inclination_deg,
+        } => {
+            let dv = inclination_correction(km(semi_major_axis_km), rad(delta_inclination_deg), mu)
+                .map_err(q)?;
+            (Spend::Once(dv), DeltaVDetail::None)
+        }
+        DeltaVKind::PlaneSpreadByTime {
+            semi_major_axis_km,
+            inclination_deg,
+            delta_raan_deg,
+            drift_time_s,
+            floor_radius_km,
+        } => spread(plane_spread_by_time(
+            km(semi_major_axis_km),
+            rad(inclination_deg),
+            rad(delta_raan_deg),
+            drift_time_s,
+            field,
+            km(floor_radius_km),
+        ))?,
+        DeltaVKind::PlaneSpreadByDriftOrbit {
+            semi_major_axis_km,
+            inclination_deg,
+            delta_raan_deg,
+            drift_semi_major_axis_km,
+            floor_radius_km,
+        } => spread(plane_spread_by_drift_orbit(
+            km(semi_major_axis_km),
+            rad(inclination_deg),
+            rad(delta_raan_deg),
+            km(drift_semi_major_axis_km),
+            field,
+            km(floor_radius_km),
+        ))?,
+        DeltaVKind::Phasing {
+            semi_major_axis_km,
+            phase_deg,
+            revolutions,
+            floor_radius_km,
+        } => {
+            let p = phasing(
+                km(semi_major_axis_km),
+                rad(phase_deg),
+                revolutions,
+                mu,
+                km(floor_radius_km),
+            )
+            .map_err(q)?;
+            let detail = DeltaVDetail::Phasing {
+                semi_major_axis_m: x(p.semi_major_axis),
+                other_apsis_m: x(p.other_apsis),
+                time_s: x(p.time),
+            };
+            (Spend::Once(p.delta_v), detail)
+        }
+        DeltaVKind::DragMakeup {
+            semi_major_axis_km,
+            density_kg_m3,
+            ballistic_coefficient_m2_kg,
+            duration_s,
+        } => {
+            let rate = drag_makeup(
+                km(semi_major_axis_km),
+                density_kg_m3,
+                ballistic_coefficient_m2_kg,
+                mu,
+            )
+            .map_err(q)?;
+            let detail = DeltaVDetail::Rate {
+                rate_m_s2: x(rate.metres_per_second_per_second()),
+            };
+            (Spend::Over(rate, duration_s), detail)
+        }
+        DeltaVKind::Avoidance {
+            manoeuvres_per_year,
+            per_manoeuvre_m_s,
+            duration_s,
+        } => {
+            let per = DeltaV::from_metres_per_second(per_manoeuvre_m_s).map_err(q)?;
+            let rate = avoidance_allowance(manoeuvres_per_year, per).map_err(q)?;
+            let detail = DeltaVDetail::Rate {
+                rate_m_s2: x(rate.metres_per_second_per_second()),
+            };
+            (Spend::Over(rate, duration_s), detail)
+        }
+        DeltaVKind::Deorbit {
+            semi_major_axis_km,
+            perigee_radius_km,
+        } => {
+            let dv = deorbit(km(semi_major_axis_km), km(perigee_radius_km), mu).map_err(q)?;
+            (Spend::Once(dv), DeltaVDetail::None)
+        }
+        DeltaVKind::Edelbaum {
+            from_radius_km,
+            to_radius_km,
+            delta_inclination_deg,
+        } => {
+            let (v0, v1) = (
+                (mu / km(from_radius_km)).sqrt(),
+                (mu / km(to_radius_km)).sqrt(),
+            );
+            let dv =
+                edelbaum_delta_v(v0, v1, rad(delta_inclination_deg)).map_err(edelbaum_quantity)?;
+            let detail = DeltaVDetail::Edelbaum {
+                from_speed_m_s: x(v0),
+                to_speed_m_s: x(v1),
+            };
+            (
+                Spend::Once(DeltaV::from_metres_per_second(dv).map_err(q)?),
+                detail,
+            )
+        }
+        DeltaVKind::Impulse { delta_v_m_s } => (
+            Spend::Once(DeltaV::from_metres_per_second(delta_v_m_s).map_err(q)?),
+            DeltaVDetail::None,
+        ),
+    };
+    let delta_v = match spend {
+        Spend::Once(dv) => dv,
+        Spend::Over(rate, seconds) => rate.over(seconds).map_err(q)?,
+    };
+    Ok((
+        DeltaVItemResult {
+            name: item.name.clone(),
+            item: item.kind.keyword(),
+            delta_v_m_s: x(delta_v.metres_per_second()),
+            margin: x(item.margin),
+            detail,
+        },
+        spend,
+    ))
+}
+
+/// A plane spread's Δv and detail, or its refusal's name.
+fn spread(
+    s: Result<delta_v::PlaneSpread, DeltaVError>,
+) -> Result<(Spend, DeltaVDetail), &'static str> {
+    let s = s.map_err(delta_v_quantity)?;
+    Ok((
+        Spend::Once(s.delta_v),
+        DeltaVDetail::PlaneSpread {
+            drift_semi_major_axis_m: Value::exact(s.drift_axis),
+            drift_time_s: Value::exact(s.time),
+        },
+    ))
+}
+
+fn delta_v_budget(scenario: &Scenario, capacity_m_s: Option<f64>) -> Outcome {
+    let mu = scenario.force_model.gm_km3_s2() * M3_PER_KM3;
+    let field = match scenario.force_model {
+        ForceModel::J2Secular {
+            j2,
+            reference_radius_km,
+            ..
+        } => J2Field {
+            mu,
+            radius: reference_radius_km * M_PER_KM,
+            j2,
+        },
+        ForceModel::TwoBody { .. } => J2Field {
+            mu,
+            radius: spacelab_earth::EQUATORIAL_RADIUS,
+            j2: 0.0,
+        },
+    };
+    let mut budget = DeltaVBudget::new();
+    let mut items = Vec::with_capacity(scenario.delta_v_items.len());
+    for (index, item) in scenario.delta_v_items.iter().enumerate() {
+        let added = delta_v_item(item, mu, field).and_then(|(result, spend)| {
+            match spend {
+                Spend::Once(dv) => budget.add(dv, item.margin),
+                Spend::Over(rate, seconds) => budget.add_rate(rate, seconds, item.margin),
+            }
+            .map_err(delta_v_quantity)?;
+            Ok(result)
+        });
+        match added {
+            Ok(result) => items.push(result),
+            Err(quantity) => return Outcome::Refused(Refusal::Domain { index, quantity }),
+        }
+    }
+    // `validate` holds a capacity finite and non-negative, which `DeltaV` takes.
+    let fits = capacity_m_s
+        .and_then(|c| DeltaV::from_metres_per_second(c).ok())
+        .map(|c| budget.fits(c));
+    Outcome::Done(Payload::DeltaVBudget(DeltaVBudgetResult {
+        items,
+        total_m_s: Value::exact(budget.total().metres_per_second()),
+        fits,
+    }))
 }
 
 fn kfold(sensor: &Sensor, clock: &Clock<'_>, sats: &[Satellite]) -> Outcome {

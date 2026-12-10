@@ -1,6 +1,8 @@
 //! The feasibility outputs (plan 18 Ф31.A wiring): the beta angle and the eclipse statistics of
 //! `spacelab_propagation::eclipse` (Ф31.G), the power budget of `spacelab_propagation::power`
-//! (Ф31.K) and the thermal balance of `spacelab_propagation::thermal` (Ф34.E), composed right.
+//! (Ф31.K), the thermal balance of `spacelab_propagation::thermal` (Ф34.E) and the Δv budget of
+//! `spacelab_propagation::delta_v` with Edelbaum's spiral of `spacelab_astro::lowthrust` (Ф31.L),
+//! composed right.
 //!
 //! **Bit for bit.** Each number an output gives is the library function's own output at the same
 //! inputs, compared by `to_bits`: the inputs are rebuilt here from the scenario by hand (the
@@ -11,7 +13,10 @@
 //! `derivations/power_budget.mac` (48 identities), `derivations/power_budget.gp` at 60 digits and
 //! `crates/spacelab-propagation/tests/power.rs`; for the thermal balance
 //! `derivations/thermal_balance.mac` (49 identities), `derivations/thermal_balance.gp` at 60 digits
-//! and `crates/spacelab-propagation/tests/thermal.rs`.
+//! and `crates/spacelab-propagation/tests/thermal.rs`; for the Δv budget
+//! `derivations/delta_v_budget.mac` (38 identities), `derivations/delta_v_budget.gp` at 60 digits,
+//! `crates/spacelab-propagation/tests/delta_v.rs` and the Edelbaum tests of
+//! `crates/spacelab-astro/src/lowthrust.rs`.
 //!
 //! **G2.** Every season edge inside the study is a sign change of `|β| − β*` within its stated
 //! error, β recomputed with `beta_at` at the edge's instant less and plus that error; the seasons
@@ -23,7 +28,11 @@
 //! below the surface a `DOMAIN` refusal naming `BAD_RADIUS` (`BAD_ORBIT` for the thermal balance);
 //! a temperature term with `1 + κ ΔT ≤ 0` and a panel normal too short to normalise are power
 //! `DOMAIN` refusals; a drawn-off fraction above the absorptance and a node that receives no heat
-//! are thermal `DOMAIN` refusals, and a node too light for the integrator is `NO_CONVERGENCE`.
+//! are thermal `DOMAIN` refusals, and a node too light for the integrator is `NO_CONVERGENCE`. A Δv
+//! item the library refuses is `DOMAIN` with the item's index and the library error's name: plane
+//! spreading under two-body motion (`NO_PRECESSION`), a perigee above the orbit, a floor above it,
+//! a drift orbit under the floor, a plane change past Edelbaum's 2 rad, a margin that overflows the
+//! total.
 //!
 //! **S2.** The pinned scenario's results text, HTML and LaTeX are byte-identical run to run,
 //! through a write and a re-read of the scenario, and to `tests/golden/feasibility_run.results`,
@@ -44,18 +53,25 @@ use spacelab_core::time::tai_to_tt;
 use spacelab_core::{Angle, Epoch, Tai, UtcDateTime, Vec3};
 use spacelab_elements::KeplerianElements;
 use spacelab_fa::{tai_to_utc, utc_to_tai};
+use spacelab_propagation::delta_v::{
+    self, DeltaV, DeltaVBudget, avoidance_allowance, deorbit, drag_makeup, hohmann,
+    inclination_correction, phasing, plane_spread_by_drift_orbit, plane_spread_by_time,
+    semi_major_axis_correction,
+};
 use spacelab_propagation::eclipse::{
     CircularOrbit, Enclosure, SUN_DIRECTION_RATE, beta_at, conical_eclipse, critical_beta,
     eclipse_fraction, eclipse_seasons,
 };
 use spacelab_propagation::ephemeris::{AnalyticSun, Ephemeris};
+use spacelab_propagation::launch::J2Field;
 use spacelab_propagation::power::{self, PowerInput, power_budget};
 use spacelab_propagation::thermal::{self, thermal_balance};
 use spacelab_scenario::{
-    BetaTrack, Faces, ForceModel, Kind, PanelAttitude, Payload, PowerBudget, Refusal, Request,
-    RevolutionPower, SatelliteEclipse, SatellitePower, SatelliteThermal, Scenario, Shadow, Status,
-    Study, ThermalBalance, ThermalCase, ThermalCaseResult, Value, WalkerPattern, WindowValue,
-    parse_scenario, run, to_html, to_tex, write_results, write_scenario,
+    BetaTrack, DeltaVBudgetResult, DeltaVDetail, DeltaVKind, Faces, ForceModel, Kind,
+    PanelAttitude, Payload, PowerBudget, Refusal, Request, RevolutionPower, SatelliteEclipse,
+    SatellitePower, SatelliteThermal, Scenario, Shadow, Status, Study, ThermalBalance, ThermalCase,
+    ThermalCaseResult, Value, WalkerPattern, WindowValue, parse_scenario, run, to_html, to_tex,
+    write_results, write_scenario,
 };
 
 const FEASIBILITY_RUN: &str = include_str!("golden/feasibility_run.scn");
@@ -515,6 +531,9 @@ fn every_season_edge_is_a_root_and_the_intervals_tile_the_study() {
 fn an_eccentric_orbit_is_not_circular() {
     let mut s = parse_scenario(FEASIBILITY_RUN).unwrap();
     s.orbits[0].eccentricity = f64::from_bits(1);
+    // The Δv budget's items state their own orbits: it reads no satellite.
+    s.outputs
+        .retain(|o| !matches!(o.request, Request::DeltaVBudget { .. }));
     assert_eq!(refusals(&s), [Refusal::NotCircular { satellite: 0 }; 4]);
     let text = write_results(&run(&s).unwrap());
     assert!(text.contains("\nREASON = NOT_CIRCULAR\nSATELLITE_INDEX = 0\n"));
@@ -912,6 +931,386 @@ fn every_thermal_figure_is_the_library_s_bit_for_bit() {
     assert_eq!(compared, 2 * 3 * 2);
 }
 
+// ── Δv budget ───────────────────────────────────────────────────────────────────────────────────
+
+fn delta_v_budget_of(study: &Study) -> &DeltaVBudgetResult {
+    study
+        .outputs
+        .iter()
+        .find_map(|o| match &o.status {
+            Status::Done {
+                payload: Payload::DeltaVBudget(b),
+                ..
+            } => Some(b),
+            _ => None,
+        })
+        .expect("a computed Δv budget")
+}
+
+/// The capacity the pinned scenario's Δv budget is checked against, its fifth output.
+fn capacity(s: &Scenario) -> Option<f64> {
+    let Request::DeltaVBudget { capacity_m_s } = s.outputs[4].request else {
+        panic!("the fifth output is the Δv budget");
+    };
+    capacity_m_s
+}
+
+/// Every Δv item is the library's at its inputs rebuilt by hand, to the bit: kilometres times 1000,
+/// degrees through `Angle`, `GM`, `J2` and its radius from the force model, Edelbaum's speeds
+/// `√(µ/r)`, a rate over its duration; each detail the library's own field. The total is a
+/// `DeltaVBudget` filled here in the same order with the same margins, and the verdict its `fits`
+/// at the capacity. Every kind of item is in the pinned scenario.
+#[test]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one arm per item kind: a table of library calls"
+)]
+fn every_delta_v_item_is_the_library_s_bit_for_bit() {
+    let s = parse_scenario(FEASIBILITY_RUN).unwrap();
+    let study = run(&s).unwrap();
+    let got = delta_v_budget_of(&study);
+    let ForceModel::J2Secular {
+        gm_km3_s2,
+        j2,
+        reference_radius_km,
+    } = s.force_model
+    else {
+        panic!("the pinned scenario is under J2");
+    };
+    let mu = gm_km3_s2 * 1e9;
+    let field = J2Field {
+        mu,
+        radius: reference_radius_km * 1000.0,
+        j2,
+    };
+    let km = |x: f64| x * 1000.0;
+    let rad = |x: f64| Angle::from_degrees(x).radians();
+    let exact = |v: Value, want: f64| v.kind == Kind::Exact && same(v.value, want);
+    let mut budget = DeltaVBudget::new();
+    let mut kinds = Vec::new();
+    assert_eq!(got.items.len(), s.delta_v_items.len());
+    for (item, mine) in s.delta_v_items.iter().zip(&got.items) {
+        assert_eq!(
+            (mine.name.as_str(), mine.item),
+            (item.name.as_str(), item.kind.keyword())
+        );
+        assert!(exact(mine.margin, item.margin), "{}", item.name);
+        let (dv, detail) = match item.kind {
+            DeltaVKind::Hohmann {
+                from_radius_km,
+                to_radius_km,
+            } => {
+                let h = hohmann(km(from_radius_km), km(to_radius_km), mu).unwrap();
+                let DeltaVDetail::Hohmann {
+                    first_burn_m_s,
+                    second_burn_m_s,
+                    transfer_time_s,
+                } = mine.detail
+                else {
+                    panic!("{mine:?}");
+                };
+                assert!(exact(first_burn_m_s, h.first.metres_per_second()));
+                assert!(exact(second_burn_m_s, h.second.metres_per_second()));
+                assert!(exact(transfer_time_s, h.time));
+                (h.total(), None)
+            }
+            DeltaVKind::SemiMajorAxisCorrection {
+                semi_major_axis_km,
+                delta_semi_major_axis_km,
+            } => (
+                semi_major_axis_correction(
+                    km(semi_major_axis_km),
+                    km(delta_semi_major_axis_km),
+                    mu,
+                )
+                .unwrap(),
+                None,
+            ),
+            DeltaVKind::InclinationCorrection {
+                semi_major_axis_km,
+                delta_inclination_deg,
+            } => (
+                inclination_correction(km(semi_major_axis_km), rad(delta_inclination_deg), mu)
+                    .unwrap(),
+                None,
+            ),
+            DeltaVKind::PlaneSpreadByTime {
+                semi_major_axis_km,
+                inclination_deg,
+                delta_raan_deg,
+                drift_time_s,
+                floor_radius_km,
+            } => {
+                let p = plane_spread_by_time(
+                    km(semi_major_axis_km),
+                    rad(inclination_deg),
+                    rad(delta_raan_deg),
+                    drift_time_s,
+                    field,
+                    km(floor_radius_km),
+                )
+                .unwrap();
+                same_spread(mine.detail, &p);
+                (p.delta_v, None)
+            }
+            DeltaVKind::PlaneSpreadByDriftOrbit {
+                semi_major_axis_km,
+                inclination_deg,
+                delta_raan_deg,
+                drift_semi_major_axis_km,
+                floor_radius_km,
+            } => {
+                let p = plane_spread_by_drift_orbit(
+                    km(semi_major_axis_km),
+                    rad(inclination_deg),
+                    rad(delta_raan_deg),
+                    km(drift_semi_major_axis_km),
+                    field,
+                    km(floor_radius_km),
+                )
+                .unwrap();
+                same_spread(mine.detail, &p);
+                (p.delta_v, None)
+            }
+            DeltaVKind::Phasing {
+                semi_major_axis_km,
+                phase_deg,
+                revolutions,
+                floor_radius_km,
+            } => {
+                let p = phasing(
+                    km(semi_major_axis_km),
+                    rad(phase_deg),
+                    revolutions,
+                    mu,
+                    km(floor_radius_km),
+                )
+                .unwrap();
+                let DeltaVDetail::Phasing {
+                    semi_major_axis_m,
+                    other_apsis_m,
+                    time_s,
+                } = mine.detail
+                else {
+                    panic!("{mine:?}");
+                };
+                assert!(exact(semi_major_axis_m, p.semi_major_axis));
+                assert!(exact(other_apsis_m, p.other_apsis));
+                assert!(exact(time_s, p.time));
+                (p.delta_v, None)
+            }
+            DeltaVKind::DragMakeup {
+                semi_major_axis_km,
+                density_kg_m3,
+                ballistic_coefficient_m2_kg,
+                duration_s,
+            } => {
+                let rate = drag_makeup(
+                    km(semi_major_axis_km),
+                    density_kg_m3,
+                    ballistic_coefficient_m2_kg,
+                    mu,
+                )
+                .unwrap();
+                (rate.over(duration_s).unwrap(), Some((rate, duration_s)))
+            }
+            DeltaVKind::Avoidance {
+                manoeuvres_per_year,
+                per_manoeuvre_m_s,
+                duration_s,
+            } => {
+                let per = DeltaV::from_metres_per_second(per_manoeuvre_m_s).unwrap();
+                let rate = avoidance_allowance(manoeuvres_per_year, per).unwrap();
+                (rate.over(duration_s).unwrap(), Some((rate, duration_s)))
+            }
+            DeltaVKind::Deorbit {
+                semi_major_axis_km,
+                perigee_radius_km,
+            } => (
+                deorbit(km(semi_major_axis_km), km(perigee_radius_km), mu).unwrap(),
+                None,
+            ),
+            DeltaVKind::Edelbaum {
+                from_radius_km,
+                to_radius_km,
+                delta_inclination_deg,
+            } => {
+                let (v0, v1) = (
+                    (mu / km(from_radius_km)).sqrt(),
+                    (mu / km(to_radius_km)).sqrt(),
+                );
+                let DeltaVDetail::Edelbaum {
+                    from_speed_m_s,
+                    to_speed_m_s,
+                } = mine.detail
+                else {
+                    panic!("{mine:?}");
+                };
+                assert!(exact(from_speed_m_s, v0) && exact(to_speed_m_s, v1));
+                let dv =
+                    spacelab_astro::lowthrust::edelbaum_delta_v(v0, v1, rad(delta_inclination_deg))
+                        .unwrap();
+                (DeltaV::from_metres_per_second(dv).unwrap(), None)
+            }
+            DeltaVKind::Impulse { delta_v_m_s } => {
+                (DeltaV::from_metres_per_second(delta_v_m_s).unwrap(), None)
+            }
+            _ => unreachable!(),
+        };
+        assert!(
+            exact(mine.delta_v_m_s, dv.metres_per_second()),
+            "{}: {:?} {dv:?}",
+            item.name,
+            mine.delta_v_m_s
+        );
+        match detail {
+            Some((rate, seconds)) => {
+                let DeltaVDetail::Rate { rate_m_s2 } = mine.detail else {
+                    panic!("{mine:?}");
+                };
+                assert!(exact(rate_m_s2, rate.metres_per_second_per_second()));
+                budget.add_rate(rate, seconds, item.margin).unwrap();
+            }
+            None => budget.add(dv, item.margin).unwrap(),
+        }
+        kinds.push(item.kind.keyword());
+    }
+    kinds.sort_unstable();
+    kinds.dedup();
+    assert_eq!(kinds.len(), 11);
+    assert!(exact(got.total_m_s, budget.total().metres_per_second()));
+    let c = DeltaV::from_metres_per_second(capacity(&s).unwrap()).unwrap();
+    assert_eq!(got.fits, Some(budget.fits(c)));
+    // The total errs high: at or above the sum of the items with their margins rounded to nearest.
+    let nearest: f64 = got
+        .items
+        .iter()
+        .map(|i| (1.0 + i.margin.value) * i.delta_v_m_s.value)
+        .sum();
+    assert!(got.total_m_s.value >= nearest * (1.0 - 1e-15));
+}
+
+/// A plane spread's detail is the library's drift orbit and time.
+fn same_spread(detail: DeltaVDetail, p: &delta_v::PlaneSpread) {
+    let DeltaVDetail::PlaneSpread {
+        drift_semi_major_axis_m,
+        drift_time_s,
+    } = detail
+    else {
+        panic!("{detail:?}");
+    };
+    assert!(same(drift_semi_major_axis_m.value, p.drift_axis));
+    assert!(same(drift_time_s.value, p.time));
+    assert_eq!(drift_time_s.kind, Kind::Exact);
+}
+
+/// The verdict is the library's `fits`: a capacity below the total does not fit, one at the total
+/// fits, and a budget with no capacity gives no verdict and no `FITS` line.
+#[test]
+fn the_delta_v_verdict_is_the_budget_s_fits() {
+    let mut s = parse_scenario(FEASIBILITY_RUN).unwrap();
+    let total = delta_v_budget_of(&run(&s).unwrap()).total_m_s.value;
+    for (capacity_m_s, fits, line) in [
+        (Some(total.next_down()), Some(false), Some("\nFITS = NO\n")),
+        (Some(total), Some(true), Some("\nFITS = YES\n")),
+        (None, None, None),
+    ] {
+        s.outputs[4].request = Request::DeltaVBudget { capacity_m_s };
+        let study = run(&s).unwrap();
+        assert_eq!(delta_v_budget_of(&study).fits, fits);
+        let text = write_results(&study);
+        match line {
+            Some(l) => assert!(text.contains(l), "{l}"),
+            None => assert!(!text.contains("\nFITS = "), "{capacity_m_s:?}"),
+        }
+    }
+}
+
+/// The Δv output's refusal when the item at `index` is `kind`, which the file admits; the results
+/// text names it as `DOMAIN` with the index and the quantity.
+fn delta_v_refusal(s: &Scenario, index: usize, kind: Option<DeltaVKind>, margin: f64) -> Refusal {
+    let mut s = s.clone();
+    if let Some(kind) = kind {
+        s.delta_v_items[index].kind = kind;
+    }
+    s.delta_v_items[index].margin = margin;
+    assert!(s.validate().is_ok());
+    let study = run(&s).unwrap();
+    let Status::Refused { refusal, .. } = study.outputs[4].status else {
+        panic!("{:?}", study.outputs[4].status);
+    };
+    let Refusal::Domain { index: i, quantity } = refusal else {
+        panic!("{refusal:?}");
+    };
+    assert!(write_results(&study).contains(&format!(
+        "\nREASON = DOMAIN\nINDEX = {i}\nQUANTITY = {quantity}\n"
+    )));
+    refusal
+}
+
+/// Every refusal of an item the file admits is the library's, with the item's index: plane
+/// spreading under two-body motion, whose `J2` is 0 (`NO_PRECESSION`); a perigee above the orbit
+/// (`PERIGEE`); a floor above `a₀` (`FLOOR`); a drift orbit under the floor (`BELOW_FLOOR`); a plane
+/// change past Edelbaum's 2 rad (`PLANE_CHANGE`); a margin whose product overflows the total
+/// (`VALUE`).
+#[test]
+fn a_delta_v_item_the_library_refuses_is_a_domain_refusal_with_its_index() {
+    let s = parse_scenario(FEASIBILITY_RUN).unwrap();
+    let [_, two_body] = scenarios();
+    let domain = |index, quantity| Refusal::Domain { index, quantity };
+    assert_eq!(
+        delta_v_refusal(&two_body, 3, None, 0.1),
+        domain(3, "NO_PRECESSION")
+    );
+    let cases = [
+        (
+            8,
+            DeltaVKind::Deorbit {
+                semi_major_axis_km: 6928.137,
+                perigee_radius_km: 6928.138,
+            },
+            "PERIGEE",
+        ),
+        (
+            5,
+            DeltaVKind::Phasing {
+                semi_major_axis_km: 6928.137,
+                phase_deg: 90.0,
+                revolutions: 10,
+                floor_radius_km: 7000.0,
+            },
+            "FLOOR",
+        ),
+        (
+            4,
+            DeltaVKind::PlaneSpreadByDriftOrbit {
+                semi_major_axis_km: 6928.137,
+                inclination_deg: 97.6,
+                delta_raan_deg: 30.0,
+                drift_semi_major_axis_km: 6500.0,
+                floor_radius_km: 6578.137,
+            },
+            "BELOW_FLOOR",
+        ),
+        (
+            9,
+            DeltaVKind::Edelbaum {
+                from_radius_km: 6878.137,
+                to_radius_km: 7078.137,
+                delta_inclination_deg: 120.0,
+            },
+            "PLANE_CHANGE",
+        ),
+    ];
+    for (index, kind, quantity) in cases {
+        assert_eq!(
+            delta_v_refusal(&s, index, Some(kind), 0.0),
+            domain(index, quantity)
+        );
+    }
+    assert_eq!(delta_v_refusal(&s, 10, None, f64::MAX), domain(10, "VALUE"));
+}
+
 // ── S2 ──────────────────────────────────────────────────────────────────────────────────────────
 
 /// The pinned scenario gives the same results, HTML and LaTeX bytes on every run, through a write
@@ -970,7 +1369,9 @@ fn every_feasibility_number_carries_its_kind_and_every_citation_exists() {
                 assert!(root.join(value).is_file(), "{value}");
                 continue;
             }
-            "TYPE" | "EVIDENCE" | "ASSUMPTION" | "STATUS" | "SATELLITE" => continue,
+            "TYPE" | "EVIDENCE" | "ASSUMPTION" | "STATUS" | "SATELLITE" | "ITEM" | "FITS" => {
+                continue;
+            }
             _ => {}
         }
         let tokens: Vec<&str> = value.split_whitespace().collect();
@@ -989,7 +1390,9 @@ fn every_feasibility_number_carries_its_kind_and_every_citation_exists() {
     // 6 interval counts and 8 interval edges; 3 × 22 power lines: the period, β and the Sun's
     // distance at the epoch, seven figures, the sample count and the β-net radius, the worst
     // sample's time, β and Sun's distance and its seven figures; 3 × 13 thermal lines: the period,
-    // then per case five figures and the iterations. The beta angle, the eclipse and the thermal
-    // balance cite one limitation each, the power budget two.
-    assert_eq!((numeric, cited), (335, 5));
+    // then per case five figures and the iterations; 11 × 2 Δv lines, each item's Δv and margin,
+    // 14 details (a Hohmann transfer's 3, two drifts' 2 each, a phasing's 3, two rates, Edelbaum's
+    // 2 speeds) and the total. The beta angle, the eclipse, the thermal balance and the Δv budget
+    // cite one limitation each, the power budget two.
+    assert_eq!((numeric, cited), (335 + 37, 6));
 }

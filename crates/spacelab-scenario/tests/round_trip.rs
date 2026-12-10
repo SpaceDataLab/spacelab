@@ -11,10 +11,10 @@
 use proptest::prelude::*;
 use spacelab_core::UtcDateTime;
 use spacelab_scenario::{
-    EarthOrientation, Faces, FieldOfView, ForceModel, GroundPoint, Orbit, Output, PanelAttitude,
-    PowerBudget, Request, Rule, Scenario, ScenarioError, Section, Sensor, Shadow, ThermalBalance,
-    ThermalCase, TimeSystem, WalkerPattern, WalkerShell, Zone, ZoneAccess, format_real,
-    parse_scenario, write_scenario,
+    DeltaVItem, DeltaVKind, EarthOrientation, Faces, FieldOfView, ForceModel, GroundPoint, Orbit,
+    Output, PanelAttitude, PowerBudget, Request, Rule, Scenario, ScenarioError, Section, Sensor,
+    Shadow, ThermalBalance, ThermalCase, TimeSystem, WalkerPattern, WalkerShell, Zone, ZoneAccess,
+    format_real, parse_scenario, write_scenario,
 };
 
 const GOLDEN: [(&str, &str); 4] = [
@@ -215,6 +215,98 @@ fn zone() -> impl Strategy<Value = Zone> {
         })
 }
 
+/// A Δv item of every kind, each number anywhere in its own domain: the domains that join two
+/// numbers are the library's, refused at run time, so the file holds any pair.
+fn delta_v_item() -> impl Strategy<Value = DeltaVItem> {
+    let inclination = 0.0_f64..=180.0;
+    let kind = prop_oneof![
+        (positive(), positive()).prop_map(|(from_radius_km, to_radius_km)| DeltaVKind::Hohmann {
+            from_radius_km,
+            to_radius_km,
+        }),
+        (positive(), finite()).prop_map(|(semi_major_axis_km, delta_semi_major_axis_km)| {
+            DeltaVKind::SemiMajorAxisCorrection {
+                semi_major_axis_km,
+                delta_semi_major_axis_km,
+            }
+        }),
+        (positive(), finite()).prop_map(|(semi_major_axis_km, delta_inclination_deg)| {
+            DeltaVKind::InclinationCorrection {
+                semi_major_axis_km,
+                delta_inclination_deg,
+            }
+        }),
+        (
+            positive(),
+            inclination.clone(),
+            finite(),
+            positive(),
+            positive()
+        )
+            .prop_map(|(a, i, node, time, floor)| DeltaVKind::PlaneSpreadByTime {
+                semi_major_axis_km: a,
+                inclination_deg: i,
+                delta_raan_deg: node,
+                drift_time_s: time,
+                floor_radius_km: floor,
+            }),
+        (positive(), inclination, finite(), positive(), positive()).prop_map(
+            |(a, i, node, drift, floor)| DeltaVKind::PlaneSpreadByDriftOrbit {
+                semi_major_axis_km: a,
+                inclination_deg: i,
+                delta_raan_deg: node,
+                drift_semi_major_axis_km: drift,
+                floor_radius_km: floor,
+            }
+        ),
+        (positive(), finite(), 1_u32.., positive()).prop_map(|(a, phase, revolutions, floor)| {
+            DeltaVKind::Phasing {
+                semi_major_axis_km: a,
+                phase_deg: phase,
+                revolutions,
+                floor_radius_km: floor,
+            }
+        }),
+        (positive(), positive(), positive(), positive()).prop_map(|(a, rho, b, duration)| {
+            DeltaVKind::DragMakeup {
+                semi_major_axis_km: a,
+                density_kg_m3: rho,
+                ballistic_coefficient_m2_kg: b,
+                duration_s: duration,
+            }
+        }),
+        (non_negative(), non_negative(), positive()).prop_map(|(n, per, duration)| {
+            DeltaVKind::Avoidance {
+                manoeuvres_per_year: n,
+                per_manoeuvre_m_s: per,
+                duration_s: duration,
+            }
+        }),
+        (positive(), positive()).prop_map(|(a, perigee)| DeltaVKind::Deorbit {
+            semi_major_axis_km: a,
+            perigee_radius_km: perigee,
+        }),
+        (positive(), positive(), finite()).prop_map(|(from, to, di)| DeltaVKind::Edelbaum {
+            from_radius_km: from,
+            to_radius_km: to,
+            delta_inclination_deg: di,
+        }),
+        non_negative().prop_map(|delta_v_m_s| DeltaVKind::Impulse { delta_v_m_s }),
+    ];
+    (
+        prop::collection::vec(text(), 0..2),
+        name(),
+        kind,
+        non_negative(),
+    )
+        .prop_map(|(comments, name, kind, margin)| DeltaVItem {
+            comments,
+            name,
+            kind,
+            margin,
+        })
+}
+
 /// A fraction in `(0, 1]`.
 fn unit_interval() -> impl Strategy<Value = f64> {
     (0.0_f64..=1.0).prop_filter("positive", |x| *x > 0.0)
@@ -344,9 +436,10 @@ fn request(sensors: Vec<String>) -> impl Strategy<Value = Request> {
         Request::MinimumSeparation,
         Request::ContactPlan,
         Request::Lifetime,
-        Request::DeltaVBudget,
         Request::CollisionRisk,
     ]);
+    let delta_v = prop::option::of(non_negative())
+        .prop_map(|capacity_m_s| Request::DeltaVBudget { capacity_m_s });
     let access = positive().prop_map(|tolerance_s| Request::AccessWindows { tolerance_s });
     let zones = positive().prop_map(|tolerance_s| Request::ZoneAccess { tolerance_s });
     let track = positive().prop_map(|step_s| Request::GroundTrack { step_s });
@@ -355,12 +448,15 @@ fn request(sensors: Vec<String>) -> impl Strategy<Value = Request> {
     let power = power_budget();
     let thermal = thermal_balance();
     if sensors.is_empty() {
-        prop_oneof![bare, access, zones, track, beta, eclipse, power, thermal].boxed()
+        prop_oneof![
+            bare, access, zones, track, beta, eclipse, power, thermal, delta_v
+        ]
+        .boxed()
     } else {
         let kfold =
             prop::sample::select(sensors).prop_map(|sensor| Request::KfoldCoverage { sensor });
         prop_oneof![
-            bare, access, zones, track, beta, eclipse, power, thermal, kfold
+            bare, access, zones, track, beta, eclipse, power, thermal, delta_v, kfold
         ]
         .boxed()
     }
@@ -386,6 +482,7 @@ fn scenario() -> impl Strategy<Value = Scenario> {
         prop::collection::vec(ground(), 0..3),
         prop::collection::vec(ground(), 0..3),
         prop::collection::vec(zone(), 0..2),
+        prop::collection::vec(delta_v_item(), 0..3),
     );
     (header, bodies)
         .prop_flat_map(|(header, bodies)| {
@@ -400,7 +497,7 @@ fn scenario() -> impl Strategy<Value = Scenario> {
         .prop_map(
             |(
                 (comments, name, epoch, time_system, duration_s, force_model, earth_orientation),
-                (orbits, walkers, sensors, stations, targets, zones),
+                (orbits, walkers, sensors, stations, targets, zones, delta_v_items),
                 outputs,
             )| Scenario {
                 comments,
@@ -416,6 +513,7 @@ fn scenario() -> impl Strategy<Value = Scenario> {
                 stations,
                 targets,
                 zones,
+                delta_v_items,
                 outputs,
             },
         )
@@ -471,9 +569,11 @@ proptest! {
                 Just("ORBIT_STOP".to_owned()),
                 Just("ZONE_START".to_owned()),
                 Just("ZONE_STOP".to_owned()),
+                Just("DELTA_V_START".to_owned()),
+                Just("DELTA_V_STOP".to_owned()),
                 Just("OUTPUT_START".to_owned()),
                 Just("OUTPUT_STOP".to_owned()),
-                "(NAME|EPOCH|TIME_SYSTEM|DURATION|FORCE_MODEL|GM|J2|VERTEX|TYPE|SENSOR|STEP|TOLERANCE|PLANES|LATITUDE|SHADOW|ATTITUDE|PANEL_NORMAL|CAPACITY|RADIATOR_NORMAL|FACES|HOT_BETA|COLD_SUN_DISTANCE) = [ -~]{0,20}",
+                "(NAME|EPOCH|TIME_SYSTEM|DURATION|FORCE_MODEL|GM|J2|VERTEX|TYPE|SENSOR|STEP|TOLERANCE|PLANES|LATITUDE|SHADOW|ATTITUDE|PANEL_NORMAL|CAPACITY|RADIATOR_NORMAL|FACES|HOT_BETA|COLD_SUN_DISTANCE|ITEM|MARGIN|REVOLUTIONS|FROM_RADIUS|DELTA_V) = [ -~]{0,20}",
                 "COMMENT[ -~]{0,10}",
                 "[ -~]{0,30}",
             ],
@@ -565,6 +665,24 @@ OUTPUT_STOP
 fn thermal_with(old: &str, new: &str) -> String {
     assert_eq!(THERMAL_OK.matches(old).count(), 1, "{old}");
     with(&THERMAL_OK.replace(old, new))
+}
+
+/// A Δv item the reader takes, its lines 9 to 17 after `HEAD`.
+const DELTA_V_OK: &str = "DELTA_V_START
+NAME = P
+ITEM = PHASING
+SEMI_MAJOR_AXIS = 7000 [km]
+PHASE = 90 [deg]
+REVOLUTIONS = 10
+FLOOR_RADIUS = 6578 [km]
+MARGIN = 0.05
+DELTA_V_STOP
+";
+
+/// [`DELTA_V_OK`] with `old` replaced by `new`, after `HEAD`.
+fn delta_v_with(old: &str, new: &str) -> String {
+    assert_eq!(DELTA_V_OK.matches(old).count(), 1, "{old}");
+    with(&DELTA_V_OK.replace(old, new))
 }
 
 const ORBIT_OK: &str = "ORBIT_START
@@ -1161,10 +1279,107 @@ fn every_malformed_file_is_a_typed_error_at_its_line() {
                 keyword: "FACES",
             },
         ),
+        (
+            delta_v_with("DELTA_V_STOP", "DRIFT_TIME = 1 [s]\nDELTA_V_STOP"),
+            ScenarioError::Inapplicable {
+                line: 17,
+                keyword: "DRIFT_TIME",
+            },
+        ),
+        (
+            delta_v_with("PHASE = 90 [deg]\n", ""),
+            ScenarioError::MissingKeyword {
+                line: 16,
+                keyword: "PHASE",
+            },
+        ),
+        (
+            delta_v_with("MARGIN = 0.05\n", ""),
+            ScenarioError::MissingKeyword {
+                line: 16,
+                keyword: "MARGIN",
+            },
+        ),
+        (
+            delta_v_with("ITEM = PHASING\n", ""),
+            ScenarioError::MissingKeyword {
+                line: 16,
+                keyword: "ITEM",
+            },
+        ),
+        (
+            delta_v_with("ITEM = PHASING", "ITEM = WARP"),
+            ScenarioError::MalformedValue {
+                line: 11,
+                keyword: "ITEM",
+            },
+        ),
+        (
+            delta_v_with("REVOLUTIONS = 10", "REVOLUTIONS = 2.5"),
+            ScenarioError::MalformedValue {
+                line: 14,
+                keyword: "REVOLUTIONS",
+            },
+        ),
+        (
+            delta_v_with("PHASE = 90 [deg]", "PHASE = 90 [rad]"),
+            ScenarioError::WrongUnit {
+                line: 13,
+                keyword: "PHASE",
+            },
+        ),
+        (
+            delta_v_with("SEMI_MAJOR_AXIS = 7000 [km]", "SEMI_MAJOR_AXIS = 0 [km]"),
+            ScenarioError::Invalid {
+                line: 12,
+                keyword: "SEMI_MAJOR_AXIS",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            delta_v_with("REVOLUTIONS = 10", "REVOLUTIONS = 0"),
+            ScenarioError::Invalid {
+                line: 14,
+                keyword: "REVOLUTIONS",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            delta_v_with("MARGIN = 0.05", "MARGIN = -0.05"),
+            ScenarioError::Invalid {
+                line: 16,
+                keyword: "MARGIN",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            with(&format!("{DELTA_V_OK}{DELTA_V_OK}")),
+            ScenarioError::Invalid {
+                line: 19,
+                keyword: "NAME",
+                rule: Rule::DuplicateName,
+            },
+        ),
+        (
+            with("OUTPUT_START\nTYPE = DELTA_V_BUDGET\nCAPACITY = 1 [km/s]\nOUTPUT_STOP\n"),
+            ScenarioError::WrongUnit {
+                line: 11,
+                keyword: "CAPACITY",
+            },
+        ),
+        (
+            with("OUTPUT_START\nTYPE = DELTA_V_BUDGET\nCAPACITY = -1 [m/s]\nOUTPUT_STOP\n"),
+            ScenarioError::Invalid {
+                line: 11,
+                keyword: "CAPACITY",
+                rule: Rule::Domain,
+            },
+        ),
     ];
-    // The section each power or thermal case breaks is itself taken.
+    // The section each power, thermal or Δv case breaks is itself taken.
     parse_scenario(&with(POWER_OK)).unwrap();
     parse_scenario(&with(THERMAL_OK)).unwrap();
+    parse_scenario(&with(DELTA_V_OK)).unwrap();
     for (text, want) in cases {
         let got = parse_scenario(&text).expect_err(&text);
         assert_eq!(got, want, "{text}");

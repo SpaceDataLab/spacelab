@@ -16,8 +16,8 @@ use core::fmt::Write as _;
 use spacelab_ndm::kvn;
 
 use crate::model::{
-    FORMAT_VERSION, FieldOfView, ForceModel, GroundPoint, PowerBudget, Request, Scenario, Section,
-    Sensor, ThermalBalance, ThermalCase, VERSION_KEYWORD,
+    DeltaVItem, FORMAT_VERSION, FieldOfView, ForceModel, GroundPoint, PowerBudget, Request,
+    Scenario, Section, Sensor, ThermalBalance, ThermalCase, VERSION_KEYWORD,
 };
 
 /// The shortest decimal that reads back to `x`, without an exponent where the magnitude is between
@@ -164,6 +164,9 @@ pub fn write_scenario(scenario: &Scenario) -> String {
         }
         out.close(Section::Zone);
     }
+    for d in &scenario.delta_v_items {
+        delta_v_item(&mut out, d);
+    }
     for o in &scenario.outputs {
         out.open(Section::Output);
         out.comments(&o.comments);
@@ -180,6 +183,9 @@ pub fn write_scenario(scenario: &Scenario) -> String {
             }
             Request::PowerBudget(p) => power_budget(&mut out, p),
             Request::ThermalBalance(t) => thermal_balance(&mut out, t),
+            Request::DeltaVBudget {
+                capacity_m_s: Some(c),
+            } => out.real("CAPACITY", *c, crate::read::M_PER_S),
             _ => {}
         }
         out.close(Section::Output);
@@ -234,6 +240,18 @@ fn thermal_balance(out: &mut Out, t: &ThermalBalance) {
     out.line("SHADOW", t.shadow.keyword(), None);
     case(out, "HOT", &t.hot);
     case(out, "COLD", &t.cold);
+}
+
+fn delta_v_item(out: &mut Out, d: &DeltaVItem) {
+    out.open(Section::DeltaV);
+    out.comments(&d.comments);
+    out.line("NAME", &d.name, None);
+    out.line("ITEM", d.kind.keyword(), None);
+    for (keyword, x) in d.kind.parameters() {
+        out.real(keyword, x, crate::read::delta_v_unit(keyword));
+    }
+    out.real("MARGIN", d.margin, None);
+    out.close(Section::DeltaV);
 }
 
 fn sensor(out: &mut Out, s: &Sensor) {

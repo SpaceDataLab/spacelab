@@ -19,9 +19,10 @@ use spacelab_ndm::kvn::{self, Item};
 
 use crate::error::ScenarioError;
 use crate::model::{
-    Breach, EarthOrientation, FORMAT_VERSION, Faces, FieldOfView, ForceModel, GroundPoint, Orbit,
-    Output, PanelAttitude, PowerBudget, Request, Scenario, Section, Sensor, Shadow, ThermalBalance,
-    ThermalCase, TimeSystem, VERSION_KEYWORD, WalkerPattern, WalkerShell, Zone, ZoneAccess,
+    Breach, DeltaVItem, DeltaVKind, EarthOrientation, FORMAT_VERSION, Faces, FieldOfView,
+    ForceModel, GroundPoint, Orbit, Output, PanelAttitude, PowerBudget, Request, Scenario, Section,
+    Sensor, Shadow, ThermalBalance, ThermalCase, TimeSystem, VERSION_KEYWORD, WalkerPattern,
+    WalkerShell, Zone, ZoneAccess,
 };
 
 /// A keyword of a section's table and the unit the format gives it.
@@ -46,6 +47,9 @@ pub(crate) const W: Option<&str> = Some("W");
 pub(crate) const WH: Option<&str> = Some("W*h");
 pub(crate) const J_PER_K: Option<&str> = Some("J/K");
 pub(crate) const W_PER_M2: Option<&str> = Some("W/m**2");
+pub(crate) const M_PER_S: Option<&str> = Some("m/s");
+pub(crate) const KG_PER_M3: Option<&str> = Some("kg/m**3");
+pub(crate) const M2_PER_KG: Option<&str> = Some("m**2/kg");
 
 pub(crate) const HEADER: &[Field] = &[
     field("NAME", None),
@@ -101,6 +105,98 @@ pub(crate) const ZONE: &[Field] = &[
     field("ACCESS", None),
     field("ELEVATION_MASK", DEG),
     field("VERTEX", DEG),
+];
+
+/// The keywords of a Δv item, each with one unit whatever the `ITEM`; which an item takes is its
+/// `ITEM`'s row of [`DELTA_V_ITEMS`].
+pub(crate) const DELTA_V: &[Field] = &[
+    field("NAME", None),
+    field("ITEM", None),
+    field("FROM_RADIUS", KM),
+    field("TO_RADIUS", KM),
+    field("SEMI_MAJOR_AXIS", KM),
+    field("DELTA_SEMI_MAJOR_AXIS", KM),
+    field("INCLINATION", DEG),
+    field("DELTA_INCLINATION", DEG),
+    field("DELTA_RA_OF_ASC_NODE", DEG),
+    field("DRIFT_TIME", S),
+    field("DRIFT_SEMI_MAJOR_AXIS", KM),
+    field("FLOOR_RADIUS", KM),
+    field("PHASE", DEG),
+    field("REVOLUTIONS", None),
+    field("DENSITY", KG_PER_M3),
+    field("BALLISTIC_COEFFICIENT", M2_PER_KG),
+    field("MANOEUVRES_PER_YEAR", None),
+    field("PER_MANOEUVRE", M_PER_S),
+    field("DURATION", S),
+    field("PERIGEE_RADIUS", KM),
+    field("DELTA_V", M_PER_S),
+    field("MARGIN", None),
+];
+
+/// The unit the format gives a Δv item's keyword.
+pub(crate) fn delta_v_unit(keyword: &str) -> Option<&'static str> {
+    DELTA_V
+        .iter()
+        .find(|f| f.keyword == keyword)
+        .and_then(|f| f.unit)
+}
+
+/// The parameters each `ITEM` takes beside `NAME`, `ITEM` and `MARGIN`, all required, in the order
+/// the file writes them.
+pub(crate) const DELTA_V_ITEMS: &[(&str, &[&str])] = &[
+    ("HOHMANN", &["FROM_RADIUS", "TO_RADIUS"]),
+    (
+        "SEMI_MAJOR_AXIS_CORRECTION",
+        &["SEMI_MAJOR_AXIS", "DELTA_SEMI_MAJOR_AXIS"],
+    ),
+    (
+        "INCLINATION_CORRECTION",
+        &["SEMI_MAJOR_AXIS", "DELTA_INCLINATION"],
+    ),
+    (
+        "PLANE_SPREAD_BY_TIME",
+        &[
+            "SEMI_MAJOR_AXIS",
+            "INCLINATION",
+            "DELTA_RA_OF_ASC_NODE",
+            "DRIFT_TIME",
+            "FLOOR_RADIUS",
+        ],
+    ),
+    (
+        "PLANE_SPREAD_BY_DRIFT_ORBIT",
+        &[
+            "SEMI_MAJOR_AXIS",
+            "INCLINATION",
+            "DELTA_RA_OF_ASC_NODE",
+            "DRIFT_SEMI_MAJOR_AXIS",
+            "FLOOR_RADIUS",
+        ],
+    ),
+    (
+        "PHASING",
+        &["SEMI_MAJOR_AXIS", "PHASE", "REVOLUTIONS", "FLOOR_RADIUS"],
+    ),
+    (
+        "DRAG_MAKEUP",
+        &[
+            "SEMI_MAJOR_AXIS",
+            "DENSITY",
+            "BALLISTIC_COEFFICIENT",
+            "DURATION",
+        ],
+    ),
+    (
+        "AVOIDANCE",
+        &["MANOEUVRES_PER_YEAR", "PER_MANOEUVRE", "DURATION"],
+    ),
+    ("DEORBIT", &["SEMI_MAJOR_AXIS", "PERIGEE_RADIUS"]),
+    (
+        "EDELBAUM",
+        &["FROM_RADIUS", "TO_RADIUS", "DELTA_INCLINATION"],
+    ),
+    ("IMPULSE", &["DELTA_V"]),
 ];
 
 /// The keyword every output section names its request by.
@@ -162,7 +258,7 @@ pub(crate) const REQUESTS: &[(&str, &[Field])] = &[
             field("COLD_SUN_DISTANCE", KM),
         ],
     ),
-    ("DELTA_V_BUDGET", &[]),
+    ("DELTA_V_BUDGET", &[field("CAPACITY", M_PER_S)]),
     ("COLLISION_RISK", &[]),
 ];
 
@@ -179,6 +275,7 @@ fn field_of(section: Section, key: &str) -> Option<Field> {
         Section::Sensor => SENSOR,
         Section::Station | Section::Target => GROUND,
         Section::Zone => ZONE,
+        Section::DeltaV => DELTA_V,
         Section::Output => {
             return core::iter::once(&TYPE)
                 .chain(REQUESTS.iter().flat_map(|(_, fields)| fields.iter()))
@@ -519,6 +616,7 @@ fn from_header(header: &Raw<'_>) -> Result<Scenario, ScenarioError> {
         stations: Vec::new(),
         targets: Vec::new(),
         zones: Vec::new(),
+        delta_v_items: Vec::new(),
         outputs: Vec::new(),
     })
 }
@@ -571,6 +669,7 @@ fn build(header: &Raw<'_>, sections: &[Raw<'_>]) -> Result<Scenario, ScenarioErr
                 }
             }
             Section::Zone => scenario.zones.push(zone(raw, comments)?),
+            Section::DeltaV => scenario.delta_v_items.push(delta_v_item(raw, comments)?),
             Section::Output => scenario.outputs.push(Output {
                 comments,
                 request: request(raw)?,
@@ -640,6 +739,88 @@ fn zone(raw: &Raw<'_>, comments: Vec<String>) -> Result<Zone, ScenarioError> {
     })
 }
 
+/// A Δv item: its keywords are its `ITEM`'s row and the three every item takes, before any value
+/// is read; each parameter is required.
+fn delta_v_item(raw: &Raw<'_>, comments: Vec<String>) -> Result<DeltaVItem, ScenarioError> {
+    let (line, item) = raw.require("ITEM")?;
+    let Some(&(_, parameters)) = DELTA_V_ITEMS.iter().find(|(word, _)| *word == item) else {
+        return Err(ScenarioError::MalformedValue {
+            line,
+            keyword: "ITEM",
+        });
+    };
+    for &(keyword, line, _, _) in &raw.entries {
+        if !["NAME", "ITEM", "MARGIN"].contains(&keyword) && !parameters.contains(&keyword) {
+            return Err(ScenarioError::Inapplicable { line, keyword });
+        }
+    }
+    let r = |keyword| raw.real(keyword);
+    let kind = match item {
+        "HOHMANN" => DeltaVKind::Hohmann {
+            from_radius_km: r("FROM_RADIUS")?,
+            to_radius_km: r("TO_RADIUS")?,
+        },
+        "SEMI_MAJOR_AXIS_CORRECTION" => DeltaVKind::SemiMajorAxisCorrection {
+            semi_major_axis_km: r("SEMI_MAJOR_AXIS")?,
+            delta_semi_major_axis_km: r("DELTA_SEMI_MAJOR_AXIS")?,
+        },
+        "INCLINATION_CORRECTION" => DeltaVKind::InclinationCorrection {
+            semi_major_axis_km: r("SEMI_MAJOR_AXIS")?,
+            delta_inclination_deg: r("DELTA_INCLINATION")?,
+        },
+        "PLANE_SPREAD_BY_TIME" => DeltaVKind::PlaneSpreadByTime {
+            semi_major_axis_km: r("SEMI_MAJOR_AXIS")?,
+            inclination_deg: r("INCLINATION")?,
+            delta_raan_deg: r("DELTA_RA_OF_ASC_NODE")?,
+            drift_time_s: r("DRIFT_TIME")?,
+            floor_radius_km: r("FLOOR_RADIUS")?,
+        },
+        "PLANE_SPREAD_BY_DRIFT_ORBIT" => DeltaVKind::PlaneSpreadByDriftOrbit {
+            semi_major_axis_km: r("SEMI_MAJOR_AXIS")?,
+            inclination_deg: r("INCLINATION")?,
+            delta_raan_deg: r("DELTA_RA_OF_ASC_NODE")?,
+            drift_semi_major_axis_km: r("DRIFT_SEMI_MAJOR_AXIS")?,
+            floor_radius_km: r("FLOOR_RADIUS")?,
+        },
+        "PHASING" => DeltaVKind::Phasing {
+            semi_major_axis_km: r("SEMI_MAJOR_AXIS")?,
+            phase_deg: r("PHASE")?,
+            revolutions: raw.count("REVOLUTIONS")?,
+            floor_radius_km: r("FLOOR_RADIUS")?,
+        },
+        "DRAG_MAKEUP" => DeltaVKind::DragMakeup {
+            semi_major_axis_km: r("SEMI_MAJOR_AXIS")?,
+            density_kg_m3: r("DENSITY")?,
+            ballistic_coefficient_m2_kg: r("BALLISTIC_COEFFICIENT")?,
+            duration_s: r("DURATION")?,
+        },
+        "AVOIDANCE" => DeltaVKind::Avoidance {
+            manoeuvres_per_year: r("MANOEUVRES_PER_YEAR")?,
+            per_manoeuvre_m_s: r("PER_MANOEUVRE")?,
+            duration_s: r("DURATION")?,
+        },
+        "DEORBIT" => DeltaVKind::Deorbit {
+            semi_major_axis_km: r("SEMI_MAJOR_AXIS")?,
+            perigee_radius_km: r("PERIGEE_RADIUS")?,
+        },
+        "EDELBAUM" => DeltaVKind::Edelbaum {
+            from_radius_km: r("FROM_RADIUS")?,
+            to_radius_km: r("TO_RADIUS")?,
+            delta_inclination_deg: r("DELTA_INCLINATION")?,
+        },
+        // `IMPULSE`, the table's last row: `ITEM` was found in the table above.
+        _ => DeltaVKind::Impulse {
+            delta_v_m_s: r("DELTA_V")?,
+        },
+    };
+    Ok(DeltaVItem {
+        comments,
+        name: raw.text("NAME")?,
+        kind,
+        margin: r("MARGIN")?,
+    })
+}
+
 /// The request an output section states. Its keywords are its `TYPE`'s table, each with that
 /// table's unit, before any value is read.
 fn request(raw: &Raw<'_>) -> Result<Request, ScenarioError> {
@@ -682,6 +863,12 @@ fn request(raw: &Raw<'_>) -> Result<Request, ScenarioError> {
         },
         "POWER_BUDGET" => Request::PowerBudget(power_budget(raw)?),
         "THERMAL_BALANCE" => Request::ThermalBalance(thermal_balance(raw)?),
+        "DELTA_V_BUDGET" => Request::DeltaVBudget {
+            capacity_m_s: match raw.get("CAPACITY") {
+                Some((line, text)) => Some(real(line, "CAPACITY", text)?),
+                None => None,
+            },
+        },
         other => Request::bare(other).ok_or(ScenarioError::MalformedValue {
             line,
             keyword: "TYPE",

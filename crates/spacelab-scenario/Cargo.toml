@@ -18,6 +18,7 @@ all-features = true
 
 [dependencies]
 spacelab = { path = "../spacelab", version = "0.4.1" }
+spacelab-astro = { path = "../spacelab-astro", version = "0.4.1" }
 spacelab-constellation = { path = "../spacelab-constellation", version = "0.4.1", features = ["std"] }
 spacelab-core = { path = "../spacelab-core", version = "0.4.1" }
 spacelab-coverage = { path = "../spacelab-coverage", version = "0.4.1" }

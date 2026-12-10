@@ -55,9 +55,9 @@ use crate::export::geometry::{self, LonLat, Polygon};
 use crate::export::{ExportError, FOOTPRINT_VERTICES, origin, output_id, zone_boundary};
 use crate::model::{GroundPoint, Request, Scenario};
 use crate::results::{
-    BetaTrack, Evidence, Integrator, KfoldCoverage, Kind, Payload, Refusal, Revision,
-    RevolutionPower, SatelliteEclipse, SatellitePower, SatelliteThermal, Status, Study,
-    ThermalCaseResult, Value, WindowValue,
+    BetaTrack, DeltaVBudgetResult, DeltaVDetail, Evidence, Integrator, KfoldCoverage, Kind,
+    Payload, Refusal, Revision, RevolutionPower, SatelliteEclipse, SatellitePower,
+    SatelliteThermal, Status, Study, ThermalCaseResult, Value, WindowValue,
 };
 use figure::{Figure, Layer, Map, Row};
 use spacelab_core::Vec3;
@@ -337,6 +337,36 @@ fn inputs(b: &mut Vec<Block>, s: &Scenario) -> Result<(), ExportError> {
             rows,
         });
     }
+    if !s.delta_v_items.is_empty() {
+        b.push(heading(3, None, vec![Prose("Delta-v items")]));
+        let rows = s
+            .delta_v_items
+            .iter()
+            .map(|d| {
+                let mut parameters = Vec::new();
+                for (i, (keyword, x)) in d.kind.parameters().into_iter().enumerate() {
+                    if i > 0 {
+                        parameters.push(Break);
+                    }
+                    parameters.extend([
+                        Code(keyword.into()),
+                        Prose(" "),
+                        exact(x, crate::read::delta_v_unit(keyword))?,
+                    ]);
+                }
+                Ok(vec![
+                    vec![Name(d.name.clone())],
+                    vec![Code(d.kind.keyword().into())],
+                    parameters,
+                    vec![exact(d.margin, None)?],
+                ])
+            })
+            .collect::<Result<_, ExportError>>()?;
+        b.push(Block::Table {
+            head: vec!["Name", "Item", "Parameters", "Margin"],
+            rows,
+        });
+    }
     Ok(())
 }
 
@@ -471,6 +501,9 @@ fn request_fields(r: &Request) -> Result<Vec<(&'static str, Vec<Inline>)>, Expor
             vec![("Step", vec![exact(*step_s, Some("s"))?])]
         }
         Request::KfoldCoverage { sensor } => vec![("Sensor", vec![Name(sensor.clone())])],
+        Request::DeltaVBudget {
+            capacity_m_s: Some(c),
+        } => vec![("Capacity", vec![exact(*c, Some("m/s"))?])],
         Request::PowerBudget(p) => {
             let mut f = vec![
                 ("Shadow", vec![Code(p.shadow.keyword().into())]),
@@ -771,6 +804,7 @@ fn payload_blocks(b: &mut Vec<Block>, payload: &Payload) -> Result<(), ExportErr
         Payload::Eclipse(satellites) => eclipse_blocks(b, satellites)?,
         Payload::PowerBudget(satellites) => power_blocks(b, satellites)?,
         Payload::ThermalBalance(satellites) => thermal_blocks(b, satellites)?,
+        Payload::DeltaVBudget(budget) => delta_v_blocks(b, budget)?,
     }
     Ok(())
 }
@@ -837,6 +871,78 @@ fn power_blocks(b: &mut Vec<Block>, satellites: &[SatellitePower]) -> Result<(),
             rows,
         });
     }
+    Ok(())
+}
+
+fn delta_v_blocks(b: &mut Vec<Block>, budget: &DeltaVBudgetResult) -> Result<(), ExportError> {
+    let mut rows = Vec::with_capacity(budget.items.len());
+    for item in &budget.items {
+        let detail: Vec<(&'static str, _, Option<&'static str>)> = match item.detail {
+            DeltaVDetail::Hohmann {
+                first_burn_m_s,
+                second_burn_m_s,
+                transfer_time_s,
+            } => vec![
+                ("first burn ", first_burn_m_s, Some("m/s")),
+                ("second burn ", second_burn_m_s, Some("m/s")),
+                ("transfer time ", transfer_time_s, Some("s")),
+            ],
+            DeltaVDetail::PlaneSpread {
+                drift_semi_major_axis_m,
+                drift_time_s,
+            } => vec![
+                ("drift orbit ", drift_semi_major_axis_m, Some("m")),
+                ("drift time ", drift_time_s, Some("s")),
+            ],
+            DeltaVDetail::Phasing {
+                semi_major_axis_m,
+                other_apsis_m,
+                time_s,
+            } => vec![
+                ("phasing orbit ", semi_major_axis_m, Some("m")),
+                ("other apsis ", other_apsis_m, Some("m")),
+                ("phasing time ", time_s, Some("s")),
+            ],
+            DeltaVDetail::Rate { rate_m_s2 } => vec![("rate ", rate_m_s2, Some("m/s**2"))],
+            DeltaVDetail::Edelbaum {
+                from_speed_m_s,
+                to_speed_m_s,
+            } => vec![
+                ("from speed ", from_speed_m_s, Some("m/s")),
+                ("to speed ", to_speed_m_s, Some("m/s")),
+            ],
+            _ => Vec::new(),
+        };
+        let mut cell = Vec::new();
+        for (i, (head, v, unit)) in detail.into_iter().enumerate() {
+            if i > 0 {
+                cell.push(Break);
+            }
+            cell.extend([Prose(head), num(v, unit)?]);
+        }
+        if cell.is_empty() {
+            cell.push(Prose("none"));
+        }
+        rows.push(vec![
+            vec![Name(item.name.clone())],
+            vec![Code(item.item.into())],
+            vec![num(item.delta_v_m_s, Some("m/s"))?],
+            vec![num(item.margin, None)?],
+            cell,
+        ]);
+    }
+    b.push(Block::Table {
+        head: vec!["Item", "Kind", "Delta-v", "Margin", "Details"],
+        rows,
+    });
+    let mut fields = vec![("Total", vec![num(budget.total_m_s, Some("m/s"))?])];
+    if let Some(fits) = budget.fits {
+        fields.push((
+            "Fits the capacity",
+            vec![Code(if fits { "YES" } else { "NO" }.into())],
+        ));
+    }
+    b.push(Block::Fields(fields));
     Ok(())
 }
 

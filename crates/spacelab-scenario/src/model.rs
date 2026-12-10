@@ -65,6 +65,8 @@ pub struct Scenario {
     pub targets: Vec<GroundPoint>,
     /// Areas on the ground.
     pub zones: Vec<Zone>,
+    /// The items of a Δv budget, in the order the budget sums them.
+    pub delta_v_items: Vec<DeltaVItem>,
     /// What the study is asked to compute, in the order the results report it.
     pub outputs: Vec<Output>,
 }
@@ -335,8 +337,8 @@ pub struct Output {
 ///
 /// The runner computes orbits, access windows, k-fold coverage, zone access, ground tracks, the
 /// minimum separation inside each Walker shell, the beta angle, the eclipse statistics, the power
-/// budget and the thermal balance. The others are read, written and reported as not yet supported;
-/// each takes its parameters when its own ticket defines them.
+/// budget, the thermal balance and the Δv budget. The others are read, written and reported as not
+/// yet supported; each takes its parameters when its own ticket defines them.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum Request {
@@ -391,8 +393,12 @@ pub enum Request {
     /// (`spacelab_propagation::power::power_budget`) at the epoch and at the worst of a ground
     /// track's instants.
     PowerBudget(PowerBudget),
-    /// The Δv budget.
-    DeltaVBudget,
+    /// The Δv budget of the scenario's items ([`Scenario::delta_v_items`],
+    /// `spacelab_propagation::delta_v`), each with its margin, and their total.
+    DeltaVBudget {
+        /// The Δv the budget must fit in, m/s, at least 0; absent asks for no verdict.
+        capacity_m_s: Option<f64>,
+    },
     /// Collision-risk exposure.
     CollisionRisk,
     /// Each satellite's one-node thermal balance over one revolution in a hot and a cold case
@@ -417,7 +423,7 @@ impl Request {
             Self::ContactPlan => "CONTACT_PLAN",
             Self::Lifetime => "LIFETIME",
             Self::PowerBudget(_) => "POWER_BUDGET",
-            Self::DeltaVBudget => "DELTA_V_BUDGET",
+            Self::DeltaVBudget { .. } => "DELTA_V_BUDGET",
             Self::CollisionRisk => "COLLISION_RISK",
             Self::ThermalBalance(_) => "THERMAL_BALANCE",
         }
@@ -431,7 +437,6 @@ impl Request {
             Self::MinimumSeparation,
             Self::ContactPlan,
             Self::Lifetime,
-            Self::DeltaVBudget,
             Self::CollisionRisk,
         ]
         .into_iter()
@@ -711,6 +716,272 @@ impl ThermalBalance {
     }
 }
 
+/// What a Δv item is, with its parameters in the file's units (`spacelab_propagation::delta_v`,
+/// and `spacelab_astro::lowthrust::edelbaum_delta_v` for [`DeltaVKind::Edelbaum`]). Radii and
+/// semi-major axes are km, angles degrees, times seconds, speeds m/s.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub enum DeltaVKind {
+    /// The two burns between circles of radii `from` and `to` (`hohmann`).
+    Hohmann {
+        /// The starting radius, km.
+        from_radius_km: f64,
+        /// The final radius, km.
+        to_radius_km: f64,
+    },
+    /// The Hohmann pair from a circle of radius `a` to `a + δa` (`semi_major_axis_correction`).
+    SemiMajorAxisCorrection {
+        /// `a`, km.
+        semi_major_axis_km: f64,
+        /// `δa`, km, either sign.
+        delta_semi_major_axis_km: f64,
+    },
+    /// A plane change `δi` at the node of a circle of radius `a` (`inclination_correction`).
+    InclinationCorrection {
+        /// `a`, km.
+        semi_major_axis_km: f64,
+        /// `δi`, degrees, either sign.
+        delta_inclination_deg: f64,
+    },
+    /// The drift orbit that opens a node difference in a given time (`plane_spread_by_time`).
+    PlaneSpreadByTime {
+        /// `a₀`, the injection orbit's radius, km.
+        semi_major_axis_km: f64,
+        /// The inclination held, degrees, in `[0, 180]`.
+        inclination_deg: f64,
+        /// `ΔΩ`, degrees, east positive.
+        delta_raan_deg: f64,
+        /// The time on the drift orbit, s.
+        drift_time_s: f64,
+        /// The lowest radius a drift orbit may take, km.
+        floor_radius_km: f64,
+    },
+    /// The time a given drift orbit takes to open a node difference
+    /// (`plane_spread_by_drift_orbit`).
+    PlaneSpreadByDriftOrbit {
+        /// `a₀`, km.
+        semi_major_axis_km: f64,
+        /// The inclination held, degrees, in `[0, 180]`.
+        inclination_deg: f64,
+        /// `ΔΩ`, degrees, east positive.
+        delta_raan_deg: f64,
+        /// The drift orbit's radius, km.
+        drift_semi_major_axis_km: f64,
+        /// The lowest radius a drift orbit may take, km.
+        floor_radius_km: f64,
+    },
+    /// A phase change along a circle in a number of revolutions of a phasing orbit (`phasing`).
+    Phasing {
+        /// The circle's radius, km.
+        semi_major_axis_km: f64,
+        /// The phase change, degrees of argument of latitude, positive ahead.
+        phase_deg: f64,
+        /// The revolutions on the phasing orbit, at least 1.
+        revolutions: u32,
+        /// The lowest radius the phasing orbit may reach, km.
+        floor_radius_km: f64,
+    },
+    /// Holding a circle against drag for a duration (`drag_makeup`).
+    DragMakeup {
+        /// The circle's radius, km.
+        semi_major_axis_km: f64,
+        /// The atmospheric density, kg/m³.
+        density_kg_m3: f64,
+        /// `B = C_D·S/m`, m²/kg.
+        ballistic_coefficient_m2_kg: f64,
+        /// How long the orbit is held, s.
+        duration_s: f64,
+    },
+    /// A collision-avoidance allowance over a duration (`avoidance_allowance`).
+    Avoidance {
+        /// Manoeuvres per Julian year, at least 0.
+        manoeuvres_per_year: f64,
+        /// The Δv of one manoeuvre, m/s, at least 0.
+        per_manoeuvre_m_s: f64,
+        /// The duration the allowance covers, s.
+        duration_s: f64,
+    },
+    /// The retrograde burn that lowers a circle's perigee (`deorbit`).
+    Deorbit {
+        /// The circle's radius, km.
+        semi_major_axis_km: f64,
+        /// The target perigee radius, km.
+        perigee_radius_km: f64,
+    },
+    /// Edelbaum's low-thrust spiral between circles with a plane change.
+    Edelbaum {
+        /// The starting radius, km.
+        from_radius_km: f64,
+        /// The final radius, km.
+        to_radius_km: f64,
+        /// The plane change, degrees, either sign.
+        delta_inclination_deg: f64,
+    },
+    /// A Δv magnitude stated directly.
+    Impulse {
+        /// The magnitude, m/s, at least 0.
+        delta_v_m_s: f64,
+    },
+}
+
+impl DeltaVKind {
+    /// The `ITEM` value.
+    #[must_use]
+    pub const fn keyword(self) -> &'static str {
+        match self {
+            Self::Hohmann { .. } => "HOHMANN",
+            Self::SemiMajorAxisCorrection { .. } => "SEMI_MAJOR_AXIS_CORRECTION",
+            Self::InclinationCorrection { .. } => "INCLINATION_CORRECTION",
+            Self::PlaneSpreadByTime { .. } => "PLANE_SPREAD_BY_TIME",
+            Self::PlaneSpreadByDriftOrbit { .. } => "PLANE_SPREAD_BY_DRIFT_ORBIT",
+            Self::Phasing { .. } => "PHASING",
+            Self::DragMakeup { .. } => "DRAG_MAKEUP",
+            Self::Avoidance { .. } => "AVOIDANCE",
+            Self::Deorbit { .. } => "DEORBIT",
+            Self::Edelbaum { .. } => "EDELBAUM",
+            Self::Impulse { .. } => "IMPULSE",
+        }
+    }
+
+    /// The item's parameters, keyword and value in the file's unit, in the order the file writes
+    /// them (`crate::read::DELTA_V_ITEMS`); a count as its exact double.
+    #[must_use]
+    pub(crate) fn parameters(self) -> Vec<(&'static str, f64)> {
+        match self {
+            Self::Hohmann {
+                from_radius_km,
+                to_radius_km,
+            } => vec![("FROM_RADIUS", from_radius_km), ("TO_RADIUS", to_radius_km)],
+            Self::SemiMajorAxisCorrection {
+                semi_major_axis_km,
+                delta_semi_major_axis_km,
+            } => vec![
+                ("SEMI_MAJOR_AXIS", semi_major_axis_km),
+                ("DELTA_SEMI_MAJOR_AXIS", delta_semi_major_axis_km),
+            ],
+            Self::InclinationCorrection {
+                semi_major_axis_km,
+                delta_inclination_deg,
+            } => vec![
+                ("SEMI_MAJOR_AXIS", semi_major_axis_km),
+                ("DELTA_INCLINATION", delta_inclination_deg),
+            ],
+            Self::PlaneSpreadByTime {
+                semi_major_axis_km,
+                inclination_deg,
+                delta_raan_deg,
+                drift_time_s,
+                floor_radius_km,
+            } => vec![
+                ("SEMI_MAJOR_AXIS", semi_major_axis_km),
+                ("INCLINATION", inclination_deg),
+                ("DELTA_RA_OF_ASC_NODE", delta_raan_deg),
+                ("DRIFT_TIME", drift_time_s),
+                ("FLOOR_RADIUS", floor_radius_km),
+            ],
+            Self::PlaneSpreadByDriftOrbit {
+                semi_major_axis_km,
+                inclination_deg,
+                delta_raan_deg,
+                drift_semi_major_axis_km,
+                floor_radius_km,
+            } => vec![
+                ("SEMI_MAJOR_AXIS", semi_major_axis_km),
+                ("INCLINATION", inclination_deg),
+                ("DELTA_RA_OF_ASC_NODE", delta_raan_deg),
+                ("DRIFT_SEMI_MAJOR_AXIS", drift_semi_major_axis_km),
+                ("FLOOR_RADIUS", floor_radius_km),
+            ],
+            Self::Phasing {
+                semi_major_axis_km,
+                phase_deg,
+                revolutions,
+                floor_radius_km,
+            } => vec![
+                ("SEMI_MAJOR_AXIS", semi_major_axis_km),
+                ("PHASE", phase_deg),
+                ("REVOLUTIONS", f64::from(revolutions)),
+                ("FLOOR_RADIUS", floor_radius_km),
+            ],
+            Self::DragMakeup {
+                semi_major_axis_km,
+                density_kg_m3,
+                ballistic_coefficient_m2_kg,
+                duration_s,
+            } => vec![
+                ("SEMI_MAJOR_AXIS", semi_major_axis_km),
+                ("DENSITY", density_kg_m3),
+                ("BALLISTIC_COEFFICIENT", ballistic_coefficient_m2_kg),
+                ("DURATION", duration_s),
+            ],
+            Self::Avoidance {
+                manoeuvres_per_year,
+                per_manoeuvre_m_s,
+                duration_s,
+            } => vec![
+                ("MANOEUVRES_PER_YEAR", manoeuvres_per_year),
+                ("PER_MANOEUVRE", per_manoeuvre_m_s),
+                ("DURATION", duration_s),
+            ],
+            Self::Deorbit {
+                semi_major_axis_km,
+                perigee_radius_km,
+            } => vec![
+                ("SEMI_MAJOR_AXIS", semi_major_axis_km),
+                ("PERIGEE_RADIUS", perigee_radius_km),
+            ],
+            Self::Edelbaum {
+                from_radius_km,
+                to_radius_km,
+                delta_inclination_deg,
+            } => vec![
+                ("FROM_RADIUS", from_radius_km),
+                ("TO_RADIUS", to_radius_km),
+                ("DELTA_INCLINATION", delta_inclination_deg),
+            ],
+            Self::Impulse { delta_v_m_s } => vec![("DELTA_V", delta_v_m_s)],
+        }
+    }
+}
+
+/// One item of a Δv budget: a named [`DeltaVKind`] and its relative margin.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DeltaVItem {
+    /// `COMMENT` lines of the section.
+    pub comments: Vec<String>,
+    /// The item's name, unique among the items.
+    pub name: String,
+    /// What the item is.
+    pub kind: DeltaVKind,
+    /// The relative margin, at least 0: the item enters the total as `(1 + margin)·Δv`.
+    pub margin: f64,
+}
+
+impl DeltaVItem {
+    /// The first keyword, in the file's order, whose value is outside its own domain: a signed
+    /// difference or a phase finite, an inclination in `[0, 180]`, a count of manoeuvres, a Δv and
+    /// the margin at least 0, the revolutions at least 1, and every other number positive. A
+    /// domain that joins two keywords (a perigee at most the orbit, a floor at most `a₀`, a plane
+    /// change the library takes) is the library's, refused at run time.
+    fn breach(&self) -> Option<&'static str> {
+        let ok = |keyword: &str, x: f64| match keyword {
+            "DELTA_SEMI_MAJOR_AXIS" | "DELTA_INCLINATION" | "DELTA_RA_OF_ASC_NODE" | "PHASE" => {
+                x.is_finite()
+            }
+            "INCLINATION" => within(x, 0.0, 180.0),
+            "MANOEUVRES_PER_YEAR" | "PER_MANOEUVRE" | "DELTA_V" => x.is_finite() && x >= 0.0,
+            "REVOLUTIONS" => x >= 1.0,
+            _ => x.is_finite() && x > 0.0,
+        };
+        self.kind
+            .parameters()
+            .into_iter()
+            .find(|&(keyword, x)| !ok(keyword, x))
+            .map(|(keyword, _)| keyword)
+            .or_else(|| (!(self.margin.is_finite() && self.margin >= 0.0)).then_some("MARGIN"))
+    }
+}
+
 /// A direction as the file states one: finite and not zero. Its length is the library's to take.
 fn is_direction(v: [f64; 3]) -> bool {
     v.iter().all(|x| x.is_finite()) && v.iter().any(|&x| x != 0.0)
@@ -734,6 +1005,8 @@ pub enum Section {
     Target,
     /// `ZONE_START` … `ZONE_STOP`.
     Zone,
+    /// `DELTA_V_START` … `DELTA_V_STOP`: one item of the Δv budget.
+    DeltaV,
     /// `OUTPUT_START` … `OUTPUT_STOP`.
     Output,
 }
@@ -750,17 +1023,19 @@ impl Section {
             Self::Station => "STATION",
             Self::Target => "TARGET",
             Self::Zone => "ZONE",
+            Self::DeltaV => "DELTA_V",
             Self::Output => "OUTPUT",
         }
     }
 
-    pub(crate) const BLOCKS: [Self; 7] = [
+    pub(crate) const BLOCKS: [Self; 8] = [
         Self::Orbit,
         Self::Walker,
         Self::Sensor,
         Self::Station,
         Self::Target,
         Self::Zone,
+        Self::DeltaV,
         Self::Output,
     ];
 }
@@ -1037,6 +1312,14 @@ impl Scenario {
                 return breach(s, k, "VERTEX", Rule::Domain);
             }
         }
+        for (k, item) in self.delta_v_items.iter().enumerate() {
+            let s = Section::DeltaV;
+            comments(s, k, &item.comments)?;
+            name(s, k, &item.name)?;
+            if let Some(keyword) = item.breach() {
+                return breach(s, k, keyword, Rule::Domain);
+            }
+        }
         for (k, out) in self.outputs.iter().enumerate() {
             let s = Section::Output;
             comments(s, k, &out.comments)?;
@@ -1068,6 +1351,11 @@ impl Scenario {
                         return breach(s, k, keyword, Rule::Domain);
                     }
                 }
+                Request::DeltaVBudget {
+                    capacity_m_s: Some(c),
+                } if !(c.is_finite() && *c >= 0.0) => {
+                    return breach(s, k, "CAPACITY", Rule::Domain);
+                }
                 _ => {}
             }
         }
@@ -1094,8 +1382,8 @@ impl Scenario {
     }
 
     /// Satellites (explicit and generated) share one name space; so do the ground points (stations
-    /// and targets), since an access window names its pair by them. Walker constellations, sensors
-    /// and zones each have their own.
+    /// and targets), since an access window names its pair by them. Walker constellations, sensors,
+    /// zones and Δv items each have their own.
     fn names_are_unique(&self) -> Result<(), Breach> {
         fn first_repeat<'a>(names: impl Iterator<Item = &'a str>) -> Option<usize> {
             let mut seen: Vec<&str> = Vec::new();
@@ -1149,6 +1437,9 @@ impl Scenario {
         }
         if let Some(k) = first_repeat(self.zones.iter().map(|z| z.name.as_str())) {
             return Err(duplicate(Section::Zone, k));
+        }
+        if let Some(k) = first_repeat(self.delta_v_items.iter().map(|d| d.name.as_str())) {
+            return Err(duplicate(Section::DeltaV, k));
         }
         Ok(())
     }

@@ -538,11 +538,12 @@ fn the_feasibility_report_carries_every_kind() {
         assert_eq!(tex_markup_problems(&tex), Vec::<String>::new());
         (html, html_count)
     };
-    // The results text's 335 number lines; the duration; the 2 request parameters of the beta
-    // angle and the eclipse, the power budget's 14 (three normal components and 11 numbers) and
-    // the thermal balance's 17 (three normal components, 6 numbers and 4 per case); the map
+    // The results text's 372 number lines; the duration; the 2 request parameters of the beta
+    // angle and the eclipse, the power budget's 14 (three normal components and 11 numbers), the
+    // thermal balance's 17 (three normal components, 6 numbers and 4 per case) and the Δv
+    // budget's capacity; the Δv items' 44 inputs (33 parameters and 11 margins); the map
     // caption's graticule (no window was computed, so there is no timeline).
-    assert_eq!(check(&study).1, 335 + 1 + 2 + 14 + 17 + 1);
+    assert_eq!(check(&study).1, 372 + 1 + 2 + 14 + 17 + 1 + 44 + 1);
     let Status::Done { evidence, .. } = study.outputs[0].status else {
         panic!("{:?}", study.outputs[0].status);
     };

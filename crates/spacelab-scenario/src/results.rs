@@ -489,6 +489,77 @@ pub struct SatelliteThermal {
     pub cold: ThermalCaseResult,
 }
 
+/// What an item of a Δv budget gives beside its Δv, by its kind.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub enum DeltaVDetail {
+    /// Nothing beside the Δv: an axis or a plane correction, a de-orbit burn, an impulse.
+    None,
+    /// A Hohmann transfer's two burns and its time.
+    Hohmann {
+        /// The burn at the starting radius, m/s.
+        first_burn_m_s: Value,
+        /// The burn at the final radius, m/s.
+        second_burn_m_s: Value,
+        /// Half the transfer ellipse's period, s.
+        transfer_time_s: Value,
+    },
+    /// A plane-spreading drift.
+    PlaneSpread {
+        /// The drift orbit's semi-major axis, m.
+        drift_semi_major_axis_m: Value,
+        /// The time on the drift orbit, s.
+        drift_time_s: Value,
+    },
+    /// A phasing orbit.
+    Phasing {
+        /// Its semi-major axis, m.
+        semi_major_axis_m: Value,
+        /// Its apsis opposite the burn point, m.
+        other_apsis_m: Value,
+        /// The time on it, its revolutions' periods, s.
+        time_s: Value,
+    },
+    /// A Δv spent per unit time, over the item's duration.
+    Rate {
+        /// The rate, m/s per second.
+        rate_m_s2: Value,
+    },
+    /// Edelbaum's spiral: the two circular speeds `√(µ/r)`.
+    Edelbaum {
+        /// The circular speed at the starting radius, m/s.
+        from_speed_m_s: Value,
+        /// The circular speed at the final radius, m/s.
+        to_speed_m_s: Value,
+    },
+}
+
+/// One item of a Δv budget.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DeltaVItemResult {
+    /// The item's name.
+    pub name: String,
+    /// Its `ITEM` keyword.
+    pub item: &'static str,
+    /// Its Δv before the margin, m/s.
+    pub delta_v_m_s: Value,
+    /// Its relative margin, as the scenario states it.
+    pub margin: Value,
+    /// What the item gives beside its Δv.
+    pub detail: DeltaVDetail,
+}
+
+/// A Δv budget: each item, the total, and whether the total fits the capacity.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DeltaVBudgetResult {
+    /// The items, in the scenario's order.
+    pub items: Vec<DeltaVItemResult>,
+    /// `Σ (1 + margin)·Δv`, m/s, every sum and product rounded upward.
+    pub total_m_s: Value,
+    /// Whether the total is within the request's capacity; `None` when it states none.
+    pub fits: Option<bool>,
+}
+
 /// An output's numbers.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -513,6 +584,8 @@ pub enum Payload {
     PowerBudget(Vec<SatellitePower>),
     /// [`Request::ThermalBalance`]: one entry per satellite, in satellite order.
     ThermalBalance(Vec<SatelliteThermal>),
+    /// [`Request::DeltaVBudget`].
+    DeltaVBudget(DeltaVBudgetResult),
 }
 
 /// Why an output was refused at run time. A refused output has no numbers.
@@ -929,6 +1002,7 @@ fn payload_lines(out: &mut Out, payload: &Payload) {
                 thermal_case_lines(out, "COLD_", &t.cold);
             }
         }
+        Payload::DeltaVBudget(b) => delta_v_lines(out, b),
         Payload::KfoldCoverage(k) => {
             out.line("SENSOR", &k.sensor);
             for f in &k.footprints {
@@ -1029,6 +1103,59 @@ fn thermal_case_lines(out: &mut Out, prefix: &str, c: &ThermalCaseResult) {
         Value::exact(f64::from(c.iterations)),
         None,
     );
+}
+
+/// A Δv budget's lines: each item's name and kind, its Δv, its margin and its detail, then the
+/// total and, when a capacity is given, the verdict.
+fn delta_v_lines(out: &mut Out, b: &DeltaVBudgetResult) {
+    for item in &b.items {
+        out.line("ITEM", &format!("{} {}", item.name, item.item));
+        out.value("DELTA_V", "", item.delta_v_m_s, Some("m/s"));
+        out.value("MARGIN", "", item.margin, None);
+        let detail: &[(&str, Value, Option<&str>)] = match item.detail {
+            DeltaVDetail::None => &[],
+            DeltaVDetail::Hohmann {
+                first_burn_m_s,
+                second_burn_m_s,
+                transfer_time_s,
+            } => &[
+                ("FIRST_BURN", first_burn_m_s, Some("m/s")),
+                ("SECOND_BURN", second_burn_m_s, Some("m/s")),
+                ("TRANSFER_TIME", transfer_time_s, Some("s")),
+            ],
+            DeltaVDetail::PlaneSpread {
+                drift_semi_major_axis_m,
+                drift_time_s,
+            } => &[
+                ("DRIFT_SEMI_MAJOR_AXIS", drift_semi_major_axis_m, Some("m")),
+                ("DRIFT_TIME", drift_time_s, Some("s")),
+            ],
+            DeltaVDetail::Phasing {
+                semi_major_axis_m,
+                other_apsis_m,
+                time_s,
+            } => &[
+                ("PHASING_SEMI_MAJOR_AXIS", semi_major_axis_m, Some("m")),
+                ("OTHER_APSIS", other_apsis_m, Some("m")),
+                ("PHASING_TIME", time_s, Some("s")),
+            ],
+            DeltaVDetail::Rate { rate_m_s2 } => &[("RATE", rate_m_s2, Some("m/s**2"))],
+            DeltaVDetail::Edelbaum {
+                from_speed_m_s,
+                to_speed_m_s,
+            } => &[
+                ("FROM_SPEED", from_speed_m_s, Some("m/s")),
+                ("TO_SPEED", to_speed_m_s, Some("m/s")),
+            ],
+        };
+        for &(keyword, v, unit) in detail {
+            out.value(keyword, "", v, unit);
+        }
+    }
+    out.value("TOTAL", "", b.total_m_s, Some("m/s"));
+    if let Some(fits) = b.fits {
+        out.line("FITS", if fits { "YES" } else { "NO" });
+    }
 }
 
 /// The keywords of an access or zone pair's windows: the count, each rise, each set.

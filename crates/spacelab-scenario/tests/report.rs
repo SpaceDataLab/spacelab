@@ -538,9 +538,10 @@ fn the_feasibility_report_carries_every_kind() {
         assert_eq!(tex_markup_problems(&tex), Vec::<String>::new());
         (html, html_count)
     };
-    // The results text's 230 number lines; the duration; the 2 request parameters; the map
-    // caption's graticule (no window was computed, so there is no timeline).
-    assert_eq!(check(&study).1, 230 + 1 + 2 + 1);
+    // The results text's 296 number lines; the duration; the 2 request parameters of the beta
+    // angle and the eclipse and the power budget's 14 (three normal components and 11 numbers);
+    // the map caption's graticule (no window was computed, so there is no timeline).
+    assert_eq!(check(&study).1, 296 + 1 + 2 + 14 + 1);
     let Status::Done { evidence, .. } = study.outputs[0].status else {
         panic!("{:?}", study.outputs[0].status);
     };

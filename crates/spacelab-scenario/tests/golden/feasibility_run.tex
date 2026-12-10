@@ -38,7 +38,7 @@
 A feasibility study run by \sltt{spacelab-{}scenario} \sltt{0.4.1}. Every number carries its kind: \sltt{EXACT} is a closed form or a finite exact procedure evaluated in binary64, \sltt{ENCLOSURE} an interval that holds the value, \sltt{SAMPLED} a root a scan located within the stated error. Times are seconds past the epoch on the naive UTC coordinate. Links are repository-{}relative: they resolve from the root of a checkout at the recorded revision.\par
 \hypertarget{record}{}\section*{Record}
 {\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
-\textbf{Scenario SHA-{}256} & \sltt{97120c84291fc27ef201cf86f69299910ad7799afeaf0ca02bd1537d0da43af9}\\
+\textbf{Scenario SHA-{}256} & \sltt{bc02c25a6649aa77abbacaaa51c06dc1a64aee1ffbaacc49bf60a1bfd8cbf52e}\\
 \textbf{Library} & \sltt{spacelab-{}scenario} \sltt{0.4.1}\\
 \textbf{Library revision} & \sltt{*}\\
 \textbf{Library tree} & \sltt{*}\\
@@ -287,4 +287,89 @@ Eclipse seasons: \slnum{EXACT}{1}{}{}\par
 \slnum{SAMPLED}{0}{\,s}{ $\pm$ \texttt{0.0010000033021584638}\,s} & \slnum{SAMPLED}{2592000}{\,s}{ $\pm$ \texttt{0.0010000033021584638}\,s}\\
 \end{longtable}}
 Full-{}sun intervals: \slnum{EXACT}{0}{}{}\par
+\hypertarget{output-{}3}{}\section*{\sltt{output/3} \sltt{POWER\_BUDGET}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Shadow} & \sltt{CONES}\\
+\textbf{Attitude} & \sltt{ORBIT\_FIXED}\\
+\textbf{Panel normal} & \slnum{EXACT}{1}{}{}, \slnum{EXACT}{0}{}{}, \slnum{EXACT}{1}{}{}\\
+\textbf{Array area} & \slnum{EXACT}{0.6}{\,m**2}{}\\
+\textbf{Efficiency} & \slnum{EXACT}{0.3}{}{}\\
+\textbf{Loss per year} & \slnum{EXACT}{0.0275}{}{}\\
+\textbf{Years} & \slnum{EXACT}{5}{}{}\\
+\textbf{Temperature coefficient} & \slnum{EXACT}{-0.0025}{\,1/K}{}\\
+\textbf{Temperature offset} & \slnum{EXACT}{30}{\,K}{}\\
+\textbf{Load} & \slnum{EXACT}{40}{\,W}{}\\
+\textbf{Capacity} & \slnum{EXACT}{80}{\,W*h}{}\\
+\textbf{Charge efficiency} & \slnum{EXACT}{0.95}{}{}\\
+\textbf{Discharge efficiency} & \slnum{EXACT}{0.95}{}{}\\
+\textbf{Step} & \slnum{EXACT}{86400}{\,s}{}\\
+\textbf{Status} & \sltt{DONE}\\
+\textbf{Evidence class} & \sltt{MATHEMATICAL\_GATE}\\
+\textbf{Gates} & \href{derivations/power_budget.mac}{\sltt{derivations/power\_budget.mac}}\newline \href{derivations/power_budget.gp}{\sltt{derivations/power\_budget.gp}}\newline \href{derivations/eclipse_beta.mac}{\sltt{derivations/eclipse\_beta.mac}}\newline \href{derivations/eclipse_beta.gp}{\sltt{derivations/eclipse\_beta.gp}}\newline \href{derivations/analytic_ephemeris.mac}{\sltt{derivations/analytic\_ephemeris.mac}}\newline \href{crates/spacelab-propagation/tests/power.rs}{\sltt{crates/spacelab-{}propagation/tests/power.rs}}\newline \href{crates/spacelab-propagation/tests/eclipse.rs}{\sltt{crates/spacelab-{}propagation/tests/eclipse.rs}}\newline \href{crates/spacelab-scenario/tests/feasibility.rs}{\sltt{crates/spacelab-{}scenario/tests/feasibility.rs}}\\
+\textbf{Assumptions} & \slquote{Times are seconds past the epoch on the naive UTC coordinate; the Sun and the orbit plane are evaluated at the TAI seconds past the epoch.}\newline \slquote{Each orbit is circular; its plane turns about the pole of date at the epoch at the force model\textquotesingle{}s secular node rate, zero under TWO\_BODY.}\newline \slquote{A revolution is one turn of the argument of latitude: 2 pi/n under TWO\_BODY, 2 pi/(Mdot + omegadot) under J2\_SECULAR.}\newline \slquote{The node and the inclination are read as J2000 mean equator and equinox values; the frame bias, under 0.03 arcsec, is left out.}\newline \slquote{The Sun is the analytic series AnalyticSun, good to 0.0132 deg, on TT seconds past J2000; the irradiance is 1361 W/m**2 at 1 au over the square of its distance in au.}\newline \slquote{Over each revolution the orbit plane, the Sun and the load are fixed; one flat panel, unshadowed by the body, with no albedo or Earth infrared on it.}\newline \slquote{The Earth is a sphere of radius 6378137 m; under CONES each figure is the enclosure of the umbra and the penumbra taken as sharp shadows, under CYLINDER its ends coincide.}\newline \slquote{Each value is its enclosure\textquotesingle{}s safe end: the lower end of MEAN\_COSINE, MEAN\_ARRAY\_POWER, ARRAY\_ENERGY and MARGIN, the upper end of ECLIPSE\_HALF\_ANGLE, ECLIPSE\_DURATION and DEPTH\_OF\_DISCHARGE.}\newline \slquote{The worst case is the worst of the samples, the least lower end of MARGIN and the first of equals; the budget between samples is not bounded, so the study\textquotesingle{}s worst may be lower.}\newline \slquote{Every beta of the study is within BETA\_NET\_RADIUS of a sampled beta: (|Omegadot| + 37300 deg per Julian century) times half the longest TAI gap between samples; no bound of the budget in beta is known, the eclipse onset being a square root and a fixed panel\textquotesingle{}s average not monotone.}\newline \slquote{CAPACITY is taken at 3600 J per W*h.}\newline \slquote{Every value is under H-{}libm, not outward-{}rounded.}\\
+\textbf{Limitations} & \href{docs/limitations.md\#lim-power-budget}{\sltt{docs/limitations.md\#lim-{}power-{}budget}}\newline \href{docs/limitations.md\#lim-eclipse-beta}{\sltt{docs/limitations.md\#lim-{}eclipse-{}beta}}\\
+\end{longtable}}
+\subsection*{\slname{SSO-{}MORNING}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Revolution} & \slnum{EXACT}{5933.568070554844}{\,s}{}\\
+\textbf{Samples} & \slnum{EXACT}{31}{}{}\\
+\textbf{Every beta angle within} & \slnum{EXACT}{0.017515312658725173}{\,rad}{}\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}@{}}
+\textbf{Figure} & \textbf{At the epoch} & \textbf{At the worst sample}\\
+\hline
+\endhead
+Time & the epoch & \slnum{EXACT}{2592000}{\,s}{}\\
+Beta angle & \slnum{EXACT}{1.146386433891153}{\,rad}{} & \slnum{EXACT}{1.0759337912362024}{\,rad}{}\\
+Sun\textquotesingle{}s distance & \slnum{EXACT}{148954258621.21664}{\,m}{} & \slnum{EXACT}{150230571194.77176}{\,m}{}\\
+Eclipse half-{}angle & \slnum{ENCLOSURE}{0}{\,rad}{ [\texttt{0}, \texttt{0}]\,rad} & \slnum{ENCLOSURE}{0.4414262305737373}{\,rad}{ [\texttt{0.3983119273562829}, \texttt{0.4414262305737373}]\,rad}\\
+Eclipse duration & \slnum{ENCLOSURE}{0}{\,s}{ [\texttt{0}, \texttt{0}]\,s} & \slnum{ENCLOSURE}{833.7276267325104}{\,s}{ [\texttt{752.2970654969573}, \texttt{833.7276267325104}]\,s}\\
+Mean incidence cosine & \slnum{ENCLOSURE}{0.6443736023901054}{}{ [\texttt{0.6443736023901054}, \texttt{0.6443736023901054}]} & \slnum{ENCLOSURE}{0.580509122399277}{}{ [\texttt{0.580509122399277}, \texttt{0.5848411085271359}]}\\
+Mean array power & \slnum{ENCLOSURE}{128.11592875178596}{\,W}{ [\texttt{128.11592875178596}, \texttt{128.11592875178596}]\,W} & \slnum{ENCLOSURE}{113.46545238317248}{\,W}{ [\texttt{113.46545238317248}, \texttt{114.31217596898558}]\,W}\\
+Array energy per revolution & \slnum{ENCLOSURE}{760184.5841710765}{\,J}{ [\texttt{760184.5841710765}, \texttt{760184.5841710765}]\,J} & \slnum{ENCLOSURE}{673254.9853718532}{\,J}{ [\texttt{673254.9853718532}, \texttt{678279.0774052197}]\,J}\\
+Battery margin per revolution & \slnum{ENCLOSURE}{496699.7682814386}{\,J}{ [\texttt{496699.7682814386}, \texttt{496699.7682814386}]\,J} & \slnum{ENCLOSURE}{410693.97811243247}{\,J}{ [\texttt{410693.97811243247}, \texttt{415801.15942709765}]\,J}\\
+Depth of discharge & \slnum{ENCLOSURE}{0}{}{ [\texttt{0}, \texttt{0}]} & \slnum{ENCLOSURE}{0.12189000390826274}{}{ [\texttt{0.10998495109604634}, \texttt{0.12189000390826274}]}\\
+\end{longtable}}
+\subsection*{\slname{W-{}1-{}1}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Revolution} & \slnum{EXACT}{5746.348363151325}{\,s}{}\\
+\textbf{Samples} & \slnum{EXACT}{31}{}{}\\
+\textbf{Every beta angle within} & \slnum{EXACT}{0.017521140880239622}{\,rad}{}\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}@{}}
+\textbf{Figure} & \textbf{At the epoch} & \textbf{At the worst sample}\\
+\hline
+\endhead
+Time & the epoch & \slnum{EXACT}{2592000}{\,s}{}\\
+Beta angle & \slnum{EXACT}{0.016217745635186007}{\,rad}{} & \slnum{EXACT}{0.025885730738841487}{\,rad}{}\\
+Sun\textquotesingle{}s distance & \slnum{EXACT}{148954258621.21664}{\,m}{} & \slnum{EXACT}{150230571194.77176}{\,m}{}\\
+Eclipse half-{}angle & \slnum{ENCLOSURE}{1.1743072951063815}{\,rad}{ [\texttt{1.1649646888768372}, \texttt{1.1743072951063815}]\,rad} & \slnum{ENCLOSURE}{1.1741820028715277}{\,rad}{ [\texttt{1.164916543869998}, \texttt{1.1741820028715277}]\,rad}\\
+Eclipse duration & \slnum{ENCLOSURE}{2147.948364776231}{\,s}{ [\texttt{2130.859621602171}, \texttt{2147.948364776231}]\,s} & \slnum{ENCLOSURE}{2147.7191903070825}{\,s}{ [\texttt{2130.771558631649}, \texttt{2147.7191903070825}]\,s}\\
+Mean incidence cosine & \slnum{ENCLOSURE}{0.2308126692472256}{}{ [\texttt{0.2308126692472256}, \texttt{0.2308126692472256}]} & \slnum{ENCLOSURE}{0.23423006171311928}{}{ [\texttt{0.23423006171311928}, \texttt{0.23423006171311928}]}\\
+Mean array power & \slnum{ENCLOSURE}{45.89073695539885}{\,W}{ [\texttt{45.89073695539885}, \texttt{45.89073695539885}]\,W} & \slnum{ENCLOSURE}{45.782260585627256}{\,W}{ [\texttt{45.782260585627256}, \texttt{45.782260585627256}]\,W}\\
+Array energy per revolution & \slnum{ENCLOSURE}{263704.1611874642}{\,J}{ [\texttt{263704.1611874642}, \texttt{263704.1611874642}]\,J} & \slnum{ENCLOSURE}{263080.81817758665}{\,J}{ [\texttt{263080.81817758665}, \texttt{263080.81817758665}]\,J}\\
+Battery margin per revolution & \slnum{ENCLOSURE}{19410.17604990174}{\,J}{ [\texttt{19410.17604990174}, \texttt{19410.17604990174}]\,J} & \slnum{ENCLOSURE}{18872.518347649995}{\,J}{ [\texttt{18872.518347649995}, \texttt{18872.518347649995}]\,J}\\
+Depth of discharge & \slnum{ENCLOSURE}{0.45397219652560067}{}{ [\texttt{0.45397219652560067}, \texttt{0.45397219652560067}]} & \slnum{ENCLOSURE}{0.4520306667132102}{}{ [\texttt{0.4520306667132102}, \texttt{0.4520306667132102}]}\\
+\end{longtable}}
+\subsection*{\slname{W-{}2-{}1}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Revolution} & \slnum{EXACT}{5746.348363151325}{\,s}{}\\
+\textbf{Samples} & \slnum{EXACT}{31}{}{}\\
+\textbf{Every beta angle within} & \slnum{EXACT}{0.017521140880239622}{\,rad}{}\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}@{}}
+\textbf{Figure} & \textbf{At the epoch} & \textbf{At the worst sample}\\
+\hline
+\endhead
+Time & the epoch & \slnum{EXACT}{2592000}{\,s}{}\\
+Beta angle & \slnum{EXACT}{-0.014442684752030734}{\,rad}{} & \slnum{EXACT}{-0.07624615482207554}{\,rad}{}\\
+Sun\textquotesingle{}s distance & \slnum{EXACT}{148954258621.21664}{\,m}{} & \slnum{EXACT}{150230571194.77176}{\,m}{}\\
+Eclipse half-{}angle & \slnum{ENCLOSURE}{1.174318688443893}{\,rad}{ [\texttt{1.164976382206211}, \texttt{1.174318688443893}]\,rad} & \slnum{ENCLOSURE}{1.1731021540164874}{\,rad}{ [\texttt{1.1638084913164075}, \texttt{1.1731021540164874}]\,rad}\\
+Eclipse duration & \slnum{ENCLOSURE}{2147.9692045519687}{\,s}{ [\texttt{2130.8810100988717}, \texttt{2147.9692045519687}]\,s} & \slnum{ENCLOSURE}{2145.7440177163517}{\,s}{ [\texttt{2128.7447981061127}, \texttt{2145.7440177163517}]\,s}\\
+Mean incidence cosine & \slnum{ENCLOSURE}{0.21997299802657197}{}{ [\texttt{0.21997299802657197}, \texttt{0.21997299802657197}]} & \slnum{ENCLOSURE}{0.19814937571649738}{}{ [\texttt{0.19814937571649738}, \texttt{0.19814937571649738}]}\\
+Mean array power & \slnum{ENCLOSURE}{43.73556712744971}{\,W}{ [\texttt{43.73556712744971}, \texttt{43.73556712744971}]\,W} & \slnum{ENCLOSURE}{38.72998319508164}{\,W}{ [\texttt{38.72998319508164}, \texttt{38.72998319508164}]\,W}\\
+Array energy per revolution & \slnum{ENCLOSURE}{251319.8045743156}{\,J}{ [\texttt{251319.8045743156}, \texttt{251319.8045743156}]\,J} & \slnum{ENCLOSURE}{222555.9755379357}{\,J}{ [\texttt{222555.9755379357}, \texttt{222555.9755379357}]\,J}\\
+Battery margin per revolution & \slnum{ENCLOSURE}{7411.613523939246}{\,J}{ [\texttt{7411.613523939246}, \texttt{7411.613523939246}]\,J} & \slnum{ENCLOSURE}{-20411.898967358007}{\,J}{ [\texttt{-20411.898967358007}, \texttt{-20411.898967358007}]\,J}\\
+Depth of discharge & \slnum{ENCLOSURE}{0.4622850079027848}{}{ [\texttt{0.4622850079027848}, \texttt{0.4622850079027848}]} & \slnum{ENCLOSURE}{0.48001559574951996}{}{ [\texttt{0.48001559574951996}, \texttt{0.48001559574951996}]}\\
+\end{longtable}}
 \end{document}

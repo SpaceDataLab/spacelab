@@ -20,8 +20,8 @@ use spacelab_ndm::kvn::{self, Item};
 use crate::error::ScenarioError;
 use crate::model::{
     Breach, EarthOrientation, FORMAT_VERSION, FieldOfView, ForceModel, GroundPoint, Orbit, Output,
-    Request, Scenario, Section, Sensor, TimeSystem, VERSION_KEYWORD, WalkerPattern, WalkerShell,
-    Zone, ZoneAccess,
+    PanelAttitude, PowerBudget, Request, Scenario, Section, Sensor, Shadow, TimeSystem,
+    VERSION_KEYWORD, WalkerPattern, WalkerShell, Zone, ZoneAccess,
 };
 
 /// A keyword of a section's table and the unit the format gives it.
@@ -39,6 +39,11 @@ pub(crate) const KM: Option<&str> = Some("km");
 pub(crate) const DEG: Option<&str> = Some("deg");
 pub(crate) const S: Option<&str> = Some("s");
 pub(crate) const GM_UNIT: Option<&str> = Some("km**3/s**2");
+pub(crate) const M2: Option<&str> = Some("m**2");
+pub(crate) const PER_K: Option<&str> = Some("1/K");
+pub(crate) const K: Option<&str> = Some("K");
+pub(crate) const W: Option<&str> = Some("W");
+pub(crate) const WH: Option<&str> = Some("W*h");
 
 pub(crate) const HEADER: &[Field] = &[
     field("NAME", None),
@@ -114,7 +119,25 @@ pub(crate) const REQUESTS: &[(&str, &[Field])] = &[
     ("MINIMUM_SEPARATION", &[]),
     ("CONTACT_PLAN", &[]),
     ("LIFETIME", &[]),
-    ("POWER_BUDGET", &[]),
+    (
+        "POWER_BUDGET",
+        &[
+            field("SHADOW", None),
+            field("ATTITUDE", None),
+            field("PANEL_NORMAL", None),
+            field("ARRAY_AREA", M2),
+            field("EFFICIENCY", None),
+            field("LOSS_PER_YEAR", None),
+            field("YEARS", None),
+            field("TEMPERATURE_COEFFICIENT", PER_K),
+            field("TEMPERATURE_OFFSET", K),
+            field("LOAD", W),
+            field("CAPACITY", WH),
+            field("CHARGE_EFFICIENCY", None),
+            field("DISCHARGE_EFFICIENCY", None),
+            field("STEP", S),
+        ],
+    ),
     ("DELTA_V_BUDGET", &[]),
     ("COLLISION_RISK", &[]),
 ];
@@ -222,6 +245,22 @@ impl<'a> Raw<'a> {
     fn real(&self, keyword: &'static str) -> Result<f64, ScenarioError> {
         let (line, text) = self.require(keyword)?;
         real(line, keyword, text)
+    }
+
+    /// Three numbers on one line, `x y z`.
+    fn triple(&self, keyword: &'static str) -> Result<[f64; 3], ScenarioError> {
+        let (line, text) = self.require(keyword)?;
+        let mut parts = text.split_whitespace();
+        let (Some(x), Some(y), Some(z), None) =
+            (parts.next(), parts.next(), parts.next(), parts.next())
+        else {
+            return Err(ScenarioError::MalformedValue { line, keyword });
+        };
+        Ok([
+            real(line, keyword, x)?,
+            real(line, keyword, y)?,
+            real(line, keyword, z)?,
+        ])
     }
 
     fn count(&self, keyword: &'static str) -> Result<u32, ScenarioError> {
@@ -617,9 +656,58 @@ fn request(raw: &Raw<'_>) -> Result<Request, ScenarioError> {
         "ECLIPSE" => Request::Eclipse {
             tolerance_s: raw.real("TOLERANCE")?,
         },
+        "POWER_BUDGET" => Request::PowerBudget(power_budget(raw)?),
         other => Request::bare(other).ok_or(ScenarioError::MalformedValue {
             line,
             keyword: "TYPE",
         })?,
+    })
+}
+
+fn shadow(raw: &Raw<'_>) -> Result<Shadow, ScenarioError> {
+    raw.word(
+        "SHADOW",
+        &[("CYLINDER", Shadow::Cylinder), ("CONES", Shadow::Cones)],
+    )
+}
+
+/// A `POWER_BUDGET` request: `PANEL_NORMAL` is required by the laws that fix a normal and refused
+/// by the others.
+fn power_budget(raw: &Raw<'_>) -> Result<PowerBudget, ScenarioError> {
+    let (line, law) = raw.require("ATTITUDE")?;
+    let normal = || raw.triple("PANEL_NORMAL");
+    let attitude = match law {
+        "ORBIT_FIXED" => PanelAttitude::OrbitFixed { normal: normal()? },
+        "NADIR_BODY_FIXED" => PanelAttitude::NadirBodyFixed { normal: normal()? },
+        "INERTIAL" => PanelAttitude::Inertial { normal: normal()? },
+        "SINGLE_AXIS" | "TWO_AXIS" => {
+            raw.forbid("PANEL_NORMAL")?;
+            if law == "SINGLE_AXIS" {
+                PanelAttitude::SingleAxis
+            } else {
+                PanelAttitude::TwoAxis
+            }
+        }
+        _ => {
+            return Err(ScenarioError::MalformedValue {
+                line,
+                keyword: "ATTITUDE",
+            });
+        }
+    };
+    Ok(PowerBudget {
+        shadow: shadow(raw)?,
+        attitude,
+        array_area_m2: raw.real("ARRAY_AREA")?,
+        efficiency: raw.real("EFFICIENCY")?,
+        loss_per_year: raw.real("LOSS_PER_YEAR")?,
+        years: raw.real("YEARS")?,
+        temperature_coefficient_per_k: raw.real("TEMPERATURE_COEFFICIENT")?,
+        temperature_offset_k: raw.real("TEMPERATURE_OFFSET")?,
+        load_w: raw.real("LOAD")?,
+        capacity_wh: raw.real("CAPACITY")?,
+        charge_efficiency: raw.real("CHARGE_EFFICIENCY")?,
+        discharge_efficiency: raw.real("DISCHARGE_EFFICIENCY")?,
+        step_s: raw.real("STEP")?,
     })
 }

@@ -28,8 +28,8 @@ pub const FORMAT_VERSION: &str = "1.0";
 pub const MAX_SATELLITES: usize = 10_000;
 
 /// The most ground-track samples a scenario may ask for, over all satellites and all
-/// `GROUND_TRACK` and `BETA_ANGLE` outputs together (a β series is sampled at a ground track's
-/// instants).
+/// `GROUND_TRACK`, `BETA_ANGLE` and `POWER_BUDGET` outputs together (a β series and a power
+/// budget's β scan are sampled at a ground track's instants).
 ///
 /// A bound for the same reason as [`MAX_SATELLITES`]: a step of a microsecond over a day is a few
 /// bytes of file and `10¹¹` samples of memory. A million samples is ten thousand satellites at a
@@ -387,8 +387,10 @@ pub enum Request {
     ContactPlan,
     /// Orbital lifetime.
     Lifetime,
-    /// The power budget.
-    PowerBudget,
+    /// Each satellite's power budget over one revolution
+    /// (`spacelab_propagation::power::power_budget`) at the epoch and at the worst of a ground
+    /// track's instants.
+    PowerBudget(PowerBudget),
     /// The Δv budget.
     DeltaVBudget,
     /// Collision-risk exposure.
@@ -411,7 +413,7 @@ impl Request {
             Self::MinimumSeparation => "MINIMUM_SEPARATION",
             Self::ContactPlan => "CONTACT_PLAN",
             Self::Lifetime => "LIFETIME",
-            Self::PowerBudget => "POWER_BUDGET",
+            Self::PowerBudget(_) => "POWER_BUDGET",
             Self::DeltaVBudget => "DELTA_V_BUDGET",
             Self::CollisionRisk => "COLLISION_RISK",
         }
@@ -425,13 +427,165 @@ impl Request {
             Self::MinimumSeparation,
             Self::ContactPlan,
             Self::Lifetime,
-            Self::PowerBudget,
             Self::DeltaVBudget,
             Self::CollisionRisk,
         ]
         .into_iter()
         .find(|r| r.keyword() == text)
     }
+}
+
+/// Which shadow an output takes a revolution's eclipse from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Shadow {
+    /// The cylinder of the Earth's radius: one sharp edge.
+    Cylinder,
+    /// The umbra and the penumbra cones of the Earth and the Sun: each figure an enclosure.
+    Cones,
+}
+
+impl Shadow {
+    /// The `SHADOW` value.
+    #[must_use]
+    pub const fn keyword(self) -> &'static str {
+        match self {
+            Self::Cylinder => "CYLINDER",
+            Self::Cones => "CONES",
+        }
+    }
+}
+
+/// How a power budget's flat panel moves over a revolution
+/// (`spacelab_propagation::power::PanelAttitude`). A normal has any non-zero length.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub enum PanelAttitude {
+    /// Fixed in RSW: the normal's components along the zenith, the along-track direction and the
+    /// orbit normal.
+    OrbitFixed {
+        /// The normal in RSW.
+        normal: [f64; 3],
+    },
+    /// Turned about the orbit normal to face the Sun's projection on the orbit plane.
+    SingleAxis,
+    /// Facing the Sun.
+    TwoAxis,
+    /// Fixed on a nadir-pointing body, in the LVLH body axes: `z` nadir, `y` against the orbit
+    /// normal, `x` along track.
+    NadirBodyFixed {
+        /// The normal in the body axes.
+        normal: [f64; 3],
+    },
+    /// Fixed on an inertially fixed body, given along the Sun's projection on the orbit plane, the
+    /// orbit normal crossed with it, and the orbit normal.
+    Inertial {
+        /// The normal in that frame.
+        normal: [f64; 3],
+    },
+}
+
+impl PanelAttitude {
+    /// The `ATTITUDE` value.
+    #[must_use]
+    pub const fn keyword(self) -> &'static str {
+        match self {
+            Self::OrbitFixed { .. } => "ORBIT_FIXED",
+            Self::SingleAxis => "SINGLE_AXIS",
+            Self::TwoAxis => "TWO_AXIS",
+            Self::NadirBodyFixed { .. } => "NADIR_BODY_FIXED",
+            Self::Inertial { .. } => "INERTIAL",
+        }
+    }
+
+    /// The panel's normal, for the laws that fix one.
+    #[must_use]
+    pub const fn normal(self) -> Option<[f64; 3]> {
+        match self {
+            Self::OrbitFixed { normal }
+            | Self::NadirBodyFixed { normal }
+            | Self::Inertial { normal } => Some(normal),
+            Self::SingleAxis | Self::TwoAxis => None,
+        }
+    }
+}
+
+/// What a `POWER_BUDGET` output asks for: the panel, the array, the load, the battery and the step
+/// of the β scan, in the file's units (`spacelab_propagation::power`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PowerBudget {
+    /// The shadow model.
+    pub shadow: Shadow,
+    /// The panel's attitude law.
+    pub attitude: PanelAttitude,
+    /// The cell area, m², positive.
+    pub array_area_m2: f64,
+    /// The conversion efficiency at the rating temperature, in `(0, 1]`.
+    pub efficiency: f64,
+    /// The fraction of power lost per year, in `[0, 1)`.
+    pub loss_per_year: f64,
+    /// The years in orbit, at least 0.
+    pub years: f64,
+    /// The temperature coefficient of power, per kelvin.
+    pub temperature_coefficient_per_k: f64,
+    /// The operating temperature less the rating temperature, K.
+    pub temperature_offset_k: f64,
+    /// The constant load, W, at least 0.
+    pub load_w: f64,
+    /// The battery's usable capacity, W·h, positive.
+    pub capacity_wh: f64,
+    /// The fraction of the array's surplus that is stored, in `(0, 1]`.
+    pub charge_efficiency: f64,
+    /// The fraction of the stored energy drawn that reaches the load, in `(0, 1]`.
+    pub discharge_efficiency: f64,
+    /// The step of the β scan, seconds, positive.
+    pub step_s: f64,
+}
+
+impl PowerBudget {
+    /// The first keyword, in the table's order, whose value is outside its own domain. A domain that
+    /// joins two keywords (`1 + κ ΔT > 0`) is the library's, refused at run time.
+    fn breach(&self) -> Option<&'static str> {
+        let unit_interval = |x: f64| x > 0.0 && x <= 1.0;
+        let checks = [
+            (
+                self.attitude.normal().is_none_or(is_direction),
+                "PANEL_NORMAL",
+            ),
+            (
+                self.array_area_m2.is_finite() && self.array_area_m2 > 0.0,
+                "ARRAY_AREA",
+            ),
+            (unit_interval(self.efficiency), "EFFICIENCY"),
+            ((0.0..1.0).contains(&self.loss_per_year), "LOSS_PER_YEAR"),
+            (self.years.is_finite() && self.years >= 0.0, "YEARS"),
+            (
+                self.temperature_coefficient_per_k.is_finite(),
+                "TEMPERATURE_COEFFICIENT",
+            ),
+            (self.temperature_offset_k.is_finite(), "TEMPERATURE_OFFSET"),
+            (self.load_w.is_finite() && self.load_w >= 0.0, "LOAD"),
+            (
+                self.capacity_wh.is_finite() && self.capacity_wh > 0.0,
+                "CAPACITY",
+            ),
+            (unit_interval(self.charge_efficiency), "CHARGE_EFFICIENCY"),
+            (
+                unit_interval(self.discharge_efficiency),
+                "DISCHARGE_EFFICIENCY",
+            ),
+            (self.step_s.is_finite() && self.step_s > 0.0, "STEP"),
+        ];
+        checks
+            .into_iter()
+            .find(|(ok, _)| !ok)
+            .map(|(_, keyword)| keyword)
+    }
+}
+
+/// A direction as the file states one: finite and not zero. Its length is the library's to take.
+fn is_direction(v: [f64; 3]) -> bool {
+    v.iter().all(|x| x.is_finite()) && v.iter().any(|&x| x != 0.0)
 }
 
 /// The section kinds, by the keyword their block opens with.
@@ -776,6 +930,11 @@ impl Scenario {
                 {
                     return breach(s, k, "STEP", Rule::Domain);
                 }
+                Request::PowerBudget(p) => {
+                    if let Some(keyword) = p.breach() {
+                        return breach(s, k, keyword, Rule::Domain);
+                    }
+                }
                 _ => {}
             }
         }
@@ -787,7 +946,10 @@ impl Scenario {
         let (satellites, bound) = (satellites as f64, MAX_TRACK_SAMPLES as f64);
         let mut samples = 0.0;
         for (k, out) in self.outputs.iter().enumerate() {
-            if let Request::GroundTrack { step_s } | Request::BetaAngle { step_s } = out.request {
+            if let Request::GroundTrack { step_s }
+            | Request::BetaAngle { step_s }
+            | Request::PowerBudget(PowerBudget { step_s, .. }) = out.request
+            {
                 samples += satellites * ((self.duration_s / step_s).floor() + 2.0);
                 if samples > bound {
                     return breach(Section::Output, k, "STEP", Rule::Domain);

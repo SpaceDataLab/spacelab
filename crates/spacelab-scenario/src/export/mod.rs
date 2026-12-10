@@ -43,8 +43,9 @@
 //! document packet with the study's clock and record; one packet per output with its status and
 //! evidence; per ground-track satellite a packet with its position samples; per access and zone
 //! pair a packet whose `availability` is its windows; stations and targets as positions. Orbits, the
-//! minimum separation, the beta angle and the eclipse statistics have no place on a map and stay in
-//! the results file and the report; their output packet carries their status and evidence.
+//! minimum separation, the beta angle, the eclipse statistics and the power budget have no place on
+//! a map and stay in the results file and the report; their output packet carries their status and
+//! evidence.
 
 // GeoJSON and CZML are format names in prose, not code identifiers.
 #![allow(clippy::doc_markdown)]

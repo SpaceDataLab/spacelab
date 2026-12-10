@@ -96,16 +96,17 @@ pub use error::ScenarioError;
 pub use export::{ExportError, FOOTPRINT_VERTICES, ZONE_EDGE_SPACING_M, to_czml, to_geojson};
 pub use model::{
     Breach, EarthOrientation, FORMAT_VERSION, FieldOfView, ForceModel, GroundPoint, MAX_SATELLITES,
-    MAX_TRACK_SAMPLES, Orbit, Output, Request, Rule, Scenario, Section, Sensor, TimeSystem,
-    VERSION_KEYWORD, WalkerPattern, WalkerShell, Zone, ZoneAccess,
+    MAX_TRACK_SAMPLES, Orbit, Output, PanelAttitude, PowerBudget, Request, Rule, Scenario, Section,
+    Sensor, Shadow, TimeSystem, VERSION_KEYWORD, WalkerPattern, WalkerShell, Zone, ZoneAccess,
 };
 pub use read::parse_scenario;
 pub use report::{to_html, to_tex};
 pub use results::{
     BetaSample, BetaTrack, Evidence, EvidenceClass, Footprint, GroundRole, GroundTrack,
     InputRecord, Integrator, KfoldCoverage, Kind, OutputResult, PairWindows, Payload,
-    RESULTS_VERSION_KEYWORD, Record, Refusal, Revision, SatelliteEclipse, SatelliteElements,
-    ShellSeparation, Status, Study, TrackSample, Value, WindowValue, ZoneWindows, write_results,
+    RESULTS_VERSION_KEYWORD, Record, Refusal, Revision, RevolutionPower, SatelliteEclipse,
+    SatelliteElements, SatellitePower, ShellSeparation, Status, Study, TrackSample, Value,
+    WindowValue, ZoneWindows, write_results,
 };
 pub use run::{
     DataFiles, InputError, Inputs, RATE_MARGIN, RecordMismatch, RunError, run, run_with,

@@ -1,20 +1,25 @@
 //! The feasibility outputs (plan 18 Ф31.A wiring): the beta angle and the eclipse statistics of
-//! `spacelab_propagation::eclipse` (Ф31.G), composed right.
+//! `spacelab_propagation::eclipse` (Ф31.G) and the power budget of `spacelab_propagation::power`
+//! (Ф31.K), composed right.
 //!
 //! **Bit for bit.** Each number an output gives is the library function's own output at the same
 //! inputs, compared by `to_bits`: the inputs are rebuilt here from the scenario by hand (the
 //! circular orbit from the elements and the secular rates, the Sun's epoch on TT, each instant's
 //! TAI seconds through the leap-second table), not taken from the runner. The library's gates stand
 //! behind the numbers: `derivations/eclipse_beta.mac` (55 identities), `derivations/eclipse_beta.gp`
-//! at 60 digits, and `crates/spacelab-propagation/tests/eclipse.rs`.
+//! at 60 digits, and `crates/spacelab-propagation/tests/eclipse.rs`; for the power budget
+//! `derivations/power_budget.mac` (48 identities), `derivations/power_budget.gp` at 60 digits and
+//! `crates/spacelab-propagation/tests/power.rs`.
 //!
 //! **G2.** Every season edge inside the study is a sign change of `|β| − β*` within its stated
 //! error, β recomputed with `beta_at` at the edge's instant less and plus that error; the seasons
-//! and the full-sun intervals tile the study.
+//! and the full-sun intervals tile the study. S1: every β on an hourly grid of the study is within
+//! the power budget's β-net radius of a neighbouring sample, and a zero radius fails (rule 16).
 //!
 //! **Refusals.** An eccentric orbit is `NOT_CIRCULAR`, an epoch more than a Julian century from
 //! J2000 `SUN_SPAN` at the epoch and a study that ends past it `SUN_SPAN` at its end, and an orbit
-//! below the surface a `DOMAIN` refusal naming `BAD_RADIUS`.
+//! below the surface a `DOMAIN` refusal naming `BAD_RADIUS`; a temperature term with `1 + κ ΔT ≤ 0`
+//! and a panel normal too short to normalise are power `DOMAIN` refusals.
 //!
 //! **S2.** The pinned scenario's results text, HTML and LaTeX are byte-identical run to run,
 //! through a write and a re-read of the scenario, and to `tests/golden/feasibility_run.results`,
@@ -25,22 +30,26 @@
     clippy::expect_used,
     clippy::float_cmp,
     clippy::cast_possible_truncation,
-    clippy::cast_precision_loss
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss
 )]
 
 use core::f64::consts::TAU;
 
 use spacelab_core::time::tai_to_tt;
-use spacelab_core::{Angle, Epoch, Tai, UtcDateTime};
+use spacelab_core::{Angle, Epoch, Tai, UtcDateTime, Vec3};
 use spacelab_elements::KeplerianElements;
 use spacelab_fa::{tai_to_utc, utc_to_tai};
 use spacelab_propagation::eclipse::{
-    CircularOrbit, beta_at, conical_eclipse, critical_beta, eclipse_fraction, eclipse_seasons,
+    CircularOrbit, Enclosure, SUN_DIRECTION_RATE, beta_at, conical_eclipse, critical_beta,
+    eclipse_fraction, eclipse_seasons,
 };
 use spacelab_propagation::ephemeris::{AnalyticSun, Ephemeris};
+use spacelab_propagation::power::{self, PowerInput, power_budget};
 use spacelab_scenario::{
-    BetaTrack, ForceModel, Kind, Payload, Refusal, Request, SatelliteEclipse, Scenario, Status,
-    Study, Value, WalkerPattern, WindowValue, parse_scenario, run, to_html, to_tex, write_results,
+    BetaTrack, ForceModel, Kind, PanelAttitude, Payload, PowerBudget, Refusal, Request,
+    RevolutionPower, SatelliteEclipse, SatellitePower, Scenario, Shadow, Status, Study, Value,
+    WalkerPattern, WindowValue, parse_scenario, run, to_html, to_tex, write_results,
     write_scenario,
 };
 
@@ -171,6 +180,75 @@ fn eclipses(study: &Study) -> &[SatelliteEclipse] {
             _ => None,
         })
         .expect("a computed eclipse")
+}
+
+fn power_budgets(study: &Study) -> &[SatellitePower] {
+    study
+        .outputs
+        .iter()
+        .find_map(|o| match &o.status {
+            Status::Done {
+                payload: Payload::PowerBudget(p),
+                ..
+            } => Some(p.as_slice()),
+            _ => None,
+        })
+        .expect("a computed power budget")
+}
+
+/// The power request of the pinned scenario, its third output.
+fn power_request(s: &Scenario) -> PowerBudget {
+    let Request::PowerBudget(p) = s.outputs[2].request else {
+        panic!("the third output is the power budget");
+    };
+    p
+}
+
+/// The library's input for `orbit` at β `beta` and the Sun's distance `d`, rebuilt by hand from the
+/// request: the capacity from W·h to J, the attitude law by its name.
+fn power_input(p: &PowerBudget, orbit: &CircularOrbit, beta: f64, d: f64) -> PowerInput {
+    PowerInput {
+        orbit_radius: orbit.radius,
+        body_radius: BODY,
+        sun_distance: d,
+        beta,
+        period: orbit.period,
+        shadow: match p.shadow {
+            Shadow::Cylinder => power::Shadow::Cylinder,
+            _ => power::Shadow::Cones,
+        },
+        attitude: match p.attitude {
+            PanelAttitude::OrbitFixed { normal } => power::PanelAttitude::OrbitFixed { normal },
+            PanelAttitude::SingleAxis => power::PanelAttitude::SingleAxisTracking,
+            PanelAttitude::TwoAxis => power::PanelAttitude::TwoAxisTracking,
+            PanelAttitude::NadirBodyFixed { normal } => {
+                power::PanelAttitude::NadirBodyFixed { normal }
+            }
+            PanelAttitude::Inertial { normal } => power::PanelAttitude::InertiallyFixed { normal },
+            _ => unreachable!(),
+        },
+        array: power::SolarArray {
+            area: p.array_area_m2,
+            efficiency: p.efficiency,
+            loss_per_year: p.loss_per_year,
+            years: p.years,
+            temperature_coefficient: p.temperature_coefficient_per_k,
+            temperature_offset: p.temperature_offset_k,
+        },
+        load: p.load_w,
+        battery: power::Battery {
+            capacity: p.capacity_wh * 3600.0,
+            charge_efficiency: p.charge_efficiency,
+            discharge_efficiency: p.discharge_efficiency,
+        },
+    }
+}
+
+/// The length of the Sun's position `dt` TAI seconds past `sun`'s epoch, m, by the workspace's
+/// vector norm (`Vec3::norm`, whose dot product fuses its multiply-adds).
+fn sun_distance(sun: AnalyticSun, dt: f64) -> f64 {
+    let [x, y, z] = sun.position(dt);
+    Vec3::new(x, y, z).norm()
 }
 
 /// The refusal of every output of `s`'s run: each must be refused.
@@ -432,19 +510,19 @@ fn every_season_edge_is_a_root_and_the_intervals_tile_the_study() {
 fn an_eccentric_orbit_is_not_circular() {
     let mut s = parse_scenario(FEASIBILITY_RUN).unwrap();
     s.orbits[0].eccentricity = f64::from_bits(1);
-    assert_eq!(refusals(&s), [Refusal::NotCircular { satellite: 0 }; 2]);
+    assert_eq!(refusals(&s), [Refusal::NotCircular { satellite: 0 }; 3]);
     let text = write_results(&run(&s).unwrap());
     assert!(text.contains("\nREASON = NOT_CIRCULAR\nSATELLITE_INDEX = 0\n"));
 }
 
 /// An epoch more than a Julian century from J2000 is refused at the epoch by both outputs, and a
 /// study that starts inside the century and ends past it is refused by the eclipse seasons at its
-/// end and by the beta angle at its first sample past the century.
+/// end and by the beta angle and the power budget's β scan at their first sample past the century.
 #[test]
 fn an_instant_past_the_sun_s_century_is_refused_where_it_is() {
     let mut s = parse_scenario(FEASIBILITY_RUN).unwrap();
     s.epoch = UtcDateTime::new(2101, 1, 1, 0, 0, 0.0).unwrap();
-    assert_eq!(refusals(&s), [Refusal::SunSpan { at_s: 0.0 }; 2]);
+    assert_eq!(refusals(&s), [Refusal::SunSpan { at_s: 0.0 }; 3]);
     let text = write_results(&run(&s).unwrap());
     assert!(text.contains("\nREASON = SUN_SPAN\nAT = 0 EXACT [s]\n"));
 
@@ -457,13 +535,17 @@ fn an_instant_past_the_sun_s_century_is_refused_where_it_is() {
             Refusal::SunSpan {
                 at_s: 10.0 * 86_400.0
             },
-            Refusal::SunSpan { at_s: s.duration_s }
+            Refusal::SunSpan { at_s: s.duration_s },
+            Refusal::SunSpan {
+                at_s: 10.0 * 86_400.0
+            },
         ]
     );
 }
 
-/// An orbit below the body's radius has no eclipse geometry: the eclipse output is a domain
-/// refusal naming the satellite and `BAD_RADIUS`; its β, a direction, is still computed.
+/// An orbit below the body's radius has no eclipse geometry: the eclipse output and the power
+/// budget are domain refusals naming the satellite and `BAD_RADIUS`; its β, a direction, is still
+/// computed.
 #[test]
 fn an_orbit_below_the_surface_is_a_domain_refusal() {
     let mut s = parse_scenario(FEASIBILITY_RUN).unwrap();
@@ -473,18 +555,188 @@ fn an_orbit_below_the_surface_is_a_domain_refusal() {
     s.orbits[1].semi_major_axis_km = 6000.0;
     let study = run(&s).unwrap();
     assert!(matches!(study.outputs[0].status, Status::Done { .. }));
-    let Status::Refused { refusal, .. } = study.outputs[1].status else {
-        panic!("{:?}", study.outputs[1].status);
-    };
-    assert_eq!(
-        refusal,
-        Refusal::Domain {
-            index: 1,
-            quantity: "BAD_RADIUS"
-        }
-    );
+    for output in &study.outputs[1..] {
+        let Status::Refused { refusal, .. } = output.status else {
+            panic!("{:?}", output.status);
+        };
+        assert_eq!(
+            refusal,
+            Refusal::Domain {
+                index: 1,
+                quantity: "BAD_RADIUS"
+            }
+        );
+    }
     let text = write_results(&study);
     assert!(text.contains("\nREASON = DOMAIN\nINDEX = 1\nQUANTITY = BAD_RADIUS\n"));
+}
+
+/// The array's temperature term `1 + κ ΔT` joins two keywords, so the file admits `κ ΔT = −1` and
+/// the library refuses it: a `DOMAIN` refusal naming the first satellite and `BAD_ARRAY`. A panel
+/// normal of `10⁻²⁰⁰`, which the file admits as a direction, has a square that underflows to zero:
+/// `BAD_NORMAL`.
+#[test]
+fn an_array_or_a_normal_the_library_refuses_is_a_power_domain_refusal() {
+    let s = parse_scenario(FEASIBILITY_RUN).unwrap();
+    let cases = [
+        (
+            PowerBudget {
+                temperature_coefficient_per_k: -0.01,
+                temperature_offset_k: 100.0,
+                ..power_request(&s)
+            },
+            "BAD_ARRAY",
+        ),
+        (
+            PowerBudget {
+                attitude: PanelAttitude::NadirBodyFixed {
+                    normal: [0.0, 0.0, 1e-200],
+                },
+                ..power_request(&s)
+            },
+            "BAD_NORMAL",
+        ),
+    ];
+    for (request, quantity) in cases {
+        let mut t = s.clone();
+        t.outputs[2].request = Request::PowerBudget(request);
+        assert!(t.validate().is_ok());
+        let Status::Refused { refusal, .. } = run(&t).unwrap().outputs[2].status else {
+            panic!("{quantity}");
+        };
+        assert_eq!(refusal, Refusal::Domain { index: 0, quantity });
+        let text = write_results(&run(&t).unwrap());
+        assert!(text.contains(&format!(
+            "\nREASON = DOMAIN\nINDEX = 0\nQUANTITY = {quantity}\n"
+        )));
+    }
+}
+
+// ── Power budget ────────────────────────────────────────────────────────────────────────────────
+
+/// The library's enclosure at `lower`'s end, as the results give it.
+fn holds(v: Value, e: Enclosure, lower: bool) -> bool {
+    let Kind::Enclosure {
+        lower: lo,
+        upper: hi,
+    } = v.kind
+    else {
+        return false;
+    };
+    same(v.value, if lower { e.lower } else { e.upper }) && same(lo, e.lower) && same(hi, e.upper)
+}
+
+/// Every figure is the library's: the seven enclosures of `power_budget` at each value's safe end.
+fn same_revolution(r: &RevolutionPower, b: &power::PowerBudget) -> bool {
+    holds(r.eclipse_half_angle_rad, b.eclipse_half_angle, false)
+        && holds(r.eclipse_duration_s, b.eclipse_duration, false)
+        && holds(r.mean_cosine, b.mean_cosine, true)
+        && holds(r.mean_array_power_w, b.mean_array_power, true)
+        && holds(r.array_energy_j, b.array_energy, true)
+        && holds(r.margin_j, b.margin, true)
+        && holds(r.depth_of_discharge, b.depth_of_discharge, false)
+}
+
+/// The power budget at the epoch and at the worst sample is `power_budget` at inputs rebuilt by
+/// hand, to the bit, under the secular `J2` rates and under two-body motion: β by `beta_at`, the
+/// Sun's distance by `AnalyticSun`, the capacity in joules. The worst sample is found here by its
+/// definition, the least lower end of the margin over a ground track's instants, the first of
+/// equals; its time, β and Sun's distance are exact, and the β-net radius is
+/// `(|Ω̇| + SUN_DIRECTION_RATE)·g/2` with `g` the longest TAI gap between samples.
+#[test]
+fn every_power_figure_is_the_library_s_bit_for_bit() {
+    let mut compared = 0;
+    for s in scenarios() {
+        let study = run(&s).unwrap();
+        let p = power_request(&s);
+        let sun = sun(&s);
+        let span = s.duration_s;
+        let mut times: Vec<f64> = (0..=(span / p.step_s).floor() as u32)
+            .map(|k| f64::from(k) * p.step_s)
+            .collect();
+        if *times.last().unwrap() != span {
+            times.push(span);
+        }
+        let orbits = circular_orbits(&s);
+        let got = power_budgets(&study);
+        assert_eq!(got.len(), orbits.len());
+        for (g, (name, orbit)) in got.iter().zip(&orbits) {
+            assert_eq!(&g.satellite, name);
+            let at = |t: f64| {
+                let dt = tai_seconds(&s, t);
+                let beta = beta_at(orbit, sun, dt).unwrap();
+                let d = sun_distance(sun, dt);
+                (
+                    dt,
+                    beta,
+                    d,
+                    power_budget(&power_input(&p, orbit, beta, d)).unwrap(),
+                )
+            };
+            let all: Vec<_> = times.iter().map(|&t| (t, at(t))).collect();
+            let (_, (_, beta0, d0, b0)) = &all[0];
+            let mut worst = &all[0];
+            for x in &all[1..] {
+                if x.1.3.margin.lower < worst.1.3.margin.lower {
+                    worst = x;
+                }
+            }
+            let gap = all
+                .windows(2)
+                .map(|w| w[1].1.0 - w[0].1.0)
+                .fold(0.0, f64::max);
+            let (t_w, (_, beta_w, d_w, b_w)) = worst;
+            for (v, want) in [
+                (g.period_s, orbit.period),
+                (g.beta_rad, *beta0),
+                (g.sun_distance_m, *d0),
+                (
+                    g.beta_net_radius_rad,
+                    (orbit.node_rate.abs() + SUN_DIRECTION_RATE) * gap / 2.0,
+                ),
+                (g.worst_t_s, *t_w),
+                (g.worst_beta_rad, *beta_w),
+                (g.worst_sun_distance_m, *d_w),
+            ] {
+                assert_eq!(v.kind, Kind::Exact, "{name}");
+                assert!(same(v.value, want), "{name}: {} {want}", v.value);
+            }
+            assert_eq!(g.samples, times.len());
+            assert!(same_revolution(&g.epoch, b0), "{name}");
+            assert!(same_revolution(&g.worst, b_w), "{name}");
+            compared += all.len();
+        }
+    }
+    assert_eq!(compared, 2 * 93);
+}
+
+/// S1: every β of the study, on an hourly grid, is within the β-net radius of one of the two
+/// samples about it; a radius of zero fails the grid (rule 16).
+#[test]
+fn every_beta_of_the_study_is_within_the_net_radius_of_a_sample() {
+    let scenario = parse_scenario(FEASIBILITY_RUN).unwrap();
+    let study = run(&scenario).unwrap();
+    let step = power_request(&scenario).step_s;
+    let span = scenario.duration_s;
+    let sun = sun(&scenario);
+    let (mut checked, mut caught) = (0, 0);
+    for (budget, (_, orbit)) in power_budgets(&study).iter().zip(circular_orbits(&scenario)) {
+        let radius = budget.beta_net_radius_rad.value;
+        let beta = |t: f64| beta_at(&orbit, sun, tai_seconds(&scenario, t)).unwrap();
+        for hour in 0..=720_u32 {
+            let t = f64::from(hour) * 3600.0;
+            let k = (t / step).floor();
+            let (a, b) = (k * step, ((k + 1.0) * step).min(span));
+            let off = (beta(t) - beta(a)).abs().min((beta(t) - beta(b)).abs());
+            assert!(off <= radius, "{t}: {off} > {radius}");
+            if off > 0.0 {
+                caught += 1;
+            }
+            checked += 1;
+        }
+    }
+    assert_eq!(checked, 3 * 721);
+    assert!(caught > 0);
 }
 
 // ── S2 ──────────────────────────────────────────────────────────────────────────────────────────
@@ -561,6 +813,9 @@ fn every_feasibility_number_carries_its_kind_and_every_citation_exists() {
         }
     }
     // 3 × (1 + 2 × 31) lines of β: a count, then each sample's time and β; 3 × 9 eclipse values,
-    // 6 interval counts and 8 interval edges. Each output cites one limitation.
-    assert_eq!((numeric, cited), (230, 2));
+    // 6 interval counts and 8 interval edges; 3 × 22 power lines: the period, β and the Sun's
+    // distance at the epoch, seven figures, the sample count and the β-net radius, the worst
+    // sample's time, β and Sun's distance and its seven figures. The beta angle and the eclipse
+    // cite one limitation each, the power budget two.
+    assert_eq!((numeric, cited), (296, 4));
 }

@@ -402,6 +402,58 @@ pub struct SatelliteEclipse {
     pub longest_eclipse_s: Value,
 }
 
+/// One revolution's power figures (`spacelab_propagation::power::PowerBudget`), each an
+/// [`Kind::Enclosure`] whose ends take the umbra and the penumbra as sharp shadows (they coincide
+/// under the cylinder), and whose value is its safe end for a budget.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RevolutionPower {
+    /// The shadow's half-angle about the anti-Sun point, rad; the value is the upper end.
+    pub eclipse_half_angle_rad: Value,
+    /// The time in shadow per revolution, s; the value is the upper end.
+    pub eclipse_duration_s: Value,
+    /// The orbit-average incidence cosine; the value is the lower end.
+    pub mean_cosine: Value,
+    /// The array's mean electrical power over the revolution, W; the value is the lower end.
+    pub mean_array_power_w: Value,
+    /// The array's energy over the revolution, J; the value is the lower end.
+    pub array_energy_j: Value,
+    /// The battery's net gain over the revolution, J, positive when the array restores more than
+    /// the load took; the value is the lower end.
+    pub margin_j: Value,
+    /// The energy drawn per revolution over the capacity; above 1 the battery cannot carry the
+    /// load. The value is the upper end.
+    pub depth_of_discharge: Value,
+}
+
+/// One satellite's power budget: at the epoch, and at the worst instant of the β scan.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SatellitePower {
+    /// The satellite's name.
+    pub satellite: String,
+    /// One turn of the argument of latitude, s: the revolution of every budget.
+    pub period_s: Value,
+    /// β at the epoch, rad.
+    pub beta_rad: Value,
+    /// The Sun's distance at the epoch, m.
+    pub sun_distance_m: Value,
+    /// The budget at the epoch.
+    pub epoch: RevolutionPower,
+    /// How many instants the β scan sampled: a ground track's, `0, step, …` and the end.
+    pub samples: usize,
+    /// Every β of the study is within this of a sampled β, rad: the rate bound of β times half
+    /// the longest gap between samples.
+    pub beta_net_radius_rad: Value,
+    /// The worst sample's time, seconds past the epoch on the naive UTC coordinate: the least
+    /// lower end of the margin, the first of equals.
+    pub worst_t_s: Value,
+    /// β at the worst sample, rad.
+    pub worst_beta_rad: Value,
+    /// The Sun's distance at the worst sample, m.
+    pub worst_sun_distance_m: Value,
+    /// The budget at the worst sample.
+    pub worst: RevolutionPower,
+}
+
 /// An output's numbers.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -422,6 +474,8 @@ pub enum Payload {
     BetaAngle(Vec<BetaTrack>),
     /// [`Request::Eclipse`]: one entry per satellite, in satellite order.
     Eclipse(Vec<SatelliteEclipse>),
+    /// [`Request::PowerBudget`]: one entry per satellite, in satellite order.
+    PowerBudget(Vec<SatellitePower>),
 }
 
 /// Why an output was refused at run time. A refused output has no numbers.
@@ -730,6 +784,10 @@ fn evidence_lines(out: &mut Out, e: &Evidence) {
     }
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "one arm per payload: a table of keywords, not logic"
+)]
 fn payload_lines(out: &mut Out, payload: &Payload) {
     match payload {
         Payload::Orbits(satellites) => {
@@ -814,6 +872,11 @@ fn payload_lines(out: &mut Out, payload: &Payload) {
                 eclipse_lines(out, e);
             }
         }
+        Payload::PowerBudget(satellites) => {
+            for p in satellites {
+                power_lines(out, p);
+            }
+        }
         Payload::KfoldCoverage(k) => {
             out.line("SENSOR", &k.sensor);
             for f in &k.footprints {
@@ -855,6 +918,42 @@ fn eclipse_lines(out: &mut Out, e: &SatelliteEclipse) {
     );
     out.value("LEAST_BETA", "", e.least_beta_rad, Some("rad"));
     out.value("LONGEST_ECLIPSE", "", e.longest_eclipse_s, Some("s"));
+}
+
+/// One satellite's power lines: the revolution, the budget at the epoch, then the β scan and the
+/// budget at its worst sample.
+fn power_lines(out: &mut Out, p: &SatellitePower) {
+    out.line("SATELLITE", &p.satellite);
+    out.value("PERIOD", "", p.period_s, Some("s"));
+    out.value("BETA", "", p.beta_rad, Some("rad"));
+    out.value("SUN_DISTANCE", "", p.sun_distance_m, Some("m"));
+    revolution_lines(out, "", &p.epoch);
+    #[allow(
+        clippy::cast_precision_loss,
+        reason = "a sample count is far below 2^53"
+    )]
+    let count = p.samples as f64;
+    out.value("SAMPLE_COUNT", "", Value::exact(count), None);
+    out.value("BETA_NET_RADIUS", "", p.beta_net_radius_rad, Some("rad"));
+    out.value("WORST_TIME", "", p.worst_t_s, Some("s"));
+    out.value("WORST_BETA", "", p.worst_beta_rad, Some("rad"));
+    out.value("WORST_SUN_DISTANCE", "", p.worst_sun_distance_m, Some("m"));
+    revolution_lines(out, "WORST_", &p.worst);
+}
+
+/// A revolution's seven power figures, each keyword after `prefix`.
+fn revolution_lines(out: &mut Out, prefix: &str, r: &RevolutionPower) {
+    for (keyword, v, unit) in [
+        ("ECLIPSE_HALF_ANGLE", r.eclipse_half_angle_rad, Some("rad")),
+        ("ECLIPSE_DURATION", r.eclipse_duration_s, Some("s")),
+        ("MEAN_COSINE", r.mean_cosine, None),
+        ("MEAN_ARRAY_POWER", r.mean_array_power_w, Some("W")),
+        ("ARRAY_ENERGY", r.array_energy_j, Some("J")),
+        ("MARGIN", r.margin_j, Some("J")),
+        ("DEPTH_OF_DISCHARGE", r.depth_of_discharge, None),
+    ] {
+        out.value(&format!("{prefix}{keyword}"), "", v, unit);
+    }
 }
 
 /// The keywords of an access or zone pair's windows: the count, each rise, each set.

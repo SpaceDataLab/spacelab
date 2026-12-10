@@ -84,6 +84,20 @@
 //! nanosecond, each [`Kind::Sampled`] within the tolerance, the scan's floor and that nanosecond.
 //! The body is WGS 84's `a`, the Sun's distance its distance at the epoch.
 //!
+//! **Power budget** (Ф31.K, `spacelab_propagation::power`). The same circular orbits, the same Sun
+//! and the same instants as the beta angle: at each instant of a ground track of the request's
+//! step, β and the Sun's distance there, and `power_budget` of one revolution at them, each of its
+//! seven figures an enclosure of the umbra and the penumbra taken as sharp shadows. The results
+//! give the budget at the epoch and at the worst sample, the one whose margin has the least lower
+//! end, with its time and β [`Kind::Exact`]. The worst is the samples' worst, not the study's: the
+//! library bounds no change of the budget with β (the eclipse's onset is a square root of
+//! `β* − |β|`, and a fixed panel's average is not monotone in β), so no enclosure of the study's
+//! minimum and no sampled error in joules can be stated. What can be stated is the β net: every β
+//! of the study is within `(|Ω̇| + SUN_DIRECTION_RATE)·g/2` of a sampled one, `g` the longest TAI
+//! gap between samples, since β moves no faster than the plane's normal and the Sun's direction
+//! together. A drawn-off fraction, a temperature term or a battery the library refuses refuses the
+//! output ([`Refusal::Domain`]).
+//!
 //! Nothing here iterates a hash map or a thread pool: the order of every result is the scenario's,
 //! and the same scenario gives the same [`crate::write_results`] bytes on every run.
 
@@ -105,21 +119,24 @@ use spacelab_elements::KeplerianElements;
 use spacelab_fa::{LeapError, leap_table_status, tai_to_utc, utc_to_tai};
 use spacelab_frames::{EARTH_ROTATION_RATE, Gcrf, Itrf, Position, gcrf_to_itrf};
 use spacelab_propagation::eclipse::{
-    CircularOrbit, EclipseError, beta_at, conical_eclipse, critical_beta, eclipse_fraction,
-    eclipse_seasons,
+    CircularOrbit, EclipseError, SUN_DIRECTION_RATE, beta_at, conical_eclipse, critical_beta,
+    eclipse_fraction, eclipse_seasons,
 };
 use spacelab_propagation::ephemeris::{AnalyticSun, Ephemeris};
+use spacelab_propagation::power::{
+    self, Battery, PowerError, PowerInput, SolarArray, power_budget,
+};
 use spacelab_sensors::{And, Cone, Constraint, CullBody, ElevationMask, OrbitBound, Reach};
 
 use crate::model::{
-    Breach, EarthOrientation, FieldOfView, ForceModel, GroundPoint, Request, Scenario, Sensor,
-    TimeSystem, WalkerPattern, WalkerShell, ZoneAccess,
+    Breach, EarthOrientation, FieldOfView, ForceModel, GroundPoint, PanelAttitude, PowerBudget,
+    Request, Scenario, Sensor, Shadow, TimeSystem, WalkerPattern, WalkerShell, ZoneAccess,
 };
 use crate::results::{
     BetaSample, BetaTrack, Evidence, EvidenceClass, Footprint, GroundRole, GroundTrack,
     InputRecord, Integrator, KfoldCoverage, Kind, OutputResult, PairWindows, Payload, Record,
-    Refusal, Revision, SatelliteEclipse, SatelliteElements, ShellSeparation, Status, Study,
-    TrackSample, Value, WindowValue, ZoneWindows,
+    Refusal, Revision, RevolutionPower, SatelliteEclipse, SatelliteElements, SatellitePower,
+    ShellSeparation, Status, Study, TrackSample, Value, WindowValue, ZoneWindows,
 };
 
 /// The factor on an access scan's rate bound: ten per cent over the rotation the bound states,
@@ -134,6 +151,9 @@ const M_PER_KM: f64 = 1000.0;
 
 /// `km³/s²` to `m³/s²`.
 const M3_PER_KM3: f64 = 1e9;
+
+/// Joules in a watt-hour.
+const J_PER_WH: f64 = 3600.0;
 
 /// What mapping an instant from TAI seconds to the naive UTC coordinate can move it by, s: half a
 /// nanosecond of rounding to the clock's nanoseconds, and the two divisions' roundings below it.
@@ -908,6 +928,38 @@ const ECLIPSE_EVIDENCE: Evidence = Evidence {
     limitations: &["docs/limitations.md#lim-eclipse-beta"],
 };
 
+const POWER_EVIDENCE: Evidence = Evidence {
+    class: EvidenceClass::MathematicalGate,
+    gates: &[
+        "derivations/power_budget.mac",
+        "derivations/power_budget.gp",
+        "derivations/eclipse_beta.mac",
+        "derivations/eclipse_beta.gp",
+        "derivations/analytic_ephemeris.mac",
+        "crates/spacelab-propagation/tests/power.rs",
+        "crates/spacelab-propagation/tests/eclipse.rs",
+        "crates/spacelab-scenario/tests/feasibility.rs",
+    ],
+    assumptions: &[
+        "Times are seconds past the epoch on the naive UTC coordinate; the Sun and the orbit plane are evaluated at the TAI seconds past the epoch.",
+        "Each orbit is circular; its plane turns about the pole of date at the epoch at the force model's secular node rate, zero under TWO_BODY.",
+        "A revolution is one turn of the argument of latitude: 2 pi/n under TWO_BODY, 2 pi/(Mdot + omegadot) under J2_SECULAR.",
+        "The node and the inclination are read as J2000 mean equator and equinox values; the frame bias, under 0.03 arcsec, is left out.",
+        "The Sun is the analytic series AnalyticSun, good to 0.0132 deg, on TT seconds past J2000; the irradiance is 1361 W/m**2 at 1 au over the square of its distance in au.",
+        "Over each revolution the orbit plane, the Sun and the load are fixed; one flat panel, unshadowed by the body, with no albedo or Earth infrared on it.",
+        "The Earth is a sphere of radius 6378137 m; under CONES each figure is the enclosure of the umbra and the penumbra taken as sharp shadows, under CYLINDER its ends coincide.",
+        "Each value is its enclosure's safe end: the lower end of MEAN_COSINE, MEAN_ARRAY_POWER, ARRAY_ENERGY and MARGIN, the upper end of ECLIPSE_HALF_ANGLE, ECLIPSE_DURATION and DEPTH_OF_DISCHARGE.",
+        "The worst case is the worst of the samples, the least lower end of MARGIN and the first of equals; the budget between samples is not bounded, so the study's worst may be lower.",
+        "Every beta of the study is within BETA_NET_RADIUS of a sampled beta: (|Omegadot| + 37300 deg per Julian century) times half the longest TAI gap between samples; no bound of the budget in beta is known, the eclipse onset being a square root and a fixed panel's average not monotone.",
+        "CAPACITY is taken at 3600 J per W*h.",
+        "Every value is under H-libm, not outward-rounded.",
+    ],
+    limitations: &[
+        "docs/limitations.md#lim-power-budget",
+        "docs/limitations.md#lim-eclipse-beta",
+    ],
+};
+
 /// What a computation came to, before its evidence is attached.
 enum Outcome {
     Done(Payload),
@@ -957,6 +1009,7 @@ fn output(
         Request::Eclipse { tolerance_s } => {
             eclipse(scenario, clock, sats, *tolerance_s).with(ECLIPSE_EVIDENCE)
         }
+        Request::PowerBudget(p) => power(scenario, clock, sats, p).with(POWER_EVIDENCE),
         Request::KfoldCoverage { sensor } => {
             // `validate` has checked that the sensor exists.
             match scenario.sensors.iter().find(|s| &s.name == sensor) {
@@ -1376,6 +1429,162 @@ fn eclipse(scenario: &Scenario, clock: &Clock<'_>, sats: &[Satellite], tol: f64)
         }
     }
     Outcome::Done(Payload::Eclipse(out))
+}
+
+/// The refusal of a power computation for satellite `index` at `at_s`: the eclipse module's, or the
+/// input the power module names as outside its domain.
+const fn power_refusal(e: PowerError, index: usize, at_s: f64) -> Refusal {
+    let quantity = match e {
+        PowerError::Eclipse(e) => return eclipse_refusal(e, index, at_s),
+        PowerError::BadBeta => "BAD_BETA",
+        PowerError::BadHalfAngle => "BAD_HALF_ANGLE",
+        PowerError::BadAnomaly => "BAD_ANOMALY",
+        PowerError::BadNormal => "BAD_NORMAL",
+        PowerError::BadArray => "BAD_ARRAY",
+        PowerError::BadLoad => "BAD_LOAD",
+        PowerError::BadBattery => "BAD_BATTERY",
+        PowerError::BadPeriod => "BAD_PERIOD",
+        PowerError::BadSunDistance => "BAD_SUN_DISTANCE",
+        // `PowerError` is non-exhaustive: a refusal it learns later is still a domain refusal.
+        _ => "POWER",
+    };
+    Refusal::Domain { index, quantity }
+}
+
+const fn shadow(s: Shadow) -> power::Shadow {
+    match s {
+        Shadow::Cylinder => power::Shadow::Cylinder,
+        Shadow::Cones => power::Shadow::Cones,
+    }
+}
+
+/// The library's enclosure as a value at its `lower` or upper end.
+const fn enclosure(e: spacelab_propagation::eclipse::Enclosure, lower: bool) -> Value {
+    Value {
+        value: if lower { e.lower } else { e.upper },
+        kind: Kind::Enclosure {
+            lower: e.lower,
+            upper: e.upper,
+        },
+    }
+}
+
+/// The seven figures of a budget, each at its safe end.
+const fn revolution(b: &power::PowerBudget) -> RevolutionPower {
+    RevolutionPower {
+        eclipse_half_angle_rad: enclosure(b.eclipse_half_angle, false),
+        eclipse_duration_s: enclosure(b.eclipse_duration, false),
+        mean_cosine: enclosure(b.mean_cosine, true),
+        mean_array_power_w: enclosure(b.mean_array_power, true),
+        array_energy_j: enclosure(b.array_energy, true),
+        margin_j: enclosure(b.margin, true),
+        depth_of_discharge: enclosure(b.depth_of_discharge, false),
+    }
+}
+
+/// One sample of the β scan: β, the Sun's distance and the budget there.
+struct PowerSample {
+    t: f64,
+    beta: f64,
+    sun_distance: f64,
+    budget: power::PowerBudget,
+}
+
+fn power(scenario: &Scenario, clock: &Clock<'_>, sats: &[Satellite], p: &PowerBudget) -> Outcome {
+    let attitude = match p.attitude {
+        PanelAttitude::OrbitFixed { normal } => power::PanelAttitude::OrbitFixed { normal },
+        PanelAttitude::SingleAxis => power::PanelAttitude::SingleAxisTracking,
+        PanelAttitude::TwoAxis => power::PanelAttitude::TwoAxisTracking,
+        PanelAttitude::NadirBodyFixed { normal } => power::PanelAttitude::NadirBodyFixed { normal },
+        PanelAttitude::Inertial { normal } => power::PanelAttitude::InertiallyFixed { normal },
+    };
+    let array = SolarArray {
+        area: p.array_area_m2,
+        efficiency: p.efficiency,
+        loss_per_year: p.loss_per_year,
+        years: p.years,
+        temperature_coefficient: p.temperature_coefficient_per_k,
+        temperature_offset: p.temperature_offset_k,
+    };
+    let battery = Battery {
+        capacity: p.capacity_wh * J_PER_WH,
+        charge_efficiency: p.charge_efficiency,
+        discharge_efficiency: p.discharge_efficiency,
+    };
+    let times = track_times(scenario.duration_s, p.step_s);
+    let mut out = Vec::with_capacity(sats.len());
+    for (i, sat) in sats.iter().enumerate() {
+        let orbit = match circular(i, sat) {
+            Ok(o) => o,
+            Err(r) => return Outcome::Refused(r),
+        };
+        let sample = |t: f64| -> Result<(f64, PowerSample), Refusal> {
+            let (_, dt) = clock.at(t).map_err(|f| refused(f, t))?;
+            let beta = beta_at(&orbit, clock.sun, dt).map_err(|e| eclipse_refusal(e, i, t))?;
+            let [x, y, z] = clock.sun.position(dt);
+            let sun_distance = Vec3::new(x, y, z).norm();
+            let budget = power_budget(&PowerInput {
+                orbit_radius: orbit.radius,
+                body_radius: spacelab_earth::EQUATORIAL_RADIUS,
+                sun_distance,
+                beta,
+                period: orbit.period,
+                shadow: shadow(p.shadow),
+                attitude,
+                array,
+                load: p.load_w,
+                battery,
+            })
+            .map_err(|e| power_refusal(e, i, t))?;
+            Ok((
+                dt,
+                PowerSample {
+                    t,
+                    beta,
+                    sun_distance,
+                    budget,
+                },
+            ))
+        };
+        let one = || -> Result<SatellitePower, Refusal> {
+            // `track_times` starts at 0, so the first sample is the epoch.
+            let (mut last_dt, first) = sample(0.0)?;
+            let (mut gap, mut worst) = (0.0_f64, None::<PowerSample>);
+            for &t in &times[1..] {
+                let (dt, s) = sample(t)?;
+                gap = gap.max(dt - last_dt);
+                last_dt = dt;
+                if s.budget.margin.lower
+                    < worst
+                        .as_ref()
+                        .map_or(first.budget.margin.lower, |w| w.budget.margin.lower)
+                {
+                    worst = Some(s);
+                }
+            }
+            let worst = worst.as_ref().unwrap_or(&first);
+            Ok(SatellitePower {
+                satellite: sat.name.clone(),
+                period_s: Value::exact(orbit.period),
+                beta_rad: Value::exact(first.beta),
+                sun_distance_m: Value::exact(first.sun_distance),
+                epoch: revolution(&first.budget),
+                samples: times.len(),
+                beta_net_radius_rad: Value::exact(
+                    (orbit.node_rate.abs() + SUN_DIRECTION_RATE) * gap / 2.0,
+                ),
+                worst_t_s: Value::exact(worst.t),
+                worst_beta_rad: Value::exact(worst.beta),
+                worst_sun_distance_m: Value::exact(worst.sun_distance),
+                worst: revolution(&worst.budget),
+            })
+        };
+        match one() {
+            Ok(x) => out.push(x),
+            Err(r) => return Outcome::Refused(r),
+        }
+    }
+    Outcome::Done(Payload::PowerBudget(out))
 }
 
 fn kfold(sensor: &Sensor, clock: &Clock<'_>, sats: &[Satellite]) -> Outcome {

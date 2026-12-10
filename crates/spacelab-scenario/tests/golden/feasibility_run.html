@@ -27,7 +27,7 @@ figcaption{color:var(--muted);font-size:.9em}
 <p>A feasibility study run by <code>spacelab-scenario</code> <code>0.4.1</code>. Every number carries its kind: <code>EXACT</code> is a closed form or a finite exact procedure evaluated in binary64, <code>ENCLOSURE</code> an interval that holds the value, <code>SAMPLED</code> a root a scan located within the stated error. Times are seconds past the epoch on the naive UTC coordinate. Links are repository-relative: they resolve from the root of a checkout at the recorded revision.</p>
 <h2 id="record">Record</h2>
 <table class="fields">
-<tr><th>Scenario SHA-256</th><td><code>97120c84291fc27ef201cf86f69299910ad7799afeaf0ca02bd1537d0da43af9</code></td></tr>
+<tr><th>Scenario SHA-256</th><td><code>bc02c25a6649aa77abbacaaa51c06dc1a64aee1ffbaacc49bf60a1bfd8cbf52e</code></td></tr>
 <tr><th>Library</th><td><code>spacelab-scenario</code> <code>0.4.1</code></td></tr>
 <tr><th>Library revision</th><td><code>*</code></td></tr>
 <tr><th>Library tree</th><td><code>*</code></td></tr>
@@ -249,6 +249,91 @@ figcaption{color:var(--muted);font-size:.9em}
 </tbody>
 </table>
 <p>Full-sun intervals: <span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></p>
+<h2 id="output-3"><code>output/3</code> <code>POWER_BUDGET</code></h2>
+<table class="fields">
+<tr><th>Shadow</th><td><code>CONES</code></td></tr>
+<tr><th>Attitude</th><td><code>ORBIT_FIXED</code></td></tr>
+<tr><th>Panel normal</th><td><span class="n" data-kind="EXACT">1 <em class="k">EXACT</em></span>, <span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span>, <span class="n" data-kind="EXACT">1 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Array area</th><td><span class="n" data-kind="EXACT">0.6 m**2 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Efficiency</th><td><span class="n" data-kind="EXACT">0.3 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Loss per year</th><td><span class="n" data-kind="EXACT">0.0275 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Years</th><td><span class="n" data-kind="EXACT">5 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Temperature coefficient</th><td><span class="n" data-kind="EXACT">-0.0025 1/K <em class="k">EXACT</em></span></td></tr>
+<tr><th>Temperature offset</th><td><span class="n" data-kind="EXACT">30 K <em class="k">EXACT</em></span></td></tr>
+<tr><th>Load</th><td><span class="n" data-kind="EXACT">40 W <em class="k">EXACT</em></span></td></tr>
+<tr><th>Capacity</th><td><span class="n" data-kind="EXACT">80 W*h <em class="k">EXACT</em></span></td></tr>
+<tr><th>Charge efficiency</th><td><span class="n" data-kind="EXACT">0.95 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Discharge efficiency</th><td><span class="n" data-kind="EXACT">0.95 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Step</th><td><span class="n" data-kind="EXACT">86400 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Status</th><td><code>DONE</code></td></tr>
+<tr><th>Evidence class</th><td><code>MATHEMATICAL_GATE</code></td></tr>
+<tr><th>Gates</th><td><a href="derivations/power_budget.mac"><code>derivations/power_budget.mac</code></a><br><a href="derivations/power_budget.gp"><code>derivations/power_budget.gp</code></a><br><a href="derivations/eclipse_beta.mac"><code>derivations/eclipse_beta.mac</code></a><br><a href="derivations/eclipse_beta.gp"><code>derivations/eclipse_beta.gp</code></a><br><a href="derivations/analytic_ephemeris.mac"><code>derivations/analytic_ephemeris.mac</code></a><br><a href="crates/spacelab-propagation/tests/power.rs"><code>crates/spacelab-propagation/tests/power.rs</code></a><br><a href="crates/spacelab-propagation/tests/eclipse.rs"><code>crates/spacelab-propagation/tests/eclipse.rs</code></a><br><a href="crates/spacelab-scenario/tests/feasibility.rs"><code>crates/spacelab-scenario/tests/feasibility.rs</code></a></td></tr>
+<tr><th>Assumptions</th><td><span class="t">Times are seconds past the epoch on the naive UTC coordinate; the Sun and the orbit plane are evaluated at the TAI seconds past the epoch.</span><br><span class="t">Each orbit is circular; its plane turns about the pole of date at the epoch at the force model&#39;s secular node rate, zero under TWO_BODY.</span><br><span class="t">A revolution is one turn of the argument of latitude: 2 pi/n under TWO_BODY, 2 pi/(Mdot + omegadot) under J2_SECULAR.</span><br><span class="t">The node and the inclination are read as J2000 mean equator and equinox values; the frame bias, under 0.03 arcsec, is left out.</span><br><span class="t">The Sun is the analytic series AnalyticSun, good to 0.0132 deg, on TT seconds past J2000; the irradiance is 1361 W/m**2 at 1 au over the square of its distance in au.</span><br><span class="t">Over each revolution the orbit plane, the Sun and the load are fixed; one flat panel, unshadowed by the body, with no albedo or Earth infrared on it.</span><br><span class="t">The Earth is a sphere of radius 6378137 m; under CONES each figure is the enclosure of the umbra and the penumbra taken as sharp shadows, under CYLINDER its ends coincide.</span><br><span class="t">Each value is its enclosure&#39;s safe end: the lower end of MEAN_COSINE, MEAN_ARRAY_POWER, ARRAY_ENERGY and MARGIN, the upper end of ECLIPSE_HALF_ANGLE, ECLIPSE_DURATION and DEPTH_OF_DISCHARGE.</span><br><span class="t">The worst case is the worst of the samples, the least lower end of MARGIN and the first of equals; the budget between samples is not bounded, so the study&#39;s worst may be lower.</span><br><span class="t">Every beta of the study is within BETA_NET_RADIUS of a sampled beta: (|Omegadot| + 37300 deg per Julian century) times half the longest TAI gap between samples; no bound of the budget in beta is known, the eclipse onset being a square root and a fixed panel&#39;s average not monotone.</span><br><span class="t">CAPACITY is taken at 3600 J per W*h.</span><br><span class="t">Every value is under H-libm, not outward-rounded.</span></td></tr>
+<tr><th>Limitations</th><td><a href="docs/limitations.md#lim-power-budget"><code>docs/limitations.md#lim-power-budget</code></a><br><a href="docs/limitations.md#lim-eclipse-beta"><code>docs/limitations.md#lim-eclipse-beta</code></a></td></tr>
+</table>
+<h3><span class="id">SSO-MORNING</span></h3>
+<table class="fields">
+<tr><th>Revolution</th><td><span class="n" data-kind="EXACT">5933.568070554844 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Samples</th><td><span class="n" data-kind="EXACT">31 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Every beta angle within</th><td><span class="n" data-kind="EXACT">0.017515312658725173 rad <em class="k">EXACT</em></span></td></tr>
+</table>
+<table>
+<thead><tr><th>Figure</th><th>At the epoch</th><th>At the worst sample</th></tr></thead>
+<tbody>
+<tr><td>Time</td><td>the epoch</td><td><span class="n" data-kind="EXACT">2592000 s <em class="k">EXACT</em></span></td></tr>
+<tr><td>Beta angle</td><td><span class="n" data-kind="EXACT">1.146386433891153 rad <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">1.0759337912362024 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td>Sun&#39;s distance</td><td><span class="n" data-kind="EXACT">148954258621.21664 m <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">150230571194.77176 m <em class="k">EXACT</em></span></td></tr>
+<tr><td>Eclipse half-angle</td><td><span class="n" data-kind="ENCLOSURE">0 rad <em class="k">ENCLOSURE [0, 0] rad</em></span></td><td><span class="n" data-kind="ENCLOSURE">0.4414262305737373 rad <em class="k">ENCLOSURE [0.3983119273562829, 0.4414262305737373] rad</em></span></td></tr>
+<tr><td>Eclipse duration</td><td><span class="n" data-kind="ENCLOSURE">0 s <em class="k">ENCLOSURE [0, 0] s</em></span></td><td><span class="n" data-kind="ENCLOSURE">833.7276267325104 s <em class="k">ENCLOSURE [752.2970654969573, 833.7276267325104] s</em></span></td></tr>
+<tr><td>Mean incidence cosine</td><td><span class="n" data-kind="ENCLOSURE">0.6443736023901054 <em class="k">ENCLOSURE [0.6443736023901054, 0.6443736023901054]</em></span></td><td><span class="n" data-kind="ENCLOSURE">0.580509122399277 <em class="k">ENCLOSURE [0.580509122399277, 0.5848411085271359]</em></span></td></tr>
+<tr><td>Mean array power</td><td><span class="n" data-kind="ENCLOSURE">128.11592875178596 W <em class="k">ENCLOSURE [128.11592875178596, 128.11592875178596] W</em></span></td><td><span class="n" data-kind="ENCLOSURE">113.46545238317248 W <em class="k">ENCLOSURE [113.46545238317248, 114.31217596898558] W</em></span></td></tr>
+<tr><td>Array energy per revolution</td><td><span class="n" data-kind="ENCLOSURE">760184.5841710765 J <em class="k">ENCLOSURE [760184.5841710765, 760184.5841710765] J</em></span></td><td><span class="n" data-kind="ENCLOSURE">673254.9853718532 J <em class="k">ENCLOSURE [673254.9853718532, 678279.0774052197] J</em></span></td></tr>
+<tr><td>Battery margin per revolution</td><td><span class="n" data-kind="ENCLOSURE">496699.7682814386 J <em class="k">ENCLOSURE [496699.7682814386, 496699.7682814386] J</em></span></td><td><span class="n" data-kind="ENCLOSURE">410693.97811243247 J <em class="k">ENCLOSURE [410693.97811243247, 415801.15942709765] J</em></span></td></tr>
+<tr><td>Depth of discharge</td><td><span class="n" data-kind="ENCLOSURE">0 <em class="k">ENCLOSURE [0, 0]</em></span></td><td><span class="n" data-kind="ENCLOSURE">0.12189000390826274 <em class="k">ENCLOSURE [0.10998495109604634, 0.12189000390826274]</em></span></td></tr>
+</tbody>
+</table>
+<h3><span class="id">W-1-1</span></h3>
+<table class="fields">
+<tr><th>Revolution</th><td><span class="n" data-kind="EXACT">5746.348363151325 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Samples</th><td><span class="n" data-kind="EXACT">31 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Every beta angle within</th><td><span class="n" data-kind="EXACT">0.017521140880239622 rad <em class="k">EXACT</em></span></td></tr>
+</table>
+<table>
+<thead><tr><th>Figure</th><th>At the epoch</th><th>At the worst sample</th></tr></thead>
+<tbody>
+<tr><td>Time</td><td>the epoch</td><td><span class="n" data-kind="EXACT">2592000 s <em class="k">EXACT</em></span></td></tr>
+<tr><td>Beta angle</td><td><span class="n" data-kind="EXACT">0.016217745635186007 rad <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">0.025885730738841487 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td>Sun&#39;s distance</td><td><span class="n" data-kind="EXACT">148954258621.21664 m <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">150230571194.77176 m <em class="k">EXACT</em></span></td></tr>
+<tr><td>Eclipse half-angle</td><td><span class="n" data-kind="ENCLOSURE">1.1743072951063815 rad <em class="k">ENCLOSURE [1.1649646888768372, 1.1743072951063815] rad</em></span></td><td><span class="n" data-kind="ENCLOSURE">1.1741820028715277 rad <em class="k">ENCLOSURE [1.164916543869998, 1.1741820028715277] rad</em></span></td></tr>
+<tr><td>Eclipse duration</td><td><span class="n" data-kind="ENCLOSURE">2147.948364776231 s <em class="k">ENCLOSURE [2130.859621602171, 2147.948364776231] s</em></span></td><td><span class="n" data-kind="ENCLOSURE">2147.7191903070825 s <em class="k">ENCLOSURE [2130.771558631649, 2147.7191903070825] s</em></span></td></tr>
+<tr><td>Mean incidence cosine</td><td><span class="n" data-kind="ENCLOSURE">0.2308126692472256 <em class="k">ENCLOSURE [0.2308126692472256, 0.2308126692472256]</em></span></td><td><span class="n" data-kind="ENCLOSURE">0.23423006171311928 <em class="k">ENCLOSURE [0.23423006171311928, 0.23423006171311928]</em></span></td></tr>
+<tr><td>Mean array power</td><td><span class="n" data-kind="ENCLOSURE">45.89073695539885 W <em class="k">ENCLOSURE [45.89073695539885, 45.89073695539885] W</em></span></td><td><span class="n" data-kind="ENCLOSURE">45.782260585627256 W <em class="k">ENCLOSURE [45.782260585627256, 45.782260585627256] W</em></span></td></tr>
+<tr><td>Array energy per revolution</td><td><span class="n" data-kind="ENCLOSURE">263704.1611874642 J <em class="k">ENCLOSURE [263704.1611874642, 263704.1611874642] J</em></span></td><td><span class="n" data-kind="ENCLOSURE">263080.81817758665 J <em class="k">ENCLOSURE [263080.81817758665, 263080.81817758665] J</em></span></td></tr>
+<tr><td>Battery margin per revolution</td><td><span class="n" data-kind="ENCLOSURE">19410.17604990174 J <em class="k">ENCLOSURE [19410.17604990174, 19410.17604990174] J</em></span></td><td><span class="n" data-kind="ENCLOSURE">18872.518347649995 J <em class="k">ENCLOSURE [18872.518347649995, 18872.518347649995] J</em></span></td></tr>
+<tr><td>Depth of discharge</td><td><span class="n" data-kind="ENCLOSURE">0.45397219652560067 <em class="k">ENCLOSURE [0.45397219652560067, 0.45397219652560067]</em></span></td><td><span class="n" data-kind="ENCLOSURE">0.4520306667132102 <em class="k">ENCLOSURE [0.4520306667132102, 0.4520306667132102]</em></span></td></tr>
+</tbody>
+</table>
+<h3><span class="id">W-2-1</span></h3>
+<table class="fields">
+<tr><th>Revolution</th><td><span class="n" data-kind="EXACT">5746.348363151325 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Samples</th><td><span class="n" data-kind="EXACT">31 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Every beta angle within</th><td><span class="n" data-kind="EXACT">0.017521140880239622 rad <em class="k">EXACT</em></span></td></tr>
+</table>
+<table>
+<thead><tr><th>Figure</th><th>At the epoch</th><th>At the worst sample</th></tr></thead>
+<tbody>
+<tr><td>Time</td><td>the epoch</td><td><span class="n" data-kind="EXACT">2592000 s <em class="k">EXACT</em></span></td></tr>
+<tr><td>Beta angle</td><td><span class="n" data-kind="EXACT">-0.014442684752030734 rad <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-0.07624615482207554 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td>Sun&#39;s distance</td><td><span class="n" data-kind="EXACT">148954258621.21664 m <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">150230571194.77176 m <em class="k">EXACT</em></span></td></tr>
+<tr><td>Eclipse half-angle</td><td><span class="n" data-kind="ENCLOSURE">1.174318688443893 rad <em class="k">ENCLOSURE [1.164976382206211, 1.174318688443893] rad</em></span></td><td><span class="n" data-kind="ENCLOSURE">1.1731021540164874 rad <em class="k">ENCLOSURE [1.1638084913164075, 1.1731021540164874] rad</em></span></td></tr>
+<tr><td>Eclipse duration</td><td><span class="n" data-kind="ENCLOSURE">2147.9692045519687 s <em class="k">ENCLOSURE [2130.8810100988717, 2147.9692045519687] s</em></span></td><td><span class="n" data-kind="ENCLOSURE">2145.7440177163517 s <em class="k">ENCLOSURE [2128.7447981061127, 2145.7440177163517] s</em></span></td></tr>
+<tr><td>Mean incidence cosine</td><td><span class="n" data-kind="ENCLOSURE">0.21997299802657197 <em class="k">ENCLOSURE [0.21997299802657197, 0.21997299802657197]</em></span></td><td><span class="n" data-kind="ENCLOSURE">0.19814937571649738 <em class="k">ENCLOSURE [0.19814937571649738, 0.19814937571649738]</em></span></td></tr>
+<tr><td>Mean array power</td><td><span class="n" data-kind="ENCLOSURE">43.73556712744971 W <em class="k">ENCLOSURE [43.73556712744971, 43.73556712744971] W</em></span></td><td><span class="n" data-kind="ENCLOSURE">38.72998319508164 W <em class="k">ENCLOSURE [38.72998319508164, 38.72998319508164] W</em></span></td></tr>
+<tr><td>Array energy per revolution</td><td><span class="n" data-kind="ENCLOSURE">251319.8045743156 J <em class="k">ENCLOSURE [251319.8045743156, 251319.8045743156] J</em></span></td><td><span class="n" data-kind="ENCLOSURE">222555.9755379357 J <em class="k">ENCLOSURE [222555.9755379357, 222555.9755379357] J</em></span></td></tr>
+<tr><td>Battery margin per revolution</td><td><span class="n" data-kind="ENCLOSURE">7411.613523939246 J <em class="k">ENCLOSURE [7411.613523939246, 7411.613523939246] J</em></span></td><td><span class="n" data-kind="ENCLOSURE">-20411.898967358007 J <em class="k">ENCLOSURE [-20411.898967358007, -20411.898967358007] J</em></span></td></tr>
+<tr><td>Depth of discharge</td><td><span class="n" data-kind="ENCLOSURE">0.4622850079027848 <em class="k">ENCLOSURE [0.4622850079027848, 0.4622850079027848]</em></span></td><td><span class="n" data-kind="ENCLOSURE">0.48001559574951996 <em class="k">ENCLOSURE [0.48001559574951996, 0.48001559574951996]</em></span></td></tr>
+</tbody>
+</table>
 </main>
 </body>
 </html>

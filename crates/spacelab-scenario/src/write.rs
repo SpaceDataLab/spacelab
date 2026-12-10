@@ -16,8 +16,8 @@ use core::fmt::Write as _;
 use spacelab_ndm::kvn;
 
 use crate::model::{
-    FORMAT_VERSION, FieldOfView, ForceModel, GroundPoint, Request, Scenario, Section, Sensor,
-    VERSION_KEYWORD,
+    FORMAT_VERSION, FieldOfView, ForceModel, GroundPoint, PowerBudget, Request, Scenario, Section,
+    Sensor, VERSION_KEYWORD,
 };
 
 /// The shortest decimal that reads back to `x`, without an exponent where the magnitude is between
@@ -55,6 +55,11 @@ impl Out {
 
     fn real(&mut self, keyword: &str, x: f64, unit: Option<&str>) {
         self.line(keyword, &format_real(x), unit);
+    }
+
+    fn triple(&mut self, keyword: &str, [x, y, z]: [f64; 3]) {
+        let text = format!("{} {} {}", format_real(x), format_real(y), format_real(z));
+        self.line(keyword, &text, None);
     }
 
     fn comments(&mut self, comments: &[String]) {
@@ -173,11 +178,36 @@ pub fn write_scenario(scenario: &Scenario) -> String {
             Request::GroundTrack { step_s } | Request::BetaAngle { step_s } => {
                 out.real("STEP", *step_s, S);
             }
+            Request::PowerBudget(p) => power_budget(&mut out, p),
             _ => {}
         }
         out.close(Section::Output);
     }
     out.0
+}
+
+fn power_budget(out: &mut Out, p: &PowerBudget) {
+    use crate::read::{K, M2, PER_K, W, WH};
+    out.line("SHADOW", p.shadow.keyword(), None);
+    out.line("ATTITUDE", p.attitude.keyword(), None);
+    if let Some(normal) = p.attitude.normal() {
+        out.triple("PANEL_NORMAL", normal);
+    }
+    out.real("ARRAY_AREA", p.array_area_m2, M2);
+    out.real("EFFICIENCY", p.efficiency, None);
+    out.real("LOSS_PER_YEAR", p.loss_per_year, None);
+    out.real("YEARS", p.years, None);
+    out.real(
+        "TEMPERATURE_COEFFICIENT",
+        p.temperature_coefficient_per_k,
+        PER_K,
+    );
+    out.real("TEMPERATURE_OFFSET", p.temperature_offset_k, K);
+    out.real("LOAD", p.load_w, W);
+    out.real("CAPACITY", p.capacity_wh, WH);
+    out.real("CHARGE_EFFICIENCY", p.charge_efficiency, None);
+    out.real("DISCHARGE_EFFICIENCY", p.discharge_efficiency, None);
+    out.real("STEP", p.step_s, S);
 }
 
 fn sensor(out: &mut Out, s: &Sensor) {

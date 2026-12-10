@@ -11,9 +11,9 @@
 use proptest::prelude::*;
 use spacelab_core::UtcDateTime;
 use spacelab_scenario::{
-    EarthOrientation, FieldOfView, ForceModel, GroundPoint, Orbit, Output, Request, Rule, Scenario,
-    ScenarioError, Section, Sensor, TimeSystem, WalkerPattern, WalkerShell, Zone, ZoneAccess,
-    format_real, parse_scenario, write_scenario,
+    EarthOrientation, FieldOfView, ForceModel, GroundPoint, Orbit, Output, PanelAttitude,
+    PowerBudget, Request, Rule, Scenario, ScenarioError, Section, Sensor, Shadow, TimeSystem,
+    WalkerPattern, WalkerShell, Zone, ZoneAccess, format_real, parse_scenario, write_scenario,
 };
 
 const GOLDEN: [(&str, &str); 4] = [
@@ -214,6 +214,77 @@ fn zone() -> impl Strategy<Value = Zone> {
         })
 }
 
+/// A fraction in `(0, 1]`.
+fn unit_interval() -> impl Strategy<Value = f64> {
+    (0.0_f64..=1.0).prop_filter("positive", |x| *x > 0.0)
+}
+
+/// A finite non-negative double, zero included.
+fn non_negative() -> impl Strategy<Value = f64> {
+    prop_oneof![Just(0.0), positive()]
+}
+
+/// Three finite components, not all zero.
+fn direction() -> impl Strategy<Value = [f64; 3]> {
+    (finite(), finite(), finite())
+        .prop_filter("not zero", |(x, y, z)| [x, y, z].iter().any(|c| **c != 0.0))
+        .prop_map(|(x, y, z)| [x, y, z])
+}
+
+fn shadow() -> impl Strategy<Value = Shadow> {
+    prop::sample::select(vec![Shadow::Cylinder, Shadow::Cones])
+}
+
+fn power_budget() -> impl Strategy<Value = Request> {
+    let attitude = prop_oneof![
+        direction().prop_map(|normal| PanelAttitude::OrbitFixed { normal }),
+        Just(PanelAttitude::SingleAxis),
+        Just(PanelAttitude::TwoAxis),
+        direction().prop_map(|normal| PanelAttitude::NadirBodyFixed { normal }),
+        direction().prop_map(|normal| PanelAttitude::Inertial { normal }),
+    ];
+    (
+        (
+            shadow(),
+            attitude,
+            positive(),
+            unit_interval(),
+            0.0_f64..1.0,
+        ),
+        (
+            non_negative(),
+            finite(),
+            finite(),
+            non_negative(),
+            positive(),
+        ),
+        (unit_interval(), unit_interval(), positive()),
+    )
+        .prop_map(
+            |(
+                (shadow, attitude, area, efficiency, loss),
+                (years, coefficient, offset, load, capacity),
+                (charge, discharge, step),
+            )| {
+                Request::PowerBudget(PowerBudget {
+                    shadow,
+                    attitude,
+                    array_area_m2: area,
+                    efficiency,
+                    loss_per_year: loss,
+                    years,
+                    temperature_coefficient_per_k: coefficient,
+                    temperature_offset_k: offset,
+                    load_w: load,
+                    capacity_wh: capacity,
+                    charge_efficiency: charge,
+                    discharge_efficiency: discharge,
+                    step_s: step,
+                })
+            },
+        )
+}
+
 /// A request; `sensors` names the sensors a k-fold output may refer to.
 fn request(sensors: Vec<String>) -> impl Strategy<Value = Request> {
     let bare = prop::sample::select(vec![
@@ -222,7 +293,6 @@ fn request(sensors: Vec<String>) -> impl Strategy<Value = Request> {
         Request::MinimumSeparation,
         Request::ContactPlan,
         Request::Lifetime,
-        Request::PowerBudget,
         Request::DeltaVBudget,
         Request::CollisionRisk,
     ]);
@@ -231,12 +301,13 @@ fn request(sensors: Vec<String>) -> impl Strategy<Value = Request> {
     let track = positive().prop_map(|step_s| Request::GroundTrack { step_s });
     let beta = positive().prop_map(|step_s| Request::BetaAngle { step_s });
     let eclipse = positive().prop_map(|tolerance_s| Request::Eclipse { tolerance_s });
+    let power = power_budget();
     if sensors.is_empty() {
-        prop_oneof![bare, access, zones, track, beta, eclipse].boxed()
+        prop_oneof![bare, access, zones, track, beta, eclipse, power].boxed()
     } else {
         let kfold =
             prop::sample::select(sensors).prop_map(|sensor| Request::KfoldCoverage { sensor });
-        prop_oneof![bare, access, zones, track, beta, eclipse, kfold].boxed()
+        prop_oneof![bare, access, zones, track, beta, eclipse, power, kfold].boxed()
     }
 }
 
@@ -293,14 +364,15 @@ fn scenario() -> impl Strategy<Value = Scenario> {
                 outputs,
             },
         )
-        // A track's or a β series' step is raised to the study's length, so that no output asks for
-        // more samples than `MAX_TRACK_SAMPLES` allows; the step's bits are still any double at
-        // least that.
+        // A track's, a β series' or a power scan's step is raised to the study's length, so that no
+        // output asks for more samples than `MAX_TRACK_SAMPLES` allows; the step's bits are still
+        // any double at least that.
         .prop_map(|mut s| {
             let span = s.duration_s;
             for o in &mut s.outputs {
-                if let Request::GroundTrack { step_s } | Request::BetaAngle { step_s } =
-                    &mut o.request
+                if let Request::GroundTrack { step_s }
+                | Request::BetaAngle { step_s }
+                | Request::PowerBudget(PowerBudget { step_s, .. }) = &mut o.request
                 {
                     *step_s = step_s.max(span);
                 }
@@ -346,7 +418,7 @@ proptest! {
                 Just("ZONE_STOP".to_owned()),
                 Just("OUTPUT_START".to_owned()),
                 Just("OUTPUT_STOP".to_owned()),
-                "(NAME|EPOCH|TIME_SYSTEM|DURATION|FORCE_MODEL|GM|J2|VERTEX|TYPE|SENSOR|STEP|TOLERANCE|PLANES|LATITUDE) = [ -~]{0,20}",
+                "(NAME|EPOCH|TIME_SYSTEM|DURATION|FORCE_MODEL|GM|J2|VERTEX|TYPE|SENSOR|STEP|TOLERANCE|PLANES|LATITUDE|SHADOW|ATTITUDE|PANEL_NORMAL|CAPACITY) = [ -~]{0,20}",
                 "COMMENT[ -~]{0,10}",
                 "[ -~]{0,30}",
             ],
@@ -383,6 +455,32 @@ EARTH_ORIENTATION = NONE
 
 fn with(tail: &str) -> String {
     format!("{HEAD}{tail}")
+}
+
+/// A power budget the reader takes, its lines 9 to 25 after `HEAD`.
+const POWER_OK: &str = "OUTPUT_START
+TYPE = POWER_BUDGET
+SHADOW = CYLINDER
+ATTITUDE = ORBIT_FIXED
+PANEL_NORMAL = 1 0 0
+ARRAY_AREA = 1 [m**2]
+EFFICIENCY = 0.3
+LOSS_PER_YEAR = 0.02
+YEARS = 5
+TEMPERATURE_COEFFICIENT = -0.003 [1/K]
+TEMPERATURE_OFFSET = 20 [K]
+LOAD = 30 [W]
+CAPACITY = 50 [W*h]
+CHARGE_EFFICIENCY = 0.9
+DISCHARGE_EFFICIENCY = 0.9
+STEP = 60 [s]
+OUTPUT_STOP
+";
+
+/// [`POWER_OK`] with `old` replaced by `new`, after `HEAD`.
+fn power_with(old: &str, new: &str) -> String {
+    assert_eq!(POWER_OK.matches(old).count(), 1, "{old}");
+    with(&POWER_OK.replace(old, new))
 }
 
 const ORBIT_OK: &str = "ORBIT_START
@@ -803,7 +901,100 @@ fn every_malformed_file_is_a_typed_error_at_its_line() {
                 keyword: "TYPE",
             },
         ),
+        (
+            power_with("ATTITUDE = ORBIT_FIXED", "ATTITUDE = TWO_AXIS"),
+            ScenarioError::Inapplicable {
+                line: 13,
+                keyword: "PANEL_NORMAL",
+            },
+        ),
+        (
+            power_with("OUTPUT_STOP", "TOLERANCE = 1 [s]\nOUTPUT_STOP"),
+            ScenarioError::Inapplicable {
+                line: 25,
+                keyword: "TOLERANCE",
+            },
+        ),
+        (
+            power_with("STEP = 60 [s]\n", ""),
+            ScenarioError::MissingKeyword {
+                line: 24,
+                keyword: "STEP",
+            },
+        ),
+        (
+            power_with("PANEL_NORMAL = 1 0 0\n", ""),
+            ScenarioError::MissingKeyword {
+                line: 24,
+                keyword: "PANEL_NORMAL",
+            },
+        ),
+        (
+            power_with("EFFICIENCY = 0.3", "EFFICIENCY = 0"),
+            ScenarioError::Invalid {
+                line: 15,
+                keyword: "EFFICIENCY",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            power_with("PANEL_NORMAL = 1 0 0", "PANEL_NORMAL = 0 -0 0"),
+            ScenarioError::Invalid {
+                line: 13,
+                keyword: "PANEL_NORMAL",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            power_with("LOSS_PER_YEAR = 0.02", "LOSS_PER_YEAR = 1"),
+            ScenarioError::Invalid {
+                line: 16,
+                keyword: "LOSS_PER_YEAR",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            power_with("CAPACITY = 50 [W*h]", "CAPACITY = 50 [J]"),
+            ScenarioError::WrongUnit {
+                line: 21,
+                keyword: "CAPACITY",
+            },
+        ),
+        (
+            power_with("PANEL_NORMAL = 1 0 0", "PANEL_NORMAL = 1 0"),
+            ScenarioError::MalformedValue {
+                line: 13,
+                keyword: "PANEL_NORMAL",
+            },
+        ),
+        (
+            power_with("ATTITUDE = ORBIT_FIXED", "ATTITUDE = SPINNING"),
+            ScenarioError::MalformedValue {
+                line: 12,
+                keyword: "ATTITUDE",
+            },
+        ),
+        (
+            power_with("SHADOW = CYLINDER", "SHADOW = UMBRA"),
+            ScenarioError::MalformedValue {
+                line: 11,
+                keyword: "SHADOW",
+            },
+        ),
+        (
+            with(&format!(
+                "{ORBIT_OK}{}",
+                POWER_OK.replace("STEP = 60 [s]", "STEP = 1e-5 [s]")
+            )),
+            ScenarioError::Invalid {
+                line: 33,
+                keyword: "STEP",
+                rule: Rule::Domain,
+            },
+        ),
     ];
+    // The section each power case breaks is itself taken.
+    parse_scenario(&with(POWER_OK)).unwrap();
     for (text, want) in cases {
         let got = parse_scenario(&text).expect_err(&text);
         assert_eq!(got, want, "{text}");

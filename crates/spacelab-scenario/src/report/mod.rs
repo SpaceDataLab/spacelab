@@ -56,7 +56,7 @@ use crate::export::{ExportError, FOOTPRINT_VERTICES, origin, output_id, zone_bou
 use crate::model::{GroundPoint, Request, Scenario};
 use crate::results::{
     BetaTrack, Evidence, Integrator, KfoldCoverage, Kind, Payload, Refusal, Revision,
-    SatelliteEclipse, Status, Study, Value, WindowValue,
+    RevolutionPower, SatelliteEclipse, SatellitePower, Status, Study, Value, WindowValue,
 };
 use figure::{Figure, Layer, Map, Row};
 use spacelab_core::Vec3;
@@ -470,8 +470,51 @@ fn request_fields(r: &Request) -> Result<Vec<(&'static str, Vec<Inline>)>, Expor
             vec![("Step", vec![exact(*step_s, Some("s"))?])]
         }
         Request::KfoldCoverage { sensor } => vec![("Sensor", vec![Name(sensor.clone())])],
+        Request::PowerBudget(p) => {
+            let mut f = vec![
+                ("Shadow", vec![Code(p.shadow.keyword().into())]),
+                ("Attitude", vec![Code(p.attitude.keyword().into())]),
+            ];
+            if let Some(normal) = p.attitude.normal() {
+                f.push(("Panel normal", vector(normal)?));
+            }
+            f.extend([
+                ("Array area", vec![exact(p.array_area_m2, Some("m**2"))?]),
+                ("Efficiency", vec![exact(p.efficiency, None)?]),
+                ("Loss per year", vec![exact(p.loss_per_year, None)?]),
+                ("Years", vec![exact(p.years, None)?]),
+                (
+                    "Temperature coefficient",
+                    vec![exact(p.temperature_coefficient_per_k, Some("1/K"))?],
+                ),
+                (
+                    "Temperature offset",
+                    vec![exact(p.temperature_offset_k, Some("K"))?],
+                ),
+                ("Load", vec![exact(p.load_w, Some("W"))?]),
+                ("Capacity", vec![exact(p.capacity_wh, Some("W*h"))?]),
+                ("Charge efficiency", vec![exact(p.charge_efficiency, None)?]),
+                (
+                    "Discharge efficiency",
+                    vec![exact(p.discharge_efficiency, None)?],
+                ),
+                ("Step", vec![exact(p.step_s, Some("s"))?]),
+            ]);
+            f
+        }
         _ => Vec::new(),
     })
+}
+
+/// A direction of the scenario, its three components.
+fn vector([x, y, z]: [f64; 3]) -> Result<Vec<Inline>, ExportError> {
+    Ok(vec![
+        exact(x, None)?,
+        Prose(", "),
+        exact(y, None)?,
+        Prose(", "),
+        exact(z, None)?,
+    ])
 }
 
 fn refusal(r: Refusal) -> Result<Vec<Inline>, ExportError> {
@@ -674,6 +717,72 @@ fn payload_blocks(b: &mut Vec<Block>, payload: &Payload) -> Result<(), ExportErr
         Payload::KfoldCoverage(c) => kfold_blocks(b, c)?,
         Payload::BetaAngle(tracks) => beta_blocks(b, tracks)?,
         Payload::Eclipse(satellites) => eclipse_blocks(b, satellites)?,
+        Payload::PowerBudget(satellites) => power_blocks(b, satellites)?,
+    }
+    Ok(())
+}
+
+fn power_blocks(b: &mut Vec<Block>, satellites: &[SatellitePower]) -> Result<(), ExportError> {
+    for p in satellites {
+        b.push(heading(3, None, vec![Name(p.satellite.clone())]));
+        b.push(Block::Fields(vec![
+            ("Revolution", vec![num(p.period_s, Some("s"))?]),
+            ("Samples", vec![count(p.samples)?]),
+            (
+                "Every beta angle within",
+                vec![num(p.beta_net_radius_rad, Some("rad"))?],
+            ),
+        ]));
+        let pair = |head: &'static str, at_epoch: Value, at_worst: Value, unit| {
+            Ok(vec![
+                vec![Prose(head)],
+                vec![num(at_epoch, unit)?],
+                vec![num(at_worst, unit)?],
+            ])
+        };
+        let figures = |r: &RevolutionPower| {
+            [
+                (r.eclipse_half_angle_rad, Some("rad")),
+                (r.eclipse_duration_s, Some("s")),
+                (r.mean_cosine, None),
+                (r.mean_array_power_w, Some("W")),
+                (r.array_energy_j, Some("J")),
+                (r.margin_j, Some("J")),
+                (r.depth_of_discharge, None),
+            ]
+        };
+        let mut rows = vec![
+            vec![
+                vec![Prose("Time")],
+                vec![Prose("the epoch")],
+                vec![num(p.worst_t_s, Some("s"))?],
+            ],
+            pair("Beta angle", p.beta_rad, p.worst_beta_rad, Some("rad"))?,
+            pair(
+                "Sun's distance",
+                p.sun_distance_m,
+                p.worst_sun_distance_m,
+                Some("m"),
+            )?,
+        ];
+        for (head, ((e, unit), (w, _))) in [
+            "Eclipse half-angle",
+            "Eclipse duration",
+            "Mean incidence cosine",
+            "Mean array power",
+            "Array energy per revolution",
+            "Battery margin per revolution",
+            "Depth of discharge",
+        ]
+        .into_iter()
+        .zip(figures(&p.epoch).into_iter().zip(figures(&p.worst)))
+        {
+            rows.push(pair(head, e, w, unit)?);
+        }
+        b.push(Block::Table {
+            head: vec!["Figure", "At the epoch", "At the worst sample"],
+            rows,
+        });
     }
     Ok(())
 }

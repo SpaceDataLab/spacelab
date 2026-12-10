@@ -1,4 +1,4 @@
-//! Optical imager design: ground sample distance, swath, MTF chain and pixel SNR.
+//! Optical imager design: ground sample distance, swath, MTF chain, pixel SNR and GIQE 5's NIIRS.
 //!
 //! # Ground sample distance
 //!
@@ -33,6 +33,27 @@
 //! current `I_d` and read noise `σ_r`, `SNR = S/√(S + I_d t + σ_r²)` ([`imaging_snr`]). Shot noise is
 //! the signal's own: with no dark current and no read noise the SNR is `√S`, finite, never infinite
 //! (8).
+//!
+//! # Image quality: GIQE 5
+//!
+//! NGA's *General Image Quality Equation (GIQE) Version 5.0* (16 September 2015, Harrington,
+//! Blanchard, Salacain, Smith and Amanik) predicts the NIIRS of a well-enhanced panchromatic image
+//! from its un-enhanced quality: its equation (2) with Table 2,
+//! `9.57 − 3.32 log₁₀ GSD + 3.32 (1 − e^(−1.9/SNR)) log₁₀ RER − 2 (log₁₀ RER)⁴ − 1.8/SNR`, the GSD in
+//! inches ([`giqe5_niirs`]). The GSD is the weighted one of its equation (5),
+//! `GSD_W = GSD/sin(elevation)^(1/4)` ([`giqe5_weighted_gsd`]), where `GSD` is the pitch over the
+//! focal length times the slant range — [`GroundSample::along_track`] — and the elevation, the
+//! angle between the ground plane and the line of sight, is `π/2 − θ`. `GSD_W` is the geometric
+//! mean of that normal-plane GSD and the ground-plane one, which is itself the geometric mean of
+//! [`GroundSample`]'s two. The RER is the weighted one of its equation (7),
+//! `(RER_cs · RER_as²)^(1/3)` ([`giqe5_weighted_rer`]). `derivations/giqe5.mac` derives what the
+//! code does to the coefficients; the coefficients themselves are a regression's, with a standard
+//! error of 0.28 NIIRS over the document's 469 rated images.
+//!
+//! The RER and the SNR are the caller's. The document defines neither from the MTF or the
+//! radiometry — it computes the RER "from the system MTF" and defers both definitions to its
+//! reference \[6\] — so the module's [`MtfChain`] and [`imaging_snr`] do not feed them: the SNR of
+//! GIQE is not the SNR of one pixel under a given radiance.
 
 use spacelab_core::Vec3;
 
@@ -460,4 +481,122 @@ pub fn imaging_snr(r: &Radiometry, noise: &DetectorNoise) -> Result<ImagingSnr, 
         noise: sigma,
         snr: signal / sigma,
     })
+}
+
+/// GIQE 5's `A0` … `A5`: NGA, *GIQE Version 5.0*, 2015, Table 2.
+const GIQE5_A0: f64 = 9.57;
+const GIQE5_A1: f64 = -3.32;
+const GIQE5_A2: f64 = 3.32;
+const GIQE5_A3: f64 = -1.9;
+const GIQE5_A4: f64 = -2.0;
+const GIQE5_A5: f64 = -1.8;
+/// One inch in metres, exact by the international yard and pound agreement (1959).
+const INCH: f64 = 0.0254;
+
+/// The lowest target elevation GIQE 5 was estimated on, 8.9° in radians: NGA, *GIQE Version 5.0*,
+/// 2015, §2.1, and the least elevation of its §3.1 validation set. Its §5 says "8.5 to 90
+/// degrees"; the data's own minimum is taken.
+pub const GIQE5_MIN_ELEVATION: f64 = 8.9 * core::f64::consts::PI / 180.0;
+
+/// `Ok(elevation)` inside `[GIQE5_MIN_ELEVATION, π/2]`.
+fn giqe5_elevation(elevation: f64) -> Result<f64, DesignError> {
+    if (GIQE5_MIN_ELEVATION..=core::f64::consts::FRAC_PI_2).contains(&elevation) {
+        Ok(elevation)
+    } else {
+        Err(DesignError::OutOfDomain {
+            quantity: "elevation",
+            value: elevation,
+        })
+    }
+}
+
+/// GIQE 5's weighted GSD, `gsd/sin(elevation)^(1/4)` (NGA 2015, eq. (5)): the geometric mean of the
+/// normal-plane `gsd` and the ground-plane `gsd/sin(elevation)^(1/2)`. `gsd` is the pixel's pitch
+/// over the focal length times the slant range, in any unit, which the result keeps —
+/// [`GroundSample::along_track`] on the sphere — and `elevation` the target's, radians,
+/// `π/2 − GroundSample::incidence` on the sphere.
+///
+/// # Errors
+///
+/// [`DesignError::OutOfDomain`] unless `gsd` is finite and positive and `elevation` lies in
+/// `[GIQE5_MIN_ELEVATION, π/2]`; [`DesignError::Overflow`] if the result exceeds the largest double.
+pub fn giqe5_weighted_gsd(gsd: f64, elevation: f64) -> Result<f64, DesignError> {
+    let gsd = positive("gsd", gsd)?;
+    let s = libm::sin(giqe5_elevation(elevation)?);
+    finite("giqe5_weighted_gsd", gsd / libm::sqrt(libm::sqrt(s)))
+}
+
+/// GIQE 5's weighted RER, `(RER_cs · RER_as²)^(1/3)` (NGA 2015, eq. (7)), from the relative edge
+/// responses across and along the scan. The document has the along-scan one the lesser and gives
+/// it twice the weight; the lesser takes that weight here whichever it is, as the document's
+/// rotation of a smear into the along-scan direction does.
+///
+/// # Errors
+///
+/// [`DesignError::OutOfDomain`] unless both lie in `(0, 1]`: an un-enhanced edge's response to a
+/// unit step over one pixel, with a point spread that is nowhere negative.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_sensors::design::optical::giqe5_weighted_rer;
+/// // NGA 2015, Table 3: 0.329 across the scan, 0.302 along it after one pixel of smear.
+/// assert_eq!((giqe5_weighted_rer(0.329, 0.302)? * 1e3).round(), 311.0);
+/// # Ok::<(), spacelab_sensors::design::DesignError>(())
+/// ```
+pub fn giqe5_weighted_rer(cross_scan: f64, along_scan: f64) -> Result<f64, DesignError> {
+    let a = in_half_open("cross_scan_rer", cross_scan, 0.0, 1.0)?;
+    let b = in_half_open("along_scan_rer", along_scan, 0.0, 1.0)?;
+    let (greater, lesser) = if a >= b { (a, b) } else { (b, a) };
+    // By cube roots, so that no product underflows: the result is at least the lesser input.
+    let c = libm::cbrt(lesser);
+    Ok(libm::cbrt(greater) * c * c)
+}
+
+/// GIQE 5's predicted NIIRS (NGA 2015, eq. (2), Table 2) of an image of normal-plane ground sample
+/// distance `gsd` metres seen at target elevation `elevation` radians, with the weighted relative
+/// edge response `rer` ([`giqe5_weighted_rer`]) and the signal-to-noise ratio `snr` of the
+/// un-enhanced image. The GSD enters as [`giqe5_weighted_gsd`] in inches; its logarithm is taken by
+/// parts, so a GSD whose value in inches would overflow still has a NIIRS.
+///
+/// The equation is a regression on images with elevations from 8.9° to 90° and `Q = λN/p` from 1
+/// to 2; the document's figures and tables span RER 0.1 to about 0.5, and it finds the equation
+/// less precise below an SNR of 5. It is a design estimate with a standard error of 0.28 to 0.40
+/// NIIRS, not a measurement. It increases with the RER and with the SNR over the whole domain
+/// (`derivations/giqe5.mac` (6)).
+///
+/// # Errors
+///
+/// [`DesignError::OutOfDomain`] unless `gsd` and `snr` are finite and positive, `elevation` lies in
+/// `[GIQE5_MIN_ELEVATION, π/2]` and `rer` in `(0, 1]`; [`DesignError::Overflow`] if `1.8/snr`
+/// exceeds the largest double.
+///
+/// # Example
+///
+/// ```
+/// use spacelab_sensors::design::optical::giqe5_niirs;
+/// // NIIRS 5 is defined at a GSD of 20.8 inches; at RER 1 and an SNR past every noise, GIQE 5
+/// // gives 9.57 − 3.32 log₁₀ 20.8 there.
+/// let n = giqe5_niirs(20.8 * 0.0254, core::f64::consts::FRAC_PI_2, 1.0, 1e300)?;
+/// assert!((n - (9.57 - 3.32 * 20.8f64.log10())).abs() < 1e-14);
+/// // Doubling the GSD costs 3.32 log₁₀ 2 ≈ 0.9994 NIIRS, at any RER and SNR.
+/// let a = giqe5_niirs(0.5, 1.2, 0.33, 12.0)?;
+/// let b = giqe5_niirs(1.0, 1.2, 0.33, 12.0)?;
+/// assert!((a - b - 3.32 * 2f64.log10()).abs() < 1e-14);
+/// # Ok::<(), spacelab_sensors::design::DesignError>(())
+/// ```
+pub fn giqe5_niirs(gsd: f64, elevation: f64, rer: f64, snr: f64) -> Result<f64, DesignError> {
+    let gsd = positive("gsd", gsd)?;
+    let elevation = giqe5_elevation(elevation)?;
+    let rer = in_half_open("rer", rer, 0.0, 1.0)?;
+    let snr = positive("snr", snr)?;
+    let log_gsd = libm::log10(gsd) - libm::log10(INCH) - 0.25 * libm::log10(libm::sin(elevation));
+    let l = libm::log10(rer);
+    let l2 = l * l;
+    // 1 − e^x as −expm1(x): exact where e^x rounds to 1, at a large SNR.
+    let interaction = GIQE5_A2 * -libm::expm1(GIQE5_A3 / snr) * l;
+    finite(
+        "giqe5_niirs",
+        GIQE5_A0 + GIQE5_A1 * log_gsd + interaction + GIQE5_A4 * l2 * l2 + GIQE5_A5 / snr,
+    )
 }

@@ -1,0 +1,100 @@
+/* GIQE 5, the image-quality equation of crates/spacelab-sensors/src/design/optical.rs (plan 18
+ * Ф31.N), from its defining document: NGA, "General Image Quality Equation (GIQE) Version 5.0",
+ * 16 September 2015 (Harrington, Blanchard, Salacain, Smith, Amanik), equation (2) with Table 2,
+ *
+ *   NIIRS = A0 + A1 log10(GSD) + A2 (1 - exp(A3/SNR)) log10(RER) + A4 log10(RER)^4 + A5/SNR,
+ *   A0..A5 = 9.57, -3.32, 3.32, -1.9, -2, -1.8,
+ *
+ * GSD in inches and the weighted GSD of its equation (5), GSD_W = GSD_n / sin(elev)^(1/4), GSD_n the
+ * pixel pitch over the focal length times the slant range (its section 2.3), and the weighted RER
+ * of its equation (7), RER_wt = (RER_cs RER_as^2)^(1/3) with RER_as <= RER_cs. The coefficients
+ * are a regression's, so nothing here derives them; what is derived is everything the code does to
+ * them. Shown here, every line printing `<name>: 0`:
+ *   1. GSD_W is the geometric mean of the normal-plane GSD and the ground-plane GSD_n/sin(elev)^(1/2)
+ *      (section 2.3), and that ground-plane GSD is the geometric mean of the module's cross-track
+ *      rho ifov/cos(theta) and along-track rho ifov, the elevation being pi/2 - theta (G1);
+ *   2. one inch is 0.0254 m exactly (the international yard and pound, 1959), so log10 of GSD_W in
+ *      inches is log10(GSD) - log10(0.0254) - log10(sin elev)/4 with GSD in metres -- the sum the
+ *      code evaluates, finite where GSD/0.0254 is not (G1);
+ *   3. doubling the GSD changes NIIRS by A1 log10 2, the "2:1 relationship" of the common NIIRS
+ *      policy, -0.99942... rather than -1 because A1 is -3.32 and not -1/log10 2 (G1);
+ *   4. the limits: as SNR -> 0+ the factor A2 (1 - exp(A3/SNR)) of log10(RER) goes to A2 = 3.32,
+ *      GIQE 3's coefficient (section 2.2); as SNR -> oo the SNR terms vanish; at RER = 1 both RER
+ *      terms vanish (G3);
+ *   5. 1 - exp(x) = -expm1(x), the form the code evaluates, exact where exp(x) rounds to 1 (G1);
+ *   6. monotonicity on the domain (0 < RER <= 1, SNR > 0): SNR^2 dNIIRS/dSNR is
+ *      A2 A3 exp(A3/SNR) log10(RER) - A5, at least -A5 = 1.8 because A2 A3 < 0 and log10 RER <= 0;
+ *      ln(10) RER dNIIRS/dRER is A2 (1 - exp(A3/SNR)) + 4 A4 log10(RER)^3, positive term by term
+ *      (G1, the signs argued here and tested in the code);
+ *   7. the weighted RER: (c a^2)^(1/3) = c^(1/3) (a^(1/3))^2, the form the code evaluates without the
+ *      product's underflow; equal inputs give the input; its ratio to the geometric mean sqrt(c a)
+ *      is (a/c)^(1/6), at most 1 when a <= c -- "always less than or equal to the geometric mean
+ *      RER" (section 2.4) (G1).
+ * Printed, not tested: NIIRS with the GSD in metres has the constant A0 + A1 log10(5000/127), the
+ * 4.274 of secondary sources; the RER at which the quartic term is 0.1 NIIRS, which section 2.2
+ * puts at 0.3; and NIIRS at the sample points derivations/giqe5.gp compares with its own.
+ * derivations/giqe5.gp recomputes every row of tests/giqe5_gates.rs at 60 digits.
+ *
+ * Run: timeout --kill-after=10 300 maxima --very-quiet -Q -b derivations/giqe5.mac </dev/null
+ */
+
+zero(name, expr) := block([d : expr],
+  printf(true, "~a: ~a~%", name, d),
+  if d # 0 then error("identity does not reduce to zero:", name))$
+display2d : false$
+assume(g > 0, s > 0, s < 1, rho > 0, i > 0, th > 0, th < %pi/2, S > 0, R > 0, R < 1, c > 0, a > 0)$
+
+A0 : 957/100$ A1 : -332/100$ A2 : 332/100$ A3 : -19/10$ A4 : -2$ A5 : -18/10$
+inch : 254/10000$
+lg(x) := log(x)/log(10)$
+/* GIQE 5 with the GSD in inches. */
+niirs(G, Rr, Sn) := A0 + A1*lg(G) + A2*(1 - exp(A3/Sn))*lg(Rr) + A4*lg(Rr)^4 + A5/Sn$
+
+/* 1. The weighted GSD and the ground-plane GSD. */
+gp : g/s^(1/2)$
+zero("weighted_gsd_is_the_geometric_mean_of_normal_and_ground_plane", radcan(sqrt(g*gp) - g/s^(1/4)))$
+cross : rho*i/cos(th)$ along : rho*i$
+zero("ground_plane_gsd_is_the_geometric_mean_of_cross_and_along_track",
+  radcan(sqrt(cross*along) - along/sqrt(sin(%pi/2 - th))))$
+zero("normal_plane_gsd_is_the_along_track_gsd", radcan(subst(s = 1, gp) - g))$
+
+/* 2. The inch, and the logarithm by parts. */
+zero("inch_is_127_over_5000_m", inch - 127/5000)$
+zero("log10_of_weighted_gsd_in_inches_by_parts",
+  radcan(lg(g/s^(1/4)/inch) - (lg(g) - lg(inch) - lg(s)/4)))$
+
+/* 3. Doubling the GSD. */
+zero("doubling_gsd_moves_niirs_by_a1_log10_2", radcan(niirs(2*g, R, S) - niirs(g, R, S) - A1*lg(2)))$
+
+/* 4. The limits. */
+zero("interaction_factor_tends_to_a2_as_snr_tends_to_0", limit(A2*(1 - exp(A3/S)), S, 0, plus) - A2)$
+zero("snr_terms_vanish_as_snr_tends_to_infinity",
+  limit(niirs(g, R, S) - (A0 + A1*lg(g) + A4*lg(R)^4), S, inf))$
+zero("rer_one_leaves_gsd_and_noise", radcan(niirs(g, 1, S) - (A0 + A1*lg(g) + A5/S)))$
+
+/* 5. The expm1 form. */
+zero("one_minus_exp_is_minus_expm1", (1 - exp(x)) - (-(exp(x) - 1)))$
+
+/* 6. Monotone in SNR and in RER. */
+zero("snr_derivative", ratsimp(radcan(S^2*diff(niirs(g, R, S), S) - (A2*A3*exp(A3/S)*lg(R) - A5))))$
+zero("rer_derivative",
+  ratsimp(radcan(log(10)*R*diff(niirs(g, R, S), R) - (A2*(1 - exp(A3/S)) + 4*A4*lg(R)^3))))$
+zero("snr_derivative_sign_factor_is_negative", A2*A3 - (-6308/1000))$
+
+/* 7. The weighted RER. */
+wt : (c*a^2)^(1/3)$
+zero("weighted_rer_by_cube_roots", radcan(wt - c^(1/3)*(a^(1/3))^2))$
+zero("weighted_rer_of_equal_inputs", radcan(subst(a = c, wt) - c))$
+zero("weighted_over_geometric_mean_rer_to_the_sixth", radcan((wt/sqrt(c*a))^6 - a/c))$
+
+/* Printed values. */
+fpprec : 50$
+printf(true, "metres_constant ~a~%", bfloat(A0 + A1*lg(5000/127)))$
+printf(true, "quartic_term_is_one_tenth_at_rer ~a~%", bfloat(10^(-(1/20)^(1/4))))$
+printf(true, "quartic_term_at_rer_0.3 ~a~%", bfloat(-A4*lg(3/10)^4))$
+/* Sample points (GSD m, elevation degrees, RER, SNR): GSD_W in inches is GSD/inch/sin(elev)^(1/4). */
+pts : [[1/2, 90, 1/2, 50], [254/1000*208/100, 90, 1/10, 3], [3/10, 30, 33/100, 12], [5, 9, 1, 1/10],
+       [7/10, 60, 1/100, 400]]$
+for p in pts do
+  printf(true, "niirs_at ~a ~a~%", p,
+    bfloat(niirs(p[1]/inch/sin(p[2]*%pi/180)^(1/4), p[3], p[4])))$

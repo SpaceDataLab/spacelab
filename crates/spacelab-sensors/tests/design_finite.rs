@@ -15,8 +15,9 @@
 use spacelab_core::Vec3;
 use spacelab_sensors::design::DesignError;
 use spacelab_sensors::design::optical::{
-    DetectorNoise, MtfChain, Radiometry, box_mtf, diffraction_cutoff, diffraction_mtf,
-    ground_displacement, ground_sample_distance, imaging_snr, jitter_mtf, signal_electrons, swath,
+    DetectorNoise, MtfChain, Radiometry, box_mtf, diffraction_cutoff, diffraction_mtf, giqe5_niirs,
+    giqe5_weighted_gsd, giqe5_weighted_rer, ground_displacement, ground_sample_distance,
+    imaging_snr, jitter_mtf, signal_electrons, swath,
 };
 use spacelab_sensors::design::sar::{
     PulseTiming, SarRadar, Snr, azimuth_resolution, distributed_target_snr, doppler_bandwidth,
@@ -228,6 +229,16 @@ fn every_optical_function_answers_finite_or_refuses() {
         finite_or_refused(&imaging_snr(&r, &n), |s| vec![s.signal, s.noise, s.snr])
     });
     note(&mut bad, "imaging_snr", snr);
+    let niirs = first_non_finite(19, [0.5, 1.0, 0.3, 10.0], |a| {
+        scalar(&giqe5_niirs(a[0], a[1], a[2], a[3]))
+    });
+    note(&mut bad, "giqe5_niirs", niirs);
+    let weighted_gsd =
+        first_non_finite(20, [0.5, 1.0], |a| scalar(&giqe5_weighted_gsd(a[0], a[1])));
+    note(&mut bad, "giqe5_weighted_gsd", weighted_gsd);
+    let weighted_rer =
+        first_non_finite(21, [0.33, 0.3], |a| scalar(&giqe5_weighted_rer(a[0], a[1])));
+    note(&mut bad, "giqe5_weighted_rer", weighted_rer);
     assert!(bad.is_empty(), "{bad:#?}");
 }
 

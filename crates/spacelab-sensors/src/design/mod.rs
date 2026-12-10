@@ -2,7 +2,8 @@
 //! a given altitude, in closed form (plan 18 Ф31.N).
 //!
 //! [`optical`] gives the ground sample distance and the swath, the modulation transfer function of
-//! the optics, the detector, the smear and the jitter, and the signal-to-noise ratio of a pixel.
+//! the optics, the detector, the smear and the jitter, the signal-to-noise ratio of a pixel, and
+//! the NIIRS GIQE 5 predicts (`derivations/giqe5.mac`, `tests/giqe5_gates.rs`).
 //! [`sar`] gives the resolutions, the noise-equivalent sigma zero and the pulse timing that bounds
 //! the pulse repetition frequency. Each is a closed form derived in `derivations/optical_design.mac`
 //! or `derivations/sar_design.mac` and recomputed by another route in the matching `.gp` file; the

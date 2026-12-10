@@ -6495,6 +6495,32 @@ fn solar_array_effective_area(
     .map_err(power_err)
 }
 
+/// `power_budget`'s seven `(lower, upper)` enclosures. A named alias, not the tuple written out:
+/// cargo-mutants replaces a literal tuple return by every combination of its fields' replacement
+/// values, 3¹⁴ ≈ 4.8 million mutants for fourteen `f64`, and listing them exhausted memory; it does
+/// not expand an alias, so the function keeps one `Default::default()` mutant. Python receives the
+/// same tuple either way.
+type PowerBudgetTuple = (
+    (f64, f64),
+    (f64, f64),
+    (f64, f64),
+    (f64, f64),
+    (f64, f64),
+    (f64, f64),
+    (f64, f64),
+);
+
+/// `thermal_balance`'s five `(lower, upper)` enclosures and its iteration count, named for the reason
+/// `PowerBudgetTuple` is (3¹⁰ · 2 mutants written out).
+type ThermalBalanceTuple = (
+    (f64, f64),
+    (f64, f64),
+    (f64, f64),
+    (f64, f64),
+    (f64, f64),
+    u32,
+);
+
 /// One revolution's power and battery budget of a flat panel on a circular orbit
 /// (`power::power_budget`): metres, radians, seconds, watts and joules; the shadow, attitude and
 /// normal as for `eclipse_half_angles` and `illuminated_cosine`; the array as for
@@ -6508,7 +6534,6 @@ fn solar_array_effective_area(
 /// With `"cylinder"` the ends coincide. Raises `PowerError`.
 #[pyfunction]
 #[allow(clippy::too_many_arguments)] // the orbit, the Sun, the shadow, the panel, the array, the load, the battery
-#[allow(clippy::type_complexity)] // seven enclosures, in the order of `PowerBudget`'s fields
 fn power_budget(
     orbit_radius: f64,
     body_radius: f64,
@@ -6528,15 +6553,7 @@ fn power_budget(
     capacity: f64,
     charge_efficiency: f64,
     discharge_efficiency: f64,
-) -> PyResult<(
-    (f64, f64),
-    (f64, f64),
-    (f64, f64),
-    (f64, f64),
-    (f64, f64),
-    (f64, f64),
-    (f64, f64),
-)> {
+) -> PyResult<PowerBudgetTuple> {
     let model = shadow_of(shadow).ok_or_else(|| PowerError::new_err(unknown_shadow(shadow)))?;
     let input = feasibility_power::PowerInput {
         orbit_radius,
@@ -6803,7 +6820,6 @@ fn radiator_area_at(
 /// `ThermalError`, also when the periodic solution does not converge.
 #[pyfunction]
 #[allow(clippy::too_many_arguments)] // the exposure's twelve numbers and the node's four
-#[allow(clippy::type_complexity)] // five enclosures and a count, in the order of `ThermalBalance`
 fn thermal_balance(
     py: Python<'_>,
     orbit_radius: f64,
@@ -6822,14 +6838,7 @@ fn thermal_balance(
     capacity: f64,
     internal_heat: f64,
     period: f64,
-) -> PyResult<(
-    (f64, f64),
-    (f64, f64),
-    (f64, f64),
-    (f64, f64),
-    (f64, f64),
-    u32,
-)> {
+) -> PyResult<ThermalBalanceTuple> {
     let exposure = thermal_exposure(
         orbit_radius,
         body_radius,

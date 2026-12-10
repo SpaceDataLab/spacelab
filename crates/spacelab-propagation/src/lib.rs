@@ -113,6 +113,8 @@ pub mod space_weather;
 pub mod spacecraft;
 pub mod stt;
 pub mod symplectic;
+#[cfg(feature = "std")]
+pub mod thermal;
 mod tide_step2_tables;
 pub mod time_variable_gravity;
 pub mod tolerance;

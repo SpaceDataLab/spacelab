@@ -1,0 +1,196 @@
+/* The single-node thermal balance of a flat radiator on a circular orbit, with the view factor of a
+   tilted plate to the Earth: `crates/spacelab-propagation/src/thermal.rs` (plan 20 Ф34.E).
+
+   The view factor of a differential plate with unit normal n to a sphere of angular radius rho
+   (sin rho = R/r) whose centre lies at the angle g from n is
+       F = (1/pi) Int_{visible cap} max(0, n . w) dW,
+   the cap being the directions w within rho of the centre direction c. By Nusselt's analogy it is the
+   area of the visible cap projected orthogonally onto the plate's plane, over pi.
+
+   Axes: n = z, c = (sin g, 0, cos g) in the (x, z) plane. The rim of the cap projects onto the ellipse
+   with centre x0 = cos rho sin g, semi-axes a = sin rho cos g (along x) and b = sin rho (along y).
+   A point (x, y) of the unit disc lifts to w = (x, y, +sqrt(1 - x^2 - y^2)), which lies in the cap
+   when x sin g + z cos g >= cos rho. For cos g > 0 that is the inside of the ellipse where
+   x < x_t = cos rho / sin g and the whole disc where x >= x_t; for cos g < 0 it is the part of the
+   disc with x >= x_t outside the ellipse. The ellipse touches the unit circle on x = x_t, and
+   x_t < x0 + a exactly when g > pi/2 - rho.
+
+   Three regimes, D = sin^2 rho - cos^2 g = -cos(g + rho) cos(g - rho):
+     cos g >= sin rho (g <= pi/2 - rho), the cap wholly in front:  F = sin^2 rho cos g;
+     cos g <= -sin rho (g >= pi/2 + rho), the cap wholly behind:  F = 0;
+     otherwise, the cap cut by the plate's plane:
+       F = (atan2(sqrt D, cos rho) - cos rho sqrt D + sin^2 rho cos g atan2(sqrt D, -cos rho cos g))/pi,
+   which is (1/2 - asin(cos rho/sin g)/pi) + (sin^2 rho cos g acos(-cot rho cot g) - cos rho sqrt D)/pi
+   with each inverse cosine rewritten without its cancellation near D = 0.
+
+   The albedo weight: a point p of the visible cap (Earth-central half-angle lambda = pi/2 - rho about
+   the sub-satellite point r) is lit with the cosine p . s of the solar zenith; the sub-satellite zenith
+   psi has cos psi = r . s = cos beta cos u. On the cap p . s lies between cos(psi + lambda) and
+   cos(max(0, psi - lambda)), so the albedo on the plate lies between a S F max(0, cos(psi + lambda))
+   and a S F cos(max(0, psi - lambda)) (zero past pi/2).
+
+   The node: C dT/dt = Q(t) - k T^4, k = (faces) eps sigma A.
+
+   Every identity prints `<name>: 0`.
+   Run: timeout --kill-after=10 300 maxima --very-quiet -Q -b derivations/thermal_balance.mac </dev/null */
+
+display2d: false$
+fpprec: 50$
+load("rust_literals.mac")$
+chk(name, e) := printf(true, "~a: ~a~%", name, e)$
+simp0(e) := ratsimp(trigsimp(e))$
+simpx(e) := ratsimp(trigsimp(trigexpand(e)))$
+holds(b) := if b then 0 else 1$
+dot3(a, b) := a[1]*b[1] + a[2]*b[2] + a[3]*b[3]$
+src: "../crates/spacelab-propagation/src/thermal.rs"$
+
+/* ---- 1. The cap, projected onto the plate (Nusselt) ---- */
+assume(r > 0, r < %pi/2, g > 0, g < %pi)$
+sr: sin(r)$ cr: cos(r)$ cg: cos(g)$ sg: sin(g)$
+cvec: [sg, 0, cg]$ e1: [cg, 0, -sg]$ e2: [0, 1, 0]$
+chk("the_cap_axes_are_orthonormal",
+    simp0((dot3(cvec, cvec) - 1)^2 + (dot3(e1, e1) - 1)^2 + dot3(cvec, e1)^2 + dot3(cvec, e2)^2
+          + dot3(e1, e2)^2))$
+rim: cr*cvec + sr*(cos(t)*e1 + sin(t)*e2)$
+x0: cr*sg$ ea: sr*cg$ eb: sr$
+chk("the_rim_projects_onto_the_ellipse", simp0(((rim[1] - x0)/ea)^2 + (rim[2]/eb)^2 - 1))$
+chk("the_rim_lies_on_the_cap_circle", simp0(dot3(rim, cvec) - cr))$
+/* the lifted point is in the cap where z >= (cos rho - x sin g)/cos g (cos g > 0); squared, that is
+   the inside of the ellipse: */
+chk("the_cap_condition_squared_is_the_ellipse",
+    simp0((1 - x^2 - y^2) - ((cr - x*sg)/cg)^2 - sr^2*(1 - ((x - x0)/ea)^2 - (y/eb)^2)))$
+xt: cr/sg$
+chk("the_ellipse_meets_the_circle_on_x_t",
+    simp0((1 - xt^2) - eb^2*(1 - ((xt - x0)/ea)^2)))$
+/* and only there: on the line x = x_t the condition's right side is 0 */
+chk("the_lift_bound_vanishes_on_x_t", simp0(cr - xt*sg))$
+chk("x_t_inside_the_ellipse_iff_partial", simpx((xt - x0 - ea) - cg*cos(g + r)/sg))$
+
+/* ---- 2. The areas ---- */
+/* a circular segment: Int_c^1 2 sqrt(1 - x^2) dx = S(c) */
+Sseg(c) := acos(c) - c*sqrt(1 - c^2)$
+chk("the_segment_antiderivative", ratsimp(diff(Sseg(c), c) + 2*sqrt(1 - c^2)))$
+chk("the_segment_of_the_whole_disc", Sseg(-1) - %pi)$
+chk("the_segment_of_nothing", Sseg(1))$
+/* the square roots the areas meet, with D = sin^2 rho - cos^2 g >= 0 in the partial regime */
+D: sr^2 - cg^2$
+s: (xt - x0)/ea$
+chk("D_is_the_product_of_two_cosines", simpx(D + cos(g + r)*cos(g - r)))$
+chk("one_minus_s_squared", simp0((1 - s^2) - D/(sr*sg)^2))$
+chk("one_minus_x_t_squared", simp0((1 - xt^2) - D/sg^2))$
+chk("s_is_cot_rho_cot_g", simp0(s - (cr*cg)/(sr*sg)))$
+/* write the roots and the inverse cosines as symbols: w = sqrt(D) >= 0, sqrt(1 - s^2) = w/(sr sg),
+   sqrt(1 - x_t^2) = w/sg (both positive because sr, sg > 0), AS = acos(s), AX = acos(x_t). */
+S_ellipse_left: (%pi - AS + s*w/(sr*sg))$      /* Int_{-1}^{s} 2 sqrt(1 - u^2) du */
+S_ellipse_right: (AS - s*w/(sr*sg))$           /* Int_{s}^{1} 2 sqrt(1 - u^2) du */
+S_circle: AX - xt*w/sg$                         /* Int_{x_t}^{1} 2 sqrt(1 - x^2) dx */
+/* the closed form, with acos(-s) = pi - acos(s) */
+Fpartial: (AX - cr*w + sr^2*cg*(%pi - AS))/%pi$
+/* cos g > 0: the ellipse left of x_t (area a b times the normalised segment) plus the disc right of it */
+area_front: ea*eb*S_ellipse_left + S_circle$
+chk("the_area_with_the_centre_in_front", ratsimp(ratsubst(D, w^2, ratsimp(area_front - %pi*Fpartial))))$
+/* cos g < 0: the disc right of x_t less the ellipse right of x_t; the semi-axis along x is -a and the
+   normalised abscissa of x_t is -s */
+area_behind: S_circle - (-ea)*eb*((%pi - AS) - (-s)*w/(sr*sg))$
+chk("the_area_with_the_centre_behind", ratsimp(ratsubst(D, w^2, ratsimp(area_behind - %pi*Fpartial))))$
+chk("the_area_of_the_whole_ellipse_is_the_full_view_form", simp0(%pi*ea*eb/%pi - sr^2*cg))$
+/* the inverse cosines as atan2 of sqrt D: tan of each, and both in the same half-plane */
+chk("acos_x_t_is_atan2_sqrt_D_cos_rho", ratsimp((w/sg)/xt - w/cr))$
+chk("acos_minus_s_is_atan2_sqrt_D_minus_cos_rho_cos_g",
+    simp0(D + (cr*cg)^2 - (sr*sg)^2))$
+
+/* ---- 3. Limits and boundaries of the closed form ---- */
+Fful(gg, rr) := sin(rr)^2*cos(gg)$
+Fpar(gg, rr) := block([d : sin(rr)^2 - cos(gg)^2],
+  (acos(cos(rr)/sin(gg)) - cos(rr)*sqrt(d) + sin(rr)^2*cos(gg)*acos(-cos(rr)*cos(gg)/(sin(rr)*sin(gg))))/%pi)$
+chk("nadir_gives_sin_squared_rho", Fful(0, r) - sr^2)$
+chk("edge_on_gives_rho_minus_sin_cos_over_pi", trigsimp(Fpar(%pi/2, r) - (r - sr*cr)/%pi))$
+chk("the_lower_boundary_is_continuous", trigsimp(trigreduce(Fpar(%pi/2 - r, r) - Fful(%pi/2 - r, r))))$
+chk("the_upper_boundary_is_continuous", trigsimp(trigreduce(Fpar(%pi/2 + r, r))))$
+chk("zenith_gives_0", holds(is(cos(%pi) <= -sin(r))))$
+/* the derivative in g, with w, AX, AS as functions of g by the chain rule */
+kill(w, AX, AS)$
+depends([w, AX, AS], g)$
+gradef(w, g, diff(D, g)/(2*w))$
+gradef(AX, g, -diff(xt, g)/(w/sg))$
+gradef(AS, g, -diff(s, g)/(w/(sr*sg)))$
+dF: diff(Fpartial, g)$
+chk("the_slope_in_the_partial_regime",
+    trigsimp(ratsimp(ratsubst(D, w^2, ratsimp(trigsimp(dF + (sr^2*sg*(%pi - AS) + cr*cg*w/sg)/%pi))))))$
+/* at either boundary w = 0: at the lower acos(-s) = pi and the slope is the full view's -sin^2 rho sin g
+   (C1); at the upper acos(-s) = 0 and it is 0. */
+chk("the_slope_matches_the_full_view_at_the_lower_boundary",
+    trigsimp(subst([AS = 0, w = 0], -(sr^2*sg*(%pi - AS) + cr*cg*w/sg)/%pi) - diff(Fful(g, r), g)))$
+chk("the_slope_vanishes_at_the_upper_boundary", subst([AS = %pi, w = 0], -(sr^2*sg*(%pi - AS) + cr*cg*w/sg)/%pi))$
+/* front minus back: a plate's two faces see F(g) and F(pi - g); acos(s) + acos(-s) = pi */
+kill(w, AX, AS)$
+Fback: (AX - cr*w + sr^2*(-cg)*AS)/%pi$
+chk("front_minus_back_is_the_signed_flux", ratsimp(Fpartial - Fback - sr^2*cg))$
+/* R1's two special cases by direct integration over the cap (alpha from the centre, phi about it) */
+Fn: (1/%pi)*integrate(integrate(cos(al)*sin(al), al, 0, r), ph, 0, 2*%pi)$
+Fe: (1/%pi)*integrate(integrate(sin(al)^2*cos(ph), al, 0, r), ph, -%pi/2, %pi/2)$
+chk("nadir_by_integration", trigsimp(Fn - sr^2))$
+chk("edge_on_by_integration", trigsimp(trigreduce(Fe - (r - sr*cr)/%pi)))$
+
+/* ---- 4. The plate on the orbit, and the albedo weight ---- */
+/* RSW at argument of latitude u from orbit noon; the Sun (cos b, 0, sin b) in (p, q, h) */
+rh: [cos(u), sin(u), 0]$ th: [-sin(u), cos(u), 0]$ hh: [0, 0, 1]$ sun: [cos(b), 0, sin(b)]$
+nvec: nr*rh + ns*th + nw*hh$
+chk("the_nadir_angle_of_an_rsw_normal", simp0(dot3(nvec, -rh) + nr))$
+chk("the_sub_satellite_zenith", simp0(dot3(rh, sun) - cos(b)*cos(u)))$
+/* the horizon: the Earth-central half-angle lambda of the visible cap has cos lambda = R/r = sin rho */
+chk("lambda_and_rho_are_complementary", trigsimp(cos(%pi/2 - r) - sr))$
+/* the weight bounds in cos psi alone, cos lambda = sin rho, sin lambda = cos rho, sin psi >= 0 */
+chk("cos_psi_minus_lambda", trigsimp(trigexpand(cos(psi - (%pi/2 - r)) - (cos(psi)*sr + sin(psi)*cr))))$
+chk("cos_psi_plus_lambda", trigsimp(trigexpand(cos(psi + (%pi/2 - r)) - (cos(psi)*sr - sin(psi)*cr))))$
+/* the branch points: psi = lambda at cos psi = sin rho, psi = lambda + pi/2 at cos psi = -cos rho,
+   psi + lambda = pi/2 at cos psi = cos rho */
+chk("psi_equals_lambda", trigsimp(cos(%pi/2 - r) - sr))$
+chk("psi_equals_lambda_plus_a_right_angle", trigsimp(trigexpand(cos(%pi - r) + cr)))$
+chk("psi_plus_lambda_is_a_right_angle", trigsimp(trigexpand(cos(r) - cr)))$
+
+/* ---- 5. The node ---- */
+kill(T, C, Q, k, Te)$
+assume(Q > 0, k > 0, C > 0)$
+rhs_: (Q - k*T^4)/C$
+Tstar: (Q/k)^(1/4)$
+chk("the_equilibrium_zeroes_the_rate", radcan(subst(T = Tstar, rhs_)))$
+chk("the_time_constant", radcan(-1/subst(T = Tstar, diff(rhs_, T)) - C/(4*k*Tstar^3)))$
+/* R1's form with an environment at Te reduces to it with Q -> Q + k Te^4 */
+chk("an_environment_temperature_is_extra_heat", radcan((Q/k + Te^4)^(1/4) - ((Q + k*Te^4)/k)^(1/4)))$
+/* the area: m eps sigma A T^4 = Q_int + A q, solved for A */
+kill(A)$
+Aneed: Qi/(m*eps*sig*T^4 - q)$
+chk("the_area_balances_the_node", ratsimp(m*eps*sig*Aneed*T^4 - (Qi + Aneed*q)))$
+chk("the_area_grows_with_the_absorbed_flux", ratsimp(diff(Aneed, q) - Aneed^2/Qi))$
+/* the variational equation of the orbit map: d(dT)/dt = -(4 k T^3/C) dT; its solution and the Newton
+   step of g(T0) = T(P) - T0 */
+chk("the_variational_rate", ratsimp(diff(rhs_, T) + 4*k*T^3/C))$
+assume(t1 > 0)$
+delta: exp(-integrate(4*k*Tf(tt)^3/C, tt, 0, t1))$
+chk("the_variational_solution", ratsimp(diff(delta, t1) - (-4*k*Tf(t1)^3/C)*delta))$
+newton: T0 - (TP - T0)/(M - 1)$
+chk("the_newton_step_zeroes_the_linear_model", ratsimp((TP + M*(newton - T0)) - newton))$
+/* energy over one period: C (T(P) - T(0)) = Int_0^P C dT/dt dt = Int_0^P (Q - k T^4) dt */
+assume(P > 0)$
+chk("the_energy_over_a_period", ratsimp(integrate(diff(C*Tf(tt), tt), tt, 0, P) - C*(Tf(P) - Tf(0))))$
+
+/* ---- 6. R1's radiator, and the shipped constant ---- */
+kB: 1380649/10^29$ hP: 662607015/10^42$ c0: 299792458$
+sigma: 2*%pi^5*kB^4/(15*hP^3*c0^2)$
+chk("stefan_boltzmann_is_the_nearest_double",
+    holds(certified_doubles("STEFAN_BOLTZMANN", [rust_scalar(src, "STEFAN_BOLTZMANN")], [sigma])))$
+P: 1000$ Treq: 320$ em: 85/100$ qIR: 237$ alb: 3/10$ S: 1361$ as: 2/10$
+Re: 6378137$ h: 550000$
+rho0: asin(Re/(Re + h))$
+Fn0: sin(rho0)^2$ Fe0: (rho0 - sin(rho0)*cos(rho0))/%pi$
+flux: em*sigma*Treq^4$
+areas: [P/flux, P/(flux - em*Fn0*qIR), P/(flux - em*Fn0*qIR - as*Fn0*alb*S),
+        P/(2*flux - 2*em*Fe0*qIR), P/(2*flux - 2*em*Fe0*qIR - 2*as*Fe0*alb*S)]$
+r1: [1.97865202730074034971252656201456581217b0, 2.988109254144793563527237638783702201227b0,
+     3.767180171750037557240008587258827369073b0, 1.102673310358606605989642094612289164288b0,
+     1.156378188233375149857035538559383963112b0]$
+chk("R1_areas_reproduced_to_38_digits",
+    holds(every(lambda([x, y], is(abs(bfloat(x) - y) < 10^-37)), areas, r1)))$
+printf(true, "R1 areas (a..e), m^2: ~{~a~^, ~}~%", map(lambda([x], bfloat(x)), areas))$
+printf(true, "orientation spread c/d = ~a~%", bfloat(areas[3]/areas[4]))$

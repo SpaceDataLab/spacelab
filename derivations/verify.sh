@@ -1477,6 +1477,7 @@ if have maxima; then
     mac_zeros analytic_ephemeris.mac 33 "the analytic Sun and Moon series and their precession to J2000"
     mac_zeros eclipse_beta.mac 55 "the beta angle and the eclipse fraction of a circular orbit: the shadow condition on the circle, the atan2 form, beta = 0 and the onset, the onset series and the Hoelder bound in beta, the cones from their tangent lines, the Sun's rate bound"
     mac_zeros power_budget.mac 48 "the orbit-average power of a flat panel: the frame, the LVLH body axes, the harmonic form, the clipped-cosine kernel and its branches, each attitude law's closed form by integration and by the kernel, the tilted panel's branch beta, the battery's energy identities"
+    mac_zeros thermal_balance.mac 49 "the single-node thermal balance: a tilted plate's view factor to a sphere from the projected cap (both segment areas, the atan2 forms, the limits, both regime boundaries and the slope, front less back), the albedo bounds' branch points, the equilibrium, time constant, area and Newton step, R1's five radiator areas, sigma certified"
     mac_zeros node_local_time.mac 54 "the Sun's inclination drift of a Sun-synchronous node, (3 n_sun^2/16 n) sin i (1 + cos eps)^2 sin 2 psi, from the averaged quadrupole by two routes; the Sun's and the Moon's node rates and periodic terms, the Sun's eccentricity to first order; the (i, psi) pendulum, its energy, stable points and series to t^10; the Jacobi solution; the numbers at 700 km (0.046133 deg a year, 36.14 and 26.56 min in three years) by Maxima's own Jacobi functions"
     mac_zeros launch_injection.mac 53 "launch azimuth, node and local time: the site on the orbit and its direction of motion from the spherical triangle, Napier's rules, the velocity over the ground, GMST82's mean Sun and the tree's, the J2 node rate's partials and Hessian, the lifetime's derivatives"
     mac_zeros delta_v_budget.mac 38 "the delta-v budget: Hohmann burns as vis-viva and their rationalised forms, the Gauss limits of an axis and a plane correction, the drift orbit of J2 plane spreading and its T dv asymptote, the phasing orbit's period, phase gain t (n_ph - n0), Hohmann limit and dv t asymptote, drag make-up as the drag acceleration, de-orbit as the first Hohmann burn, Edelbaum from Pontryagin on the averaged equations with its limits"
@@ -1625,7 +1626,7 @@ if have maxima; then
         # shellcheck disable=SC2046 # pkg-config prints separate flags
         if cc -O2 arb_balls.c -o "$tmp/arb" $(pkg-config --cflags --libs flint) 2>"$tmp/cc.log" \
             && cert=$(timeout 300 "$tmp/arb" < "$ARB_IN" 2>&1) \
-            && grep -q "^CERTIFIED $literals literals, 92 doubles;" <<<"$cert"; then
+            && grep -q "^CERTIFIED $literals literals, 93 doubles;" <<<"$cert"; then
             ok "arb arb_balls.c: $cert"
         else
             bad "arb arb_balls.c" "$(cat "$tmp/cc.log")${cert}"
@@ -1666,7 +1667,7 @@ if have gp; then
         cr3bp cr3bp_variational cw lowthrust optimal_pmp lambert_universal lambert_izzo gpu_porkchop gpu_screen_bound iod_classical patched_conics \
         targeting_hohmann powered_zem_zev edl_allen_eggers sdtm_uncertainty sdtm_no_cooling sdtm_flux_excess sdtm_storm_gain sdtm_solar_wind sdtm_ablation sdtm_no_step sdtm_column sdtm_composition sdtm_overcooling sdtm_nitric_flux sdtm_flux_memory sdtm_profile_identifiability sdtm_two_scale_excess sdtm_storm_kelvin sdtm_weimer_loss sdtm_sigma_flux sdtm_lyman_excess gaussian_scores drag_error_growth drag_weighted_drift central_difference \
         density_calibration_ridge \
-        wind_model_vsh attitude_law_frames analytic_ephemeris eclipse_beta power_budget node_local_time launch_injection delta_v_budget thermosphere_legendre_terms nrlmsise00_flux_domain \
+        wind_model_vsh attitude_law_frames analytic_ephemeris eclipse_beta power_budget thermal_balance node_local_time launch_injection delta_v_budget thermosphere_legendre_terms nrlmsise00_flux_domain \
         chi_square_quantiles robust_weights se3_exponential log1p_expm1_sites particle_resampling sampling_transforms \
         conjunction_pc screening_tca screening_set lincov_recursion measurement_modifiers exact_predicates \
         hull_delaunay spherical_triangle igrf_synthesis geomagnetic_dipole attitude_control gmst82 \

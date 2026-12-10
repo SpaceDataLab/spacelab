@@ -364,9 +364,15 @@ impl PulseTiming {
 
     /// Where the echo falls at `prf` Hz, decided with the margin of the type.
     ///
+    /// The nadir scan visits at most three pulses: it starts at `⌊prf (t_n − τ_n − t_h)⌋`, and if
+    /// the pulse after that one already misses the window's end, the period exceeds
+    /// `t_f + τ − t_n + τ_n` and the scan's last pulse is the one after.
+    ///
     /// # Errors
     ///
-    /// [`DesignError::OutOfDomain`] unless `prf` is finite and positive.
+    /// [`DesignError::OutOfDomain`] unless `prf` is finite and positive, and for a `prf` at which
+    /// the pulses in flight or the nadir echo's pulses back exceed `u32::MAX`, which the verdict
+    /// cannot carry.
     pub fn timing(&self, prf: f64) -> Result<Timing, DesignError> {
         let prf = positive("prf", prf)?;
         if self.near - self.nadir_length - self.nadir <= 0.0 {
@@ -397,28 +403,32 @@ impl PulseTiming {
             let echo = self.nadir + j * pri;
             if echo < end + margin && echo + self.nadir_length + margin > self.near {
                 return Ok(Timing::NadirInWindow {
-                    pulses_back: count(j),
+                    pulses_back: count(j, prf)?,
                 });
             }
             j += 1.0;
         }
         Ok(Timing::Clear {
-            pulses_in_flight: count(k),
+            pulses_in_flight: count(k, prf)?,
         })
     }
 }
 
-/// A count of pulses as `u32`, saturating; every count here is a non-negative integer.
-fn count(x: f64) -> u32 {
-    if x >= f64::from(u32::MAX) {
-        u32::MAX
+/// A count of pulses as `u32`, or the PRF refused when the count passes `u32::MAX`; every count
+/// here is a non-negative integer.
+fn count(x: f64, prf: f64) -> Result<u32, DesignError> {
+    if x > f64::from(u32::MAX) {
+        Err(DesignError::OutOfDomain {
+            quantity: "prf",
+            value: prf,
+        })
     } else {
         #[expect(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
-            reason = "x is a non-negative integer below u32::MAX, checked above"
+            reason = "x is a non-negative integer at most u32::MAX, checked above"
         )]
         let n = x as u32;
-        n
+        Ok(n)
     }
 }

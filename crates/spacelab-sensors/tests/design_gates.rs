@@ -653,6 +653,68 @@ fn the_timing_verdict_is_the_pulse_trains() {
     );
 }
 
+/// The nadir scan's work is bounded by the geometry, not by `prf·(t_f + τ − t_h)`: it starts at
+/// `j₀ = ⌊prf (t_n − τ_n − t_h)⌋`, the first pulse whose nadir echo can reach the window is `j₀ + 1`,
+/// and if that one already misses the window's end then `T > t_f + τ − t_n + τ_n`, so `last ≤ j₀ + 2`.
+/// A clear PRF needs `T ≥ t_f − t_n + 2τ + 2·8u(t_f + τ)`, which keeps `j₀ < 1/(16u)`, below 2⁵³,
+/// where `j += 1` still counts. At the extremes — `τ = 10⁻³⁰⁰`, `τ_n` up to the whole gap
+/// `t_n − t_h`, PRFs up to that clearance limit, LEO to beyond GEO — every verdict comes back at
+/// once, each nadir verdict lies in its pulse's band, and a PRF whose pulse count passes
+/// `u32::MAX` is refused rather than given a saturated count (it was `u32::MAX`, out of its band).
+#[test]
+fn the_nadir_scan_is_bounded_at_the_extremes() {
+    let started = std::time::Instant::now();
+    let (mut clear, mut nadir, mut refused) = (0, 0, 0);
+    for (h, near, far) in [
+        (3.0e5, 0.3, 0.3 + 1e-12),
+        (6.93e5, 0.45, 0.55),
+        (6.93e5, 0.45, 0.45 + 1e-9),
+        (3.6e7, 0.01, 0.01 + 1e-12),
+        (4.0e8, 0.0, 1e-6),
+    ] {
+        for fraction in [0.0, 0.5, 1.0 - 1e-9] {
+            let probe = timing_of((6_378_137.0, h, near, far, 1e-300, 0.0));
+            let (tn, end, th) = probe.times();
+            let t = timing_of((6_378_137.0, h, near, far, 1e-300, fraction * (tn - th)));
+            let floor = end - tn + 2.0 * 8.0 * U * end;
+            for stretch in [1.0, 1.0 + 1e-9, 1.5, 2.0, 10.0, 1e3, 1e6] {
+                let prf = 1.0 / (floor * stretch);
+                let Ok(verdict) = t.timing(prf) else {
+                    assert_eq!(
+                        t.timing(prf),
+                        Err(DesignError::OutOfDomain {
+                            quantity: "prf",
+                            value: prf
+                        })
+                    );
+                    assert!(prf * tn > f64::from(u32::MAX), "{prf} refused at {tn}");
+                    refused += 1;
+                    continue;
+                };
+                match verdict {
+                    Timing::Clear { .. } => clear += 1,
+                    Timing::NadirInWindow { pulses_back } => {
+                        nadir += 1;
+                        if let Some((lo, hi)) = t.nadir_band(pulses_back) {
+                            assert!(
+                                prf >= lo * (1.0 - 1e-9) && prf <= hi * (1.0 + 1e-9),
+                                "{pulses_back}: {prf} outside ({lo}, {hi})"
+                            );
+                        }
+                    }
+                    Timing::TransmitInWindow => {}
+                }
+            }
+        }
+    }
+    let elapsed = started.elapsed().as_secs_f64();
+    assert!(
+        clear > 0 && nadir > 0 && refused > 0,
+        "{clear} {nadir} {refused}"
+    );
+    assert!(elapsed < 1.0, "the extremes took {elapsed} s");
+}
+
 /// G3: the limits the derivations state.
 #[test]
 fn the_limits_hold() {

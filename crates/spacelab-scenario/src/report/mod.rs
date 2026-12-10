@@ -53,12 +53,14 @@ mod tex;
 
 use crate::export::geometry::{self, LonLat, Polygon};
 use crate::export::{ExportError, FOOTPRINT_VERTICES, origin, output_id, zone_boundary};
-use crate::model::{CollisionRisk, GroundPoint, Request, Scenario};
+use crate::model::{
+    CollisionRisk, GroundPoint, LifetimeAtmosphere, LifetimeScreening, Request, Scenario,
+};
 use crate::results::{
     BetaTrack, CollisionRiskResult, DeltaVBudgetResult, DeltaVDetail, Evidence, Integrator,
-    KfoldCoverage, Kind, OpticalDesignResult, Payload, Refusal, Revision, RevolutionPower,
-    SarDesignResult, SarTiming, SatelliteEclipse, SatellitePower, SatelliteThermal, Status, Study,
-    ThermalCaseResult, Value, WindowValue,
+    KfoldCoverage, Kind, LifetimeResult, LifetimeWindow, OpticalDesignResult, Payload, Refusal,
+    Revision, RevolutionPower, SarDesignResult, SarTiming, SatelliteEclipse, SatellitePower,
+    SatelliteThermal, Status, Study, ThermalCaseResult, Value, WindowValue,
 };
 use figure::{Figure, Layer, Map, Row};
 use spacelab_core::Vec3;
@@ -491,6 +493,10 @@ fn evidence(e: &Evidence) -> Vec<(&'static str, Vec<Inline>)> {
     ]
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "one arm per request type, each listing its keywords in the table's order"
+)]
 fn request_fields(r: &Request) -> Result<Vec<(&'static str, Vec<Inline>)>, ExportError> {
     Ok(match r {
         Request::AccessWindows { tolerance_s }
@@ -508,6 +514,7 @@ fn request_fields(r: &Request) -> Result<Vec<(&'static str, Vec<Inline>)>, Expor
         Request::OpticalDesign(d) => design_fields("OPTICAL_DESIGN", &d.parameters())?,
         Request::SarDesign(d) => design_fields("SAR_DESIGN", &d.parameters())?,
         Request::CollisionRisk(c) => collision_fields(c)?,
+        Request::Lifetime(l) => lifetime_fields(l)?,
         Request::PowerBudget(p) => {
             let mut f = vec![
                 ("Shadow", vec![Code(p.shadow.keyword().into())]),
@@ -630,6 +637,76 @@ fn collision_fields(c: &CollisionRisk) -> Result<Vec<(&'static str, Vec<Inline>)
     ])
 }
 
+/// A lifetime request's parameters: the object, the atmosphere, the sweep and the rules.
+fn lifetime_fields(l: &LifetimeScreening) -> Result<Vec<(&'static str, Vec<Inline>)>, ExportError> {
+    let mut f = vec![
+        (
+            "Mean semi-major axis",
+            vec![exact(l.mean_semi_major_axis_km, Some("km"))?],
+        ),
+        ("Mean eccentricity", vec![exact(l.mean_eccentricity, None)?]),
+        (
+            "Mean inclination",
+            vec![exact(l.mean_inclination_deg, Some("deg"))?],
+        ),
+        (
+            "Mean right ascension of the node",
+            vec![exact(l.mean_raan_deg, Some("deg"))?],
+        ),
+        (
+            "Mean argument of pericentre",
+            vec![exact(l.mean_arg_of_pericenter_deg, Some("deg"))?],
+        ),
+        (
+            "Mean anomaly",
+            vec![exact(l.mean_anomaly_deg, Some("deg"))?],
+        ),
+        ("Drag coefficient", vec![exact(l.drag_coefficient, None)?]),
+        (
+            "Area-to-mass ratio",
+            vec![exact(l.area_to_mass_m2_kg, Some("m**2/kg"))?],
+        ),
+        ("Atmosphere", vec![Code(l.atmosphere.keyword().into())]),
+    ];
+    if let LifetimeAtmosphere::ExponentialCycle {
+        reference_density_kg_m3,
+        reference_altitude_km,
+        scale_height_km,
+        cycle_amplitude,
+    } = l.atmosphere
+    {
+        f.extend([
+            (
+                "Reference density",
+                vec![exact(reference_density_kg_m3, Some("kg/m**3"))?],
+            ),
+            (
+                "Reference altitude",
+                vec![exact(reference_altitude_km, Some("km"))?],
+            ),
+            ("Scale height", vec![exact(scale_height_km, Some("km"))?]),
+            ("Cycle amplitude", vec![exact(cycle_amplitude, None)?]),
+        ]);
+    }
+    let mut start = String::new();
+    kvn::write_epoch(&mut start, l.first_start);
+    f.extend([
+        ("First start (UTC)", vec![Code(start)]),
+        ("Starts", vec![exact(f64::from(l.starts), None)?]),
+        ("Cycle", vec![exact(l.cycle_s, Some("s"))?]),
+        ("Horizon", vec![exact(l.horizon_s, Some("s"))?]),
+        ("Chunk", vec![exact(l.chunk_s, Some("s"))?]),
+        ("Re-entry tolerance", vec![exact(l.tolerance_s, Some("s"))?]),
+        ("Conformal radius", vec![exact(l.conformal_radius, None)?]),
+        ("Conformal source", vec![Name(l.conformal_source.clone())]),
+        (
+            "Rules",
+            lines(l.rules.iter().map(|r| Code(r.keyword().into()))),
+        ),
+    ]);
+    Ok(f)
+}
+
 /// A design request's numbers, each under its label with the unit its `TYPE`'s table gives it.
 fn design_fields(
     kind: &str,
@@ -707,7 +784,8 @@ fn refusal(r: Refusal) -> Result<Vec<Inline>, ExportError> {
         | Refusal::Frame { at_s }
         | Refusal::EarthOrientation { at_s }
         | Refusal::BelowSurface { at_s }
-        | Refusal::SunSpan { at_s } => at(word, at_s),
+        | Refusal::SunSpan { at_s }
+        | Refusal::SpaceWeather { at_s } => at(word, at_s),
         Refusal::Footprint { satellite } | Refusal::NotCircular { satellite } => {
             index(word, ", satellite index ", satellite)
         }
@@ -912,6 +990,7 @@ fn payload_blocks(b: &mut Vec<Block>, payload: &Payload) -> Result<(), ExportErr
         Payload::OpticalDesign(d) => optical_blocks(b, d)?,
         Payload::SarDesign(d) => sar_blocks(b, d)?,
         Payload::CollisionRisk(c) => collision_blocks(b, c)?,
+        Payload::Lifetime(l) => lifetime_blocks(b, l)?,
     }
     Ok(())
 }
@@ -1099,6 +1178,58 @@ fn collision_blocks(b: &mut Vec<Block>, c: &CollisionRiskResult) -> Result<(), E
             ),
         ]));
     }
+    Ok(())
+}
+
+fn lifetime_blocks(b: &mut Vec<Block>, l: &LifetimeResult) -> Result<(), ExportError> {
+    b.push(Block::Para(vec![Prose(
+        "SCREENING, not a certificate (D-48): each verdict judges the window's conservative end against the rule's limit. Lifetimes are seconds from each member's own start.",
+    )]));
+    b.push(Block::Fields(vec![
+        ("Members", vec![count(l.start_offsets_s.len())?]),
+        (
+            "Start offsets from the first start",
+            lines(
+                l.start_offsets_s
+                    .iter()
+                    .map(|&v| num(v, Some("s")))
+                    .collect::<Result<Vec<_>, _>>()?,
+            ),
+        ),
+        (
+            "Lifetimes of the members that re-entered",
+            lines(
+                l.lifetimes_s
+                    .iter()
+                    .map(|&v| num(v, Some("s")))
+                    .collect::<Result<Vec<_>, _>>()?,
+            ),
+        ),
+        ("Survivors at the horizon", vec![count(l.survivors)?]),
+        ("Unresolved members", vec![count(l.unresolved)?]),
+    ]));
+    let mut rows = Vec::with_capacity(l.screenings.len());
+    for s in &l.screenings {
+        let window = match s.window {
+            LifetimeWindow::Bounded(v) => vec![num(v, Some("s"))?],
+            LifetimeWindow::Censored { lower_s } => vec![
+                Code("CENSORED".into()),
+                Prose(" from "),
+                num(lower_s, Some("s"))?,
+            ],
+            LifetimeWindow::None => vec![Prose("none")],
+        };
+        rows.push(vec![
+            vec![Code(s.rule.keyword().into())],
+            vec![num(s.percentile, None)?],
+            window,
+            vec![Code(s.verdict.keyword().into())],
+        ]);
+    }
+    b.push(Block::Table {
+        head: vec!["Rule", "Percentile", "Window", "Screening verdict"],
+        rows,
+    });
     Ok(())
 }
 

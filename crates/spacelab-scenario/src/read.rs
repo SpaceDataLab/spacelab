@@ -20,9 +20,10 @@ use spacelab_ndm::kvn::{self, Item};
 use crate::error::ScenarioError;
 use crate::model::{
     Breach, CollisionRisk, DeltaVItem, DeltaVKind, EarthOrientation, FORMAT_VERSION, Faces,
-    FieldOfView, ForceModel, GroundPoint, OpticalDesign, Orbit, Output, PanelAttitude, PowerBudget,
-    Request, SarDesign, Scenario, Section, Sensor, Shadow, ThermalBalance, ThermalCase, TimeSystem,
-    VERSION_KEYWORD, WalkerPattern, WalkerShell, Zone, ZoneAccess,
+    FieldOfView, ForceModel, GroundPoint, LifetimeAtmosphere, LifetimeRule, LifetimeScreening,
+    OpticalDesign, Orbit, Output, PanelAttitude, PowerBudget, Request, SarDesign, Scenario,
+    Section, Sensor, Shadow, ThermalBalance, ThermalCase, TimeSystem, VERSION_KEYWORD,
+    WalkerPattern, WalkerShell, Zone, ZoneAccess,
 };
 
 /// A keyword of a section's table and the unit the format gives it.
@@ -225,7 +226,33 @@ pub(crate) const REQUESTS: &[(&str, &[Field])] = &[
     ("ECLIPSE", &[field("TOLERANCE", S)]),
     ("MINIMUM_SEPARATION", &[]),
     ("CONTACT_PLAN", &[]),
-    ("LIFETIME", &[]),
+    (
+        "LIFETIME",
+        &[
+            field("MEAN_SEMI_MAJOR_AXIS", KM),
+            field("MEAN_ECCENTRICITY", None),
+            field("MEAN_INCLINATION", DEG),
+            field("MEAN_RA_OF_ASC_NODE", DEG),
+            field("MEAN_ARG_OF_PERICENTER", DEG),
+            field("MEAN_ANOMALY", DEG),
+            field("DRAG_COEFFICIENT", None),
+            field("AREA_TO_MASS", M2_PER_KG),
+            field("ATMOSPHERE", None),
+            field("REFERENCE_DENSITY", KG_PER_M3),
+            field("REFERENCE_ALTITUDE", KM),
+            field("SCALE_HEIGHT", KM),
+            field("CYCLE_AMPLITUDE", None),
+            field("FIRST_START", None),
+            field("STARTS", None),
+            field("CYCLE", S),
+            field("HORIZON", S),
+            field("CHUNK", S),
+            field("TOLERANCE", S),
+            field("CONFORMAL_RADIUS", None),
+            field("CONFORMAL_SOURCE", None),
+            field("RULE", None),
+        ],
+    ),
     (
         "POWER_BUDGET",
         &[
@@ -333,7 +360,7 @@ pub(crate) fn request_unit(kind: &str, keyword: &str) -> Option<&'static str> {
 }
 
 /// The keywords a section may repeat, each line one more value.
-pub(crate) const REPEATABLE: &[&str] = &["VERTEX", "FLUX"];
+pub(crate) const REPEATABLE: &[&str] = &["VERTEX", "FLUX", "RULE"];
 
 /// The keyword `key` names in `section`, with its unit; for an output section, any `TYPE`'s
 /// keyword, whose unit `request` checks once the `TYPE` is known.
@@ -936,6 +963,7 @@ fn request(raw: &Raw<'_>) -> Result<Request, ScenarioError> {
         "OPTICAL_DESIGN" => Request::OpticalDesign(optical_design(raw)?),
         "SAR_DESIGN" => Request::SarDesign(sar_design(raw)?),
         "COLLISION_RISK" => Request::CollisionRisk(collision_risk(raw)?),
+        "LIFETIME" => Request::Lifetime(lifetime(raw)?),
         "DELTA_V_BUDGET" => Request::DeltaVBudget {
             capacity_m_s: match raw.get("CAPACITY") {
                 Some((line, text)) => Some(real(line, "CAPACITY", text)?),
@@ -1061,6 +1089,99 @@ fn collision_risk(raw: &Raw<'_>) -> Result<CollisionRisk, ScenarioError> {
         hard_body_radius_m: r("HARD_BODY_RADIUS")?,
         position_sigma_m: r("POSITION_SIGMA")?,
         pc_threshold: r("PC_THRESHOLD")?,
+    })
+}
+
+/// The cycle atmosphere's keywords, required by `EXPONENTIAL_CYCLE` and refused by the others.
+const CYCLE_ATMOSPHERE: [&str; 4] = [
+    "REFERENCE_DENSITY",
+    "REFERENCE_ALTITUDE",
+    "SCALE_HEIGHT",
+    "CYCLE_AMPLITUDE",
+];
+
+/// A `LIFETIME` request: the cycle atmosphere's four numbers are required by `EXPONENTIAL_CYCLE`
+/// and refused by the atmospheres that read the space weather; `RULE` once per rule, in the file's
+/// order.
+fn lifetime(raw: &Raw<'_>) -> Result<LifetimeScreening, ScenarioError> {
+    let r = |keyword| raw.real(keyword);
+    let elements = [
+        r("MEAN_SEMI_MAJOR_AXIS")?,
+        r("MEAN_ECCENTRICITY")?,
+        r("MEAN_INCLINATION")?,
+        r("MEAN_RA_OF_ASC_NODE")?,
+        r("MEAN_ARG_OF_PERICENTER")?,
+        r("MEAN_ANOMALY")?,
+    ];
+    let (drag_coefficient, area_to_mass_m2_kg) = (r("DRAG_COEFFICIENT")?, r("AREA_TO_MASS")?);
+    let (line, model) = raw.require("ATMOSPHERE")?;
+    let atmosphere = match model {
+        "NRLMSISE00" | "SDTM1" => {
+            for keyword in CYCLE_ATMOSPHERE {
+                raw.forbid(keyword)?;
+            }
+            if model == "SDTM1" {
+                LifetimeAtmosphere::Sdtm1
+            } else {
+                LifetimeAtmosphere::Nrlmsise00
+            }
+        }
+        "EXPONENTIAL_CYCLE" => LifetimeAtmosphere::ExponentialCycle {
+            reference_density_kg_m3: r("REFERENCE_DENSITY")?,
+            reference_altitude_km: r("REFERENCE_ALTITUDE")?,
+            scale_height_km: r("SCALE_HEIGHT")?,
+            cycle_amplitude: r("CYCLE_AMPLITUDE")?,
+        },
+        _ => {
+            return Err(ScenarioError::MalformedValue {
+                line,
+                keyword: "ATMOSPHERE",
+            });
+        }
+    };
+    let (start_line, start_text) = raw.require("FIRST_START")?;
+    let first_start = kvn::epoch(start_line, "FIRST_START", start_text).map_err(|_| {
+        ScenarioError::MalformedEpoch {
+            line: start_line,
+            keyword: "FIRST_START",
+        }
+    })?;
+    let starts = raw.count("STARTS")?;
+    let times = [r("CYCLE")?, r("HORIZON")?, r("CHUNK")?, r("TOLERANCE")?];
+    let (conformal_radius, conformal_source) =
+        (r("CONFORMAL_RADIUS")?, raw.text("CONFORMAL_SOURCE")?);
+    raw.require("RULE")?;
+    let mut rules = Vec::new();
+    for &(keyword, line, text, _) in &raw.entries {
+        if keyword == "RULE" {
+            let rule = LifetimeRule::ALL
+                .into_iter()
+                .find(|rule| rule.keyword() == text)
+                .ok_or(ScenarioError::MalformedValue { line, keyword })?;
+            rules.push(rule);
+        }
+    }
+    let [a, e, i, raan, argp, mean_anomaly] = elements;
+    let [cycle_s, horizon_s, chunk_s, tolerance_s] = times;
+    Ok(LifetimeScreening {
+        mean_semi_major_axis_km: a,
+        mean_eccentricity: e,
+        mean_inclination_deg: i,
+        mean_raan_deg: raan,
+        mean_arg_of_pericenter_deg: argp,
+        mean_anomaly_deg: mean_anomaly,
+        drag_coefficient,
+        area_to_mass_m2_kg,
+        atmosphere,
+        first_start,
+        starts,
+        cycle_s,
+        horizon_s,
+        chunk_s,
+        tolerance_s,
+        conformal_radius,
+        conformal_source,
+        rules,
     })
 }
 

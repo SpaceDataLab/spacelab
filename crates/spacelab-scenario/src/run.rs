@@ -145,6 +145,28 @@
 //! `pc_threshold_radii` as the enclosure of its manoeuvre rate. An input the library refuses is
 //! [`Refusal::Domain`] with its name; one every satellite shares is refused at index 0.
 //!
+//! **Lifetime screening** (Ф31.J, `spacelab_propagation::lifetime_screening`). The request's mean
+//! elements become the mean equinoctial state `[a, e cos(Ω + ω), e sin(Ω + ω), tan(i/2) cos Ω,
+//! tan(i/2) sin Ω, M + Ω + ω]` (degrees through `Angle`, kilometres times 1 000); the decay is
+//! `lifetime`'s DSST mean-element integration under the force model's zonal field (`J₂` on its
+//! reference radius under `J2_SECULAR`, none under `TWO_BODY`), cannonball drag `Cd·S/m`, WGS 84's
+//! `a` as the body and `DEFAULT_REENTRY_ALTITUDE`. `cycle_start_epochs` spreads `STARTS` offsets
+//! over `CYCLE` from `FIRST_START`, `solar_cycle_sweep` runs one member per start, and
+//! `screen_ensemble` judges the sweep against each rule at the percentile the mean eccentricity
+//! picks, with the request's conformal radius. `NRLMSISE00` and `SDTM1` read the run's
+//! `SPACE_WEATHER` file (the `SW-All.csv` format), each line through the library's
+//! `parse_space_weather` and refused at its line if the library drops it, its date is not a
+//! calendar date or a value is not finite; the days up to the last observed one must follow each
+//! other. They feed `DriverHistory::from_days` with SDTM-1's storm response and its `HISTORY`
+//! warm-up, and each member is a `ScenarioAtmosphere` on `Scenario::Observed` from its own start. A
+//! decay reads the history only where it is measured: from the table's first day to the end of the
+//! 40th day before the last observed one, the last day whose centred 81-day mean holds no forecast.
+//! A start whose span `[start, start + HORIZON]` leaves that is [`Refusal::SpaceWeather`] at the
+//! first instant it leaves it, never the history's held end value. `EXPONENTIAL_CYCLE` reads no
+//! file: the library test's toy cycle, `ρ₀ (1 + A sin(2π(t₀ + t)/P)) exp(−(r − R − h₀)/H)` with
+//! `t₀` the start's offset and `P = CYCLE`. An input the library refuses is [`Refusal::Domain`]
+//! with its name and the member's index.
+//!
 //! Nothing here iterates a hash map or a thread pool: the order of every result is the scenario's,
 //! and the same scenario gives the same [`crate::write_results`] bytes on every run.
 
@@ -160,7 +182,7 @@ use spacelab_astro::lowthrust::{EdelbaumError, edelbaum_delta_v};
 use spacelab_constellation::{
     SeparationError, SphericalCap, Walker, kfold_areas, walker_min_separation,
 };
-use spacelab_core::calendar::civil_from_days;
+use spacelab_core::calendar::{civil_from_days, days_from_civil};
 use spacelab_core::time::{tai_to_tt, tt_to_tai};
 use spacelab_core::{Angle, Epoch, Tai, Tt, UtcDateTime, Vec3};
 use spacelab_earth::{SurfacePoint, itrf_to_geodetic};
@@ -176,14 +198,32 @@ use spacelab_propagation::delta_v::{
     hohmann, inclination_correction, phasing, plane_spread_by_drift_orbit, plane_spread_by_time,
     semi_major_axis_correction,
 };
+use spacelab_propagation::dsst::drag::DsstAtmosphericDrag;
+use spacelab_propagation::dsst::zonal::DsstZonal;
 use spacelab_propagation::eclipse::{
     CircularOrbit, EclipseError, SUN_DIRECTION_RATE, beta_at, conical_eclipse, critical_beta,
     eclipse_fraction, eclipse_seasons,
 };
 use spacelab_propagation::ephemeris::{AnalyticSun, Ephemeris};
 use spacelab_propagation::launch::J2Field;
+use spacelab_propagation::lifetime::{
+    DEFAULT_REENTRY_ALTITUDE, DecayAtmosphere, DecayModel, LifetimeError,
+};
+use spacelab_propagation::lifetime_drivers::{
+    DriverHistory, SCENARIO_TOLERANCE, Scenario as DriverScenario, ScenarioAtmosphere,
+    decay_envelope,
+};
+use spacelab_propagation::lifetime_screening::{
+    self as screening, ScreeningError, Undetermined, cycle_start_epochs, screen_ensemble,
+    solar_cycle_sweep,
+};
 use spacelab_propagation::power::{
     self, Battery, PowerError, PowerInput, SolarArray, power_budget,
+};
+use spacelab_propagation::sdtm::coefficients::{ENVELOPE, FIELD, HARMONICS, HISTORY};
+use spacelab_propagation::sdtm::{Envelope, Thermosphere};
+use spacelab_propagation::space_weather::{
+    FLUX_WINDOW, FluxQuality, SpaceWeatherDay, parse_space_weather,
 };
 use spacelab_propagation::thermal::{
     self, Exposure, Node, Radiator, ThermalError, thermal_balance,
@@ -201,16 +241,17 @@ use spacelab_sensors::{And, Cone, Constraint, CullBody, ElevationMask, OrbitBoun
 
 use crate::model::{
     Breach, CollisionRisk, DeltaVItem, DeltaVKind, EarthOrientation, Faces, FieldOfView,
-    ForceModel, GroundPoint, OpticalDesign, PanelAttitude, PowerBudget, Request, SarDesign,
-    Scenario, Sensor, Shadow, ThermalBalance, ThermalCase, TimeSystem, WalkerPattern, WalkerShell,
-    ZoneAccess,
+    ForceModel, GroundPoint, LifetimeAtmosphere, LifetimeRule, LifetimeScreening, OpticalDesign,
+    PanelAttitude, PowerBudget, Request, SarDesign, Scenario, Sensor, Shadow, ThermalBalance,
+    ThermalCase, TimeSystem, WalkerPattern, WalkerShell, ZoneAccess,
 };
 use crate::results::{
     BetaSample, BetaTrack, CollisionRiskResult, DeltaVBudgetResult, DeltaVDetail, DeltaVItemResult,
     Evidence, EvidenceClass, Footprint, GroundRole, GroundTrack, InputRecord, Integrator,
-    KfoldCoverage, Kind, OpticalDesignResult, OutputResult, PairWindows, Payload, Record, Refusal,
-    Revision, RevolutionPower, SarDesignResult, SarTiming, SatelliteCollision, SatelliteEclipse,
-    SatelliteElements, SatelliteOptical, SatellitePower, SatelliteSar, SatelliteThermal,
+    KfoldCoverage, Kind, LifetimeResult, LifetimeWindow, OpticalDesignResult, OutputResult,
+    PairWindows, Payload, Record, Refusal, Revision, RevolutionPower, RuleScreening,
+    SarDesignResult, SarTiming, SatelliteCollision, SatelliteEclipse, SatelliteElements,
+    SatelliteOptical, SatellitePower, SatelliteSar, SatelliteThermal, ScreeningVerdict,
     ShellSeparation, Status, Study, ThermalCaseResult, TrackSample, Value, WindowValue,
     ZoneWindows,
 };
@@ -277,11 +318,11 @@ pub struct Inputs<'a> {
 }
 
 /// The data files beyond the Earth orientation series, as bytes ([`run_with_data`]). A file no
-/// output of the scenario reads is refused as unused; no output reads the space-weather history
-/// yet.
+/// output of the scenario reads is refused as unused.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct DataFiles<'a> {
-    /// The space-weather history, for an output whose atmosphere reads observed indices.
+    /// The space-weather history in the `SW-All.csv` format, for an output whose atmosphere reads
+    /// observed indices ([`Request::Lifetime`] under `NRLMSISE00` or `SDTM1`).
     pub space_weather: Option<&'a [u8]>,
     /// The tracked-object catalogue, two- or three-line element sets, for an output that counts the
     /// objects about an orbit ([`Request::CollisionRisk`]).
@@ -299,6 +340,21 @@ const CATALOGUE_ROLE: &str = "CATALOGUE";
 
 /// The format [`InputRecord::format`] gives the catalogue.
 const CATALOGUE_FORMAT: &str = "TLE";
+
+/// The format [`InputRecord::format`] gives the space-weather history.
+const SPACE_WEATHER_FORMAT: &str = "CELESTRAK_SW_CSV";
+
+/// Unix seconds at J2000's naive noon, 2000-01-01T12:00:00.
+const UNIX_AT_J2000: i128 = 946_728_000;
+
+/// The space-weather history's three-hourly intervals in a day.
+const INTERVALS_PER_DAY: usize = 8;
+
+/// SDTM-1's shipped field, which `SDTM1` decays through inside its envelope.
+static SDTM_FIELD: Thermosphere<HARMONICS> = FIELD;
+
+/// Where a decay reads [`SDTM_FIELD`]: `decay_envelope` of its fitted envelope.
+static SDTM_ENVELOPE: Envelope = decay_envelope(&ENVELOPE);
 
 /// Seconds in a day: a TLE's mean motion is revolutions per day.
 const SECONDS_PER_DAY: f64 = 86_400.0;
@@ -625,7 +681,9 @@ pub fn run_with_data(
     let tai0 = utc_to_tai(epoch).map_err(RunError::Epoch)?;
     let eop =
         earth_orientation_input(scenario.earth_orientation, inputs).map_err(RunError::Input)?;
-    data_file(scenario, SPACE_WEATHER_ROLE, data.space_weather).map_err(RunError::Input)?;
+    let space_weather = data_file(scenario, SPACE_WEATHER_ROLE, data.space_weather)
+        .and_then(|bytes| bytes.map(space_weather_input).transpose())
+        .map_err(RunError::Input)?;
     let mu = scenario.force_model.gm_km3_s2() * M3_PER_KM3;
     let catalogue = data_file(scenario, CATALOGUE_ROLE, data.catalogue)
         .and_then(|bytes| bytes.map(|b| catalogue_input(b, mu)).transpose())
@@ -658,15 +716,20 @@ pub fn run_with_data(
         inputs: eop
             .iter()
             .map(|(_, r)| *r)
+            .chain(space_weather.iter().map(|(_, r)| *r))
             .chain(catalogue.iter().map(|(_, r)| *r))
             .collect(),
     };
     let sats = satellites(scenario);
     let orbits = catalogue.as_ref().map_or(&[][..], |(o, _)| o.as_slice());
+    let data = Data {
+        catalogue: orbits,
+        drivers: space_weather.as_ref().and_then(|(d, _)| d.as_ref()),
+    };
     let outputs = scenario
         .outputs
         .iter()
-        .map(|o| output(scenario, &clock, &sats, orbits, &o.request))
+        .map(|o| output(scenario, &clock, &sats, &data, &o.request))
         .collect();
     Ok(Study { record, outputs })
 }
@@ -688,6 +751,7 @@ fn mjd_day(mjd: f64) -> Option<(i32, u8, u8)> {
 const fn reads(request: &Request) -> Option<&'static str> {
     match request {
         Request::CollisionRisk(_) => Some(CATALOGUE_ROLE),
+        Request::Lifetime(l) if l.atmosphere.reads_space_weather() => Some(SPACE_WEATHER_ROLE),
         _ => None,
     }
 }
@@ -819,6 +883,127 @@ fn catalogue_input(bytes: &[u8], mu: f64) -> Result<(Vec<Apsides>, InputRecord),
         last_observed_day: Some(day(last)),
     };
     Ok((orbits, record))
+}
+
+/// What the data files of a run hold, for the outputs that read them.
+struct Data<'a> {
+    /// The catalogue's orbits, empty when no output reads one.
+    catalogue: &'a [Apsides],
+    /// The measured space-weather history, when an output reads one and it is long enough to warm
+    /// up.
+    drivers: Option<&'a Drivers>,
+}
+
+/// The measured space-weather history as a decay reads it, and the Unix seconds `[from, to)` a decay
+/// may read it over.
+struct Drivers {
+    history: DriverHistory,
+    from_unix: f64,
+    to_unix: f64,
+}
+
+/// The day number since 1970-01-01 of a space-weather row and its date, or `None` for a date the
+/// calendar does not have.
+fn row_day(d: &SpaceWeatherDay) -> Option<(i64, (i32, u8, u8))> {
+    let date = (
+        d.year,
+        u8::try_from(d.month).ok()?,
+        u8::try_from(d.day).ok()?,
+    );
+    let number = days_from_civil(date.0, date.1, date.2);
+    (civil_from_days(number) == Some(date)).then_some((number, date))
+}
+
+/// A space-weather row with its line, its day number since 1970-01-01 and its date.
+struct Row {
+    line: usize,
+    day: SpaceWeatherDay,
+    number: i64,
+    date: (i32, u8, u8),
+}
+
+/// The space-weather history, with its record entry: the days of its first and last row and of its
+/// last observed one (`F10.7_DATA_TYPE` `OBS`; forecast rows follow it).
+///
+/// Each line other than a blank one or a `DATE` header goes through `parse_space_weather` alone and
+/// must give one row, on a calendar date, with every index a decay reads finite; the rows up to the
+/// last observed one must be consecutive days. Those rows are the history, warmed up over SDTM-1's
+/// `HISTORY`; the instants a decay may read run from the table's first day to the end of the day
+/// whose centred 81-day mean is the last with no forecast day in it. `None` for the history when
+/// no instant is left.
+fn space_weather_input(bytes: &[u8]) -> Result<(Option<Drivers>, InputRecord), InputError> {
+    let unreadable = |line| InputError::Unreadable {
+        role: SPACE_WEATHER_ROLE,
+        line,
+    };
+    let text = core::str::from_utf8(bytes).map_err(|_| InputError::NotText(SPACE_WEATHER_ROLE))?;
+    let mut rows: Vec<Row> = Vec::new();
+    for (k, line) in text.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with("DATE") {
+            continue;
+        }
+        let parsed = parse_space_weather(line);
+        let [day] = parsed.as_slice() else {
+            return Err(unreadable(Some(k + 1)));
+        };
+        let finite = [
+            day.ap,
+            day.f107_observed,
+            day.f107_center81,
+            day.f107_last81,
+        ]
+        .iter()
+        .chain(&day.ap3h)
+        .all(|x| x.is_finite());
+        let Some((number, date)) = row_day(day).filter(|_| finite) else {
+            return Err(unreadable(Some(k + 1)));
+        };
+        rows.push(Row {
+            line: k + 1,
+            day: *day,
+            number,
+            date,
+        });
+    }
+    let (Some(first), Some(last)) = (rows.first(), rows.last()) else {
+        return Err(unreadable(None));
+    };
+    let observed = rows
+        .iter()
+        .rposition(|r| r.day.quality == FluxQuality::Observed);
+    let measured = &rows[..observed.map_or(0, |i| i + 1)];
+    if let Some(gap) = measured.windows(2).find(|w| w[1].number != w[0].number + 1) {
+        return Err(unreadable(Some(gap[1].line)));
+    }
+    let record = InputRecord {
+        role: SPACE_WEATHER_ROLE,
+        format: SPACE_WEATHER_FORMAT,
+        sha256: crate::digest::sha256(bytes),
+        first_day: first.date,
+        last_day: last.date,
+        last_observed_day: measured.last().map(|r| r.date),
+    };
+    let days: Vec<SpaceWeatherDay> = measured.iter().map(|r| r.day).collect();
+    // `DriverHistory::from_days`'s table opens after the days its warm-up takes: at least one,
+    // whose flux its first day reads as the day before's.
+    let warm = HISTORY.div_ceil(INTERVALS_PER_DAY).max(1);
+    let drivers =
+        DriverHistory::from_days(&days, SDTM_FIELD.storm(), HISTORY).and_then(|history| {
+            let from = measured.get(warm)?.number;
+            let to = measured.last()?.number - (FLUX_WINDOW - 1) / 2 + 1;
+            #[expect(
+                clippy::cast_precision_loss,
+                reason = "a day number, far below 2^53 seconds when times 86 400"
+            )]
+            let (from_unix, to_unix) = (from as f64 * SECONDS_PER_DAY, to as f64 * SECONDS_PER_DAY);
+            (from_unix < to_unix).then_some(Drivers {
+                history,
+                from_unix,
+                to_unix,
+            })
+        });
+    Ok((drivers, record))
 }
 
 impl Record {
@@ -1163,6 +1348,60 @@ const DELTA_V_EVIDENCE: Evidence = Evidence {
     limitations: &["docs/limitations.md#lim-delta-v-budget"],
 };
 
+/// The assumptions every lifetime screening shares, whatever its atmosphere.
+macro_rules! lifetime_assumptions {
+    ($($atmosphere:literal),* $(,)?) => {
+        &[
+            "SCREENING, not a certificate (D-48): each VERDICT judges the window's conservative end against the rule's limit read as n*365 to n*366 days, and only the lifetime part of each clause is screened.",
+            "The MEAN_* elements are mean elements on the force model's zonal field (J2 on its reference radius under J2_SECULAR, none under TWO_BODY), turned into the mean equinoctial state [a, e cos(raan + argp), e sin(raan + argp), tan(i/2) cos raan, tan(i/2) sin raan, M + raan + argp]; the decay integrates the DSST zonal and cannonball drag mean-element rates with DOP853 (spacelab_propagation::lifetime), no third body, no radiation pressure, no short-period terms; drag is neglected 1000 km above WGS 84's a.",
+            "A member has re-entered when its mean perigee altitude a(1 - e) - R, R WGS 84's a, falls to 120 km; each LIFETIME is that epoch from the member's own start, a bisection root within TOLERANCE of the integrated crossing, ascending over the members that re-entered; the integration's own error is not in that bound.",
+            "The STARTS starts are FIRST_START + j CYCLE/STARTS, j = 0 .. STARTS - 1 (START_OFFSET), every member the same orbit and spacecraft, so the spread is the atmosphere's alone; the end-of-life eccentricity is MEAN_ECCENTRICITY, which picks the 50th percentile below 0.3 and the 90th at and above it (ESSB-ST-U-007 6.2 g), the nearest rank over all members, survivors and unresolved ones counted.",
+            "WINDOW encloses [T exp(-r), T exp(r)], T the percentile's lifetime and r the request's CONFORMAL_RADIUS from CONFORMAL_SOURCE, valued at T; its coverage at the rule's horizon and percentile is the caller's assumption, not a measurement; a percentile past the survivors is censored, its window [HORIZON exp(-r), infinity), written as its lower end under CENSORED; an unresolved member leaves the percentile, and the window, undetermined.",
+            $($atmosphere),*
+        ]
+    };
+}
+
+const LIFETIME_GATES: &[&str] = &[
+    "derivations/lifetime_exponential_decay.mac",
+    "derivations/lifetime_exponential_decay.gp",
+    "derivations/split_conformal_coverage.mac",
+    "crates/spacelab-propagation/src/lifetime.rs",
+    "crates/spacelab-propagation/src/lifetime_screening.rs",
+    "crates/spacelab-scenario/tests/feasibility.rs",
+    "crates/spacelab-scenario/tests/lifetime.rs",
+];
+
+const LIFETIME_CYCLE_EVIDENCE: Evidence = Evidence {
+    class: EvidenceClass::MathematicalGate,
+    gates: LIFETIME_GATES,
+    assumptions: lifetime_assumptions![
+        "EXPONENTIAL_CYCLE is a test atmosphere, the toy cycle of lifetime_screening's own sweep gate: non-rotating, rho0 (1 + A sin(2 pi (t0 + t)/CYCLE)) exp(-(r - R - h0)/H) with t0 the start's offset from FIRST_START; it reads no space weather. The pinned feasibility scenario gates LIFETIME with it because no in-tree space-weather fixture covers a cycle plus a horizon.",
+    ],
+    limitations: &["docs/limitations.md#lim-lifetime-screening"],
+};
+
+const LIFETIME_MEASURED_EVIDENCE: Evidence = Evidence {
+    class: EvidenceClass::MathematicalGate,
+    gates: &[
+        "derivations/lifetime_exponential_decay.mac",
+        "derivations/lifetime_exponential_decay.gp",
+        "derivations/split_conformal_coverage.mac",
+        "crates/spacelab-propagation/src/lifetime.rs",
+        "crates/spacelab-propagation/src/lifetime_screening.rs",
+        "crates/spacelab-propagation/src/lifetime_drivers.rs",
+        "crates/spacelab-propagation/tests/nrlmsise00_atmosphere.rs",
+        "crates/spacelab-propagation/tests/sdtm_reference.rs",
+        "crates/spacelab-scenario/tests/lifetime.rs",
+    ],
+    assumptions: lifetime_assumptions![
+        "NRLMSISE00 is NRLMSISE-00 alone and SDTM1 is SDTM-1's shipped field inside decay_envelope (down to 120 km, its fitted altitude and 81-day flux above) blended over its outer 10 km into NRLMSISE-00 outside; both co-rotate, read geodetic altitude on WGS 84 and the Earth Rotation Angle with UTC for UT1, on the SPACE_WEATHER file's measured history (lifetime_drivers::Scenario::Observed) from each start, warmed up over SDTM-1's HISTORY.",
+        "A decay reads the history only from the table's first day to the end of the 40th day before the last observed one, the last day whose centred 81-day mean holds no forecast day; a start whose span runs outside is refused SPACE_WEATHER, never read at the history's held end value. Past the measured history no scenario of the Sun is chosen: a forward-looking sweep is not supported.",
+        "Interpolated (INT) rows inside the measured history are read as the file states them; a blank 3-hourly ap is the day's average and a missing 81-day mean the other one, as parse_space_weather reads them.",
+    ],
+    limitations: &["docs/limitations.md#lim-lifetime-screening"],
+};
+
 const COLLISION_EVIDENCE: Evidence = Evidence {
     class: EvidenceClass::MathematicalGate,
     gates: &[
@@ -1246,7 +1485,7 @@ fn output(
     scenario: &Scenario,
     clock: &Clock<'_>,
     sats: &[Satellite],
-    catalogue: &[Apsides],
+    data: &Data<'_>,
     request: &Request,
 ) -> OutputResult {
     let status = match request {
@@ -1290,11 +1529,20 @@ fn output(
             Err(r) => Outcome::Refused(r),
         }
         .with(SAR_EVIDENCE),
-        Request::CollisionRisk(c) => match collision(sats, catalogue, c) {
+        Request::CollisionRisk(c) => match collision(sats, data.catalogue, c) {
             Ok(r) => Outcome::Done(Payload::CollisionRisk(r)),
             Err(r) => Outcome::Refused(r),
         }
         .with(COLLISION_EVIDENCE),
+        Request::Lifetime(l) => match lifetime(scenario, clock, data.drivers, l) {
+            Ok(r) => Outcome::Done(Payload::Lifetime(r)),
+            Err(r) => Outcome::Refused(r),
+        }
+        .with(if l.atmosphere.reads_space_weather() {
+            LIFETIME_MEASURED_EVIDENCE
+        } else {
+            LIFETIME_CYCLE_EVIDENCE
+        }),
         Request::KfoldCoverage { sensor } => {
             // `validate` has checked that the sensor exists.
             match scenario.sensors.iter().find(|s| &s.name == sensor) {
@@ -2250,6 +2498,258 @@ fn collision(
         });
     }
     Ok(result)
+}
+
+/// The name a lifetime refusal gives: the library error's in upper case.
+const fn lifetime_quantity(e: LifetimeError) -> &'static str {
+    match e {
+        LifetimeError::Horizon(_) => "HORIZON",
+        LifetimeError::Chunk(_) => "CHUNK",
+        LifetimeError::TooManyChunks { .. } => "TOO_MANY_CHUNKS",
+        LifetimeError::Tolerance(_) => "TOLERANCE",
+        LifetimeError::InitialState(_) => "INITIAL_STATE",
+        LifetimeError::NoLifetime(_) => "NO_LIFETIME",
+        LifetimeError::DecayParameters(_) => "DECAY_PARAMETERS",
+        // `LifetimeError` is non-exhaustive: a refusal it learns later is still a domain refusal.
+        _ => "LIFETIME",
+    }
+}
+
+/// The name a screening refusal gives: the library error's in upper case.
+const fn screening_quantity(e: ScreeningError) -> &'static str {
+    match e {
+        ScreeningError::Horizon(_) => "HORIZON",
+        ScreeningError::Tolerance(_) => "TOLERANCE",
+        ScreeningError::Interval(_) => "INTERVAL",
+        ScreeningError::Sweep(_) => "SWEEP",
+        ScreeningError::EndOfLifeEccentricity(_) => "END_OF_LIFE_ECCENTRICITY",
+        // King-Hele's refusals and any the library learns later: still a domain refusal.
+        _ => "SCREENING",
+    }
+}
+
+/// The library's record of `rule`.
+const fn library_rule(rule: LifetimeRule) -> screening::Rule {
+    match rule {
+        LifetimeRule::EsaLeoClearance => screening::ESA_LEO_CLEARANCE,
+        LifetimeRule::EsaLeoCrossing => screening::ESA_LEO_CROSSING,
+        LifetimeRule::IadcLeoDisposal => screening::IADC_LEO_DISPOSAL,
+        LifetimeRule::FccFiveYear => screening::FCC_FIVE_YEAR,
+        LifetimeRule::EuSpaceActLeo => screening::EU_SPACE_ACT_LEO,
+    }
+}
+
+/// The library's verdict as the results word's.
+const fn verdict(v: screening::ScreeningVerdict) -> ScreeningVerdict {
+    match v {
+        screening::ScreeningVerdict::Pass => ScreeningVerdict::Pass,
+        screening::ScreeningVerdict::Fail => ScreeningVerdict::Fail,
+        screening::ScreeningVerdict::Undetermined(why) => match why {
+            Undetermined::Straddles => ScreeningVerdict::Straddles,
+            Undetermined::NoLimit => ScreeningVerdict::NoLimit,
+            Undetermined::UnresolvedMembers => ScreeningVerdict::UnresolvedMembers,
+            Undetermined::EmptySweep => ScreeningVerdict::EmptySweep,
+        },
+    }
+}
+
+/// The request's mean elements as the mean equinoctial state `[a, k, h, q, p, λ]` the decay starts
+/// from, SI.
+fn mean_equinoctial(l: &LifetimeScreening) -> [f64; 6] {
+    let a = l.mean_semi_major_axis_km * M_PER_KM;
+    let e = l.mean_eccentricity;
+    let raan = radians(l.mean_raan_deg);
+    let longitude = raan + radians(l.mean_arg_of_pericenter_deg);
+    let half = libm::tan(radians(l.mean_inclination_deg) / 2.0);
+    [
+        a,
+        e * libm::cos(longitude),
+        e * libm::sin(longitude),
+        half * libm::cos(raan),
+        half * libm::sin(raan),
+        radians(l.mean_anomaly_deg) + longitude,
+    ]
+}
+
+/// Unix seconds of a naive UTC instant, `ns` nanoseconds past J2000's naive noon.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "whole seconds of a calendar date are far below 2^53, and the nanoseconds below 1e9"
+)]
+fn unix_seconds(ns: i128) -> f64 {
+    let ns_per_s = 1_000_000_000;
+    (ns.div_euclid(ns_per_s) + UNIX_AT_J2000) as f64
+        + ns.rem_euclid(ns_per_s) as f64 / NS_PER_SECOND
+}
+
+/// The toy cycle of `lifetime_screening`'s tests as a [`DecayAtmosphere`]: a non-rotating
+/// exponential atmosphere whose level is `1 + A sin(2π(t₀ + t)/P)`.
+struct CycleAtmosphere {
+    /// `ρ₀`, kg/m³.
+    density: f64,
+    /// `R + h₀`, m.
+    radius: f64,
+    /// `H`, m.
+    scale: f64,
+    /// `A`.
+    amplitude: f64,
+    /// `P`, s.
+    period: f64,
+    /// `t₀`, s.
+    t0: f64,
+}
+
+impl DecayAtmosphere for CycleAtmosphere {
+    fn density(&self, elapsed: f64, position: [f64; 3]) -> f64 {
+        let [x, y, z] = position;
+        let distance = libm::sqrt(x * x + y * y + z * z);
+        let phase = core::f64::consts::TAU * (self.t0 + elapsed) / self.period;
+        self.density
+            * (1.0 + self.amplitude * libm::sin(phase))
+            * libm::exp(-(distance - self.radius) / self.scale)
+    }
+
+    fn velocity(&self, _position: [f64; 3]) -> [f64; 3] {
+        [0.0; 3]
+    }
+}
+
+/// The first instant, Unix seconds, of the first start's span `[start, start + horizon]` that
+/// `drivers`' `[from, to)` does not cover, or `None` when it covers every span.
+fn uncovered(drivers: &Drivers, first_unix: f64, offsets: &[f64], horizon: f64) -> Option<f64> {
+    offsets.iter().find_map(|&offset| {
+        let start = first_unix + offset;
+        if start < drivers.from_unix {
+            Some(start)
+        } else if start + horizon >= drivers.to_unix {
+            Some(drivers.to_unix.max(start))
+        } else {
+            None
+        }
+    })
+}
+
+#[allow(
+    clippy::too_many_lines,
+    reason = "the model, the sweep under one of three atmospheres and the screenings: one chain"
+)]
+fn lifetime(
+    scenario: &Scenario,
+    clock: &Clock<'_>,
+    drivers: Option<&Drivers>,
+    l: &LifetimeScreening,
+) -> Result<LifetimeResult, Refusal> {
+    let domain = |index, quantity| Refusal::Domain { index, quantity };
+    let mu = scenario.force_model.gm_km3_s2() * M3_PER_KM3;
+    let body = spacelab_earth::EQUATORIAL_RADIUS;
+    let zonal = match scenario.force_model {
+        ForceModel::TwoBody { .. } => DsstZonal::new(mu, body, vec![0.0; 3]),
+        ForceModel::J2Secular {
+            j2,
+            reference_radius_km,
+            ..
+        } => DsstZonal::from_j(mu, reference_radius_km * M_PER_KM, &[j2]),
+    }
+    .map_err(|_| domain(0, "ZONAL_FIELD"))?;
+    let model = DecayModel {
+        zonal: &zonal,
+        drag: DsstAtmosphericDrag::new(l.drag_coefficient, l.area_to_mass_m2_kg, mu),
+        mu,
+        body_radius: body,
+        reentry_altitude: DEFAULT_REENTRY_ALTITUDE,
+    };
+    let initial = mean_equinoctial(l);
+    let count = usize::try_from(l.starts).map_err(|_| domain(0, "STARTS"))?;
+    let offsets =
+        cycle_start_epochs(0.0, l.cycle_s, count).map_err(|e| domain(0, screening_quantity(e)))?;
+    let (horizon, chunk, tolerance) = (l.horizon_s, l.chunk_s, l.tolerance_s);
+    let ensemble = match l.atmosphere {
+        LifetimeAtmosphere::ExponentialCycle {
+            reference_density_kg_m3,
+            reference_altitude_km,
+            scale_height_km,
+            cycle_amplitude,
+        } => {
+            let member = |t0| CycleAtmosphere {
+                density: reference_density_kg_m3,
+                radius: body + reference_altitude_km * M_PER_KM,
+                scale: scale_height_km * M_PER_KM,
+                amplitude: cycle_amplitude,
+                period: l.cycle_s,
+                t0,
+            };
+            solar_cycle_sweep(&model, member, &offsets, initial, horizon, chunk, tolerance)
+        }
+        LifetimeAtmosphere::Nrlmsise00 | LifetimeAtmosphere::Sdtm1 => {
+            let first_unix = unix_seconds(l.first_start.naive_ns_since_j2000());
+            let refused = |unix: f64| Refusal::SpaceWeather {
+                at_s: unix - unix_seconds(clock.start_naive_ns),
+            };
+            // A history too short to warm up covers nothing, from the first start on.
+            let d = drivers.ok_or_else(|| refused(first_unix))?;
+            if let Some(at) = uncovered(d, first_unix, &offsets, horizon) {
+                return Err(refused(at));
+            }
+            let field = matches!(l.atmosphere, LifetimeAtmosphere::Sdtm1)
+                .then_some((&SDTM_FIELD, &SDTM_ENVELOPE));
+            let member = |offset| ScenarioAtmosphere {
+                history: &d.history,
+                scenario: DriverScenario::Observed,
+                epoch: first_unix + offset,
+                field,
+                tolerance: SCENARIO_TOLERANCE,
+            };
+            solar_cycle_sweep(&model, member, &offsets, initial, horizon, chunk, tolerance)
+        }
+    }
+    .map_err(|(index, e)| domain(index, lifetime_quantity(e)))?;
+    let mut screenings = Vec::with_capacity(l.rules.len());
+    for &rule in &l.rules {
+        let s = screen_ensemble(
+            &library_rule(rule),
+            &ensemble,
+            l.mean_eccentricity,
+            l.conformal_radius,
+            horizon,
+        )
+        .map_err(|e| domain(0, screening_quantity(e)))?;
+        let window = match (s.interval, ensemble.quantile(s.percentile)) {
+            (None, _) => LifetimeWindow::None,
+            (Some(i), None) => LifetimeWindow::Censored {
+                lower_s: figure(0, "WINDOW_LOWER", i.lower())?,
+            },
+            (Some(i), Some(point)) => {
+                figure(0, "WINDOW", i.upper())?;
+                LifetimeWindow::Bounded(Value {
+                    value: point,
+                    kind: Kind::Enclosure {
+                        lower: i.lower(),
+                        upper: i.upper(),
+                    },
+                })
+            }
+        };
+        screenings.push(RuleScreening {
+            rule,
+            percentile: Value::exact(s.percentile),
+            window,
+            verdict: verdict(s.verdict),
+        });
+    }
+    Ok(LifetimeResult {
+        start_offsets_s: offsets.iter().map(|&t| Value::exact(t)).collect(),
+        lifetimes_s: ensemble
+            .reentry_times()
+            .iter()
+            .map(|&t| Value {
+                value: t,
+                kind: Kind::Sampled { error: tolerance },
+            })
+            .collect(),
+        survivors: ensemble.survivors(),
+        unresolved: ensemble.unresolved(),
+        screenings,
+    })
 }
 
 /// The name a Δv item's refusal gives: the library error's in upper case.

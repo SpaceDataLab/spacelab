@@ -1,5 +1,5 @@
 SCENARIO_RESULTS_VERS = 1.0
-SCENARIO_SHA256 = b5a717ae2d3481ec3ff5e45fc315c8dc3cf499b7adb4c7cb4f29d70962f3f66c
+SCENARIO_SHA256 = 61fa35f305e0e86f28a62362ff74002f0e33f9b2eaa4ef2fd1286217f348c5c3
 LIBRARY = spacelab-scenario
 LIBRARY_VERSION = 0.4.1
 LIBRARY_REVISION = *
@@ -687,4 +687,53 @@ SPATIAL_DENSITY = 3.550753063015317e-20 EXACT [1/m**3]
 RELATIVE_SPEED = 9657.634673281445 EXACT [m/s]
 COLLISION_RATE = 1.0773110539782938e-13 EXACT [1/s]
 MANOEUVRE_RATE = 2.27472581238477e-10 ENCLOSURE 2.0810214303038168e-10 2.27472581238477e-10 [1/s]
+OUTPUT_STOP
+
+OUTPUT_START
+TYPE = LIFETIME
+EVIDENCE = MATHEMATICAL_GATE
+GATE = derivations/lifetime_exponential_decay.mac
+GATE = derivations/lifetime_exponential_decay.gp
+GATE = derivations/split_conformal_coverage.mac
+GATE = crates/spacelab-propagation/src/lifetime.rs
+GATE = crates/spacelab-propagation/src/lifetime_screening.rs
+GATE = crates/spacelab-scenario/tests/feasibility.rs
+GATE = crates/spacelab-scenario/tests/lifetime.rs
+ASSUMPTION = SCREENING, not a certificate (D-48): each VERDICT judges the window's conservative end against the rule's limit read as n*365 to n*366 days, and only the lifetime part of each clause is screened.
+ASSUMPTION = The MEAN_* elements are mean elements on the force model's zonal field (J2 on its reference radius under J2_SECULAR, none under TWO_BODY), turned into the mean equinoctial state [a, e cos(raan + argp), e sin(raan + argp), tan(i/2) cos raan, tan(i/2) sin raan, M + raan + argp]; the decay integrates the DSST zonal and cannonball drag mean-element rates with DOP853 (spacelab_propagation::lifetime), no third body, no radiation pressure, no short-period terms; drag is neglected 1000 km above WGS 84's a.
+ASSUMPTION = A member has re-entered when its mean perigee altitude a(1 - e) - R, R WGS 84's a, falls to 120 km; each LIFETIME is that epoch from the member's own start, a bisection root within TOLERANCE of the integrated crossing, ascending over the members that re-entered; the integration's own error is not in that bound.
+ASSUMPTION = The STARTS starts are FIRST_START + j CYCLE/STARTS, j = 0 .. STARTS - 1 (START_OFFSET), every member the same orbit and spacecraft, so the spread is the atmosphere's alone; the end-of-life eccentricity is MEAN_ECCENTRICITY, which picks the 50th percentile below 0.3 and the 90th at and above it (ESSB-ST-U-007 6.2 g), the nearest rank over all members, survivors and unresolved ones counted.
+ASSUMPTION = WINDOW encloses [T exp(-r), T exp(r)], T the percentile's lifetime and r the request's CONFORMAL_RADIUS from CONFORMAL_SOURCE, valued at T; its coverage at the rule's horizon and percentile is the caller's assumption, not a measurement; a percentile past the survivors is censored, its window [HORIZON exp(-r), infinity), written as its lower end under CENSORED; an unresolved member leaves the percentile, and the window, undetermined.
+ASSUMPTION = EXPONENTIAL_CYCLE is a test atmosphere, the toy cycle of lifetime_screening's own sweep gate: non-rotating, rho0 (1 + A sin(2 pi (t0 + t)/CYCLE)) exp(-(r - R - h0)/H) with t0 the start's offset from FIRST_START; it reads no space weather. The pinned feasibility scenario gates LIFETIME with it because no in-tree space-weather fixture covers a cycle plus a horizon.
+LIMITATION = docs/limitations.md#lim-lifetime-screening
+STATUS = DONE
+MEMBERS = 3 EXACT
+START_OFFSET = 0 EXACT [s]
+START_OFFSET = 316800 EXACT [s]
+START_OFFSET = 633600 EXACT [s]
+LIFETIME = 1215603.1494140625 SAMPLED 1 [s]
+LIFETIME = 1339149.2431640625 SAMPLED 1 [s]
+LIFETIME = 1393526.2939453125 SAMPLED 1 [s]
+SURVIVORS = 0 EXACT
+UNRESOLVED = 0 EXACT
+RULE = ESA_LEO_CLEARANCE
+PERCENTILE = 0.5 EXACT
+WINDOW = 1339149.2431640625 ENCLOSURE 1042930.479225651 1719501.6649608088 [s]
+VERDICT = SCREENING_PASS
+RULE = ESA_LEO_CROSSING
+PERCENTILE = 0.5 EXACT
+WINDOW = 1339149.2431640625 ENCLOSURE 1042930.479225651 1719501.6649608088 [s]
+VERDICT = SCREENING_PASS
+RULE = IADC_LEO_DISPOSAL
+PERCENTILE = 0.5 EXACT
+WINDOW = 1339149.2431640625 ENCLOSURE 1042930.479225651 1719501.6649608088 [s]
+VERDICT = SCREENING_PASS
+RULE = FCC_FIVE_YEAR
+PERCENTILE = 0.5 EXACT
+WINDOW = 1339149.2431640625 ENCLOSURE 1042930.479225651 1719501.6649608088 [s]
+VERDICT = SCREENING_PASS
+RULE = EU_SPACE_ACT_LEO
+PERCENTILE = 0.5 EXACT
+WINDOW = 1339149.2431640625 ENCLOSURE 1042930.479225651 1719501.6649608088 [s]
+VERDICT = SCREENING_UNDETERMINED_NO_LIMIT
 OUTPUT_STOP

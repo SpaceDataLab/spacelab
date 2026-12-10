@@ -728,6 +728,7 @@ fn every_refusal_writes_its_keyword_and_no_kindless_number() {
         (Refusal::NoPair { walker: 0 }, "NO_PAIR"),
         (Refusal::NotCircular { satellite: 1 }, "NOT_CIRCULAR"),
         (Refusal::SunSpan { at_s: 1.5 }, "SUN_SPAN"),
+        (Refusal::SpaceWeather { at_s: 1.5 }, "SPACE_WEATHER"),
         (
             Refusal::Domain {
                 index: 2,
@@ -801,7 +802,7 @@ fn every_cited_limitation_and_gate_exists() {
 fn an_output_not_computed_yet_says_so() {
     let study = run(&without_access(SMALL)).unwrap();
     let last = study.outputs.last().unwrap();
-    assert_eq!(last.request, Request::Lifetime);
+    assert_eq!(last.request, Request::ContactPlan);
     assert!(matches!(last.status, Status::NotYetSupported { .. }));
     let mut s = without_access(SMALL);
     s.sensors[0].fov = FieldOfView::Rectangle {

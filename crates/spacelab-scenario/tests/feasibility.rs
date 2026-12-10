@@ -26,7 +26,9 @@
 //! motion; behind it `derivations/collision_exposure.mac` (35 identities),
 //! `derivations/collision_exposure.gp` at 60 digits and
 //! `crates/spacelab-estimation/tests/collision_exposure.rs`. S1: each shell holds the sum of each
-//! set's `radial_time_fraction` in it.
+//! set's `radial_time_fraction` in it. The lifetime screening (Ф31.J) is pinned here under the toy
+//! cycle of `lifetime_screening`'s sweep gate, because no in-tree space-weather fixture covers a
+//! cycle plus a horizon; its figures are checked bit for bit in `tests/lifetime.rs`.
 //!
 //! **G2.** Every season edge inside the study is a sign change of `|β| − β*` within its stated
 //! error, β recomputed with `beta_at` at the edge's instant less and plus that error; the seasons
@@ -578,9 +580,14 @@ fn every_season_edge_is_a_root_and_the_intervals_tile_the_study() {
 fn an_eccentric_orbit_is_not_circular() {
     let mut s = parse_scenario(FEASIBILITY_RUN).unwrap();
     s.orbits[0].eccentricity = f64::from_bits(1);
-    // The Δv budget's items state their own orbits: it reads no satellite.
-    s.outputs
-        .retain(|o| !matches!(o.request, Request::DeltaVBudget { .. }));
+    // The Δv budget's items and the lifetime screening state their own orbits: they read no
+    // satellite.
+    s.outputs.retain(|o| {
+        !matches!(
+            o.request,
+            Request::DeltaVBudget { .. } | Request::Lifetime(_)
+        )
+    });
     assert_eq!(refusals(&s), [Refusal::NotCircular { satellite: 0 }; 7]);
     let text = write_results(&run(&s).unwrap());
     assert!(text.contains("\nREASON = NOT_CIRCULAR\nSATELLITE_INDEX = 0\n"));
@@ -1382,7 +1389,7 @@ fn the_feasibility_scenario_gives_the_same_bytes() {
 }
 
 /// Every number line of the pinned results carries exactly one kind, every season and full-sun edge
-/// is SAMPLED; every cited limitation is an anchor of `docs/limitations.md` and every gate a file.
+/// and every member lifetime is SAMPLED; every cited limitation is an anchor of `docs/limitations.md` and every gate a file.
 #[test]
 fn every_feasibility_number_carries_its_kind_and_every_citation_exists() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -1417,7 +1424,7 @@ fn every_feasibility_number_carries_its_kind_and_every_citation_exists() {
                 continue;
             }
             "TYPE" | "EVIDENCE" | "ASSUMPTION" | "STATUS" | "SATELLITE" | "ITEM" | "FITS"
-            | "TIMING" | "VERDICT" => {
+            | "TIMING" | "VERDICT" | "RULE" => {
                 continue;
             }
             _ => {}
@@ -1430,7 +1437,7 @@ fn every_feasibility_number_carries_its_kind_and_every_citation_exists() {
             .filter(|t| ["EXACT", "ENCLOSURE", "SAMPLED"].contains(t))
             .collect();
         assert_eq!(kinds.len(), 1, "{line}");
-        if key.ends_with("_START") || key.ends_with("_END") {
+        if key.ends_with("_START") || key.ends_with("_END") || key == "LIFETIME" {
             assert_eq!(*kinds[0], "SAMPLED", "{line}");
         }
     }
@@ -1444,9 +1451,11 @@ fn every_feasibility_number_carries_its_kind_and_every_citation_exists() {
     // satellite's; the slant-range resolution and 3 × 10 SAR figures, the clear satellite's
     // pulses in flight and PRF band and the others' pulses back; the collision exposure's 5 shared
     // figures (the exposure, the probability, the miss distance, the catalogue's size) and 3 × 7
-    // of each satellite's. The beta angle, the eclipse, the thermal balance, the Δv budget, the two
-    // designs and the collision exposure cite one limitation each, the power budget two.
-    assert_eq!((numeric, cited), (335 + 37 + 34 + 36 + 4 + 21, 9));
+    // of each satellite's; the lifetime screening's member count, 3 start offsets, 3 lifetimes, the
+    // survivors and the unresolved members, and 5 × 2 per rule, its percentile and its window. The
+    // beta angle, the eclipse, the thermal balance, the Δv budget, the two designs, the collision
+    // exposure and the lifetime screening cite one limitation each, the power budget two.
+    assert_eq!((numeric, cited), (335 + 37 + 34 + 36 + 4 + 21 + 19, 10));
 }
 
 // ── Sensor design ───────────────────────────────────────────────────────────────────────────────

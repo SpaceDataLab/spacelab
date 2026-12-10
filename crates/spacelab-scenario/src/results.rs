@@ -48,7 +48,7 @@ use core::fmt::Write as _;
 use spacelab_core::UtcDateTime;
 use spacelab_ndm::kvn;
 
-use crate::model::{EarthOrientation, Request};
+use crate::model::{EarthOrientation, LifetimeRule, Request};
 use crate::write::format_real;
 
 /// The version keyword a results file opens with.
@@ -713,6 +713,86 @@ pub struct SatelliteCollision {
     pub manoeuvre_rate_per_s: Value,
 }
 
+/// A lifetime screening (`spacelab_propagation::lifetime_screening`): the sweep's starts, what
+/// became of each member, and each rule's window and verdict. A screening, never a certificate
+/// (D-48).
+#[derive(Debug, Clone, PartialEq)]
+pub struct LifetimeResult {
+    /// Each start's offset from `FIRST_START`, s, in the sweep's order.
+    pub start_offsets_s: Vec<Value>,
+    /// The re-entry epochs of the members that re-entered, s from each one's own start, ascending:
+    /// each a bisection root within the request's tolerance.
+    pub lifetimes_s: Vec<Value>,
+    /// The members still up at the horizon.
+    pub survivors: usize,
+    /// The members whose propagation broke down above the re-entry altitude.
+    pub unresolved: usize,
+    /// One screening per rule, in the request's order.
+    pub screenings: Vec<RuleScreening>,
+}
+
+/// One rule's screening of a sweep.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RuleScreening {
+    /// The rule.
+    pub rule: LifetimeRule,
+    /// The percentile of ESSB-ST-U-007 6.2 g read for the end-of-life eccentricity, a fraction.
+    pub percentile: Value,
+    /// The conformal window around that percentile.
+    pub window: LifetimeWindow,
+    /// The verdict.
+    pub verdict: ScreeningVerdict,
+}
+
+/// The conformal window of a screening.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub enum LifetimeWindow {
+    /// `[T e^{−r}, T e^{r}]`, s: an enclosure whose value is the percentile's lifetime `T`.
+    Bounded(Value),
+    /// The percentile lies past the horizon: the lifetime exceeds it, and the window is
+    /// `[horizon·e^{−r}, ∞)`; its lower end, s.
+    Censored {
+        /// The window's lower end, s.
+        lower_s: Value,
+    },
+    /// The sweep does not determine the percentile: no window.
+    None,
+}
+
+/// What a lifetime window says against one rule. A screening, never a certificate (D-48).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ScreeningVerdict {
+    /// The whole window is under the limit.
+    Pass,
+    /// The whole window is over the limit.
+    Fail,
+    /// The window holds the limit, or the limit's own spread of a leap day a year.
+    Straddles,
+    /// The rule's text sets no number.
+    NoLimit,
+    /// A member's propagation broke down, so the percentile is not known.
+    UnresolvedMembers,
+    /// The sweep has no members.
+    EmptySweep,
+}
+
+impl ScreeningVerdict {
+    /// The results-file word: every one says it is a screening.
+    #[must_use]
+    pub const fn keyword(self) -> &'static str {
+        match self {
+            Self::Pass => "SCREENING_PASS",
+            Self::Fail => "SCREENING_FAIL",
+            Self::Straddles => "SCREENING_UNDETERMINED_STRADDLES",
+            Self::NoLimit => "SCREENING_UNDETERMINED_NO_LIMIT",
+            Self::UnresolvedMembers => "SCREENING_UNDETERMINED_UNRESOLVED_MEMBERS",
+            Self::EmptySweep => "SCREENING_UNDETERMINED_EMPTY_SWEEP",
+        }
+    }
+}
+
 /// An output's numbers.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -745,6 +825,8 @@ pub enum Payload {
     SarDesign(SarDesignResult),
     /// [`Request::CollisionRisk`].
     CollisionRisk(CollisionRiskResult),
+    /// [`Request::Lifetime`].
+    Lifetime(LifetimeResult),
 }
 
 /// Why an output was refused at run time. A refused output has no numbers.
@@ -825,6 +907,11 @@ pub enum Refusal {
     },
     /// Signal and noise are both zero, so their ratio has no value.
     NoSignal,
+    /// The measured space-weather history does not cover an instant a decay would read.
+    SpaceWeather {
+        /// Seconds past the epoch on the naive UTC coordinate.
+        at_s: f64,
+    },
 }
 
 impl Refusal {
@@ -846,6 +933,7 @@ impl Refusal {
             Self::NoConvergence { .. } => "NO_CONVERGENCE",
             Self::BeyondLimb { .. } => "BEYOND_LIMB",
             Self::NoSignal => "NO_SIGNAL",
+            Self::SpaceWeather { .. } => "SPACE_WEATHER",
         }
     }
 }
@@ -1034,7 +1122,8 @@ pub fn write_results(study: &Study) -> String {
                     | Refusal::Frame { at_s }
                     | Refusal::EarthOrientation { at_s }
                     | Refusal::BelowSurface { at_s }
-                    | Refusal::SunSpan { at_s } => {
+                    | Refusal::SunSpan { at_s }
+                    | Refusal::SpaceWeather { at_s } => {
                         out.value("AT", "", Value::exact(at_s), Some("s"));
                     }
                     Refusal::Footprint { satellite } | Refusal::NotCircular { satellite } => {
@@ -1188,6 +1277,7 @@ fn payload_lines(out: &mut Out, payload: &Payload) {
         Payload::OpticalDesign(d) => optical_lines(out, d),
         Payload::SarDesign(d) => sar_lines(out, d),
         Payload::CollisionRisk(c) => collision_lines(out, c),
+        Payload::Lifetime(l) => lifetime_lines(out, l),
         Payload::KfoldCoverage(k) => {
             out.line("SENSOR", &k.sensor);
             for f in &k.footprints {
@@ -1369,6 +1459,39 @@ fn collision_lines(out: &mut Out, c: &CollisionRiskResult) {
         ] {
             out.value(keyword, "", v, unit);
         }
+    }
+}
+
+/// A lifetime screening's lines: the starts, the members' lifetimes and counts, then each rule's
+/// percentile, window and verdict. A censored window writes its lower end under a `CENSORED` label:
+/// its upper end is infinite, and the format has no infinity. A percentile the sweep does not
+/// determine has no window line.
+fn lifetime_lines(out: &mut Out, l: &LifetimeResult) {
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "member counts are far below 2^53"
+    )]
+    let count = |n: usize| Value::exact(n as f64);
+    out.value("MEMBERS", "", count(l.start_offsets_s.len()), None);
+    for v in &l.start_offsets_s {
+        out.value("START_OFFSET", "", *v, Some("s"));
+    }
+    for v in &l.lifetimes_s {
+        out.value("LIFETIME", "", *v, Some("s"));
+    }
+    out.value("SURVIVORS", "", count(l.survivors), None);
+    out.value("UNRESOLVED", "", count(l.unresolved), None);
+    for s in &l.screenings {
+        out.line("RULE", s.rule.keyword());
+        out.value("PERCENTILE", "", s.percentile, None);
+        match s.window {
+            LifetimeWindow::Bounded(v) => out.value("WINDOW", "", v, Some("s")),
+            LifetimeWindow::Censored { lower_s } => {
+                out.value("WINDOW_LOWER", "CENSORED", lower_s, Some("s"));
+            }
+            LifetimeWindow::None => {}
+        }
+        out.line("VERDICT", s.verdict.keyword());
     }
 }
 

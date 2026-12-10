@@ -27,7 +27,7 @@ figcaption{color:var(--muted);font-size:.9em}
 <p>A feasibility study run by <code>spacelab-scenario</code> <code>0.4.1</code>. Every number carries its kind: <code>EXACT</code> is a closed form or a finite exact procedure evaluated in binary64, <code>ENCLOSURE</code> an interval that holds the value, <code>SAMPLED</code> a root a scan located within the stated error. Times are seconds past the epoch on the naive UTC coordinate. Links are repository-relative: they resolve from the root of a checkout at the recorded revision.</p>
 <h2 id="record">Record</h2>
 <table class="fields">
-<tr><th>Scenario SHA-256</th><td><code>b5a717ae2d3481ec3ff5e45fc315c8dc3cf499b7adb4c7cb4f29d70962f3f66c</code></td></tr>
+<tr><th>Scenario SHA-256</th><td><code>61fa35f305e0e86f28a62362ff74002f0e33f9b2eaa4ef2fd1286217f348c5c3</code></td></tr>
 <tr><th>Library</th><td><code>spacelab-scenario</code> <code>0.4.1</code></td></tr>
 <tr><th>Library revision</th><td><code>*</code></td></tr>
 <tr><th>Library tree</th><td><code>*</code></td></tr>
@@ -649,6 +649,54 @@ figcaption{color:var(--muted);font-size:.9em}
 <tr><th>Mean relative speed</th><td><span class="n" data-kind="EXACT">9657.634673281445 m/s <em class="k">EXACT</em></span></td></tr>
 <tr><th>Collision rate</th><td><span class="n" data-kind="EXACT">1.0773110539782938e-13 1/s <em class="k">EXACT</em></span></td></tr>
 <tr><th>Manoeuvre rate</th><td><span class="n" data-kind="ENCLOSURE">2.27472581238477e-10 1/s <em class="k">ENCLOSURE [2.0810214303038168e-10, 2.27472581238477e-10] 1/s</em></span></td></tr>
+</table>
+<h2 id="output-9"><code>output/9</code> <code>LIFETIME</code></h2>
+<table class="fields">
+<tr><th>Mean semi-major axis</th><td><span class="n" data-kind="EXACT">6778.137 km <em class="k">EXACT</em></span></td></tr>
+<tr><th>Mean eccentricity</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Mean inclination</th><td><span class="n" data-kind="EXACT">51.6 deg <em class="k">EXACT</em></span></td></tr>
+<tr><th>Mean right ascension of the node</th><td><span class="n" data-kind="EXACT">0 deg <em class="k">EXACT</em></span></td></tr>
+<tr><th>Mean argument of pericentre</th><td><span class="n" data-kind="EXACT">0 deg <em class="k">EXACT</em></span></td></tr>
+<tr><th>Mean anomaly</th><td><span class="n" data-kind="EXACT">0 deg <em class="k">EXACT</em></span></td></tr>
+<tr><th>Drag coefficient</th><td><span class="n" data-kind="EXACT">2.2 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Area-to-mass ratio</th><td><span class="n" data-kind="EXACT">0.02 m**2/kg <em class="k">EXACT</em></span></td></tr>
+<tr><th>Atmosphere</th><td><code>EXPONENTIAL_CYCLE</code></td></tr>
+<tr><th>Reference density</th><td><span class="n" data-kind="EXACT">2e-11 kg/m**3 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Reference altitude</th><td><span class="n" data-kind="EXACT">400 km <em class="k">EXACT</em></span></td></tr>
+<tr><th>Scale height</th><td><span class="n" data-kind="EXACT">60 km <em class="k">EXACT</em></span></td></tr>
+<tr><th>Cycle amplitude</th><td><span class="n" data-kind="EXACT">0.5 <em class="k">EXACT</em></span></td></tr>
+<tr><th>First start (UTC)</th><td><code>2026-03-20T00:00:00</code></td></tr>
+<tr><th>Starts</th><td><span class="n" data-kind="EXACT">3 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Cycle</th><td><span class="n" data-kind="EXACT">950400 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Horizon</th><td><span class="n" data-kind="EXACT">2592000 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Chunk</th><td><span class="n" data-kind="EXACT">86400 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Re-entry tolerance</th><td><span class="n" data-kind="EXACT">1 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Conformal radius</th><td><span class="n" data-kind="EXACT">0.25 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Conformal source</th><td><span class="id">An illustrative radius, not a calibration</span></td></tr>
+<tr><th>Rules</th><td><code>ESA_LEO_CLEARANCE</code><br><code>ESA_LEO_CROSSING</code><br><code>IADC_LEO_DISPOSAL</code><br><code>FCC_FIVE_YEAR</code><br><code>EU_SPACE_ACT_LEO</code></td></tr>
+<tr><th>Status</th><td><code>DONE</code></td></tr>
+<tr><th>Evidence class</th><td><code>MATHEMATICAL_GATE</code></td></tr>
+<tr><th>Gates</th><td><a href="derivations/lifetime_exponential_decay.mac"><code>derivations/lifetime_exponential_decay.mac</code></a><br><a href="derivations/lifetime_exponential_decay.gp"><code>derivations/lifetime_exponential_decay.gp</code></a><br><a href="derivations/split_conformal_coverage.mac"><code>derivations/split_conformal_coverage.mac</code></a><br><a href="crates/spacelab-propagation/src/lifetime.rs"><code>crates/spacelab-propagation/src/lifetime.rs</code></a><br><a href="crates/spacelab-propagation/src/lifetime_screening.rs"><code>crates/spacelab-propagation/src/lifetime_screening.rs</code></a><br><a href="crates/spacelab-scenario/tests/feasibility.rs"><code>crates/spacelab-scenario/tests/feasibility.rs</code></a><br><a href="crates/spacelab-scenario/tests/lifetime.rs"><code>crates/spacelab-scenario/tests/lifetime.rs</code></a></td></tr>
+<tr><th>Assumptions</th><td><span class="t">SCREENING, not a certificate (D-48): each VERDICT judges the window&#39;s conservative end against the rule&#39;s limit read as n*365 to n*366 days, and only the lifetime part of each clause is screened.</span><br><span class="t">The MEAN_* elements are mean elements on the force model&#39;s zonal field (J2 on its reference radius under J2_SECULAR, none under TWO_BODY), turned into the mean equinoctial state [a, e cos(raan + argp), e sin(raan + argp), tan(i/2) cos raan, tan(i/2) sin raan, M + raan + argp]; the decay integrates the DSST zonal and cannonball drag mean-element rates with DOP853 (spacelab_propagation::lifetime), no third body, no radiation pressure, no short-period terms; drag is neglected 1000 km above WGS 84&#39;s a.</span><br><span class="t">A member has re-entered when its mean perigee altitude a(1 - e) - R, R WGS 84&#39;s a, falls to 120 km; each LIFETIME is that epoch from the member&#39;s own start, a bisection root within TOLERANCE of the integrated crossing, ascending over the members that re-entered; the integration&#39;s own error is not in that bound.</span><br><span class="t">The STARTS starts are FIRST_START + j CYCLE/STARTS, j = 0 .. STARTS - 1 (START_OFFSET), every member the same orbit and spacecraft, so the spread is the atmosphere&#39;s alone; the end-of-life eccentricity is MEAN_ECCENTRICITY, which picks the 50th percentile below 0.3 and the 90th at and above it (ESSB-ST-U-007 6.2 g), the nearest rank over all members, survivors and unresolved ones counted.</span><br><span class="t">WINDOW encloses [T exp(-r), T exp(r)], T the percentile&#39;s lifetime and r the request&#39;s CONFORMAL_RADIUS from CONFORMAL_SOURCE, valued at T; its coverage at the rule&#39;s horizon and percentile is the caller&#39;s assumption, not a measurement; a percentile past the survivors is censored, its window [HORIZON exp(-r), infinity), written as its lower end under CENSORED; an unresolved member leaves the percentile, and the window, undetermined.</span><br><span class="t">EXPONENTIAL_CYCLE is a test atmosphere, the toy cycle of lifetime_screening&#39;s own sweep gate: non-rotating, rho0 (1 + A sin(2 pi (t0 + t)/CYCLE)) exp(-(r - R - h0)/H) with t0 the start&#39;s offset from FIRST_START; it reads no space weather. The pinned feasibility scenario gates LIFETIME with it because no in-tree space-weather fixture covers a cycle plus a horizon.</span></td></tr>
+<tr><th>Limitations</th><td><a href="docs/limitations.md#lim-lifetime-screening"><code>docs/limitations.md#lim-lifetime-screening</code></a></td></tr>
+</table>
+<p>SCREENING, not a certificate (D-48): each verdict judges the window&#39;s conservative end against the rule&#39;s limit. Lifetimes are seconds from each member&#39;s own start.</p>
+<table class="fields">
+<tr><th>Members</th><td><span class="n" data-kind="EXACT">3 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Start offsets from the first start</th><td><span class="n" data-kind="EXACT">0 s <em class="k">EXACT</em></span><br><span class="n" data-kind="EXACT">316800 s <em class="k">EXACT</em></span><br><span class="n" data-kind="EXACT">633600 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Lifetimes of the members that re-entered</th><td><span class="n" data-kind="SAMPLED">1215603.1494140625 s <em class="k">SAMPLED ± 1 s</em></span><br><span class="n" data-kind="SAMPLED">1339149.2431640625 s <em class="k">SAMPLED ± 1 s</em></span><br><span class="n" data-kind="SAMPLED">1393526.2939453125 s <em class="k">SAMPLED ± 1 s</em></span></td></tr>
+<tr><th>Survivors at the horizon</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Unresolved members</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+</table>
+<table>
+<thead><tr><th>Rule</th><th>Percentile</th><th>Window</th><th>Screening verdict</th></tr></thead>
+<tbody>
+<tr><td><code>ESA_LEO_CLEARANCE</code></td><td><span class="n" data-kind="EXACT">0.5 <em class="k">EXACT</em></span></td><td><span class="n" data-kind="ENCLOSURE">1339149.2431640625 s <em class="k">ENCLOSURE [1042930.479225651, 1719501.6649608088] s</em></span></td><td><code>SCREENING_PASS</code></td></tr>
+<tr><td><code>ESA_LEO_CROSSING</code></td><td><span class="n" data-kind="EXACT">0.5 <em class="k">EXACT</em></span></td><td><span class="n" data-kind="ENCLOSURE">1339149.2431640625 s <em class="k">ENCLOSURE [1042930.479225651, 1719501.6649608088] s</em></span></td><td><code>SCREENING_PASS</code></td></tr>
+<tr><td><code>IADC_LEO_DISPOSAL</code></td><td><span class="n" data-kind="EXACT">0.5 <em class="k">EXACT</em></span></td><td><span class="n" data-kind="ENCLOSURE">1339149.2431640625 s <em class="k">ENCLOSURE [1042930.479225651, 1719501.6649608088] s</em></span></td><td><code>SCREENING_PASS</code></td></tr>
+<tr><td><code>FCC_FIVE_YEAR</code></td><td><span class="n" data-kind="EXACT">0.5 <em class="k">EXACT</em></span></td><td><span class="n" data-kind="ENCLOSURE">1339149.2431640625 s <em class="k">ENCLOSURE [1042930.479225651, 1719501.6649608088] s</em></span></td><td><code>SCREENING_PASS</code></td></tr>
+<tr><td><code>EU_SPACE_ACT_LEO</code></td><td><span class="n" data-kind="EXACT">0.5 <em class="k">EXACT</em></span></td><td><span class="n" data-kind="ENCLOSURE">1339149.2431640625 s <em class="k">ENCLOSURE [1042930.479225651, 1719501.6649608088] s</em></span></td><td><code>SCREENING_UNDETERMINED_NO_LIMIT</code></td></tr>
+</tbody>
 </table>
 </main>
 </body>

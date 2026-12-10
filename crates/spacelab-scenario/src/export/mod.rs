@@ -44,8 +44,8 @@
 //! evidence; per ground-track satellite a packet with its position samples; per access and zone
 //! pair a packet whose `availability` is its windows; stations and targets as positions. Orbits, the
 //! minimum separation, the beta angle, the eclipse statistics, the power budget, the thermal
-//! balance, the Δv budget, the optical and SAR design figures and the collision exposure have no
-//! place on a map and stay in the results file and the report; their output packet carries their
+//! balance, the Δv budget, the optical and SAR design figures, the collision exposure and the
+//! lifetime screening have no place on a map and stay in the results file and the report; their output packet carries their
 //! status and evidence.
 
 // GeoJSON and CZML are format names in prose, not code identifiers.

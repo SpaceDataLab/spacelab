@@ -337,9 +337,9 @@ pub struct Output {
 ///
 /// The runner computes orbits, access windows, k-fold coverage, zone access, ground tracks, the
 /// minimum separation inside each Walker shell, the beta angle, the eclipse statistics, the power
-/// budget, the thermal balance, the Δv budget, the optical and SAR design figures and the collision
-/// exposure. The others are read, written and reported as not yet supported; each takes its
-/// parameters when its own ticket defines them.
+/// budget, the thermal balance, the Δv budget, the optical and SAR design figures, the collision
+/// exposure and the lifetime screening. The others are read, written and reported as not yet
+/// supported; each takes its parameters when its own ticket defines them.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum Request {
@@ -388,8 +388,10 @@ pub enum Request {
     MinimumSeparation,
     /// The contact plan and the data volume.
     ContactPlan,
-    /// Orbital lifetime.
-    Lifetime,
+    /// An object's lifetime over a sweep of start epochs through a cycle, screened against the
+    /// disposal rules (`spacelab_propagation::lifetime_screening`): a screening, never a
+    /// certificate.
+    Lifetime(LifetimeScreening),
     /// Each satellite's power budget over one revolution
     /// (`spacelab_propagation::power::power_budget`) at the epoch and at the worst of a ground
     /// track's instants.
@@ -429,7 +431,7 @@ impl Request {
             Self::Eclipse { .. } => "ECLIPSE",
             Self::MinimumSeparation => "MINIMUM_SEPARATION",
             Self::ContactPlan => "CONTACT_PLAN",
-            Self::Lifetime => "LIFETIME",
+            Self::Lifetime(_) => "LIFETIME",
             Self::PowerBudget(_) => "POWER_BUDGET",
             Self::DeltaVBudget { .. } => "DELTA_V_BUDGET",
             Self::CollisionRisk(_) => "COLLISION_RISK",
@@ -446,7 +448,6 @@ impl Request {
             Self::LongRunCoverage,
             Self::MinimumSeparation,
             Self::ContactPlan,
-            Self::Lifetime,
         ]
         .into_iter()
         .find(|r| r.keyword() == text)
@@ -929,6 +930,200 @@ impl CollisionRisk {
         .into_iter()
         .find(|(ok, _)| !ok)
         .map(|(_, keyword)| keyword)
+    }
+}
+
+/// The atmosphere a `LIFETIME` output decays through.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub enum LifetimeAtmosphere {
+    /// NRLMSISE-00 on the run's measured space-weather history.
+    Nrlmsise00,
+    /// SDTM-1 inside its decay envelope and NRLMSISE-00 outside it, on the run's measured
+    /// space-weather history.
+    Sdtm1,
+    /// A non-rotating exponential atmosphere whose level follows a sine cycle of period `CYCLE`:
+    /// `ρ₀ (1 + A sin(2π(t₀ + t)/P)) exp(−(r − R − h₀)/H)`, `t₀` the start's offset from
+    /// `FIRST_START`, `R` WGS 84's equatorial radius. A test atmosphere: it reads no data file.
+    ExponentialCycle {
+        /// `ρ₀`, the density at the reference altitude at the cycle's mean level, kg/m³, positive.
+        reference_density_kg_m3: f64,
+        /// `h₀`, the reference altitude above `R`, km, finite.
+        reference_altitude_km: f64,
+        /// `H`, the scale height, km, positive.
+        scale_height_km: f64,
+        /// `A`, the cycle's relative amplitude, in `[0, 1)`.
+        cycle_amplitude: f64,
+    },
+}
+
+impl LifetimeAtmosphere {
+    /// The `ATMOSPHERE` value.
+    #[must_use]
+    pub const fn keyword(self) -> &'static str {
+        match self {
+            Self::Nrlmsise00 => "NRLMSISE00",
+            Self::Sdtm1 => "SDTM1",
+            Self::ExponentialCycle { .. } => "EXPONENTIAL_CYCLE",
+        }
+    }
+
+    /// Whether the atmosphere reads the run's space-weather history.
+    #[must_use]
+    pub const fn reads_space_weather(self) -> bool {
+        matches!(self, Self::Nrlmsise00 | Self::Sdtm1)
+    }
+}
+
+/// A lifetime rule a `LIFETIME` output screens against
+/// (`spacelab_propagation::lifetime_screening::RULES`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum LifetimeRule {
+    /// ESA ESSB-ST-U-007 5.4.2.3 a.1: under 5 years.
+    EsaLeoClearance,
+    /// ESA ESSB-ST-U-007 5.4.2.3 b.3: under 25 years from the first crossing.
+    EsaLeoCrossing,
+    /// IADC-02-01 Rev. 4 5.3.2: at most 25 years.
+    IadcLeoDisposal,
+    /// 47 CFR 25.283(e): at most 5 years after the end of the mission.
+    FccFiveYear,
+    /// The EU Space Act proposal, Annex V 3.4.2: no number in the text.
+    EuSpaceActLeo,
+}
+
+impl LifetimeRule {
+    /// Every rule, in the library's order.
+    pub const ALL: [Self; 5] = [
+        Self::EsaLeoClearance,
+        Self::EsaLeoCrossing,
+        Self::IadcLeoDisposal,
+        Self::FccFiveYear,
+        Self::EuSpaceActLeo,
+    ];
+
+    /// The `RULE` value.
+    #[must_use]
+    pub const fn keyword(self) -> &'static str {
+        match self {
+            Self::EsaLeoClearance => "ESA_LEO_CLEARANCE",
+            Self::EsaLeoCrossing => "ESA_LEO_CROSSING",
+            Self::IadcLeoDisposal => "IADC_LEO_DISPOSAL",
+            Self::FccFiveYear => "FCC_FIVE_YEAR",
+            Self::EuSpaceActLeo => "EU_SPACE_ACT_LEO",
+        }
+    }
+}
+
+/// What a `LIFETIME` output asks for, in the file's units
+/// (`spacelab_propagation::lifetime_screening`): an object's mean elements and drag, the atmosphere
+/// it decays through, a sweep of start epochs through a cycle, and the rules its lifetime is
+/// screened against.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LifetimeScreening {
+    /// The mean semi-major axis, km, positive.
+    pub mean_semi_major_axis_km: f64,
+    /// The mean eccentricity, in `[0, 1)`; also the end-of-life eccentricity the percentile is
+    /// read for.
+    pub mean_eccentricity: f64,
+    /// The mean inclination, degrees, in `[0, 180)`.
+    pub mean_inclination_deg: f64,
+    /// The mean right ascension of the ascending node, degrees, finite.
+    pub mean_raan_deg: f64,
+    /// The mean argument of pericentre, degrees, finite.
+    pub mean_arg_of_pericenter_deg: f64,
+    /// The mean anomaly, degrees, finite.
+    pub mean_anomaly_deg: f64,
+    /// The drag coefficient `Cd`, positive.
+    pub drag_coefficient: f64,
+    /// The area-to-mass ratio `S/m`, m²/kg, positive.
+    pub area_to_mass_m2_kg: f64,
+    /// The atmosphere.
+    pub atmosphere: LifetimeAtmosphere,
+    /// The sweep's first start epoch, a UTC label that is not a leap second.
+    pub first_start: UtcDateTime,
+    /// How many starts the sweep spreads evenly over one cycle, at least 1.
+    pub starts: u32,
+    /// The cycle the starts move through, s, positive.
+    pub cycle_s: f64,
+    /// How long each start is propagated, s, positive.
+    pub horizon_s: f64,
+    /// The scan's chunk, s, positive.
+    pub chunk_s: f64,
+    /// The bisection tolerance of each re-entry epoch, s, positive.
+    pub tolerance_s: f64,
+    /// The split-conformal radius `r` of the window `[T e^{−r}, T e^{r}]`, in `ln`, at least 0.
+    pub conformal_radius: f64,
+    /// Where the radius comes from, free text.
+    pub conformal_source: String,
+    /// The rules to screen against: one or more, none twice, in the file's order.
+    pub rules: Vec<LifetimeRule>,
+}
+
+impl LifetimeScreening {
+    /// The first keyword, in the file's order, whose value is outside its own domain, with the
+    /// rule it breaks. A domain that joins two keywords (a horizon of more chunks than a scan
+    /// takes) is the library's, refused at run time.
+    fn breach(&self) -> Option<(&'static str, Rule)> {
+        let positive = |x: f64| x.is_finite() && x > 0.0;
+        let unit = |x: f64| (0.0..1.0).contains(&x);
+        let mut checks = vec![
+            (
+                positive(self.mean_semi_major_axis_km),
+                "MEAN_SEMI_MAJOR_AXIS",
+            ),
+            (unit(self.mean_eccentricity), "MEAN_ECCENTRICITY"),
+            (
+                (0.0..180.0).contains(&self.mean_inclination_deg),
+                "MEAN_INCLINATION",
+            ),
+            (self.mean_raan_deg.is_finite(), "MEAN_RA_OF_ASC_NODE"),
+            (
+                self.mean_arg_of_pericenter_deg.is_finite(),
+                "MEAN_ARG_OF_PERICENTER",
+            ),
+            (self.mean_anomaly_deg.is_finite(), "MEAN_ANOMALY"),
+            (positive(self.drag_coefficient), "DRAG_COEFFICIENT"),
+            (positive(self.area_to_mass_m2_kg), "AREA_TO_MASS"),
+        ];
+        if let LifetimeAtmosphere::ExponentialCycle {
+            reference_density_kg_m3,
+            reference_altitude_km,
+            scale_height_km,
+            cycle_amplitude,
+        } = self.atmosphere
+        {
+            checks.extend([
+                (positive(reference_density_kg_m3), "REFERENCE_DENSITY"),
+                (reference_altitude_km.is_finite(), "REFERENCE_ALTITUDE"),
+                (positive(scale_height_km), "SCALE_HEIGHT"),
+                (unit(cycle_amplitude), "CYCLE_AMPLITUDE"),
+            ]);
+        }
+        checks.extend([
+            (!self.first_start.is_leap_second_label(), "FIRST_START"),
+            (self.starts > 0, "STARTS"),
+            (positive(self.cycle_s), "CYCLE"),
+            (positive(self.horizon_s), "HORIZON"),
+            (positive(self.chunk_s), "CHUNK"),
+            (positive(self.tolerance_s), "TOLERANCE"),
+            (
+                self.conformal_radius.is_finite() && self.conformal_radius >= 0.0,
+                "CONFORMAL_RADIUS",
+            ),
+        ]);
+        if let Some((_, keyword)) = checks.into_iter().find(|(ok, _)| !ok) {
+            return Some((keyword, Rule::Domain));
+        }
+        if self.conformal_source.is_empty() || !is_line_text(&self.conformal_source) {
+            return Some(("CONFORMAL_SOURCE", Rule::Text));
+        }
+        let repeated = self
+            .rules
+            .iter()
+            .enumerate()
+            .any(|(k, r)| self.rules[..k].contains(r));
+        (self.rules.is_empty() || repeated).then_some(("RULE", Rule::Domain))
     }
 }
 
@@ -1591,6 +1786,11 @@ impl Scenario {
                 Request::CollisionRisk(c) => {
                     if let Some(keyword) = c.breach() {
                         return breach(s, k, keyword, Rule::Domain);
+                    }
+                }
+                Request::Lifetime(l) => {
+                    if let Some((keyword, rule)) = l.breach() {
+                        return breach(s, k, keyword, rule);
                     }
                 }
                 Request::DeltaVBudget {

@@ -544,15 +544,16 @@ fn the_feasibility_report_carries_every_kind() {
         assert_eq!(tex_markup_problems(&tex), Vec::<String>::new());
         (html, html_count)
     };
-    // The results text's 467 number lines; the duration; the 2 request parameters of the beta
+    // The results text's 486 number lines; the duration; the 2 request parameters of the beta
     // angle and the eclipse, the power budget's 14 (three normal components and 11 numbers), the
     // thermal balance's 17 (three normal components, 6 numbers and 4 per case), the Δv budget's
-    // capacity, the optical and SAR designs' 16 and 14 and the collision exposure's 10 (7 numbers
-    // and 3 fluxes); the Δv items' 44 inputs (33 parameters and 11 margins); the map caption's
-    // graticule (no window was computed, so there is no timeline).
+    // capacity, the optical and SAR designs' 16 and 14, the collision exposure's 10 (7 numbers and
+    // 3 fluxes) and the lifetime screening's 18 (6 elements, 2 drag terms, 4 cycle terms, the
+    // starts, 4 times and the conformal radius); the Δv items' 44 inputs (33 parameters and 11
+    // margins); the map caption's graticule (no window was computed, so there is no timeline).
     assert_eq!(
         check(&study).1,
-        467 + 1 + 2 + 14 + 17 + 1 + 16 + 14 + 10 + 44 + 1
+        486 + 1 + 2 + 14 + 17 + 1 + 16 + 14 + 10 + 18 + 44 + 1
     );
     let Status::Done { evidence, .. } = study.outputs[0].status else {
         panic!("{:?}", study.outputs[0].status);
@@ -565,6 +566,10 @@ fn the_feasibility_report_carries_every_kind() {
         (
             Refusal::SunSpan { at_s: 1.5 },
             "<code>SUN_SPAN</code> at <span class=\"n\" data-kind=\"EXACT\">1.5 s <em class=\"k\">EXACT</em></span>",
+        ),
+        (
+            Refusal::SpaceWeather { at_s: 1.5 },
+            "<code>SPACE_WEATHER</code> at <span class=\"n\" data-kind=\"EXACT\">1.5 s <em class=\"k\">EXACT</em></span>",
         ),
         (
             Refusal::Domain {

@@ -12,10 +12,10 @@ use proptest::prelude::*;
 use spacelab_core::UtcDateTime;
 use spacelab_scenario::{
     CollisionRisk, DeltaVItem, DeltaVKind, EarthOrientation, Faces, FieldOfView, ForceModel,
-    GroundPoint, OpticalDesign, Orbit, Output, PanelAttitude, PowerBudget, Request, Rule,
-    SarDesign, Scenario, ScenarioError, Section, Sensor, Shadow, ThermalBalance, ThermalCase,
-    TimeSystem, WalkerPattern, WalkerShell, Zone, ZoneAccess, format_real, parse_scenario,
-    write_scenario,
+    GroundPoint, LifetimeAtmosphere, LifetimeRule, LifetimeScreening, OpticalDesign, Orbit, Output,
+    PanelAttitude, PowerBudget, Request, Rule, SarDesign, Scenario, ScenarioError, Section, Sensor,
+    Shadow, ThermalBalance, ThermalCase, TimeSystem, WalkerPattern, WalkerShell, Zone, ZoneAccess,
+    format_real, parse_scenario, write_scenario,
 };
 
 const GOLDEN: [(&str, &str); 4] = [
@@ -568,6 +568,76 @@ fn collision_risk() -> impl Strategy<Value = Request> {
         )
 }
 
+fn lifetime() -> impl Strategy<Value = Request> {
+    let elements = (
+        positive(),
+        0.0_f64..1.0,
+        0.0_f64..180.0,
+        finite(),
+        finite(),
+        finite(),
+    );
+    let atmosphere = prop_oneof![
+        Just(LifetimeAtmosphere::Nrlmsise00),
+        Just(LifetimeAtmosphere::Sdtm1),
+        (positive(), finite(), positive(), 0.0_f64..1.0).prop_map(
+            |(density, altitude, scale, amplitude)| LifetimeAtmosphere::ExponentialCycle {
+                reference_density_kg_m3: density,
+                reference_altitude_km: altitude,
+                scale_height_km: scale,
+                cycle_amplitude: amplitude,
+            }
+        ),
+    ];
+    let sweep = (
+        epoch(),
+        1_u32..=u32::MAX,
+        (positive(), positive(), positive(), positive()),
+    );
+    let screen = (
+        non_negative(),
+        text().prop_filter("non-empty", |t| !t.is_empty()),
+        prop::sample::subsequence(LifetimeRule::ALL.to_vec(), 1..=5).prop_shuffle(),
+    );
+    (
+        elements,
+        (positive(), positive()),
+        atmosphere,
+        sweep,
+        screen,
+    )
+        .prop_map(
+            |(
+                (a, e, i, raan, argp, anomaly),
+                (cd, area_to_mass),
+                atmosphere,
+                (first_start, starts, (cycle, horizon, chunk, tolerance)),
+                (radius, source, rules),
+            )| {
+                Request::Lifetime(LifetimeScreening {
+                    mean_semi_major_axis_km: a,
+                    mean_eccentricity: e,
+                    mean_inclination_deg: i,
+                    mean_raan_deg: raan,
+                    mean_arg_of_pericenter_deg: argp,
+                    mean_anomaly_deg: anomaly,
+                    drag_coefficient: cd,
+                    area_to_mass_m2_kg: area_to_mass,
+                    atmosphere,
+                    first_start,
+                    starts,
+                    cycle_s: cycle,
+                    horizon_s: horizon,
+                    chunk_s: chunk,
+                    tolerance_s: tolerance,
+                    conformal_radius: radius,
+                    conformal_source: source,
+                    rules,
+                })
+            },
+        )
+}
+
 /// A request; `sensors` names the sensors a k-fold output may refer to.
 fn request(sensors: Vec<String>) -> impl Strategy<Value = Request> {
     let bare = prop::sample::select(vec![
@@ -575,11 +645,10 @@ fn request(sensors: Vec<String>) -> impl Strategy<Value = Request> {
         Request::LongRunCoverage,
         Request::MinimumSeparation,
         Request::ContactPlan,
-        Request::Lifetime,
     ]);
     let delta_v = prop::option::of(non_negative())
         .prop_map(|capacity_m_s| Request::DeltaVBudget { capacity_m_s });
-    let design = prop_oneof![optical_design(), sar_design(), collision_risk()];
+    let design = prop_oneof![optical_design(), sar_design(), collision_risk(), lifetime()];
     let access = positive().prop_map(|tolerance_s| Request::AccessWindows { tolerance_s });
     let zones = positive().prop_map(|tolerance_s| Request::ZoneAccess { tolerance_s });
     let track = positive().prop_map(|step_s| Request::GroundTrack { step_s });
@@ -713,7 +782,7 @@ proptest! {
                 Just("DELTA_V_STOP".to_owned()),
                 Just("OUTPUT_START".to_owned()),
                 Just("OUTPUT_STOP".to_owned()),
-                "(NAME|EPOCH|TIME_SYSTEM|DURATION|FORCE_MODEL|GM|J2|VERTEX|TYPE|SENSOR|STEP|TOLERANCE|PLANES|LATITUDE|SHADOW|ATTITUDE|PANEL_NORMAL|CAPACITY|RADIATOR_NORMAL|FACES|HOT_BETA|COLD_SUN_DISTANCE|ITEM|MARGIN|REVOLUTIONS|FROM_RADIUS|DELTA_V|LOOK_ANGLE|PIXEL_PITCH|PRF|LOSSES|FLUX) = [ -~]{0,20}",
+                "(NAME|EPOCH|TIME_SYSTEM|DURATION|FORCE_MODEL|GM|J2|VERTEX|TYPE|SENSOR|STEP|TOLERANCE|PLANES|LATITUDE|SHADOW|ATTITUDE|PANEL_NORMAL|CAPACITY|RADIATOR_NORMAL|FACES|HOT_BETA|COLD_SUN_DISTANCE|ITEM|MARGIN|REVOLUTIONS|FROM_RADIUS|DELTA_V|LOOK_ANGLE|PIXEL_PITCH|PRF|LOSSES|FLUX|MEAN_ECCENTRICITY|ATMOSPHERE|FIRST_START|STARTS|CONFORMAL_SOURCE|RULE) = [ -~]{0,20}",
                 "COMMENT[ -~]{0,10}",
                 "[ -~]{0,30}",
             ],
@@ -873,6 +942,35 @@ SHELL_HALF_WIDTH = 50 [km]
 HARD_BODY_RADIUS = 10 [m]
 POSITION_SIGMA = 200 [m]
 PC_THRESHOLD = 0.0001
+OUTPUT_STOP
+";
+
+/// A lifetime screening the reader takes, its lines 9 to 34 after `HEAD`.
+const LIFETIME_OK: &str = "OUTPUT_START
+TYPE = LIFETIME
+MEAN_SEMI_MAJOR_AXIS = 6778.137 [km]
+MEAN_ECCENTRICITY = 0
+MEAN_INCLINATION = 51.6 [deg]
+MEAN_RA_OF_ASC_NODE = 0 [deg]
+MEAN_ARG_OF_PERICENTER = 0 [deg]
+MEAN_ANOMALY = 0 [deg]
+DRAG_COEFFICIENT = 2.2
+AREA_TO_MASS = 0.02 [m**2/kg]
+ATMOSPHERE = EXPONENTIAL_CYCLE
+REFERENCE_DENSITY = 2e-11 [kg/m**3]
+REFERENCE_ALTITUDE = 400 [km]
+SCALE_HEIGHT = 60 [km]
+CYCLE_AMPLITUDE = 0.5
+FIRST_START = 2005-03-01T00:00:00
+STARTS = 3
+CYCLE = 950400 [s]
+HORIZON = 2592000 [s]
+CHUNK = 86400 [s]
+TOLERANCE = 1 [s]
+CONFORMAL_RADIUS = 0.25
+CONFORMAL_SOURCE = illustrative
+RULE = ESA_LEO_CLEARANCE
+RULE = FCC_FIVE_YEAR
 OUTPUT_STOP
 ";
 
@@ -1769,6 +1867,191 @@ fn every_malformed_file_is_a_typed_error_at_its_line() {
                 rule: Rule::Domain,
             },
         ),
+        (
+            design_with(LIFETIME_OK, "OUTPUT_STOP", "PRF = 1 [Hz]\nOUTPUT_STOP"),
+            ScenarioError::Inapplicable {
+                line: 34,
+                keyword: "PRF",
+            },
+        ),
+        (
+            design_with(LIFETIME_OK, "HORIZON = 2592000 [s]\n", ""),
+            ScenarioError::MissingKeyword {
+                line: 33,
+                keyword: "HORIZON",
+            },
+        ),
+        (
+            design_with(
+                LIFETIME_OK,
+                "RULE = ESA_LEO_CLEARANCE\nRULE = FCC_FIVE_YEAR\n",
+                "",
+            ),
+            ScenarioError::MissingKeyword {
+                line: 32,
+                keyword: "RULE",
+            },
+        ),
+        (
+            design_with(LIFETIME_OK, "SCALE_HEIGHT = 60 [km]\n", ""),
+            ScenarioError::MissingKeyword {
+                line: 33,
+                keyword: "SCALE_HEIGHT",
+            },
+        ),
+        (
+            design_with(
+                LIFETIME_OK,
+                "ATMOSPHERE = EXPONENTIAL_CYCLE",
+                "ATMOSPHERE = NRLMSISE00",
+            ),
+            ScenarioError::Inapplicable {
+                line: 20,
+                keyword: "REFERENCE_DENSITY",
+            },
+        ),
+        (
+            design_with(
+                LIFETIME_OK,
+                "ATMOSPHERE = EXPONENTIAL_CYCLE",
+                "ATMOSPHERE = JB2008",
+            ),
+            ScenarioError::MalformedValue {
+                line: 19,
+                keyword: "ATMOSPHERE",
+            },
+        ),
+        (
+            design_with(
+                LIFETIME_OK,
+                "AREA_TO_MASS = 0.02 [m**2/kg]",
+                "AREA_TO_MASS = 0.02 [m**2]",
+            ),
+            ScenarioError::WrongUnit {
+                line: 18,
+                keyword: "AREA_TO_MASS",
+            },
+        ),
+        (
+            design_with(
+                LIFETIME_OK,
+                "REFERENCE_DENSITY = 2e-11 [kg/m**3]",
+                "REFERENCE_DENSITY = 2e-11 [kg]",
+            ),
+            ScenarioError::WrongUnit {
+                line: 20,
+                keyword: "REFERENCE_DENSITY",
+            },
+        ),
+        (
+            design_with(
+                LIFETIME_OK,
+                "FIRST_START = 2005-03-01T00:00:00",
+                "FIRST_START = 2005-02-30T00:00:00",
+            ),
+            ScenarioError::MalformedEpoch {
+                line: 24,
+                keyword: "FIRST_START",
+            },
+        ),
+        (
+            design_with(LIFETIME_OK, "STARTS = 3", "STARTS = 1.5"),
+            ScenarioError::MalformedValue {
+                line: 25,
+                keyword: "STARTS",
+            },
+        ),
+        (
+            design_with(LIFETIME_OK, "RULE = FCC_FIVE_YEAR", "RULE = FCC_25_YEAR"),
+            ScenarioError::MalformedValue {
+                line: 33,
+                keyword: "RULE",
+            },
+        ),
+        (
+            design_with(
+                LIFETIME_OK,
+                "MEAN_ECCENTRICITY = 0",
+                "MEAN_ECCENTRICITY = 1",
+            ),
+            ScenarioError::Invalid {
+                line: 12,
+                keyword: "MEAN_ECCENTRICITY",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            design_with(
+                LIFETIME_OK,
+                "MEAN_INCLINATION = 51.6 [deg]",
+                "MEAN_INCLINATION = 180 [deg]",
+            ),
+            ScenarioError::Invalid {
+                line: 13,
+                keyword: "MEAN_INCLINATION",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            design_with(LIFETIME_OK, "CYCLE_AMPLITUDE = 0.5", "CYCLE_AMPLITUDE = 1"),
+            ScenarioError::Invalid {
+                line: 23,
+                keyword: "CYCLE_AMPLITUDE",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            design_with(
+                LIFETIME_OK,
+                "FIRST_START = 2005-03-01T00:00:00",
+                "FIRST_START = 2016-12-31T23:59:60",
+            ),
+            ScenarioError::Invalid {
+                line: 24,
+                keyword: "FIRST_START",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            design_with(LIFETIME_OK, "STARTS = 3", "STARTS = 0"),
+            ScenarioError::Invalid {
+                line: 25,
+                keyword: "STARTS",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            design_with(LIFETIME_OK, "CHUNK = 86400 [s]", "CHUNK = 0 [s]"),
+            ScenarioError::Invalid {
+                line: 28,
+                keyword: "CHUNK",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            design_with(
+                LIFETIME_OK,
+                "CONFORMAL_RADIUS = 0.25",
+                "CONFORMAL_RADIUS = -0.25",
+            ),
+            ScenarioError::Invalid {
+                line: 30,
+                keyword: "CONFORMAL_RADIUS",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            design_with(
+                LIFETIME_OK,
+                "RULE = FCC_FIVE_YEAR",
+                "RULE = ESA_LEO_CLEARANCE",
+            ),
+            ScenarioError::Invalid {
+                line: 32,
+                keyword: "RULE",
+                rule: Rule::Domain,
+            },
+        ),
     ];
     // The section each power, thermal, Δv or design case breaks is itself taken.
     parse_scenario(&with(POWER_OK)).unwrap();
@@ -1777,6 +2060,7 @@ fn every_malformed_file_is_a_typed_error_at_its_line() {
     parse_scenario(&with(OPTICAL_OK)).unwrap();
     parse_scenario(&with(SAR_OK)).unwrap();
     parse_scenario(&with(COLLISION_OK)).unwrap();
+    parse_scenario(&with(LIFETIME_OK)).unwrap();
     for (text, want) in cases {
         let got = parse_scenario(&text).expect_err(&text);
         assert_eq!(got, want, "{text}");

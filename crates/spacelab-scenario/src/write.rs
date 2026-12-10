@@ -16,8 +16,9 @@ use core::fmt::Write as _;
 use spacelab_ndm::kvn;
 
 use crate::model::{
-    CollisionRisk, DeltaVItem, FORMAT_VERSION, FieldOfView, ForceModel, GroundPoint, PowerBudget,
-    Request, Scenario, Section, Sensor, ThermalBalance, ThermalCase, VERSION_KEYWORD,
+    CollisionRisk, DeltaVItem, FORMAT_VERSION, FieldOfView, ForceModel, GroundPoint,
+    LifetimeAtmosphere, LifetimeScreening, PowerBudget, Request, Scenario, Section, Sensor,
+    ThermalBalance, ThermalCase, VERSION_KEYWORD,
 };
 
 /// The shortest decimal that reads back to `x`, without an exponent where the magnitude is between
@@ -197,6 +198,7 @@ fn request(out: &mut Out, r: &Request) {
         Request::OpticalDesign(d) => design(out, "OPTICAL_DESIGN", &d.parameters()),
         Request::SarDesign(d) => design(out, "SAR_DESIGN", &d.parameters()),
         Request::CollisionRisk(c) => collision_risk(out, c),
+        Request::Lifetime(l) => lifetime(out, l),
         _ => {}
     }
 }
@@ -269,6 +271,44 @@ fn collision_risk(out: &mut Out, c: &CollisionRisk) {
     out.real("HARD_BODY_RADIUS", c.hard_body_radius_m, M);
     out.real("POSITION_SIGMA", c.position_sigma_m, M);
     out.real("PC_THRESHOLD", c.pc_threshold, None);
+}
+
+fn lifetime(out: &mut Out, l: &LifetimeScreening) {
+    use crate::read::{KG_PER_M3, M2_PER_KG};
+    out.real("MEAN_SEMI_MAJOR_AXIS", l.mean_semi_major_axis_km, KM);
+    out.real("MEAN_ECCENTRICITY", l.mean_eccentricity, None);
+    out.real("MEAN_INCLINATION", l.mean_inclination_deg, DEG);
+    out.real("MEAN_RA_OF_ASC_NODE", l.mean_raan_deg, DEG);
+    out.real("MEAN_ARG_OF_PERICENTER", l.mean_arg_of_pericenter_deg, DEG);
+    out.real("MEAN_ANOMALY", l.mean_anomaly_deg, DEG);
+    out.real("DRAG_COEFFICIENT", l.drag_coefficient, None);
+    out.real("AREA_TO_MASS", l.area_to_mass_m2_kg, M2_PER_KG);
+    out.line("ATMOSPHERE", l.atmosphere.keyword(), None);
+    if let LifetimeAtmosphere::ExponentialCycle {
+        reference_density_kg_m3,
+        reference_altitude_km,
+        scale_height_km,
+        cycle_amplitude,
+    } = l.atmosphere
+    {
+        out.real("REFERENCE_DENSITY", reference_density_kg_m3, KG_PER_M3);
+        out.real("REFERENCE_ALTITUDE", reference_altitude_km, KM);
+        out.real("SCALE_HEIGHT", scale_height_km, KM);
+        out.real("CYCLE_AMPLITUDE", cycle_amplitude, None);
+    }
+    let mut start = String::new();
+    kvn::write_epoch(&mut start, l.first_start);
+    out.line("FIRST_START", &start, None);
+    out.line("STARTS", &l.starts.to_string(), None);
+    out.real("CYCLE", l.cycle_s, S);
+    out.real("HORIZON", l.horizon_s, S);
+    out.real("CHUNK", l.chunk_s, S);
+    out.real("TOLERANCE", l.tolerance_s, S);
+    out.real("CONFORMAL_RADIUS", l.conformal_radius, None);
+    out.line("CONFORMAL_SOURCE", &l.conformal_source, None);
+    for rule in &l.rules {
+        out.line("RULE", rule.keyword(), None);
+    }
 }
 
 fn delta_v_item(out: &mut Out, d: &DeltaVItem) {

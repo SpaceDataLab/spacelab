@@ -1393,7 +1393,7 @@ const DELTA_V_EVIDENCE: Evidence = Evidence {
 macro_rules! lifetime_assumptions {
     ($($atmosphere:literal),* $(,)?) => {
         lifetime_assumptions![
-            window: "WINDOW encloses [T exp(-r), T exp(r)], T the percentile's lifetime and r the request's CONFORMAL_RADIUS from CONFORMAL_SOURCE, valued at T; its coverage at the rule's horizon and percentile is the caller's assumption, not a measurement; a percentile past the survivors is censored, its window [HORIZON exp(-r), infinity), written as its lower end under CENSORED; an unresolved member leaves the percentile, and the window, undetermined.",
+            window: "WINDOW encloses [T exp(-r), T exp(r)], T the percentile's lifetime and r the request's CONFORMAL_RADIUS from CONFORMAL_SOURCE, valued at T, its ends rounded to nearest under H-libm, not outward; its coverage at the rule's horizon and percentile is the caller's assumption, not a measurement; a percentile past the survivors is censored, its window [HORIZON exp(-r), infinity), written as its lower end under CENSORED; an unresolved member leaves the percentile, and the window, undetermined.",
             $($atmosphere),*
         ]
     };

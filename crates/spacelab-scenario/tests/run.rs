@@ -29,7 +29,7 @@ use spacelab_fa::utc_to_tai;
 use spacelab_frames::{Gcrf, Position, gcrf_to_itrf};
 use spacelab_scenario::{
     EarthOrientation, FieldOfView, GroundPoint, InputError, Inputs, Kind, Output, Payload,
-    RecordMismatch, Request, Revision, RunError, Scenario, Status, Study, Value, hex,
+    RecordMismatch, Refusal, Request, Revision, RunError, Scenario, Status, Study, Value, hex,
     parse_scenario, run, run_with, sha256, write_results, write_scenario,
 };
 
@@ -599,6 +599,8 @@ const NOT_NUMBERS: &[&str] = &[
     "SATELLITE",
     "SATELLITE_INDEX",
     "SENSOR",
+    "WALKER_INDEX",
+    "ZONE_INDEX",
 ];
 
 /// The number lines of `text` that do not carry exactly one kind, or do not lie in an output block
@@ -662,6 +664,35 @@ fn every_number_in_the_results_carries_its_kind_and_class() {
     assert!(bad.len() >= 21, "{}", bad.len()); // the three satellites' seven elements
     let kindless = small.replacen(" EXACT [m]", " [m]", 1);
     assert_eq!(numbers_without_kind_or_class(&kindless).0.len(), 1);
+}
+
+/// Every refusal writes its keyword and nothing the checker reads as a kindless number: an index is
+/// a label, a time carries its kind. The study's first output takes each refusal in turn.
+#[test]
+fn every_refusal_writes_its_keyword_and_no_kindless_number() {
+    let study = run(&parse_scenario(SMALL).unwrap()).unwrap();
+    let evidence = match study.outputs[0].status {
+        Status::Done { evidence, .. } => evidence,
+        ref other => panic!("{other:?}"),
+    };
+    let refusals = [
+        (Refusal::Time { at_s: 1.5 }, "TIME"),
+        (Refusal::Frame { at_s: 1.5 }, "FRAME"),
+        (Refusal::EarthOrientation { at_s: 1.5 }, "EARTH_ORIENTATION"),
+        (Refusal::Footprint { satellite: 2 }, "FOOTPRINT"),
+        (Refusal::Zone { zone: 1 }, "ZONE"),
+        (Refusal::BelowSurface { at_s: 1.5 }, "BELOW_SURFACE"),
+        (Refusal::NoPair { walker: 0 }, "NO_PAIR"),
+    ];
+    for (refusal, word) in refusals {
+        assert_eq!(refusal.keyword(), word);
+        let mut refused = study.clone();
+        refused.outputs[0].status = Status::Refused { evidence, refusal };
+        let text = write_results(&refused);
+        assert!(text.contains(&format!("REASON = {word}\n")), "{word}");
+        let (bad, _) = numbers_without_kind_or_class(&text);
+        assert!(bad.is_empty(), "{word}: {bad:?}");
+    }
 }
 
 /// What the record cites exists: every `LIMITATION` anchor once in `docs/limitations.md`, and every

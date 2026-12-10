@@ -417,6 +417,23 @@ pub enum Refusal {
     },
 }
 
+impl Refusal {
+    /// The refusal's keyword, as the results text, the exports and the report write it: one
+    /// spelling for every writer, so none depends on `Debug`.
+    #[must_use]
+    pub const fn keyword(&self) -> &'static str {
+        match self {
+            Self::Time { .. } => "TIME",
+            Self::Frame { .. } => "FRAME",
+            Self::EarthOrientation { .. } => "EARTH_ORIENTATION",
+            Self::Footprint { .. } => "FOOTPRINT",
+            Self::Zone { .. } => "ZONE",
+            Self::BelowSurface { .. } => "BELOW_SURFACE",
+            Self::NoPair { .. } => "NO_PAIR",
+        }
+    }
+}
+
 /// What became of one requested output.
 ///
 /// A variant that carries numbers carries their [`Evidence`] beside them, so a number without an
@@ -595,35 +612,19 @@ pub fn write_results(study: &Study) -> String {
             Status::Refused { evidence, refusal } => {
                 evidence_lines(&mut out, evidence);
                 out.line("STATUS", "REFUSED");
+                out.line("REASON", refusal.keyword());
                 match *refusal {
-                    Refusal::Time { at_s } => {
-                        out.line("REASON", "TIME");
-                        out.value("AT", "", Value::exact(at_s), Some("s"));
-                    }
-                    Refusal::Frame { at_s } => {
-                        out.line("REASON", "FRAME");
-                        out.value("AT", "", Value::exact(at_s), Some("s"));
-                    }
-                    Refusal::EarthOrientation { at_s } => {
-                        out.line("REASON", "EARTH_ORIENTATION");
+                    Refusal::Time { at_s }
+                    | Refusal::Frame { at_s }
+                    | Refusal::EarthOrientation { at_s }
+                    | Refusal::BelowSurface { at_s } => {
                         out.value("AT", "", Value::exact(at_s), Some("s"));
                     }
                     Refusal::Footprint { satellite } => {
-                        out.line("REASON", "FOOTPRINT");
                         out.line("SATELLITE_INDEX", &satellite.to_string());
                     }
-                    Refusal::Zone { zone } => {
-                        out.line("REASON", "ZONE");
-                        out.line("ZONE_INDEX", &zone.to_string());
-                    }
-                    Refusal::BelowSurface { at_s } => {
-                        out.line("REASON", "BELOW_SURFACE");
-                        out.value("AT", "", Value::exact(at_s), Some("s"));
-                    }
-                    Refusal::NoPair { walker } => {
-                        out.line("REASON", "NO_PAIR");
-                        out.line("WALKER_INDEX", &walker.to_string());
-                    }
+                    Refusal::Zone { zone } => out.line("ZONE_INDEX", &zone.to_string()),
+                    Refusal::NoPair { walker } => out.line("WALKER_INDEX", &walker.to_string()),
                 }
             }
             Status::Done { evidence, payload } => {

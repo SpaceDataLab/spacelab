@@ -481,14 +481,15 @@ fn refusal(r: Refusal) -> Result<Vec<Inline>, ExportError> {
     let index = |word: &str, what: &'static str, i: usize| -> Result<Vec<Inline>, ExportError> {
         Ok(vec![Code(word.into()), Prose(what), count(i)?])
     };
+    let word = r.keyword();
     match r {
-        Refusal::Time { at_s } => at("TIME", at_s),
-        Refusal::Frame { at_s } => at("FRAME", at_s),
-        Refusal::EarthOrientation { at_s } => at("EARTH_ORIENTATION", at_s),
-        Refusal::BelowSurface { at_s } => at("BELOW_SURFACE", at_s),
-        Refusal::Footprint { satellite } => index("FOOTPRINT", ", satellite index ", satellite),
-        Refusal::Zone { zone } => index("ZONE", ", zone index ", zone),
-        Refusal::NoPair { walker } => index("NO_PAIR", ", Walker shell index ", walker),
+        Refusal::Time { at_s }
+        | Refusal::Frame { at_s }
+        | Refusal::EarthOrientation { at_s }
+        | Refusal::BelowSurface { at_s } => at(word, at_s),
+        Refusal::Footprint { satellite } => index(word, ", satellite index ", satellite),
+        Refusal::Zone { zone } => index(word, ", zone index ", zone),
+        Refusal::NoPair { walker } => index(word, ", Walker shell index ", walker),
     }
 }
 

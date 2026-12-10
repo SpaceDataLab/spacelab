@@ -306,7 +306,7 @@ pub(crate) fn record_fields(
     for (k, o) in study.outputs.iter().enumerate() {
         let status = match &o.status {
             Status::Done { .. } => "DONE".to_owned(),
-            Status::Refused { refusal, .. } => format!("REFUSED {refusal:?}"),
+            Status::Refused { refusal, .. } => format!("REFUSED {}", refusal.keyword()),
             Status::NotYetSupported { reason } => format!("NOT_YET_SUPPORTED {reason}"),
         };
         f.push((output_id(k), format!("{} {status}", o.request.keyword())));

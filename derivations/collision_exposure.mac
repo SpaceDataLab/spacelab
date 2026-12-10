@@ -1,0 +1,140 @@
+/* The collision-exposure layer of `crates/spacelab-estimation/src/exposure.rs` (plan 18 Ф31.M,
+   decision D-54), as identities.
+
+   The code computes
+     the Poisson law:        lambda = sum_k F_k A dt_k,  P = 1 - exp(-lambda) = -expm1(-lambda);
+     the kinetic-gas rate:   rate = rho sigma w, rho a spatial density, sigma a cross-section, w
+                             the mean relative speed; a shell's volume (4 pi/3)(b - a)(a^2 + ab + b^2);
+                             the isotropic mean relative speed (4/pi) sqrt(mu/r) of circular orbits;
+     the time at radius:     the fraction of a Kepler period with radius below r,
+                             F(r) = (E - sqrt((r - q)(Q - r))/a)/pi, E = atan2(sqrt((r - q)(Q - r)), a - r),
+                             q and Q the perigee and apogee radii, a = (q + Q)/2;
+     the Pc radii:           every encounter whose Pc reaches Pt has a miss distance at most
+                             R + dc, and every encounter with a miss of at most dc - R has a Pc of
+                             at least Pt, dc = sigma sqrt(2 ln(R^2/(2 sigma^2 Pt))), for an isotropic
+                             Gaussian of standard deviation sigma in the encounter plane and a
+                             hard-body disc of radius R.
+
+   Shown here, each line printing `<name>: 0`:
+     1. Poisson: the survival 1 - P solves S' = -S with S(0) = 1 in the exposure (G2); segments
+        compose by adding exposures; P(0) = 0, P/lambda -> 1 and the series lambda - lambda^2/2 +
+        lambda^3/6 (G3); lambda - P is non-decreasing from 0, so P <= lambda; ESA's annual form
+        1 - (1 - ACP)^(t/yr) is the same law (G1);
+     2. kinetic gas: a shell's volume; the expected number of field objects passing within d of
+        a target is the density times the swept cylinder pi d^2 w T (G2); two equal speeds at a
+        heading difference psi differ by 2 v sin(psi/2), whose mean over a uniform psi is 4 v/pi
+        (G2); orbit normals uniform on the sphere put the field uniformly on the sphere (G2); the
+        integral of the mean speed over a shell; a radial gap s leaves a horizontal width
+        2 sqrt(d^2 - s^2) whose integral over s is the disc, so circular orbits at fixed radii see
+        the cross-section pi d^2; and uniform radii on a shell of thickness L lose (4/3) d^3 of
+        pi d^2 L at its two faces;
+     3. time at radius: the radial speed factorises as mu (r - q)(Q - r)/(a r^2) (vis-viva and
+        the angular momentum); the time density 2/(P |rdot|) is r/(pi a sqrt((r - q)(Q - r)))
+        (G2); with r = a - c cos t the fraction F = (t - (c/a) sin t)/pi has that density, is 0
+        at perigee and 1 at apogee (G3), its density integrates to 1, and the code's atan2 form is
+        the same function (checked at 40 digits at sample points); the time-mean radius is
+        a + c^2/(2a) and the time variance of r is c^2/2 - c^4/(4 a^2), which vanishes in the
+        circular limit (G3);
+     4. Pc radii: the disc's area times the peak density is y = R^2/(2 sigma^2); the nearest and
+        farthest disc points from a miss vector of length d are at d - R and d + R; the upper
+        bound y exp(-(d - R)^2/(2 sigma^2)) meets Pt at R + dc and the lower bound
+        y exp(-(d + R)^2/(2 sigma^2)) at dc - R (G2); Pc at zero miss is 1 - exp(-y); the
+        Gaussian has unit mass on the plane, so the integral of Pc over the miss plane is pi R^2.
+   derivations/collision_exposure.gp evaluates each shipped form at 60 digits by routes that share
+   none of these closed forms and writes the rows tests/collision_exposure.rs holds the f64 code to.
+
+   Run: timeout --kill-after=10 300 maxima --very-quiet -Q -b derivations/collision_exposure.mac </dev/null */
+
+display2d: false$
+zero(name, expr) := block([d : expr],
+  printf(true, "~a: ~a~%", name, d),
+  if d # 0 then error("identity does not reduce to zero:", name))$
+/* a numerical identity at 40 digits: 0 when the residual is below 10^-35 */
+numzero(name, expr) := zero(name, if abs(expr) < 10^-35 then 0 else expr)$
+fpprec : 40$
+
+/* ---- 1. The Poisson law ---- */
+assume(L > 0, L1 > 0, L2 > 0, Y > 0, t > 0, rt > 0)$
+P(x) := 1 - exp(-x)$
+zero("poisson_survival_solves_its_equation", radcan(diff(1 - P(L), L) + (1 - P(L))))$
+zero("poisson_survival_starts_at_one", (1 - P(0)) - 1)$
+zero("poisson_segments_add_exposures", radcan((1 - P(L1))*(1 - P(L2)) - (1 - P(L1 + L2))))$
+zero("poisson_zero_exposure", P(0))$
+zero("poisson_small_exposure_limit", limit(P(L)/L, L, 0) - 1)$
+zero("poisson_series", ratsimp(taylor(P(L), L, 0, 3) - (L - L^2/2 + L^3/6)))$
+/* g = lambda - P has g(0) = 0 and g' = P >= 0 */
+zero("poisson_below_exposure_slope", radcan(diff(L - P(L), L) - P(L)))$
+/* ACP = P(rt Y), the probability of one year at rate rt; t years at the same rate */
+zero("esa_annual_form_is_poisson", radcan((1 - (1 - P(rt*Y))^(t/Y)) - P(rt*t)))$
+
+/* ---- 2. The kinetic gas ---- */
+assume(a > 0, b > a, d > 0, w > 0, Tm > 0, v > 0, mu > 0, c > 0, Lw > d)$
+zero("shell_volume", ratsimp(integrate(4*%pi*r^2, r, a, b) - 4*%pi/3*(b - a)*(a^2 + a*b + b^2)))$
+zero("swept_cylinder", ratsimp(integrate(integrate(w*Tm*s, s, 0, d), th, 0, 2*%pi) - %pi*d^2*w*Tm))$
+zero("equal_speeds_relative_speed",
+     trigsimp(trigreduce(expand((v*cos(psi) - v)^2 + (v*sin(psi))^2 - (2*v*sin(psi/2))^2))))$
+/* sin(psi/2) >= 0 on [0, 2 pi], so it is |sin(psi/2)| there */
+zero("isotropic_mean_relative_speed",
+     ratsimp(integrate(2*v*sin(psi/2), psi, 0, 2*%pi)/(2*%pi) - 4*v/%pi))$
+/* Kessler's latitude density cos(phi)/(pi sqrt(sin^2 i - sin^2 phi)) averaged over sin(i)/2 di:
+   with u = cos i the integral runs over |u| < cos(phi) = c, and the field's latitude density is
+   cos(phi)/2, the sphere's */
+zero("isotropic_normals_fill_the_sphere", integrate(1/(2*%pi*sqrt(c^2 - u^2)), u, -c, c) - 1/2)$
+zero("shell_mean_speed_integral",
+     radcan(integrate(4/%pi*sqrt(mu/r)*4*%pi*r^2, r, a, b) - 32/5*sqrt(mu)*(b^(5/2) - a^(5/2))))$
+zero("chords_make_the_disc", integrate(2*sqrt(d^2 - s^2), s, -d, d) - %pi*d^2)$
+zero("shell_face_deficit",
+     ratsimp(2*integrate((Lw - s)*2*sqrt(d^2 - s^2), s, 0, d) - (%pi*d^2*Lw - 4/3*d^3)))$
+
+/* ---- 3. Time at radius on a Kepler orbit ---- */
+forget(c > 0)$
+assume(c > 0, c < a)$
+q : a - c$
+Qa : a + c$
+assume(rr > 0, rr > q, rr < Qa)$
+zero("radial_speed_factorises",
+     ratsimp(mu*(2/rr - 1/a) - mu*a*(1 - (c/a)^2)/rr^2 - mu*(rr - q)*(Qa - rr)/(a*rr^2)))$
+zero("time_density_from_the_radial_speed",
+     radcan(2/(2*%pi*sqrt(a^3/mu)*sqrt(mu*(rr - q)*(Qa - rr)/(a*rr^2)))
+            - rr/(%pi*a*sqrt((rr - q)*(Qa - rr)))))$
+rkep(tt) := a - c*cos(tt)$
+F(tt) := (tt - c/a*sin(tt))/%pi$
+zero("radius_product_is_the_eccentric_sine",
+     trigsimp(expand((rkep(tt) - q)*(Qa - rkep(tt)) - c^2*sin(tt)^2)))$
+/* dF/dr = (dF/dt)/(dr/dt), and sqrt((r - q)(Q - r)) = c sin t on (0, pi) */
+zero("fraction_has_the_time_density",
+     ratsimp(diff(F(tt), tt)/diff(rkep(tt), tt) - rkep(tt)/(%pi*a*c*sin(tt))))$
+zero("fraction_at_perigee", F(0))$
+zero("fraction_at_apogee", F(%pi) - 1)$
+zero("density_integrates_to_one", integrate(diff(F(tt), tt), tt, 0, %pi) - 1)$
+zero("time_mean_radius", ratsimp(integrate(rkep(tt)*diff(F(tt), tt), tt, 0, %pi) - (a + c^2/(2*a))))$
+zero("time_variance_of_radius",
+     ratsimp(integrate(rkep(tt)^2*diff(F(tt), tt), tt, 0, %pi) - (a + c^2/(2*a))^2
+             - (c^2/2 - c^4/(4*a^2))))$
+zero("time_variance_vanishes_when_circular", limit(c^2/2 - c^4/(4*a^2), c, 0))$
+/* the code's form at 40 digits: E = atan2(sqrt((r - q)(Q - r)), a - r) on six orbits and radii */
+Fcode(aa, cc, r0) := block([s : sqrt((r0 - (aa - cc))*((aa + cc) - r0))],
+  (atan2(s, aa - r0) - s/aa)/%pi)$
+block([worst : 0],
+  for row in [[7, 1/100, 1/3], [7, 1/100, 3], [7, 3, 1/1000], [7, 3, 31/10], [1, 99/100, 1/2],
+              [1, 99/100, 314/100]] do
+    block([aa : bfloat(row[1]), cc : bfloat(row[2]), tt0 : bfloat(row[3])],
+      worst : max(worst, abs(Fcode(aa, cc, aa - cc*cos(tt0)) - (tt0 - cc/aa*sin(tt0))/%pi))),
+  numzero("code_form_is_the_kepler_fraction", bfloat(worst)))$
+
+/* ---- 4. The Pc radii ---- */
+assume(R > 0, sg > 0, Pt > 0, dd > R, Pt < R^2/(2*sg^2))$
+y : R^2/(2*sg^2)$
+zero("disc_area_times_peak_density", ratsimp(%pi*R^2/(2*%pi*sg^2) - y))$
+dist2(s0, th0) := s0^2 + dd^2 - 2*s0*dd*cos(th0)$
+zero("nearest_disc_point", ratsimp(dist2(R, 0) - (dd - R)^2))$
+zero("farthest_disc_point", ratsimp(dist2(R, %pi) - (dd + R)^2))$
+/* the distance from the miss point grows with s and falls with cos(th): the extremes are on the rim */
+zero("distance_grows_with_radius_on_the_axis", ratsimp(diff(dist2(s, 0), s) - 2*(s - dd)))$
+dc : sg*sqrt(2*log(y/Pt))$
+zero("upper_bound_meets_threshold", radcan(y*exp(-((R + dc) - R)^2/(2*sg^2)) - Pt))$
+zero("lower_bound_meets_threshold", radcan(y*exp(-((dc - R) + R)^2/(2*sg^2)) - Pt))$
+zero("pc_at_zero_miss",
+     ratsimp(2*%pi*integrate(exp(-s^2/(2*sg^2))/(2*%pi*sg^2)*s, s, 0, R) - (1 - exp(-y))))$
+zero("gaussian_unit_mass_on_the_plane",
+     2*%pi*integrate(exp(-s^2/(2*sg^2))/(2*%pi*sg^2)*s, s, 0, inf) - 1)$

@@ -227,6 +227,26 @@ less than a micrometre at the satellite's height can be lost.
   of `lim-two-nadirs`. A zone holding both poles whose complement crosses the antimeridian has no
   drawing in this version: the export refuses it, typed (`ExportError::Zone`).
 
+- <a id="lim-collision-exposure"></a>**Collision exposure is the user's flux, the tracked catalogue
+  and a kinetic gas.** `spacelab_estimation::exposure` (Ф31.M) ships no debris population model
+  (D-54): the flux table of `cumulative_collision_probability` is the caller's, through a
+  cross-section in m⁻² s⁻¹, so a table per unit area of a randomly tumbling one-sided plate (the
+  convention printed fluxes may use) must be scaled to it first — by 4 for an isotropic field.
+  ECSS-E-ST-10-04C's printed reference fluxes are not shipped. A spatial density from a catalogue
+  (`spatial_density`) counts only what the catalogue holds: CelesTrak's public catalogue is the
+  tracked population, roughly 10 cm and larger in LEO, and nothing smaller; it is averaged over
+  latitude and longitude, so a shell's density at high latitude is understated for a population
+  of near-polar orbits. The encounter rate `ρσw` is a kinetic gas: rectilinear encounters,
+  positions uniform over the screening cross-section, a mean relative speed `w` that is the
+  caller's, or `(4/π)√(μ/r)` only for circular orbits whose normals are uniform on the sphere —
+  the real LEO population is not, and its `w` depends on the candidate's inclination. The
+  manoeuvre-rate bracket of `pc_threshold_radii` holds for an isotropic Gaussian error in the
+  encounter plane, the same for every conjunction, and a hard-body disc; real covariances are
+  far from isotropic. The probability errs high only relative to the exposure it is given, and
+  rests on libm's `expm1` within 8 ulp, which is not an H-libm row (0 ulp measured on the test
+  rows). A conjunction count from the screen is over-dispersed by repeated encounters of one
+  pair, so the kinetic count is its mean, not its spread.
+
 - <a id="lim-delta-v-budget"></a>**A Δv budget is impulsive, circular and `J₂`-only.** The items of
   `spacelab_propagation::delta_v` (Ф31.L) are impulsive burns between circular orbits and the
   transfer and phasing ellipses that join them, about a point mass; a near-circular orbit is

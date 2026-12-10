@@ -41,6 +41,7 @@ pub mod consistency;
 pub mod converter;
 pub mod ensemble;
 pub mod ephemeris;
+pub mod exposure;
 pub mod fixed_lag;
 pub mod gauss_newton;
 pub mod hinf;
@@ -86,6 +87,11 @@ pub use converter::{
 };
 pub use ensemble::{EnsembleError, EnsembleKalman};
 pub use ephemeris::{Component, StateComponent};
+pub use exposure::{
+    Apsides, ExposureError, FluxSegment, PcRadii, cumulative_collision_probability, encounter_rate,
+    expected_impacts, isotropic_mean_relative_speed, pc_threshold_radii, poisson_probability,
+    radial_time_fraction, shell_volume, spatial_density,
+};
 pub use fixed_lag::FixedLagSmoother;
 pub use gauss_newton::{GaussNewton, GaussNewtonReport, ResidualModel};
 pub use hinf::{HInfinityError, HInfinityFilter};

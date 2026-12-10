@@ -309,8 +309,8 @@ fn both_bridges_name_the_same_access_surface() {
         .split_once("// Access on any ephemeris (Ф31.C).")
         .expect("the bridge still has an access banner");
     let (section, _) = section
-        .split_once("// Time scales and Earth orientation (Ф31.B).")
-        .expect("the time banner still follows it");
+        .split_once("// Scenarios (Ф31.A, Ф31.P, Ф31.Q).")
+        .expect("the scenario banner still follows it");
     let mut functions = BTreeSet::new();
     let mut pending = false;
     for line in section.lines() {

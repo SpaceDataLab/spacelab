@@ -49,6 +49,8 @@ extern crate alloc;
 
 pub mod attitude;
 pub mod attitude_law;
+#[cfg(feature = "std")]
+pub mod delta_v;
 pub mod density_calibration;
 pub mod density_data;
 pub mod density_rom;

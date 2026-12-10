@@ -1,0 +1,185 @@
+/* The delta-v budget of `crates/spacelab-propagation/src/delta_v.rs` and Edelbaum's low-thrust
+   transfer of `crates/spacelab-astro/src/lowthrust.rs` (plan 18 Ф31.L), as identities.
+
+   Every orbit is a circle of radius a about a point mass mu, except the transfer and phasing
+   ellipses between two such circles; the node rate is J2's first-order secular one. The code
+   computes
+     Hohmann r1 -> r2:   dv1 = |vc(r1) (sqrt(2 r2/(r1 + r2)) - 1)|,
+                         dv2 = |vc(r2) (1 - sqrt(2 r1/(r1 + r2)))|,  vc(r) = sqrt(mu/r);
+     a plane change:     2 vc(a) sin(|di|/2);
+     plane spreading:    W'(a) = -K a^(-7/2), K = (3/2) sqrt(mu) J2 R^2 cos i, and the drift
+                         orbit a_d = (a0^(-7/2) - dW/(K T))^(-2/7) that opens dW in a time T,
+                         for 2 Hohmann(a0, a_d);
+     phasing:            T_ph = (2 pi k - th)/(n0 k), a_ph = (mu (T_ph/(2 pi))^2)^(1/3),
+                         dv = 2 |sqrt(mu (2/a0 - 1/a_ph)) - vc(a0)|, time k T_ph;
+     drag make-up:       |da/dt| vc(a)/(2 a), da/dt = -rho B sqrt(mu a) (lifetime.rs);
+     de-orbit:           vc(a0) - sqrt(2 mu rp/(a0 (a0 + rp)));
+     Edelbaum:           dv = sqrt(V0^2 - 2 V0 V1 cos(pi di/2) + V1^2).
+
+   Shown here, each line printing `<name>: 0`:
+     1. Hohmann: both burns are vis-viva on the transfer ellipse, which is tangent at both ends;
+        the transfer is the semi-ellipse; Gauss's tangential da = 2 dv/n on a circle (G2); the
+        series in da: n da/2 - (3/8) n da^2/a raising and n da/2 + (3/8) n da^2/a lowering, so
+        Gauss's linear n|da|/2 is the limit da -> 0 and is not an upper bound when lowering (G3);
+     2. a plane change at the node is |R(di) v - v| = 2 v sin(di/2), with limit v di (G1, G3);
+     3. plane spreading: the circular J2 node rate is the Keplerian one at e = 0, its slope is
+        -7 W'/(2a), the drift orbit closes (W'(a_d) - W'(a0)) T = dW exactly (G2), and the budget's
+        asymptote T dv -> n0 |dW| / |dW'/da| = 2 n0 a0 |dW| / (7 |W'(a0)|) as T -> oo (G3);
+     4. phasing: the phasing orbit has the period T_ph (Kepler's third law, G2), the phase gained
+        is time x (n_ph - n0) (G2: "phasing time against da"), the small-da form
+        th / (t da) -> -3 n0/(2 a0) (G3), the phasing burn is the first Hohmann burn to the other
+        apsis 2 a_ph - a0 (the Hohmann limit, G1), and dv t -> (2/3) a0 |th| as k -> oo (G3);
+     5. drag make-up: the impulse rate that holds a is the drag acceleration (1/2) rho B v^2 (G2);
+     6. de-orbit: the burn is the first Hohmann burn down to rp, the apoapsis speed is vis-viva,
+        and rp = a0 costs nothing (G1, G3);
+     7. Edelbaum: on the averaged equations dV/dt = -f cos(b), di/dt = 2 f sin(b)/(pi V) with the
+        yaw b constant over each revolution, Pontryagin's stationarity keeps V sin(b) constant; the
+        family V = c/sin(b), f t = c (cot(b0) - cot(b)), di = (2/pi)(b - b0) solves the equations;
+        f t = V0 cos(b0) - V1 cos(b1); its square is the closed form; the initial yaw is
+        tan(b0) = V1 sin(phi)/(V0 - V1 cos(phi)), phi = pi di/2 (G2); at di = 0 the closed form
+        is |V0 - V1| and at V0 = V1 it is 2 V0 sin(pi di/4) (G3);
+     8. beside each item, the form the code evaluates is the closed form: the Hohmann burns as
+        vc |r2 - r1|/((r1 + r2)(sqrt(...) + 1)), the drift axis as a0 (1 + dW/(T W'(a0)))^(-2/7)
+        and its inverse through (a0/a_d)^(7/2) - 1, the phasing axis as a0 (1 - th/(2 pi k))^(2/3)
+        and its burn as vc |w|/(sqrt(1 - w) + 1), w = a0/a_ph - 1, Edelbaum as
+        hypot(V0 - V1, 2 sqrt(V0 V1) sin(pi di/4)) (G1).
+   derivations/delta_v_budget.gp evaluates each item at 60 digits by routes that share none of
+   these closed forms and writes the rows tests/delta_v.rs holds the f64 code to.
+
+   Run: timeout --kill-after=10 300 maxima --very-quiet -Q -b derivations/delta_v_budget.mac </dev/null */
+
+display2d: false$
+zero(name, expr) := block([d : expr],
+  printf(true, "~a: ~a~%", name, d),
+  if d # 0 then error("identity does not reduce to zero:", name))$
+
+assume(mu > 0, r1 > 0, r2 > 0, a > 0, a0 > 0, d > 0, v > 0, rp > 0, rp < a0)$
+vc(r) := sqrt(mu/r)$
+visviva(r, at) := sqrt(mu*(2/r - 1/at))$
+
+/* ---- 1. Hohmann ---- */
+at : (r1 + r2)/2$
+zero("hohmann_first_burn_is_vis_viva", radcan(vc(r1)*sqrt(2*r2/(r1 + r2)) - visviva(r1, at)))$
+zero("hohmann_second_burn_is_vis_viva", radcan(vc(r2)*sqrt(2*r1/(r1 + r2)) - visviva(r2, at)))$
+/* tangent at both ends: the transfer's angular momentum r v is the same at r1 and r2 */
+zero("hohmann_transfer_is_tangent_at_both_apsides",
+     radcan(r1*visviva(r1, at) - r2*visviva(r2, at)))$
+/* E = -mu/(2a), dE = v dv: da = (da/dE) v dv = 2 a^2 v dv/mu = 2 dv/n on a circle */
+zero("gauss_tangential_on_a_circle",
+     radcan(subst(Es = -mu/(2*a), diff(-mu/(2*Es), Es))*vc(a)*dv - 2*dv/sqrt(mu/a^3)))$
+hoh(p, q) := vc(p)*(sqrt(2*q/(p + q)) - 1) + vc(q)*(1 - sqrt(2*p/(p + q)))$
+n : sqrt(mu/a^3)$
+up : taylor(hoh(a, a + d), d, 0, 2)$
+down : taylor(-hoh(a, a - d), d, 0, 2)$
+/* the forms the code evaluates, free of cancellation as r2 -> r1 */
+zero("hohmann_first_burn_rationalised",
+     radcan(vc(r1)*(sqrt(2*r2/(r1 + r2)) - 1)
+            - vc(r1)*(r2 - r1)/((r1 + r2)*(sqrt(2*r2/(r1 + r2)) + 1))))$
+zero("hohmann_second_burn_rationalised",
+     radcan(vc(r2)*(1 - sqrt(2*r1/(r1 + r2)))
+            - vc(r2)*(r2 - r1)/((r1 + r2)*(1 + sqrt(2*r1/(r1 + r2))))))$
+zero("hohmann_raise_series", ratsimp(up - (n*d/2 - 3/8*n*d^2/a)))$
+zero("hohmann_lower_series", ratsimp(down - (n*d/2 + 3/8*n*d^2/a)))$
+
+/* ---- 2. Plane change at the node: v = (0, v, 0) turned about the radius x by di ---- */
+dvi : sqrt((0 - 0)^2 + (v*cos(di) - v)^2 + (v*sin(di) - 0)^2)$
+/* squares: both sides are non-negative for di in [0, pi] */
+zero("plane_change_is_the_chord", ratsimp(trigreduce(expand(dvi^2 - (2*v*sin(di/2))^2))))$
+zero("plane_change_small_limit", limit(2*v*sin(di/2)/di, di, 0) - v)$
+
+/* ---- 3. Plane spreading by differential J2 precession ---- */
+assume(K > 0, T > 0, dW > 0, s > 0)$
+Wdot(x) := -K*x^(-7/2)$
+zero("circular_node_rate_is_the_keplerian_one",
+     radcan(subst(K = 3/2*sqrt(mu)*J2*R^2*cosi, Wdot(a)) - (-3/2*sqrt(mu/a^3)*J2*(R/a)^2*cosi)))$
+zero("node_rate_slope", radcan(diff(Wdot(a), a) + 7/2*Wdot(a)/a))$
+/* a_d = s^(-2/7) with s = a0^(-7/2) - dW/(K T) > 0 */
+zero("drift_axis_node_rate", radcan(Wdot(s^(-2/7)) + K*s))$
+/* the code's form: a_d = a0 (1 + y)^(-2/7), y = dW/(T W'(a0)), is the same axis */
+zero("drift_axis_ratio_form",   /* dW written through s = a0^(-7/2) - dW/(K T) > 0 */
+     radcan(subst(dW = (a0^(-7/2) - s)*K*T,
+                  (a0*(1 + dW/(T*Wdot(a0)))^(-2/7))^(-7/2) - (a0^(-7/2) - dW/(K*T)))))$
+/* and the inverse, given the drift axis: W'(a_d) - W'(a0) = W'(a0) ((a0/a_d)^(7/2) - 1) */
+zero("node_rate_difference_ratio_form",
+     radcan(Wdot(x) - Wdot(a0) - Wdot(a0)*((a0/x)^(7/2) - 1)))$
+zero("drift_axis_closes_the_node_difference",
+     radcan((-K*(a0^(-7/2) - dW/(K*T)) - Wdot(a0))*T - dW))$
+/* T = 1/e: dv = 2 Hohmann(a0, a_d(e)), and T dv = 2 Hohmann/e -> 2 n0 a0 dW/(7 K a0^(-7/2)) */
+ad : (a0^(-7/2) - dW*e/K)^(-2/7)$
+lead : ratsimp(coeff(expand(taylor(2*hoh(a0, ad), e, 0, 1)), e, 1))$
+zero("plane_spread_asymptote",
+     radcan(lead - sqrt(mu/a0^3)*dW*2*a0/(7*K*a0^(-7/2))))$
+
+/* ---- 4. Phasing ---- */
+assume(P > 0, k > 0, th > 0, th < 2*%pi*k)$
+n0 : sqrt(mu/a0^3)$
+aph(p) := (mu*(p/(2*%pi))^2)^(1/3)$
+zero("phasing_orbit_has_its_period", radcan(2*%pi*sqrt(aph(P)^3/mu) - P))$
+Tph : (2*%pi*k - th)/(n0*k)$
+zero("phase_gained_is_time_times_mean_motion_difference",
+     radcan(k*Tph*(2*%pi/Tph - n0) - th))$
+zero("phasing_small_axis_change",
+     limit((sqrt(mu/(a0 + d)^3) - n0)/d, d, 0) + 3/2*n0/a0)$
+/* the code's form: a_ph = a0 (1 + x)^(2/3), x = -th/(2 pi k), and with w = a0/a_ph - 1 the
+   burn vis-viva(a0, a_ph) - vc(a0) = -vc(a0) w/(sqrt(1 - w) + 1) */
+zero("phasing_axis_from_the_phase", radcan(aph(Tph) - a0*(1 - th/(2*%pi*k))^(2/3)))$
+zero("phasing_burn_rationalised",
+     radcan(visviva(a0, a0/(1 + w)) - vc(a0) + vc(a0)*w/(sqrt(1 - w) + 1)))$
+r2ph : 2*aph(P) - a0$
+zero("phasing_burn_is_the_first_hohmann_burn",
+     radcan(vc(a0)*sqrt(2*r2ph/(a0 + r2ph)) - visviva(a0, aph(P))))$
+/* k = 1/e, th > 0: the lower orbit; dv = 2 (vc - visviva), t = k T_ph */
+Tpe : (2*%pi - th*e)/n0$
+/* Kepler's third law in the ratio form, which keeps taylor() on the positive branch */
+q : (1 - th*e/(2*%pi))^(2/3)$
+zero("phasing_axis_ratio", radcan(aph(Tpe) - a0*q))$
+dvph : 2*vc(a0)*(1 - sqrt(2 - 1/q))$
+lead4 : ratsimp(coeff(expand(taylor(dvph, e, 0, 1)), e, 1))$
+zero("phasing_asymptote", radcan(lead4*2*%pi/n0 - 2/3*a0*th))$
+
+/* ---- 5. Drag make-up ---- */
+zero("drag_makeup_is_the_drag_acceleration",
+     radcan(rho*B*sqrt(mu*a)*vc(a)/(2*a) - 1/2*rho*B*vc(a)^2))$
+
+/* ---- 6. De-orbit ---- */
+dvd : vc(a0) - sqrt(2*mu*rp/(a0*(a0 + rp)))$
+zero("deorbit_is_the_first_hohmann_burn_down",
+     radcan(dvd + vc(a0)*(sqrt(2*rp/(a0 + rp)) - 1)))$
+zero("deorbit_apoapsis_speed_is_vis_viva",
+     radcan(sqrt(2*mu*rp/(a0*(a0 + rp))) - visviva(a0, (a0 + rp)/2)))$
+zero("deorbit_to_its_own_radius_is_free", radcan(subst(rp = a0, dvd)))$
+
+/* ---- 7. Edelbaum ---- */
+depends([V, b, lV], t)$
+H : lV*(-f*cos(b)) + li*(2*f*sin(b)/(%pi*V))$
+S : diff(H, b)$
+/* the time derivative of the stationarity condition along the extremal, with
+   V' = dH/dlV, lV' = -dH/dV, li' = 0 */
+dS : diff(S, lV)*(-diff(H, V)) + diff(S, V)*diff(H, lV) + diff(S, b)*'bdot$
+bdot_sol : rhs(first(solve(dS = 0, 'bdot)))$
+lV_sol : rhs(first(solve(S = 0, lV)))$
+zero("pontryagin_keeps_v_sin_b_constant",
+     trigsimp(ratsimp(subst(lV = lV_sol, diff(H, lV)*sin(b) + V*cos(b)*bdot_sol))))$
+/* the family, parametrised by b */
+Vb : c/sin(b)$  tb : c/f*(cot(b0) - cot(b))$  ib : 2/%pi*(b - b0)$
+zero("edelbaum_family_solves_dv_dt", trigsimp(diff(Vb, b)/diff(tb, b) + f*cos(b)))$
+zero("edelbaum_family_solves_di_dt", trigsimp(diff(ib, b)/diff(tb, b) - 2*f*sin(b)/(%pi*Vb)))$
+zero("edelbaum_dv_is_v0_cos_b0_minus_v1_cos_b1",
+     trigsimp(f*subst(b = b1, tb) - (subst(b = b0, Vb)*cos(b0) - subst(b = b1, Vb)*cos(b1))))$
+/* (V0 cos b0 - V1 cos b1)^2 = V0^2 + V1^2 - 2 V0 V1 cos(b1 - b0) - (V0 sin b0 - V1 sin b1)^2 */
+zero("edelbaum_closed_form",
+     trigsimp(expand(trigexpand((V0*cos(b0) - V1*cos(b1))^2 - (V0^2 + V1^2 - 2*V0*V1*cos(b1 - b0))
+                                + (V0*sin(b0) - V1*sin(b1))^2))))$
+/* the initial yaw: V0 sin b0 = V1 sin(b0 + phi) */
+/* divided by cos(b0), with sin(b0) = tan(b0) cos(b0) */
+zero("edelbaum_initial_yaw",
+     ratsimp(subst(sin(b0) = V1*sin(phi)/(V0 - V1*cos(phi))*cos(b0),
+                   trigexpand(V0*sin(b0) - V1*sin(b0 + phi)))/cos(b0)))$
+assume(V0 > 0, V1 > 0)$
+edel(di) := sqrt(V0^2 - 2*V0*V1*cos(%pi*di/2) + V1^2)$
+/* the code's form, hypot(V0 - V1, 2 sqrt(V0 V1) sin(pi di/4)) */
+zero("edelbaum_hypot_form",
+     ratsimp(trigreduce(expand((V0 - V1)^2 + 4*V0*V1*sin(%pi*di/4)^2 - edel(di)^2))))$
+zero("edelbaum_without_a_plane_change", radcan(edel(0)^2 - (V0 - V1)^2))$
+zero("edelbaum_pure_plane_change",
+     ratsimp(trigreduce(expand(subst(V1 = V0, edel(di))^2 - (2*V0*sin(%pi*di/4))^2))))$

@@ -16,10 +16,83 @@
 //! `the_energy_rate_is_the_thrust_power` (G1) and
 //! `a_tangential_spiral_falls_in_circular_speed_at_the_thrust_acceleration` (G3) hold the code to
 //! them.
+//!
+//! [`edelbaum_delta_v`] is the budget of a whole circle-to-circle spiral with a plane change
+//! (plan 18 Ф31.L). `derivations/delta_v_budget.mac` §7 derives it from the averaged equations
+//! `dV/dt = −f cos β`, `di/dt = 2f sin β/(πV)`: Pontryagin's stationarity holds `V sin β` constant,
+//! the yaw family solves both equations, and its end points give the closed form, with the
+//! limits `|V₀ − V₁|` at `Δi = 0` and `2V₀ sin(πΔi/4)` at `V₀ = V₁`;
+//! `derivations/delta_v_budget.gp` re-derives each row by integrating the yaw family from a
+//! root-found initial yaw at 60 digits, and `edelbaum_rows_are_the_averaged_optimum` (G2) and
+//! `edelbaum_limits` (G3) hold the code to it.
 
 #![allow(clippy::many_single_char_names, clippy::cast_precision_loss)]
 
+use core::f64::consts::FRAC_PI_4;
+
 use spacelab_core::Vec3;
+
+/// Why [`edelbaum_delta_v`] refused its arguments.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub enum EdelbaumError {
+    /// A circular speed is not positive and finite.
+    Speed,
+    /// `|Δi|` is not finite, or is not below 2 rad (114.59°).
+    PlaneChange,
+}
+
+impl core::fmt::Display for EdelbaumError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Speed => write!(f, "a circular speed is not positive and finite"),
+            Self::PlaneChange => write!(f, "the plane change is not finite and below 2 rad"),
+        }
+    }
+}
+
+impl core::error::Error for EdelbaumError {}
+
+/// Edelbaum's Δv of a low-thrust spiral between circular orbits of speeds `v0` and `v1` with a
+/// plane change `plane_change` (radians, either sign): `√(V₀² − 2V₀V₁ cos(πΔi/2) + V₁²)`, in the
+/// caller's speed unit.
+///
+/// The optimum of the problem averaged over each revolution, with a constant thrust acceleration
+/// `f` and a yaw `β` that switches sign at the antinodes; the time of flight is `Δv/f`. Evaluated
+/// as `hypot(V₀ − V₁, 2√(V₀V₁) sin(π|Δi|/4))`, the same quantity with no cancellation, so
+/// `Δi = 0` returns `|V₀ − V₁|` exactly. Averaging needs many revolutions: the law is a budget for
+/// a long spiral, not a rendezvous. At a plane change of 2 rad the optimal yaw reaches `π`, where
+/// the yaw family of the derivation ends; from there on the answer is refused.
+///
+/// # Errors
+///
+/// [`EdelbaumError::Speed`] and [`EdelbaumError::PlaneChange`].
+///
+/// # Example
+///
+/// ```
+/// use spacelab_astro::lowthrust::edelbaum_delta_v;
+///
+/// // Without a plane change the spiral costs the difference of the circular speeds.
+/// assert_eq!(edelbaum_delta_v(7.5, 3.1, 0.0)?, 7.5 - 3.1);
+/// // At one speed a plane change costs 2V sin(πΔi/4): π/2 times the impulsive 2V sin(Δi/2) as Δi → 0.
+/// let dv = edelbaum_delta_v(7.5, 7.5, 0.1)?;
+/// assert!((dv - 15.0 * (core::f64::consts::PI * 0.1 / 4.0).sin()).abs() < 1e-14);
+/// # Ok::<(), spacelab_astro::lowthrust::EdelbaumError>(())
+/// ```
+pub fn edelbaum_delta_v(v0: f64, v1: f64, plane_change: f64) -> Result<f64, EdelbaumError> {
+    if !(v0.is_finite() && v0 > 0.0 && v1.is_finite() && v1 > 0.0) {
+        return Err(EdelbaumError::Speed);
+    }
+    let di = plane_change.abs();
+    if di.is_nan() || di >= 2.0 {
+        return Err(EdelbaumError::PlaneChange);
+    }
+    Ok(libm::hypot(
+        v0 - v1,
+        2.0 * libm::sqrt(v0 * v1) * libm::sin(FRAC_PI_4 * di),
+    ))
+}
 
 /// A continuous low-thrust steering law: the unit thrust direction at the current state.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -369,5 +442,59 @@ mod tests {
             (energy(rc, vc2) - energy(r0, v0)).abs() < 1e-6,
             "coasting did not conserve energy"
         );
+    }
+
+    /// (G2) Edelbaum's Δv against `derivations/delta_v_budget.gp`, which finds the initial yaw as
+    /// the root of `V₀ sin β₀ = V₁ sin(β₀ + πΔi/2)` and integrates the yaw family's `f·dt =
+    /// c dβ/sin²β` at 60 digits — the averaged optimum, not the closed form. LEO to GEO with
+    /// 28.5°, a pure 10° plane change, 1.9 rad near the edge of the domain, and unit speeds.
+    #[test]
+    fn edelbaum_rows_are_the_averaged_optimum() -> Result<(), EdelbaumError> {
+        #[expect(clippy::unreadable_literal, reason = "printed by the script and checked verbatim")]
+        #[rustfmt::skip]
+        const ROWS: [(f64, f64, f64, f64); 4] = [
+        (7.726e3, 3.0746e3, 4.9741883681838395e-1, 5.951014615139328e3),
+        (7.6126e3, 7.6126e3, 1.7453292519943295e-1, 2.0805076288753808e3),
+        (7.8e0, 3.07e0, 1.9e0, 1.0842844184427918e1),
+        (1e0, 5e-1, 3e-1, 5.99160642742522e-1),
+        ];
+        for (v0, v1, di, dv) in ROWS {
+            let got = edelbaum_delta_v(v0, v1, di)?;
+            let ulps = spacelab_testkit::ulps_between(got, dv);
+            println!("V0 {v0} V1 {v1} Δi {di}: {ulps} ulps");
+            assert_within_ulps(got, dv, 4, &format!("V0 {v0} V1 {v1} Δi {di}"));
+            assert_eq!(edelbaum_delta_v(v0, v1, -di), Ok(got), "the sign of Δi");
+            assert_eq!(edelbaum_delta_v(v1, v0, di), Ok(got), "the direction");
+        }
+        Ok(())
+    }
+
+    /// (G3) At `Δi = 0` the spiral costs `|V₀ − V₁|` exactly, Edelbaum's coplanar limit that
+    /// `a_tangential_spiral_falls_in_circular_speed_at_the_thrust_acceleration` flies; at one speed
+    /// a plane change costs `2V₀ sin(πΔi/4)`; and outside the domain the answer is refused.
+    #[test]
+    fn edelbaum_limits() -> Result<(), EdelbaumError> {
+        for (v0, v1) in [(7726.0, 3074.6), (1.0, 0.5), (7.5, 7.5)] {
+            assert_eq!(edelbaum_delta_v(v0, v1, 0.0), Ok((v0 - v1).abs()));
+        }
+        for di in [1e-9, 0.1, 1.0, 1.999] {
+            let got = edelbaum_delta_v(7612.6, 7612.6, di)?;
+            let want = 2.0 * 7612.6 * libm::sin(core::f64::consts::FRAC_PI_4 * di);
+            assert_within_ulps(got, want, 4, &format!("Δi {di}"));
+        }
+        assert_eq!(
+            edelbaum_delta_v(7.0, 3.0, 2.0),
+            Err(EdelbaumError::PlaneChange)
+        );
+        assert_eq!(
+            edelbaum_delta_v(7.0, 3.0, f64::NAN),
+            Err(EdelbaumError::PlaneChange)
+        );
+        assert_eq!(edelbaum_delta_v(0.0, 3.0, 0.1), Err(EdelbaumError::Speed));
+        assert_eq!(
+            edelbaum_delta_v(7.0, f64::INFINITY, 0.1),
+            Err(EdelbaumError::Speed)
+        );
+        Ok(())
     }
 }

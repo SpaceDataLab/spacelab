@@ -223,6 +223,20 @@ less than a micrometre at the satellite's height can be lost.
   of `lim-two-nadirs`. A zone holding both poles whose complement crosses the antimeridian has no
   drawing in this version: the export refuses it, typed (`ExportError::Zone`).
 
+- <a id="lim-delta-v-budget"></a>**A Δv budget is impulsive, circular and `J₂`-only.** The items of
+  `spacelab_propagation::delta_v` (Ф31.L) are impulsive burns between circular orbits and the
+  transfer and phasing ellipses that join them, about a point mass; a near-circular orbit is
+  treated as the circle of its semi-major axis. Plane spreading uses the first-order secular `J₂`
+  node rate only: no `J₂²`, drag decay of the drift orbit, third bodies or node drift during the two
+  transfers, which together move the node difference by 0.4 % in the 20-day case flown with `J₂`.
+  Drag make-up holds a circular orbit through a static atmosphere at the density given; a
+  co-rotating atmosphere is overtaken more slowly, so the item errs high. The avoidance allowance is
+  the caller's count times the caller's Δv, an assumption, not a prediction. Edelbaum's spiral
+  (`spacelab_astro::lowthrust::edelbaum_delta_v`) is an averaged optimum for long spirals at
+  constant acceleration below a 114.59° plane change, with no eclipses and no `J₂`. No
+  launch-vehicle performance, finite-burn loss or mass ratio enters; the budget sums magnitudes,
+  which bounds any combination of the same burns from above.
+
 - <a id="lim-two-nadirs"></a>**Two nadirs, now both expressible.** Cell zeniths use the geodetic normal, while `Cone` and
   `AgileOptical` measure off-nadir from the *geocentric* one. The deflection is
   `atan(e²/(2√(1−e²)))` = **0.192 424 3°** at the surface — at geodetic latitude **45.096 2°**, not

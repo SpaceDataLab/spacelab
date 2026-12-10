@@ -270,6 +270,9 @@ pub enum LifetimeError {
     /// [`Lifetime::Unresolved`]. Carries the epoch the run stopped at, seconds, which is what the
     /// caller has to change (a longer horizon) or investigate (a propagation that broke down).
     NoLifetime(f64),
+    /// An argument of [`circular_decay_rate`] is not positive and finite: the semi-major axis,
+    /// density, ballistic coefficient and `µ`, in that order.
+    DecayParameters([f64; 4]),
 }
 
 impl core::fmt::Display for LifetimeError {
@@ -294,11 +297,42 @@ impl core::fmt::Display for LifetimeError {
                     "the run produced no decay epoch, stopping at {seconds} s"
                 )
             }
+            Self::DecayParameters(p) => write!(
+                f,
+                "circular decay needs a positive, finite axis, density, ballistic coefficient and µ, got {p:?}"
+            ),
         }
     }
 }
 
 impl core::error::Error for LifetimeError {}
+
+/// The decay rate `da/dt = −ρ·B·√(µa)` of a circular orbit of semi-major axis `semi_major_axis` (m)
+/// through a static, non-rotating atmosphere of density `density` (kg/m³) at its radius, ballistic
+/// coefficient `ballistic_coefficient` `B = C_D·S/m` (m²/kg) and gravitational parameter `mu`
+/// (m³/s²), m/s.
+///
+/// The rate the whole decay assembly is held to: drag antiparallel to `v = √(µ/a)` takes energy at
+/// `½ρBv³`, and `E = −µ/2a` turns that into this (`circular_decay_rate` in
+/// `derivations/lifetime_exponential_decay.mac`); `a_circular_decay_follows_the_analytic_energy_law`
+/// integrates it against the DSST mean-element rates. A co-rotating atmosphere is overtaken more
+/// slowly, so through the same density the true rate is smaller by up to `1 − (|v_rel|/v)²`.
+///
+/// # Errors
+///
+/// [`LifetimeError::DecayParameters`] unless every argument is positive and finite.
+pub fn circular_decay_rate(
+    semi_major_axis: f64,
+    density: f64,
+    ballistic_coefficient: f64,
+    mu: f64,
+) -> Result<f64, LifetimeError> {
+    let args = [semi_major_axis, density, ballistic_coefficient, mu];
+    if !args.iter().all(|x| x.is_finite() && *x > 0.0) {
+        return Err(LifetimeError::DecayParameters(args));
+    }
+    Ok(-density * ballistic_coefficient * libm::sqrt(mu * semi_major_axis))
+}
 
 /// Mean perigee altitude of an equinoctial mean state, or `None` if the state is not elliptic.
 ///
@@ -1095,7 +1129,8 @@ mod tests {
         // The reference: `da/dt = −ρ(a)·(Cd·S/m)·√(µa)`, RK4 at 600 s. One step moves `a` by ~0.1 m
         // out of 6.8e6, so the reference's own truncation is nowhere near what is being measured.
         let b = spacecraft.drag.cd * spacecraft.drag.area_over_mass;
-        let rate = |a: f64| -atmosphere.0.0.density([a, 0.0, 0.0]) * b * libm::sqrt(MU * a);
+        let rate =
+            |a: f64| circular_decay_rate(a, atmosphere.0.0.density([a, 0.0, 0.0]), b, MU).unwrap();
         let mut a = start[0];
         let h = 600.0;
         #[expect(

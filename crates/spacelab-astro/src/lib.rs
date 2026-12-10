@@ -67,7 +67,7 @@ pub use iod::{
 };
 pub use kepler::{KeplerError, propagate};
 pub use lambert::{LambertError, lambert, lambert_multirev};
-pub use lowthrust::{Steering, propagate_lowthrust};
+pub use lowthrust::{EdelbaumError, Steering, edelbaum_delta_v, propagate_lowthrust};
 pub use optimal::{MinEnergyTransfer, min_energy_transfer, optimal_control_at};
 pub use patched::{BPlane, HyperbolicArc, b_plane, hyperbolic_arc, sphere_of_influence};
 pub use periodic::{

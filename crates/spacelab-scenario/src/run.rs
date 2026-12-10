@@ -17,7 +17,10 @@
 //! **The ground.** A station or a target is a point on WGS 84 with its geodetic zenith
 //! (`spacelab::access::Station`). The satellite's GCRF position goes to ITRF through the IAU
 //! 2006/2000A CIO chain (`spacelab_frames::gcrf_to_itrf`) with the Earth orientation the file
-//! declares; [`crate::EarthOrientation::None`] is `spacelab::EopSource::NoEop`.
+//! declares; [`crate::EarthOrientation::None`] is `spacelab::EopSource::NoEop`, and
+//! [`crate::EarthOrientation::IersFinals2000A`] is `spacelab::EopSource::Series` on the series the
+//! caller supplies in [`Inputs`]: `UT1 − UTC`, the pole and `LOD` interpolated to each instant, the
+//! celestial-pole offsets `dX`, `dY` not applied.
 //!
 //! **Access windows.** `spacelab_coverage::windows` on the elevation constraint
 //! `g = d·ẑ − sin ε_min |d|`. The scan misses no window longer than its step floor (a billionth of
@@ -47,8 +50,10 @@ use core::cell::Cell;
 use core::fmt;
 
 use spacelab::access::{Station, elevation_mask};
-use spacelab::{EopSource, earth_orientation_at};
+use spacelab::eop::{EopError, EopQuality, EopSeries};
+use spacelab::{EarthOrientationError, EopSource, earth_orientation_at};
 use spacelab_constellation::{SphericalCap, Walker, kfold_areas};
+use spacelab_core::calendar::civil_from_days;
 use spacelab_core::time::tt_to_tai;
 use spacelab_core::{Angle, Epoch, Tai, Tt, UtcDateTime, Vec3};
 use spacelab_elements::KeplerianElements;
@@ -57,12 +62,13 @@ use spacelab_frames::{EARTH_ROTATION_RATE, Gcrf, Position, gcrf_to_itrf};
 use spacelab_sensors::{And, Cone, Constraint, CullBody, ElevationMask, OrbitBound, Reach};
 
 use crate::model::{
-    Breach, FieldOfView, ForceModel, GroundPoint, Request, Scenario, Sensor, TimeSystem,
-    WalkerPattern,
+    Breach, EarthOrientation, FieldOfView, ForceModel, GroundPoint, Request, Scenario, Sensor,
+    TimeSystem, WalkerPattern,
 };
 use crate::results::{
-    Evidence, EvidenceClass, GroundRole, KfoldCoverage, Kind, OutputResult, PairWindows, Payload,
-    Record, Refusal, SatelliteElements, Status, Study, Value, WindowValue,
+    Evidence, EvidenceClass, GroundRole, InputRecord, Integrator, KfoldCoverage, Kind,
+    OutputResult, PairWindows, Payload, Record, Refusal, Revision, SatelliteElements, Status,
+    Study, Value, WindowValue,
 };
 
 /// The factor on an access scan's rate bound: ten per cent over the rotation the bound states,
@@ -88,7 +94,42 @@ pub enum RunError {
     /// The epoch cannot be placed on UTC: before the leap-second table's era, or outside the
     /// calendar.
     Epoch(LeapError),
+    /// A data file the scenario needs is missing or unreadable, or one it does not use was given.
+    Input(InputError),
 }
+
+/// What is wrong with the data files of a run. Each names the file by its role.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum InputError {
+    /// The scenario declares a source whose file was not supplied.
+    Missing(&'static str),
+    /// A file was supplied that the scenario does not use; the record lists what was used, so
+    /// it is refused rather than ignored.
+    Unused(&'static str),
+    /// The file is not UTF-8 text.
+    NotText(&'static str),
+    /// The file did not parse, at this 1-based line where the reader names one.
+    Unreadable {
+        /// The file's role.
+        role: &'static str,
+        /// The line.
+        line: Option<usize>,
+    },
+}
+
+/// The data files a run reads, as bytes: the runner reads no file itself.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Inputs<'a> {
+    /// The Earth orientation series, for [`EarthOrientation::IersFinals2000A`].
+    pub eop: Option<&'a [u8]>,
+}
+
+/// The role [`InputRecord::role`] gives the Earth orientation series.
+const EOP_ROLE: &str = "EARTH_ORIENTATION";
+
+/// MJD of 1970-01-01, the origin of `spacelab_core::calendar`'s day count.
+const MJD_OF_1970: i64 = 40_587;
 
 impl fmt::Display for RunError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -102,6 +143,18 @@ impl fmt::Display for RunError {
                 b.rule
             ),
             Self::Epoch(e) => write!(f, "the epoch cannot be placed on UTC: {e}"),
+            Self::Input(InputError::Missing(role)) => write!(f, "no {role} file was supplied"),
+            Self::Input(InputError::Unused(role)) => {
+                write!(
+                    f,
+                    "a {role} file was supplied and the scenario does not use one"
+                )
+            }
+            Self::Input(InputError::NotText(role)) => write!(f, "the {role} file is not UTF-8"),
+            Self::Input(InputError::Unreadable { role, line }) => match line {
+                Some(l) => write!(f, "the {role} file does not parse at line {l}"),
+                None => write!(f, "the {role} file does not parse"),
+            },
         }
     }
 }
@@ -183,19 +236,21 @@ impl Satellite {
     }
 }
 
-/// The naive UTC clock of the study and its TAI origin.
-struct Clock {
+/// The naive UTC clock of the study, its TAI origin, and the Earth orientation source.
+struct Clock<'a> {
     start_naive_ns: i128,
     tai0_ns: i128,
+    eop: EopSource<'a>,
 }
 
 /// Where an instant of the study could not be taken.
 enum Fault {
     Time,
     Frame,
+    EarthOrientation,
 }
 
-impl Clock {
+impl Clock<'_> {
     /// The UTC label `t` seconds past the epoch on the naive coordinate, and the TAI seconds since
     /// the epoch.
     fn at(&self, t: f64) -> Result<(UtcDateTime, f64), Fault> {
@@ -217,7 +272,10 @@ impl Clock {
     /// The satellite's ITRF position `t` seconds past the epoch.
     fn itrf(&self, satellite: &Satellite, t: f64) -> Result<Vec3, Fault> {
         let (label, dt) = self.at(t)?;
-        let eo = earth_orientation_at(label, EopSource::NoEop).map_err(|_| Fault::Time)?;
+        let eo = earth_orientation_at(label, self.eop).map_err(|e| match e {
+            EarthOrientationError::Eop(_) => Fault::EarthOrientation,
+            _ => Fault::Time,
+        })?;
         let o = eo.orientation;
         let zero = Angle::from_radians(0.0);
         let transform =
@@ -280,13 +338,13 @@ fn satellites(scenario: &Scenario) -> Vec<Satellite> {
     out
 }
 
-/// Run `scenario`.
+/// Run `scenario`, which reads no data file: [`run_with`] and no [`Inputs`].
 ///
 /// # Errors
 ///
-/// [`RunError::Invalid`] if it breaks a rule of [`Scenario::validate`], and [`RunError::Epoch`] if
-/// its epoch cannot be placed on UTC. Everything that fails later fails one output, as a
-/// [`Refusal`] in its result.
+/// [`RunError::Invalid`] if it breaks a rule of [`Scenario::validate`], [`RunError::Epoch`] if
+/// its epoch cannot be placed on UTC, and [`RunError::Input`] if it declares a data file. Everything
+/// that fails later fails one output, as a [`Refusal`] in its result.
 ///
 /// ```
 /// use spacelab_scenario::{Kind, Payload, Status, parse_scenario, run};
@@ -324,7 +382,7 @@ fn satellites(scenario: &Scenario) -> Vec<Satellite> {
 /// ",
 /// )?;
 /// let study = run(&scenario)?;
-/// let Status::Done(Payload::KfoldCoverage(k)) = &study.outputs[0].status else {
+/// let Status::Done { payload: Payload::KfoldCoverage(k), .. } = &study.outputs[0].status else {
 ///     panic!("the coverage was not computed");
 /// };
 /// // One satellite: the area seen at least once is its footprint's cap, inside an enclosure.
@@ -336,21 +394,39 @@ fn satellites(scenario: &Scenario) -> Vec<Satellite> {
 /// Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 pub fn run(scenario: &Scenario) -> Result<Study, RunError> {
+    run_with(scenario, &Inputs::default())
+}
+
+/// Run `scenario` on the data files in `inputs`; the record names each by its SHA-256.
+///
+/// # Errors
+///
+/// As [`run`], and [`RunError::Input`] if a file the scenario declares is missing or does not
+/// parse, or a file it does not use was given.
+pub fn run_with(scenario: &Scenario, inputs: &Inputs<'_>) -> Result<Study, RunError> {
     scenario.validate().map_err(RunError::Invalid)?;
     let epoch = epoch_utc(scenario).map_err(RunError::Epoch)?;
     let tai0 = utc_to_tai(epoch).map_err(RunError::Epoch)?;
+    let eop =
+        earth_orientation_input(scenario.earth_orientation, inputs).map_err(RunError::Input)?;
     let clock = Clock {
         start_naive_ns: epoch.naive_ns_since_j2000(),
         tai0_ns: tai0.ns_since_j2000(),
+        eop: eop
+            .as_ref()
+            .map_or(EopSource::NoEop, |(s, _)| EopSource::Series(s)),
     };
     let leap = leap_table_status();
     let record = Record {
         scenario_sha256: crate::digest::sha256(crate::write_scenario(scenario).as_bytes()),
         library: env!("CARGO_PKG_NAME"),
         library_version: env!("CARGO_PKG_VERSION"),
+        library_revision: Revision::of_this_build(),
         epoch_utc: epoch,
         leap_seconds: (leap.list_updated, leap.list_expires),
         earth_orientation: scenario.earth_orientation,
+        integrator: INTEGRATOR,
+        inputs: eop.iter().map(|(_, r)| *r).collect(),
     };
     let sats = satellites(scenario);
     let outputs = scenario
@@ -360,6 +436,111 @@ pub fn run(scenario: &Scenario) -> Result<Study, RunError> {
         .collect();
     Ok(Study { record, outputs })
 }
+
+/// The day an MJD at 0h names; `None` off the day or outside the calendar.
+fn mjd_day(mjd: f64) -> Option<(i32, u8, u8)> {
+    if mjd.fract() != 0.0 || !mjd.is_finite() || mjd.abs() > 1e9 {
+        return None;
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a whole number of magnitude at most 1e9, checked above"
+    )]
+    let day = mjd as i64;
+    civil_from_days(day - MJD_OF_1970)
+}
+
+/// The Earth orientation series the scenario declares, parsed, with its record entry.
+fn earth_orientation_input(
+    declared: EarthOrientation,
+    inputs: &Inputs<'_>,
+) -> Result<Option<(EopSeries, InputRecord)>, InputError> {
+    let bytes = match (declared, inputs.eop) {
+        (EarthOrientation::None, None) => return Ok(None),
+        (EarthOrientation::None, Some(_)) => return Err(InputError::Unused(EOP_ROLE)),
+        (EarthOrientation::IersFinals2000A, None) => return Err(InputError::Missing(EOP_ROLE)),
+        (EarthOrientation::IersFinals2000A, Some(bytes)) => bytes,
+    };
+    let unreadable = |line| InputError::Unreadable {
+        role: EOP_ROLE,
+        line,
+    };
+    let text = core::str::from_utf8(bytes).map_err(|_| InputError::NotText(EOP_ROLE))?;
+    let series = EopSeries::parse_finals2000a(text).map_err(|e| {
+        unreadable(match e {
+            EopError::Field { line, .. } | EopError::NotMonotonic { line } => Some(line),
+            _ => None,
+        })
+    })?;
+    let samples = series.samples();
+    let day = |s: Option<&spacelab::eop::EopSample>| s.and_then(|s| mjd_day(s.mjd));
+    // `parse_finals2000a` refuses an empty series, so both ends exist; a row off 0h is refused.
+    let (Some(first_day), Some(last_day)) = (day(samples.first()), day(samples.last())) else {
+        return Err(unreadable(None));
+    };
+    let observed = samples
+        .iter()
+        .rev()
+        .find(|s| s.bulletin_a.quality == EopQuality::Final);
+    let record = InputRecord {
+        role: EOP_ROLE,
+        format: declared.keyword(),
+        sha256: crate::digest::sha256(bytes),
+        first_day,
+        last_day,
+        last_observed_day: day(observed),
+    };
+    Ok(Some((series, record)))
+}
+
+impl Record {
+    /// Whether this record describes a run of `scenario` on `inputs` by this build: the same
+    /// scenario digest, the same library, version and revision, and the same digest for every data
+    /// file, none missing and none extra. Re-running such a scenario gives the same results bytes.
+    ///
+    /// # Errors
+    ///
+    /// The first [`RecordMismatch`] found.
+    pub fn check(&self, scenario: &Scenario, inputs: &Inputs<'_>) -> Result<(), RecordMismatch> {
+        if self.scenario_sha256 != crate::digest::sha256(crate::write_scenario(scenario).as_bytes())
+        {
+            return Err(RecordMismatch::Scenario);
+        }
+        if (self.library, self.library_version, self.library_revision)
+            != (
+                env!("CARGO_PKG_NAME"),
+                env!("CARGO_PKG_VERSION"),
+                Revision::of_this_build(),
+            )
+        {
+            return Err(RecordMismatch::Library);
+        }
+        // One role today; a second file adds its own arm here.
+        let recorded = self.inputs.iter().find(|i| i.role == EOP_ROLE);
+        match (recorded, inputs.eop) {
+            (None, None) => Ok(()),
+            (Some(r), Some(b)) if r.sha256 == crate::digest::sha256(b) => Ok(()),
+            _ => Err(RecordMismatch::Input(EOP_ROLE)),
+        }
+    }
+}
+
+/// Why a [`Record`] does not describe a run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum RecordMismatch {
+    /// The scenario's digest differs.
+    Scenario,
+    /// The library, its version or its revision differs.
+    Library,
+    /// A data file's digest differs, or the file is missing on one side.
+    Input(&'static str),
+}
+
+/// The runner integrates nothing: every output is in closed form or scans a closed form.
+const INTEGRATOR: Integrator = Integrator::None {
+    reason: "Each satellite moves by Kepler's equation at its epoch elements, advanced at the secular J2 rates when the force model has them, solved in closed form at each instant.",
+};
 
 const ORBITS_EVIDENCE: Evidence = Evidence {
     class: EvidenceClass::MathematicalGate,
@@ -371,20 +552,44 @@ const ORBITS_EVIDENCE: Evidence = Evidence {
     assumptions: &[
         "The elements are osculating in GCRF at the epoch, as the scenario states them.",
     ],
+    limitations: &[],
 };
+
+const ACCESS_GATES: &[&str] = &[
+    "derivations/step_bound.mac",
+    "derivations/access_station_geometry.mac",
+    "derivations/root_reference_roots.mac",
+    "crates/spacelab-scenario/tests/run.rs",
+];
 
 const ACCESS_EVIDENCE: Evidence = Evidence {
     class: EvidenceClass::MathematicalGate,
-    gates: &[
-        "derivations/step_bound.mac",
-        "derivations/access_station_geometry.mac",
-        "derivations/root_reference_roots.mac",
-        "crates/spacelab-scenario/tests/run.rs",
-    ],
+    gates: ACCESS_GATES,
     assumptions: &[
         "Times are seconds past the epoch on the naive UTC coordinate.",
         "The elevation is geometric: no refraction.",
         "No Earth orientation data: UT1 = UTC, xp = yp = 0.",
+    ],
+    limitations: &[
+        "docs/limitations.md#lim-eop-zeroed",
+        "docs/limitations.md#lim-refraction",
+        "docs/limitations.md#lim-light-time",
+        "docs/limitations.md#lim-scan-floor",
+    ],
+};
+
+const ACCESS_EOP_EVIDENCE: Evidence = Evidence {
+    class: EvidenceClass::MathematicalGate,
+    gates: ACCESS_GATES,
+    assumptions: &[
+        "Times are seconds past the epoch on the naive UTC coordinate.",
+        "The elevation is geometric: no refraction.",
+        "UT1 - UTC, the pole and LOD are interpolated from the supplied IERS series; the celestial-pole offsets dX, dY are not applied.",
+    ],
+    limitations: &[
+        "docs/limitations.md#lim-refraction",
+        "docs/limitations.md#lim-light-time",
+        "docs/limitations.md#lim-scan-floor",
     ],
 };
 
@@ -401,42 +606,55 @@ const KFOLD_EVIDENCE: Evidence = Evidence {
         "Footprints are caps on a sphere of radius 6378137 m, not on the ellipsoid.",
         "The footprint half-angles are under H-libm, not outward-rounded; the enclosure holds the area of those caps.",
     ],
+    limitations: &["docs/limitations.md#lim-two-nadirs"],
 };
+
+/// What a computation came to, before its evidence is attached.
+enum Outcome {
+    Done(Payload),
+    Refused(Refusal),
+    NotYetSupported(&'static str),
+}
+
+impl Outcome {
+    fn with(self, evidence: Evidence) -> Status {
+        match self {
+            Self::Done(payload) => Status::Done { evidence, payload },
+            Self::Refused(refusal) => Status::Refused { evidence, refusal },
+            Self::NotYetSupported(reason) => Status::NotYetSupported { reason },
+        }
+    }
+}
 
 fn output(
     scenario: &Scenario,
-    clock: &Clock,
+    clock: &Clock<'_>,
     sats: &[Satellite],
     request: &Request,
 ) -> OutputResult {
-    let (evidence, status) = match request {
-        Request::Orbits => (Some(ORBITS_EVIDENCE), Status::Done(orbits(sats))),
-        Request::AccessWindows { tolerance_s } => (
-            Some(ACCESS_EVIDENCE),
-            access(scenario, clock, sats, *tolerance_s),
-        ),
+    let status = match request {
+        Request::Orbits => Outcome::Done(orbits(sats)).with(ORBITS_EVIDENCE),
+        Request::AccessWindows { tolerance_s } => {
+            access(scenario, clock, sats, *tolerance_s).with(match scenario.earth_orientation {
+                EarthOrientation::None => ACCESS_EVIDENCE,
+                EarthOrientation::IersFinals2000A => ACCESS_EOP_EVIDENCE,
+            })
+        }
         Request::KfoldCoverage { sensor } => {
             // `validate` has checked that the sensor exists.
             match scenario.sensors.iter().find(|s| &s.name == sensor) {
-                Some(s) => (Some(KFOLD_EVIDENCE), kfold(s, sats)),
-                None => (
-                    None,
-                    Status::NotYetSupported {
-                        reason: "no such sensor",
-                    },
-                ),
+                Some(s) => kfold(s, sats).with(KFOLD_EVIDENCE),
+                None => Status::NotYetSupported {
+                    reason: "no such sensor",
+                },
             }
         }
-        _ => (
-            None,
-            Status::NotYetSupported {
-                reason: "the runner does not compute this output yet",
-            },
-        ),
+        _ => Status::NotYetSupported {
+            reason: "the runner does not compute this output yet",
+        },
     };
     OutputResult {
         request: request.clone(),
-        evidence,
         status,
     }
 }
@@ -461,7 +679,7 @@ fn orbits(sats: &[Satellite]) -> Payload {
     )
 }
 
-fn access(scenario: &Scenario, clock: &Clock, sats: &[Satellite], tol: f64) -> Status {
+fn access(scenario: &Scenario, clock: &Clock<'_>, sats: &[Satellite], tol: f64) -> Outcome {
     let ground = scenario
         .stations
         .iter()
@@ -486,9 +704,7 @@ fn access(scenario: &Scenario, clock: &Clock, sats: &[Satellite], tol: f64) -> S
                 ),
                 elevation_mask(Angle::from_degrees(point.elevation_mask_deg).radians()),
             ) else {
-                return Status::NotYetSupported {
-                    reason: "a ground point the access layer refuses",
-                };
+                return Outcome::NotYetSupported("a ground point the access layer refuses");
             };
             let fault: Cell<Option<(Fault, f64)>> = Cell::new(None);
             let g = |t: f64| match clock.itrf(sat, t) {
@@ -508,8 +724,11 @@ fn access(scenario: &Scenario, clock: &Clock, sats: &[Satellite], tol: f64) -> S
                 });
             });
             match fault.into_inner() {
-                Some((Fault::Time, at_s)) => return Status::Refused(Refusal::Time { at_s }),
-                Some((Fault::Frame, at_s)) => return Status::Refused(Refusal::Frame { at_s }),
+                Some((Fault::Time, at_s)) => return Outcome::Refused(Refusal::Time { at_s }),
+                Some((Fault::Frame, at_s)) => return Outcome::Refused(Refusal::Frame { at_s }),
+                Some((Fault::EarthOrientation, at_s)) => {
+                    return Outcome::Refused(Refusal::EarthOrientation { at_s });
+                }
                 None => {}
             }
             pairs.push(PairWindows {
@@ -520,23 +739,19 @@ fn access(scenario: &Scenario, clock: &Clock, sats: &[Satellite], tol: f64) -> S
             });
         }
     }
-    Status::Done(Payload::AccessWindows(pairs))
+    Outcome::Done(Payload::AccessWindows(pairs))
 }
 
-fn kfold(sensor: &Sensor, sats: &[Satellite]) -> Status {
+fn kfold(sensor: &Sensor, sats: &[Satellite]) -> Outcome {
     let FieldOfView::Cone { half_angle_deg } = sensor.fov else {
-        return Status::NotYetSupported {
-            reason: "a rectangular field of view has no cap footprint",
-        };
+        return Outcome::NotYetSupported("a rectangular field of view has no cap footprint");
     };
     // `validate` holds both inside the domains these constructors refuse.
     let (Ok(cone), Ok(mask)) = (
         Cone::new(Angle::from_degrees(half_angle_deg).radians()),
         ElevationMask::new(Angle::from_degrees(sensor.min_elevation_deg.unwrap_or(0.0)).radians()),
     ) else {
-        return Status::NotYetSupported {
-            reason: "a sensor the footprint model refuses",
-        };
+        return Outcome::NotYetSupported("a sensor the footprint model refuses");
     };
     let sphere = CullBody {
         min_radius_m: spacelab_earth::EQUATORIAL_RADIUS,
@@ -549,7 +764,7 @@ fn kfold(sensor: &Sensor, sats: &[Satellite]) -> Status {
         let radius = r.norm();
         let half_angle = And(cone, mask).reach(radius, sphere);
         if !(radius.is_finite() && half_angle > 0.0 && half_angle < core::f64::consts::PI) {
-            return Status::Refused(Refusal::Footprint { satellite: i });
+            return Outcome::Refused(Refusal::Footprint { satellite: i });
         }
         caps.push(SphericalCap {
             centre: r,
@@ -560,7 +775,7 @@ fn kfold(sensor: &Sensor, sats: &[Satellite]) -> Status {
     // Every centre and half-angle was checked above against the domain `kfold_areas` refuses, so
     // this refusal cannot happen; it is kept typed rather than unwrapped.
     let Ok(areas) = kfold_areas(&caps) else {
-        return Status::Refused(Refusal::Footprint { satellite: 0 });
+        return Outcome::Refused(Refusal::Footprint { satellite: 0 });
     };
     let at_least_sr = areas
         .at_least
@@ -571,7 +786,7 @@ fn kfold(sensor: &Sensor, sats: &[Satellite]) -> Status {
             kind: Kind::Enclosure { lower, upper },
         })
         .collect();
-    Status::Done(Payload::KfoldCoverage(KfoldCoverage {
+    Outcome::Done(Payload::KfoldCoverage(KfoldCoverage {
         sensor: sensor.name.clone(),
         footprints_rad: footprints,
         at_least_sr,

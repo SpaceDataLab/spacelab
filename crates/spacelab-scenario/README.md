@@ -54,7 +54,7 @@ let scenario = parse_scenario(text)?;
 assert_eq!(write_scenario(&scenario), text);
 
 let study = run(&scenario)?;
-let Status::Done(Payload::AccessWindows(pairs)) = &study.outputs[0].status else {
+let Status::Done { payload: Payload::AccessWindows(pairs), .. } = &study.outputs[0].status else {
     panic!("the access windows were not computed");
 };
 // A polar orbit passes over a station at 78° N within two hours, and each edge is a scan's

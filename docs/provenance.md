@@ -455,7 +455,7 @@ celestrak | ship | read 2026-11-24 | hosts celestrak.org | paths crates/spacelab
 vallado-sgp4-verification | ship | read 2026-09-06 | hosts - | paths crates/spacelab-sgp4/tests/fixtures/sgp4_ver_*.* crates/spacelab-sgp4/tests/fixtures/tcppver.out | class ship
 gfz-hpo | ship+attr | read 2026-11-12 | hosts kp.gfz.de | paths crates/spacelab-propagation/tests/fixtures/gfz_hp*_gannon.txt | class ship
 set-jb2008-indices | restricted | read 2026-11-24 | hosts sol.spacenvironment.net | paths - | class number-public
-iers-eop | ship | read 2026-09-06 | hosts datacenter.iers.org | paths crates/spacelab/tests/fixtures/finals2000A_*.txt crates/spacelab-eop/tests/fixtures/finals2000A_excerpt.txt crates/spacelab-eop/tests/fixtures/eopc04_excerpt.txt | class ship
+iers-eop | ship | read 2026-09-06 | hosts datacenter.iers.org | paths crates/spacelab/tests/fixtures/finals2000A_*.txt crates/spacelab-eop/tests/fixtures/finals2000A_excerpt.txt crates/spacelab-eop/tests/fixtures/eopc04_excerpt.txt crates/spacelab-scenario/tests/fixtures/finals2000A_2026_07.txt | class ship
 iers-leap-seconds | ship | read 2026-10-25 | hosts - | paths crates/spacelab-fa/tests/fixtures/leap-seconds.list | class ship
 naif-spice | ship | read 2026-09-06 | hosts naif.jpl.nasa.gov | paths - | class ship
 igs-bkg | ship+attr | read 2026-09-06 | hosts igs.bkg.bund.de | paths crates/spacelab-gnss/tests/fixtures/igs_sp3c_2026224.sp3 crates/spacelab/tests/fixtures/igs20_*.sp3 crates/spacelab-gnss/tests/fixtures/rinex3_nav_igs_brdc.24n crates/spacelab-gnss/tests/fixtures/rinex4_nav_brd400dlr.rnx | class ship

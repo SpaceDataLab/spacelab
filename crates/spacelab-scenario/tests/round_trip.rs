@@ -247,6 +247,10 @@ fn scenario() -> impl Strategy<Value = Scenario> {
         prop::sample::select(vec![TimeSystem::Utc, TimeSystem::Tai, TimeSystem::Tt]),
         positive(),
         force_model(),
+        prop::sample::select(vec![
+            EarthOrientation::None,
+            EarthOrientation::IersFinals2000A,
+        ]),
     );
     let bodies = (
         prop::collection::vec(orbit(), 0..3),
@@ -268,7 +272,7 @@ fn scenario() -> impl Strategy<Value = Scenario> {
         })
         .prop_map(
             |(
-                (comments, name, epoch, time_system, duration_s, force_model),
+                (comments, name, epoch, time_system, duration_s, force_model, earth_orientation),
                 (orbits, walkers, sensors, stations, targets, zones),
                 outputs,
             )| Scenario {
@@ -278,7 +282,7 @@ fn scenario() -> impl Strategy<Value = Scenario> {
                 time_system,
                 duration_s,
                 force_model,
-                earth_orientation: EarthOrientation::None,
+                earth_orientation,
                 orbits,
                 walkers,
                 sensors,

@@ -6,6 +6,10 @@ which is what this codebase controls, and the **input ephemeris**, which it does
 result is quoted to more precision than it holds. Without this separation, validation is theatre:
 you can match a reference to nanoseconds and still be seconds wrong about reality.
 
+A row that a results record cites (`spacelab-scenario`, plan 20 Ф34.H) carries an anchor
+`<a id="lim-…">`; the id stays when the row's text changes, and `crates/spacelab-scenario/tests/run.rs`
+fails when a cited id is not here exactly once.
+
 ## The two budgets
 
 | Source | Magnitude | What sets it |
@@ -13,9 +17,9 @@ you can match a reference to nanoseconds and still be seconds wrong about realit
 | **Engine — frame chain** | ground track **2.3 mm** vs Skyfield over 1.6 h, against an 11 mm bar (`spacelab-sgp4/tests/ground_track.rs`, C1) | our TEME→ITRF and geodesy vs an independent lineage |
 | **Engine — event edges** | access-window edges **92 µs** from Orekit (`docs/comparisons.md`, C2) | the TEME→ITRF path and the two SGP4 transcriptions. *Not* mainly root-finding: every edge lies within 25 µs of the root of its own elevation (`spacelab/tests/access_oracle.rs`, G2) |
 | **Engine — integrator** | DOP853 order-8 verified to **~1e-29** in CAS; energy bounded, not drifting, for the symplectic methods | the numerical method, measured, not assumed |
-| **Earth orientation** (if zeroed) | **38.0 ms** of pass-edge shift, measured — 464× the residual that remains once it is supplied | `ΔUT1 = −0.481 s` at the fixture epoch turns the Earth 7.2″, ~223 m at the equator, which a ground track sweeping at ~6.9 km/s crosses in tens of ms. Every coverage test now names an [`EopSource`]; zeroing it is `EopSource::NoEop` and is a declaration |
-| **Model — atmospheric refraction** | pass edges **0.8 s** at a 10° mask to **20 s** at the horizon, one-signed (`spacelab/tests/refraction_in_access.rs`) | the elevation geometry is geometric by contract; **the conversion is now a constructor** — `Refraction::elevation_mask`, `ElevationDetector::apparent`, `Sensor.elevation_apparent`, `elevation_mask_apparent` — and a caller who states a geometric mask still gets one |
-| **Model — light time** | range **51.8 m** at the horizon, line of sight **1.79″–5.30″** with a range-independent `|v|/c` ceiling of 5.30″ (`spacelab/tests/light_time_in_measurements.rs`) | the measurement geometry is instantaneous; the solver exists and nothing calls it by default |
+| <a id="lim-eop-zeroed"></a>**Earth orientation** (if zeroed) | **38.0 ms** of pass-edge shift, measured — 464× the residual that remains once it is supplied | `ΔUT1 = −0.481 s` at the fixture epoch turns the Earth 7.2″, ~223 m at the equator, which a ground track sweeping at ~6.9 km/s crosses in tens of ms. Every coverage test now names an [`EopSource`]; zeroing it is `EopSource::NoEop` and is a declaration |
+| <a id="lim-refraction"></a>**Model — atmospheric refraction** | pass edges **0.8 s** at a 10° mask to **20 s** at the horizon, one-signed (`spacelab/tests/refraction_in_access.rs`) | the elevation geometry is geometric by contract; **the conversion is now a constructor** — `Refraction::elevation_mask`, `ElevationDetector::apparent`, `Sensor.elevation_apparent`, `elevation_mask_apparent` — and a caller who states a geometric mask still gets one |
+| <a id="lim-light-time"></a>**Model — light time** | range **51.8 m** at the horizon, line of sight **1.79″–5.30″** with a range-independent `|v|/c` ceiling of 5.30″ (`spacelab/tests/light_time_in_measurements.rs`) | the measurement geometry is instantaneous; the solver exists and nothing calls it by default |
 | **Input — TLE / SGP4** | **1–3 km/day**, along-track dominant | the element set's own accuracy and SGP4's mean-element theory |
 
 The engine terms are three to five orders of magnitude below the input term. **The TLE error is the
@@ -173,7 +177,7 @@ in the result shows it. An odd number of crossings inside one step is reported a
 the caller's choice, and the scan cannot check it. `tests/event.rs` plants a pass 0.1 long between
 two samples 0.5 apart, and the fixed scan reports nothing.
 
-`access::windows` avoids this limit, down to a floor. It steps by `|g| / max_rate`, where
+<a id="lim-scan-floor"></a>`access::windows` avoids this limit, down to a floor. It steps by `|g| / max_rate`, where
 `max_rate` bounds `|dg/dt|`, and `g` cannot reach zero before the end of such a step.
 `find_events_rate_bounded` uses the same step rule for any event function with a rate bound, and on
 the planted pass it finds both crossings at their exact times. The guarantee of both scans has a
@@ -189,7 +193,7 @@ scope:
 
 ## Modelling simplifications currently in force
 
-- **Two nadirs, now both expressible.** Cell zeniths use the geodetic normal, while `Cone` and
+- <a id="lim-two-nadirs"></a>**Two nadirs, now both expressible.** Cell zeniths use the geodetic normal, while `Cone` and
   `AgileOptical` measure off-nadir from the *geocentric* one. The deflection is
   `atan(e²/(2√(1−e²)))` = **0.192 424 3°** at the surface — at geodetic latitude **45.096 2°**, not
   45° — falling to **0.177 125°** at 550 km, which is **1.70 km** of ground straight below.

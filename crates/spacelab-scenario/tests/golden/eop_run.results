@@ -1,0 +1,61 @@
+SCENARIO_RESULTS_VERS = 1.0
+SCENARIO_SHA256 = 166b4007ddd36ee4fba4f91c77099c62e116a327c8a07b4605c4652cde877b8f
+LIBRARY = spacelab-scenario
+LIBRARY_VERSION = 0.4.1
+LIBRARY_REVISION = *
+LIBRARY_TREE = *
+EPOCH_UTC = 2026-07-08T00:00:00
+LEAP_SECONDS_UPDATED = 2026-07-06
+LEAP_SECONDS_EXPIRES = 2027-06-28
+EARTH_ORIENTATION = IERS_FINALS2000A
+INTEGRATOR = NONE
+INTEGRATOR_REASON = Each satellite moves by Kepler's equation at its epoch elements, advanced at the secular J2 rates when the force model has them, solved in closed form at each instant.
+
+INPUT_START
+ROLE = EARTH_ORIENTATION
+FORMAT = IERS_FINALS2000A
+SHA256 = 1648bca3b6b68790e4348db105370f7ad1096a0ebfa41f363e4fd2aa0c8d50c1
+FIRST_DAY = 2026-07-06
+LAST_DAY = 2026-07-15
+LAST_OBSERVED_DAY = 2026-07-09
+INPUT_STOP
+
+OUTPUT_START
+TYPE = ORBITS
+EVIDENCE = MATHEMATICAL_GATE
+GATE = derivations/keplerian_elements.mac
+GATE = derivations/walker_phasing.mac
+GATE = crates/spacelab-scenario/tests/run.rs
+ASSUMPTION = The elements are osculating in GCRF at the epoch, as the scenario states them.
+STATUS = DONE
+SATELLITE = SSO-1
+SEMI_MAJOR_AXIS = 7078137 EXACT [m]
+ECCENTRICITY = 0.0012 EXACT
+INCLINATION = 1.7137387925332321 EXACT [rad]
+RA_OF_ASC_NODE = 4.71238898038469 EXACT [rad]
+ARG_OF_PERICENTER = 1.5707963267948966 EXACT [rad]
+TRUE_ANOMALY = 0 EXACT [rad]
+PERIOD = 5926.37907113444 EXACT [s]
+OUTPUT_STOP
+
+OUTPUT_START
+TYPE = ACCESS_WINDOWS
+EVIDENCE = MATHEMATICAL_GATE
+GATE = derivations/step_bound.mac
+GATE = derivations/access_station_geometry.mac
+GATE = derivations/root_reference_roots.mac
+GATE = crates/spacelab-scenario/tests/run.rs
+ASSUMPTION = Times are seconds past the epoch on the naive UTC coordinate.
+ASSUMPTION = The elevation is geometric: no refraction.
+ASSUMPTION = UT1 - UTC, the pole and LOD are interpolated from the supplied IERS series; the celestial-pole offsets dX, dY are not applied.
+LIMITATION = docs/limitations.md#lim-refraction
+LIMITATION = docs/limitations.md#lim-light-time
+LIMITATION = docs/limitations.md#lim-scan-floor
+STATUS = DONE
+PAIR = SSO-1 STATION SVALBARD
+WINDOW_COUNT = 2 EXACT
+RISE = 0 SAMPLED 0.001000000009592327 [s]
+SET = 93.23660611100134 SAMPLED 0.001000000009592327 [s]
+RISE = 5612.083546819158 SAMPLED 0.001000000009592327 [s]
+SET = 6004.831652278056 SAMPLED 0.001000000009592327 [s]
+OUTPUT_STOP

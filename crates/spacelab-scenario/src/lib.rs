@@ -10,8 +10,9 @@
 //!
 //! [`run`] returns a [`Study`]: one result per requested output, each number a [`Value`] with its
 //! [`Kind`] — exact, an enclosure, or sampled with its error — and a [`Record`] of what produced
-//! it: the scenario's SHA-256, the library's version, the leap-second table and the Earth
-//! orientation source. [`write_results`] gives the same bytes for the same scenario on every run;
+//! it: the scenario's SHA-256, the library's version and source revision, the leap-second table,
+//! the Earth orientation source and the SHA-256 of its series ([`run_with`]), the integrator, and
+//! per output the evidence class, gates, assumptions and `docs/limitations.md` rows in force. [`write_results`] gives the same bytes for the same scenario on every run;
 //! no platform number formatting is on that path (`tests/run.rs`). Outputs the format admits and
 //! the runner does not compute yet come back as [`Status::NotYetSupported`], not as a panic.
 //!
@@ -57,7 +58,7 @@
 //! assert_eq!(write_scenario(&scenario), text);
 //!
 //! let study = run(&scenario)?;
-//! let Status::Done(Payload::AccessWindows(pairs)) = &study.outputs[0].status else {
+//! let Status::Done { payload: Payload::AccessWindows(pairs), .. } = &study.outputs[0].status else {
 //!     panic!("the access windows were not computed");
 //! };
 //! // A polar orbit passes over a station at 78° N within two hours, and each edge is a scan's
@@ -86,11 +87,11 @@ pub use model::{
 };
 pub use read::parse_scenario;
 pub use results::{
-    Evidence, EvidenceClass, GroundRole, KfoldCoverage, Kind, OutputResult, PairWindows, Payload,
-    RESULTS_VERSION_KEYWORD, Record, Refusal, SatelliteElements, Status, Study, Value, WindowValue,
-    write_results,
+    Evidence, EvidenceClass, GroundRole, InputRecord, Integrator, KfoldCoverage, Kind,
+    OutputResult, PairWindows, Payload, RESULTS_VERSION_KEYWORD, Record, Refusal, Revision,
+    SatelliteElements, Status, Study, Value, WindowValue, write_results,
 };
-pub use run::{RATE_MARGIN, RunError, run};
+pub use run::{InputError, Inputs, RATE_MARGIN, RecordMismatch, RunError, run, run_with};
 pub use write::{format_real, write_scenario};
 
 // The README's example, run by `cargo test --doc` as crates.io shows it (tools/gen-readme.py).

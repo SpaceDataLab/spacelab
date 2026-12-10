@@ -6,6 +6,11 @@
 //! sees the satellite at the sensor's limit; G3 — the TT epoch's UTC label and the area of one cap;
 //! S2 — a dense scan finds no instant in access outside a window, and the results text of a pinned
 //! scenario is byte-identical run to run and to `tests/golden/small_run.results`.
+//!
+//! The record (plan 20 Ф34.H): it names the scenario, each data file and the library by digest and
+//! revision, and one changed byte of any of them fails [`spacelab_scenario::Record::check`]; every
+//! number line lies in an output block with its evidence class; every limitations row it cites is
+//! in `docs/limitations.md` and every gate it cites is in the repository.
 
 #![allow(
     clippy::unwrap_used,
@@ -16,19 +21,25 @@
 )]
 
 use spacelab::access::{Station, elevation_mask};
+use spacelab::eop::EopSeries;
 use spacelab::{EopSource, earth_orientation_at};
 use spacelab_core::{Angle, UtcDateTime, Vec3};
 use spacelab_elements::KeplerianElements;
 use spacelab_fa::utc_to_tai;
 use spacelab_frames::{Gcrf, Position, gcrf_to_itrf};
 use spacelab_scenario::{
-    FieldOfView, GroundPoint, Kind, Output, Payload, Request, Scenario, Status, Study, Value,
-    parse_scenario, run, sha256, write_results, write_scenario,
+    EarthOrientation, FieldOfView, GroundPoint, InputError, Inputs, Kind, Output, Payload,
+    RecordMismatch, Request, Revision, RunError, Scenario, Status, Study, Value, hex,
+    parse_scenario, run, run_with, sha256, write_results, write_scenario,
 };
 
 const SMALL: &str = include_str!("golden/small_run.scn");
 const SMALL_RESULTS: &str = include_str!("golden/small_run.results");
 const J2_TT: &str = include_str!("golden/j2_tt.scn");
+const EOP_RUN: &str = include_str!("golden/eop_run.scn");
+const EOP_RUN_RESULTS: &str = include_str!("golden/eop_run.results");
+/// IERS `finals2000A`, 2026-07-06 to 2026-07-15: observed (`I`) to 07-09, predicted (`P`) after.
+const FINALS: &[u8] = include_bytes!("fixtures/finals2000A_2026_07.txt");
 
 /// The scenario without its access output, for the tests that do not need the scan's cost.
 fn without_access(text: &str) -> Scenario {
@@ -43,7 +54,10 @@ fn access(study: &Study) -> &[spacelab_scenario::PairWindows] {
         .outputs
         .iter()
         .find_map(|o| match &o.status {
-            Status::Done(Payload::AccessWindows(p)) => Some(p.as_slice()),
+            Status::Done {
+                payload: Payload::AccessWindows(p),
+                ..
+            } => Some(p.as_slice()),
             _ => None,
         })
         .expect("an access output")
@@ -51,11 +65,12 @@ fn access(study: &Study) -> &[spacelab_scenario::PairWindows] {
 
 /// The satellite's ITRF position `t` seconds past `start` on the naive UTC clock, composed here
 /// from the primitives: two-body `propagate` or the secular rates, TAI seconds, and the CIO chain
-/// with no Earth orientation data.
+/// on `eop`.
 fn itrf(
     elements: &KeplerianElements,
     rates: Option<(f64, f64, f64)>,
     start: UtcDateTime,
+    eop: EopSource<'_>,
     t: f64,
 ) -> Vec3 {
     let ns = start.naive_ns_since_j2000() + (t * 1e9).round() as i128;
@@ -78,9 +93,7 @@ fn itrf(
             .0
         }
     };
-    let o = earth_orientation_at(label, EopSource::NoEop)
-        .unwrap()
-        .orientation;
+    let o = earth_orientation_at(label, eop).unwrap().orientation;
     let zero = Angle::from_radians(0.0);
     gcrf_to_itrf(o.ut1, o.tt, o.xp, o.yp, zero, zero, o.lod_seconds)
         .unwrap()
@@ -164,7 +177,7 @@ fn flown(s: &Scenario) -> Vec<Flown> {
 /// Every edge strictly inside the study is a sign change of `g` within the error its kind states,
 /// rising at a rise and falling at a set (G2); the elevation there is the mask to within the
 /// distance the error allows.
-fn edges_are_roots(s: &Scenario, study: &Study) -> usize {
+fn edges_are_roots(s: &Scenario, study: &Study, eop: EopSource<'_>) -> usize {
     let sats = flown(s);
     let ground: Vec<&GroundPoint> = s.stations.iter().chain(&s.targets).collect();
     let start = study.record.epoch_utc;
@@ -173,7 +186,7 @@ fn edges_are_roots(s: &Scenario, study: &Study) -> usize {
         let (_, elements, rates) = sats.iter().find(|x| x.0 == pair.satellite).unwrap();
         let point = ground.iter().find(|p| p.name == pair.ground).unwrap();
         let (st, mask) = station(point);
-        let g = |t: f64| st.g(&mask, itrf(elements, *rates, start, t));
+        let g = |t: f64| st.g(&mask, itrf(elements, *rates, start, eop, t));
         for w in &pair.windows {
             for (edge, rising) in [(w.rise_s, true), (w.set_s, false)] {
                 let Kind::Sampled { error } = edge.kind else {
@@ -194,7 +207,7 @@ fn edges_are_roots(s: &Scenario, study: &Study) -> usize {
                     pair.satellite,
                     pair.ground
                 );
-                let r = itrf(elements, *rates, start, t);
+                let r = itrf(elements, *rates, start, eop, t);
                 let elev = spacelab_sensors::elevation::elevation(r, st.position(), st.zenith());
                 assert!(
                     (elev - point.elevation_mask_deg.to_radians()).abs() < 1e-4,
@@ -212,7 +225,7 @@ fn edges_are_roots(s: &Scenario, study: &Study) -> usize {
 fn every_access_edge_is_a_root_of_the_elevation_constraint() {
     let s = parse_scenario(SMALL).unwrap();
     let study = run(&s).unwrap();
-    let checked = edges_are_roots(&s, &study);
+    let checked = edges_are_roots(&s, &study, EopSource::NoEop);
     assert!(checked >= 8, "only {checked} edges");
 }
 
@@ -228,12 +241,12 @@ fn every_access_edge_is_a_root_under_the_secular_j2_rates() {
         request: Request::AccessWindows { tolerance_s: 1e-3 },
     });
     let study = run(&s).unwrap();
-    assert!(edges_are_roots(&s, &study) >= 4);
+    assert!(edges_are_roots(&s, &study, EopSource::NoEop) >= 4);
 }
 
 /// The dense-scan checker: the samples every `step` seconds at which `g > 0` and no window holds
 /// the instant (S2).
-fn missed(s: &Scenario, study: &Study, step: f64) -> usize {
+fn missed(s: &Scenario, study: &Study, eop: EopSource<'_>, step: f64) -> usize {
     let sats = flown(s);
     let ground: Vec<&GroundPoint> = s.stations.iter().chain(&s.targets).collect();
     let start = study.record.epoch_utc;
@@ -248,7 +261,7 @@ fn missed(s: &Scenario, study: &Study, step: f64) -> usize {
                 .windows
                 .iter()
                 .any(|w| t >= w.rise_s.value - 1e-2 && t <= w.set_s.value + 1e-2);
-            if !inside && st.g(&mask, itrf(elements, *rates, start, t)) > 0.0 {
+            if !inside && st.g(&mask, itrf(elements, *rates, start, eop, t)) > 0.0 {
                 missed += 1;
             }
             t += step;
@@ -263,18 +276,49 @@ fn missed(s: &Scenario, study: &Study, step: f64) -> usize {
 fn a_dense_scan_finds_no_access_outside_a_window() {
     let s = parse_scenario(SMALL).unwrap();
     let mut study = run(&s).unwrap();
-    assert_eq!(missed(&s, &study, 20.0), 0);
+    assert_eq!(missed(&s, &study, EopSource::NoEop, 20.0), 0);
     let pairs = study
         .outputs
         .iter_mut()
         .find_map(|o| match &mut o.status {
-            Status::Done(Payload::AccessWindows(p)) => Some(p),
+            Status::Done {
+                payload: Payload::AccessWindows(p),
+                ..
+            } => Some(p),
             _ => None,
         })
         .unwrap();
     let pair = pairs.iter_mut().find(|p| !p.windows.is_empty()).unwrap();
     pair.windows.remove(0);
-    assert!(missed(&s, &study, 20.0) > 0);
+    assert!(missed(&s, &study, EopSource::NoEop, 20.0) > 0);
+}
+
+/// The results text with the two lines that name the build masked: the revision moves with every
+/// commit, so a pinned file cannot hold its own. `the_revision_is_the_checkout_s` holds them.
+fn masked(text: &str) -> String {
+    text.lines()
+        .map(|l| {
+            if l.starts_with("LIBRARY_REVISION = ") {
+                "LIBRARY_REVISION = *".to_owned()
+            } else if l.starts_with("LIBRARY_TREE = ") {
+                "LIBRARY_TREE = *".to_owned()
+            } else {
+                l.to_owned()
+            }
+        })
+        .map(|l| l + "\n")
+        .collect()
+}
+
+/// `text`, with the revision lines masked, is `golden`; otherwise this run's bytes go to a file
+/// named after it and the test fails.
+fn assert_pinned(text: &str, golden: &str, name: &str) {
+    let text = masked(text);
+    if text != golden {
+        let path = format!("{}/{name}", env!("CARGO_TARGET_TMPDIR"));
+        std::fs::write(&path, &text).unwrap();
+        panic!("the results differ from tests/golden/{name}; this run's are in {path}");
+    }
 }
 
 /// The same scenario gives the same results bytes on every run, through a write and a re-read of
@@ -286,11 +330,194 @@ fn the_same_scenario_gives_the_same_bytes() {
     let first = write_results(&run(&s).unwrap());
     let again = write_results(&run(&parse_scenario(&write_scenario(&s)).unwrap()).unwrap());
     assert_eq!(first, again);
-    if first != SMALL_RESULTS {
-        let path = format!("{}/small_run.results", env!("CARGO_TARGET_TMPDIR"));
-        std::fs::write(&path, &first).unwrap();
-        panic!("the results differ from tests/golden/small_run.results; this run's are in {path}");
+    assert_pinned(&first, SMALL_RESULTS, "small_run.results");
+}
+
+/// Plan 20 Ф34.H, gate 1: re-running from the record gives the same bytes. The record of a run on
+/// an IERS series names the scenario, the series and the library; [`Record::check`] accepts the
+/// same scenario and file, and the re-run's results are byte-identical to the first and to the
+/// pinned file.
+///
+/// [`Record::check`]: spacelab_scenario::Record::check
+#[test]
+fn a_rerun_from_the_record_gives_the_same_bytes() {
+    let s = parse_scenario(EOP_RUN).unwrap();
+    let inputs = Inputs { eop: Some(FINALS) };
+    let study = run_with(&s, &inputs).unwrap();
+    let text = write_results(&study);
+    let again = parse_scenario(&write_scenario(&s)).unwrap();
+    assert_eq!(study.record.check(&again, &inputs), Ok(()));
+    assert_eq!(write_results(&run_with(&again, &inputs).unwrap()), text);
+    assert_pinned(&text, EOP_RUN_RESULTS, "eop_run.results");
+}
+
+/// The series' entry in the record: its digest, its first and last day, and the last day the file
+/// flags `I` (observed) — 2026-07-09, the row before the first `P` (G5, the file's own flags).
+#[test]
+fn the_record_names_the_series_by_digest_and_last_observed_day() {
+    let s = without_access(EOP_RUN);
+    let study = run_with(&s, &Inputs { eop: Some(FINALS) }).unwrap();
+    let [input] = study.record.inputs.as_slice() else {
+        panic!("one input");
+    };
+    assert_eq!(input.role, "EARTH_ORIENTATION");
+    assert_eq!(input.format, "IERS_FINALS2000A");
+    assert_eq!(input.sha256, sha256(FINALS));
+    assert_eq!(input.first_day, (2026, 7, 6));
+    assert_eq!(input.last_day, (2026, 7, 15));
+    assert_eq!(input.last_observed_day, Some((2026, 7, 9)));
+    let flags: Vec<(&str, u8)> = std::str::from_utf8(FINALS)
+        .unwrap()
+        .lines()
+        .map(|l| (&l[..6], l.as_bytes()[16]))
+        .collect();
+    let last_i = flags.iter().rposition(|f| f.1 == b'I').unwrap();
+    assert_eq!(flags[last_i].0, "26 7 9");
+    assert_eq!(flags[last_i + 1].1, b'P');
+    let text = write_results(&study);
+    assert!(text.contains(&format!(
+        "\nINPUT_START\nROLE = EARTH_ORIENTATION\nFORMAT = IERS_FINALS2000A\nSHA256 = {}\nFIRST_DAY = 2026-07-06\nLAST_DAY = 2026-07-15\nLAST_OBSERVED_DAY = 2026-07-09\nINPUT_STOP\n",
+        hex(&sha256(FINALS))
+    )));
+}
+
+/// Plan 20 Ф34.H, gate 2: one changed byte of any input changes its digest and fails the check.
+/// Every byte of the series is flipped in turn (its low bit), and every byte of the scenario's
+/// canonical text, wherever the flip still parses; the check refuses each. A changed byte that
+/// still parses as a series and moves `UT1 − UTC` moves the access windows too.
+#[test]
+fn one_changed_byte_of_any_input_fails_the_check() {
+    let s = without_access(EOP_RUN);
+    let study = run_with(&s, &Inputs { eop: Some(FINALS) }).unwrap();
+    let record = &study.record;
+    let mut flipped = FINALS.to_vec();
+    for i in 0..FINALS.len() {
+        flipped[i] ^= 1;
+        assert_eq!(
+            record.check(
+                &s,
+                &Inputs {
+                    eop: Some(&flipped)
+                }
+            ),
+            Err(RecordMismatch::Input("EARTH_ORIENTATION")),
+            "byte {i}"
+        );
+        flipped[i] ^= 1;
     }
+    assert_eq!(
+        record.check(&s, &Inputs::default()),
+        Err(RecordMismatch::Input("EARTH_ORIENTATION"))
+    );
+    let canonical = write_scenario(&s);
+    let mut parsed = 0;
+    for i in 0..canonical.len() {
+        let mut bytes = canonical.as_bytes().to_vec();
+        bytes[i] ^= 1;
+        let Ok(text) = String::from_utf8(bytes) else {
+            continue;
+        };
+        let Ok(changed) = parse_scenario(&text) else {
+            continue;
+        };
+        if changed == s {
+            continue; // a flip the canonical form does not keep, e.g. inside a unit's spelling
+        }
+        parsed += 1;
+        assert_eq!(
+            record.check(&changed, &Inputs { eop: Some(FINALS) }),
+            Err(RecordMismatch::Scenario),
+            "byte {i}"
+        );
+    }
+    assert!(parsed > 100, "{parsed}");
+
+    // `UT1 − UTC` of 2026-07-08, column 59 to 68, one digit up in its fourth decimal: 0.1 ms.
+    let full = parse_scenario(EOP_RUN).unwrap();
+    let text = std::str::from_utf8(FINALS).unwrap();
+    let row = text.lines().position(|l| l.starts_with("26 7 8")).unwrap();
+    let line = text.lines().nth(row).unwrap();
+    let digit = 58 + line[58..68].find('.').unwrap() + 4;
+    let mut moved = FINALS.to_vec();
+    let at = text.lines().take(row).map(|l| l.len() + 1).sum::<usize>() + digit;
+    moved[at] = if moved[at] == b'9' {
+        b'8'
+    } else {
+        moved[at] + 1
+    };
+    let before = write_results(&run_with(&full, &Inputs { eop: Some(FINALS) }).unwrap());
+    let after = run_with(&full, &Inputs { eop: Some(&moved) }).unwrap();
+    assert_ne!(after.record.inputs[0].sha256, sha256(FINALS));
+    assert_ne!(
+        write_results(&after)
+            .split_once("\nOUTPUT_START")
+            .unwrap()
+            .1,
+        before.split_once("\nOUTPUT_START").unwrap().1
+    );
+}
+
+/// The access edges on a supplied IERS series are roots of the elevation constraint composed on
+/// the same series (G2), and a dense scan finds no access outside them (S2).
+#[test]
+fn every_access_edge_is_a_root_on_the_supplied_series() {
+    let s = parse_scenario(EOP_RUN).unwrap();
+    let study = run_with(&s, &Inputs { eop: Some(FINALS) }).unwrap();
+    let series = EopSeries::parse_finals2000a(std::str::from_utf8(FINALS).unwrap()).unwrap();
+    let eop = EopSource::Series(&series);
+    assert!(edges_are_roots(&s, &study, eop) >= 2);
+    assert_eq!(missed(&s, &study, eop, 20.0), 0);
+}
+
+/// A study that runs past the series' last day, 2026-07-15 00:00, 7200 s after its epoch, refuses
+/// its access output there, typed, and keeps the others.
+#[test]
+fn a_study_past_the_series_is_refused_where_it_leaves_it() {
+    let mut s = parse_scenario(EOP_RUN).unwrap();
+    s.epoch = UtcDateTime::new(2026, 7, 14, 22, 0, 0.0).unwrap();
+    let study = run_with(&s, &Inputs { eop: Some(FINALS) }).unwrap();
+    assert!(matches!(study.outputs[0].status, Status::Done { .. }));
+    let Status::Refused { refusal, .. } = study.outputs[1].status else {
+        panic!("{:?}", study.outputs[1].status);
+    };
+    assert!(
+        matches!(refusal, spacelab_scenario::Refusal::EarthOrientation { at_s } if at_s > 7200.0),
+        "{refusal:?}"
+    );
+    assert!(write_results(&study).contains("\nREASON = EARTH_ORIENTATION\nAT = "));
+}
+
+/// A data file is supplied exactly when the scenario declares it, and one that does not parse is
+/// refused with its line.
+#[test]
+fn the_inputs_are_what_the_scenario_declares() {
+    let eop = without_access(EOP_RUN);
+    let none = without_access(SMALL);
+    let err = |s: &Scenario, bytes: Option<&[u8]>| run_with(s, &Inputs { eop: bytes }).unwrap_err();
+    assert_eq!(
+        err(&eop, None),
+        RunError::Input(InputError::Missing("EARTH_ORIENTATION"))
+    );
+    assert_eq!(run(&eop).unwrap_err(), err(&eop, None));
+    assert_eq!(
+        err(&none, Some(FINALS)),
+        RunError::Input(InputError::Unused("EARTH_ORIENTATION"))
+    );
+    assert_eq!(
+        err(&eop, Some(&[0xff, 0xfe])),
+        RunError::Input(InputError::NotText("EARTH_ORIENTATION"))
+    );
+    let mut bad = FINALS.to_vec();
+    let second = FINALS.iter().position(|&b| b == b'\n').unwrap() + 1;
+    bad[second + 20] = b'x'; // inside the second row's x pole
+    assert_eq!(
+        err(&eop, Some(&bad)),
+        RunError::Input(InputError::Unreadable {
+            role: "EARTH_ORIENTATION",
+            line: Some(2)
+        })
+    );
+    assert_eq!(eop.earth_orientation, EarthOrientation::IersFinals2000A);
 }
 
 /// Plan 20 Ф34.H: the record names the scenario by its digest, and one changed byte of the scenario
@@ -305,50 +532,174 @@ fn the_record_names_the_scenario_and_a_changed_byte_changes_it() {
     );
     assert_eq!(study.record.library, "spacelab-scenario");
     assert_eq!(study.record.library_version, env!("CARGO_PKG_VERSION"));
+    assert_eq!(study.record.inputs, Vec::new());
+    assert_eq!(study.record.check(&s, &Inputs::default()), Ok(()));
     let changed = without_access(&SMALL.replace("HEIGHT = 0.5", "HEIGHT = 0.6"));
     let other = run(&changed).unwrap();
     assert_ne!(other.record.scenario_sha256, study.record.scenario_sha256);
     assert_ne!(write_results(&other), write_results(&study));
+    assert_eq!(
+        study.record.check(&changed, &Inputs::default()),
+        Err(RecordMismatch::Scenario)
+    );
 }
 
-/// Every number in the results text carries its kind on its own line.
+/// The record's revision is the commit `git` names for this checkout, where `git` answers; the
+/// pinned results mask it (`masked`).
 #[test]
-fn every_number_in_the_results_carries_its_kind() {
-    let text = write_results(&run(&parse_scenario(SMALL).unwrap()).unwrap());
+fn the_revision_is_the_checkout_s() {
+    let revision = run(&without_access(SMALL)).unwrap().record.library_revision;
+    let head = std::process::Command::new("git")
+        .args(["-C", env!("CARGO_MANIFEST_DIR"), "rev-parse", "HEAD"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8(o.stdout).unwrap().trim().to_owned());
+    match (head, revision) {
+        (Some(head), Revision::Git { sha1, .. }) => assert_eq!(sha1, head),
+        (Some(head), other) => panic!("git names {head}, the record {other:?}"),
+        // No checkout: an archive's `.cargo_vcs_info.json` or nothing.
+        (None, _) => {}
+    }
+    let text = write_results(&run(&without_access(SMALL)).unwrap());
+    let line = |k: &str| {
+        text.lines()
+            .find_map(|l| l.strip_prefix(k))
+            .unwrap()
+            .to_owned()
+    };
+    let (sha1, tree) = (line("LIBRARY_REVISION = "), line("LIBRARY_TREE = "));
+    assert!(
+        (sha1.len() == 40 && sha1.bytes().all(|b| b.is_ascii_hexdigit()) && tree != "UNKNOWN")
+            || (sha1 == "UNKNOWN" && tree == "UNKNOWN"),
+        "{sha1} {tree}"
+    );
+    assert!(["CLEAN", "MODIFIED", "UNKNOWN"].contains(&tree.as_str()));
+}
+
+/// Lines of the results text that are not numbers of an output, by keyword.
+const NOT_NUMBERS: &[&str] = &[
+    "SCENARIO_RESULTS_VERS",
+    "LIBRARY_VERSION",
+    "LIBRARY_REVISION",
+    "LIBRARY_TREE",
+    "SCENARIO_SHA256",
+    "EPOCH_UTC",
+    "LEAP_SECONDS_UPDATED",
+    "LEAP_SECONDS_EXPIRES",
+    "INTEGRATOR_REASON",
+    "SHA256",
+    "FIRST_DAY",
+    "LAST_DAY",
+    "LAST_OBSERVED_DAY",
+    "GATE",
+    "ASSUMPTION",
+    "LIMITATION",
+    "PAIR",
+    "SATELLITE",
+    "SATELLITE_INDEX",
+    "SENSOR",
+];
+
+/// The number lines of `text` that do not carry exactly one kind, or do not lie in an output block
+/// with exactly one evidence class; and the count of number lines.
+fn numbers_without_kind_or_class(text: &str) -> (Vec<String>, usize) {
     let kinds = ["EXACT", "ENCLOSURE", "SAMPLED"];
-    let mut numeric = 0;
+    let classes = ["MATHEMATICAL_GATE", "COMPARATOR_ONLY", "FIT"];
+    let (mut bad, mut numeric) = (Vec::new(), 0);
+    let mut class_lines: Option<usize> = None;
     for line in text.lines() {
+        match line {
+            "OUTPUT_START" => class_lines = Some(0),
+            "OUTPUT_STOP" => class_lines = None,
+            _ => {}
+        }
         let Some((key, value)) = line.split_once(" = ") else {
             continue;
         };
-        if matches!(
-            key,
-            "SCENARIO_RESULTS_VERS"
-                | "LIBRARY_VERSION"
-                | "SCENARIO_SHA256"
-                | "EPOCH_UTC"
-                | "LEAP_SECONDS_UPDATED"
-                | "LEAP_SECONDS_EXPIRES"
-                | "GATE"
-                | "ASSUMPTION"
-                | "PAIR"
-                | "SATELLITE"
-                | "SATELLITE_INDEX"
-                | "SENSOR"
-        ) {
+        if key == "EVIDENCE" {
+            if let Some(c) = class_lines.as_mut().filter(|_| classes.contains(&value)) {
+                *c += 1;
+            }
+            continue;
+        }
+        if NOT_NUMBERS.contains(&key) {
             continue;
         }
         let tokens: Vec<&str> = value.split_whitespace().collect();
         if tokens.iter().any(|t| t.parse::<f64>().is_ok()) {
             numeric += 1;
-            assert_eq!(
-                tokens.iter().filter(|t| kinds.contains(t)).count(),
-                1,
-                "{line}"
-            );
+            if tokens.iter().filter(|t| kinds.contains(t)).count() != 1 || class_lines != Some(1) {
+                bad.push(line.to_owned());
+            }
         }
     }
-    assert!(numeric > 20, "{numeric}");
+    (bad, numeric)
+}
+
+/// Every number in the results text carries its kind on its own line and lies in an output block
+/// with one evidence class (plan 20 Ф34.H, gate 3; the types make the converse unbuildable). The
+/// checker fails on a planted defect (rule 16): the block's `EVIDENCE` line removed, and a kind
+/// word removed.
+#[test]
+fn every_number_in_the_results_carries_its_kind_and_class() {
+    let small = write_results(&run(&parse_scenario(SMALL).unwrap()).unwrap());
+    let eop = write_results(
+        &run_with(
+            &parse_scenario(EOP_RUN).unwrap(),
+            &Inputs { eop: Some(FINALS) },
+        )
+        .unwrap(),
+    );
+    for (text, count) in [(&small, 49), (&eop, 12)] {
+        let (bad, numeric) = numbers_without_kind_or_class(text);
+        assert!(bad.is_empty(), "{bad:?}");
+        assert_eq!(numeric, count);
+    }
+    let classless = small.replacen("EVIDENCE = MATHEMATICAL_GATE\n", "", 1);
+    let (bad, _) = numbers_without_kind_or_class(&classless);
+    assert!(bad.len() >= 21, "{}", bad.len()); // the three satellites' seven elements
+    let kindless = small.replacen(" EXACT [m]", " [m]", 1);
+    assert_eq!(numbers_without_kind_or_class(&kindless).0.len(), 1);
+}
+
+/// What the record cites exists: every `LIMITATION` anchor once in `docs/limitations.md`, and every
+/// `GATE` path in the repository. The checker fails on a planted defect (rule 16).
+#[test]
+fn every_cited_limitation_and_gate_exists() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let doc = std::fs::read_to_string(root.join("docs/limitations.md")).unwrap();
+    let missing = |text: &str| -> Vec<String> {
+        text.lines()
+            .filter_map(|l| {
+                if let Some(cite) = l.strip_prefix("LIMITATION = ") {
+                    let (path, id) = cite.split_once('#').unwrap();
+                    let anchor = format!("<a id=\"{id}\"></a>");
+                    (path != "docs/limitations.md" || doc.matches(&anchor).count() != 1)
+                        .then(|| cite.to_owned())
+                } else {
+                    l.strip_prefix("GATE = ")
+                        .filter(|p| !root.join(p).is_file())
+                        .map(str::to_owned)
+                }
+            })
+            .collect()
+    };
+    let small = write_results(&run(&parse_scenario(SMALL).unwrap()).unwrap());
+    let eop =
+        write_results(&run_with(&without_access(EOP_RUN), &Inputs { eop: Some(FINALS) }).unwrap());
+    assert_eq!(missing(&small), Vec::<String>::new());
+    assert_eq!(missing(&eop), Vec::<String>::new());
+    let cited = small.matches("\nLIMITATION = ").count();
+    assert_eq!(cited, 5, "{small}");
+    let planted = small
+        .replacen("#lim-refraction", "#lim-no-such-row", 1)
+        .replacen(
+            "GATE = derivations/step_bound.mac",
+            "GATE = derivations/no_such.mac",
+            1,
+        );
+    assert_eq!(missing(&planted).len(), 2);
 }
 
 /// Outputs the format admits and the runner does not compute are typed, not a panic.
@@ -388,7 +739,11 @@ fn one_satellite(half_angle_deg: f64, min_elevation_deg: Option<f64>) -> (f64, V
     s.sensors[0].fov = FieldOfView::Cone { half_angle_deg };
     s.sensors[0].min_elevation_deg = min_elevation_deg;
     let study = run(&s).unwrap();
-    let Status::Done(Payload::KfoldCoverage(k)) = &study.outputs[1].status else {
+    let Status::Done {
+        payload: Payload::KfoldCoverage(k),
+        ..
+    } = &study.outputs[1].status
+    else {
         panic!("k-fold not computed");
     };
     assert_eq!(k.at_least_sr.len(), 1);

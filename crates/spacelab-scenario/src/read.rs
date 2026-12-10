@@ -412,7 +412,13 @@ fn from_header(header: &Raw<'_>) -> Result<Scenario, ScenarioError> {
         )?,
         duration_s: header.real("DURATION")?,
         force_model,
-        earth_orientation: header.word("EARTH_ORIENTATION", &[("NONE", EarthOrientation::None)])?,
+        earth_orientation: header.word(
+            "EARTH_ORIENTATION",
+            &[
+                ("NONE", EarthOrientation::None),
+                ("IERS_FINALS2000A", EarthOrientation::IersFinals2000A),
+            ],
+        )?,
         orbits: Vec::new(),
         walkers: Vec::new(),
         sensors: Vec::new(),

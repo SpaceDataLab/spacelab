@@ -7,11 +7,36 @@
 //! value, outward-rounded under H-libm. [`Kind::Sampled`] is a value a scan located, within a stated
 //! distance of a zero of the function it scanned.
 //!
-//! **The record.** The SHA-256 of the scenario's canonical text ([`crate::write_scenario`]), the
-//! library and its version, the epoch on UTC, the leap-second table's identity, and the Earth
-//! orientation source. The force model and every constant the run used are in the scenario, so the
-//! digest covers them. A record is provenance, not proof: it says what to re-run, and re-running it
-//! gives the same bytes (`tests/run.rs`).
+//! **The record.** The SHA-256 of the scenario's canonical text ([`crate::write_scenario`]); the
+//! library, its version and its source revision ([`Revision`], from `build.rs`); the epoch on UTC;
+//! the leap-second table's dates; the Earth orientation source; the integrator ([`Integrator`]);
+//! and each data file the run read ([`InputRecord`]: role, format, SHA-256, the days it covers and
+//! the last day its producer marks observed). The force model and every constant the run used are
+//! in the scenario, so its digest covers them; data built into the library (the leap-second table,
+//! the IAU 2006/2000A series, WGS 84) is named by the revision. A record is provenance, not proof:
+//! it says what to re-run, [`Record::check`] says whether a scenario and its files are the ones it
+//! names, and re-running them gives the same bytes (`tests/run.rs`).
+//!
+//! **Evidence.** Each output carries one [`EvidenceClass`], its gates, its assumptions and the rows
+//! of `docs/limitations.md` in force, and every number of the output has that class: one output is
+//! one chain of computation under one set of gates. A class on every number line would repeat the
+//! same word on each; a chain that mixed classes would state its weakest, or be split into two
+//! outputs. The type carries it: [`Status::Done`] and [`Status::Refused`] hold their [`Evidence`]
+//! beside their numbers, and the writer reaches numbers only through them, each a [`Value`] with
+//! its [`Kind`].
+//!
+//! **Design, against W3C PROV-DM / PROV-O and RO-Crate 1.2.** Taken: PROV's three roles — the
+//! scenario and each data file are entities the run *used*, the results are the entity it
+//! *generated*, and the library is the software agent named by version and revision (RO-Crate's
+//! `CreateAction` with its `object`, `result` and `instrument`, a `SoftwareApplication` with its
+//! `version`); the scenario plays PROV's *plan*. A file is named by the SHA-256 of its bytes, not
+//! its path, which RO-Crate leaves to `BagIt` manifests. Left out: wall-clock start and end times
+//! (PROV `startedAtTime`, RO-Crate's required `endTime`) and access dates (`sdDatePublished`), which
+//! would break byte-identical re-runs — the record carries the data's own last observed day
+//! instead; the person or organisation (`wasAttributedTo`, `agent`), which no number depends on;
+//! derivation chains per number (`wasDerivedFrom`), which the gates stand for; bundles; and the
+//! JSON-LD or RDF serialisation, which would need `serde` in the core (D-44) — the record is KVN
+//! like the scenario, and an export can map it later.
 //!
 //! The text form, [`write_results`], is KVN like the scenario. A line that carries a number carries
 //! its kind on the same line, `KEY = [labels…] value KIND [kind parameters] [unit]`, so a reader can
@@ -91,8 +116,11 @@ impl EvidenceClass {
     }
 }
 
-/// What stands behind an output: its evidence class, the gates a reader can re-run, and the model
-/// assumptions in force.
+/// What stands behind an output: its evidence class, the gates a reader can re-run, the model
+/// assumptions in force, and the rows of `docs/limitations.md` that bound it.
+///
+/// Every number of an output has its output's class: an output's numbers come from one chain of
+/// computation under one set of gates, and a chain that mixed classes would state its weakest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Evidence {
     /// The class.
@@ -101,6 +129,72 @@ pub struct Evidence {
     pub gates: &'static [&'static str],
     /// The model assumptions the numbers hold under, one sentence each.
     pub assumptions: &'static [&'static str],
+    /// The rows of `docs/limitations.md` in force, each `docs/limitations.md#<id>` with the row's
+    /// `<a id>` anchor.
+    pub limitations: &'static [&'static str],
+}
+
+/// The library's source revision: the commit it was built from, or unknown (`build.rs`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Revision {
+    /// A git commit.
+    Git {
+        /// Its SHA-1, 40 lower-case hex digits.
+        sha1: &'static str,
+        /// Whether the workspace's sources differed from it when the build script last ran.
+        modified: bool,
+    },
+    /// Neither a `cargo package` archive's `.cargo_vcs_info.json` nor a git checkout named one.
+    Unknown,
+}
+
+impl Revision {
+    /// The revision this library was built from.
+    #[must_use]
+    pub fn of_this_build() -> Self {
+        let sha1 = env!("SPACELAB_SCENARIO_GIT_SHA1");
+        match (sha1.is_empty(), env!("SPACELAB_SCENARIO_GIT_TREE")) {
+            (false, "clean") => Self::Git {
+                sha1,
+                modified: false,
+            },
+            (false, "modified") => Self::Git {
+                sha1,
+                modified: true,
+            },
+            _ => Self::Unknown,
+        }
+    }
+}
+
+/// How the run moved the satellites: the settings of its integrator, or why it has none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Integrator {
+    /// Nothing was integrated numerically.
+    None {
+        /// Why, one sentence.
+        reason: &'static str,
+    },
+}
+
+/// A data file the run read (PROV's *used*): its role, its format, its digest, and the days it
+/// covers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InputRecord {
+    /// What the run used it for.
+    pub role: &'static str,
+    /// Its format.
+    pub format: &'static str,
+    /// SHA-256 of its bytes, as supplied.
+    pub sha256: [u8; 32],
+    /// Its first tabulated day, `(year, month, day)`.
+    pub first_day: (i32, u8, u8),
+    /// Its last tabulated day, predictions included.
+    pub last_day: (i32, u8, u8),
+    /// The last day its producer marks as observed rather than predicted; `None` if no day is.
+    pub last_observed_day: Option<(i32, u8, u8)>,
 }
 
 /// The record of what produced a study (plan 20 Ф34.H).
@@ -112,6 +206,8 @@ pub struct Record {
     pub library: &'static str,
     /// Its version.
     pub library_version: &'static str,
+    /// Its source revision.
+    pub library_revision: Revision,
     /// The scenario's epoch as a UTC label: the origin of every time in the results.
     pub epoch_utc: UtcDateTime,
     /// The leap-second table the run read: the day the IERS list was last updated, and the day it
@@ -119,6 +215,10 @@ pub struct Record {
     pub leap_seconds: ((i32, u8, u8), (i32, u8, u8)),
     /// The Earth orientation source.
     pub earth_orientation: EarthOrientation,
+    /// How the satellites were moved.
+    pub integrator: Integrator,
+    /// The data files the run read, in a fixed order; empty when it read none.
+    pub inputs: Vec<InputRecord>,
 }
 
 /// One satellite's elements at the epoch, in SI.
@@ -222,6 +322,11 @@ pub enum Refusal {
         /// Seconds past the epoch on the naive UTC coordinate.
         at_s: f64,
     },
+    /// The Earth orientation series does not cover an instant of the study, or has a hole there.
+    EarthOrientation {
+        /// Seconds past the epoch on the naive UTC coordinate.
+        at_s: f64,
+    },
     /// A footprint is not a cap smaller than the sphere: the satellite is not above the reference
     /// sphere.
     Footprint {
@@ -231,18 +336,31 @@ pub enum Refusal {
 }
 
 /// What became of one requested output.
+///
+/// A variant that carries numbers carries their [`Evidence`] beside them, so a number without an
+/// evidence class cannot be built, let alone written.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum Status {
     /// Computed.
-    Done(Payload),
-    /// The format admits it and this version of the runner does not compute it.
+    Done {
+        /// The evidence behind the numbers.
+        evidence: Evidence,
+        /// The numbers.
+        payload: Payload,
+    },
+    /// The format admits it and this version of the runner does not compute it. No numbers.
     NotYetSupported {
         /// What is missing, one sentence.
         reason: &'static str,
     },
     /// Computed and refused.
-    Refused(Refusal),
+    Refused {
+        /// The evidence behind the computation that refused.
+        evidence: Evidence,
+        /// Why, and where.
+        refusal: Refusal,
+    },
 }
 
 /// One requested output and what became of it.
@@ -250,8 +368,6 @@ pub enum Status {
 pub struct OutputResult {
     /// The request, as the scenario states it.
     pub request: Request,
-    /// The evidence behind it; `None` for an output that was not computed.
-    pub evidence: Option<Evidence>,
     /// What became of it.
     pub status: Status,
 }
@@ -350,31 +466,52 @@ pub fn write_results(study: &Study) -> String {
     out.line("SCENARIO_SHA256", &crate::digest::hex(&r.scenario_sha256));
     out.line("LIBRARY", r.library);
     out.line("LIBRARY_VERSION", r.library_version);
+    match r.library_revision {
+        Revision::Git { sha1, modified } => {
+            out.line("LIBRARY_REVISION", sha1);
+            out.line("LIBRARY_TREE", if modified { "MODIFIED" } else { "CLEAN" });
+        }
+        Revision::Unknown => {
+            out.line("LIBRARY_REVISION", "UNKNOWN");
+            out.line("LIBRARY_TREE", "UNKNOWN");
+        }
+    }
     let mut epoch = String::new();
     kvn::write_epoch(&mut epoch, r.epoch_utc);
     out.line("EPOCH_UTC", &epoch);
     out.line("LEAP_SECONDS_UPDATED", &date(r.leap_seconds.0));
     out.line("LEAP_SECONDS_EXPIRES", &date(r.leap_seconds.1));
     out.line("EARTH_ORIENTATION", r.earth_orientation.keyword());
+    match r.integrator {
+        Integrator::None { reason } => {
+            out.line("INTEGRATOR", "NONE");
+            out.line("INTEGRATOR_REASON", reason);
+        }
+    }
+    for i in &r.inputs {
+        out.0.push_str("\nINPUT_START\n");
+        out.line("ROLE", i.role);
+        out.line("FORMAT", i.format);
+        out.line("SHA256", &crate::digest::hex(&i.sha256));
+        out.line("FIRST_DAY", &date(i.first_day));
+        out.line("LAST_DAY", &date(i.last_day));
+        out.line(
+            "LAST_OBSERVED_DAY",
+            &i.last_observed_day.map_or_else(|| "NONE".to_owned(), date),
+        );
+        out.0.push_str("INPUT_STOP\n");
+    }
 
     for o in &study.outputs {
         out.0.push_str("\nOUTPUT_START\n");
         out.line("TYPE", o.request.keyword());
-        if let Some(e) = o.evidence {
-            out.line("EVIDENCE", e.class.keyword());
-            for g in e.gates {
-                out.line("GATE", g);
-            }
-            for a in e.assumptions {
-                out.line("ASSUMPTION", a);
-            }
-        }
         match &o.status {
             Status::NotYetSupported { reason } => {
                 out.line("STATUS", "NOT_YET_SUPPORTED");
                 out.line("REASON", reason);
             }
-            Status::Refused(refusal) => {
+            Status::Refused { evidence, refusal } => {
+                evidence_lines(&mut out, evidence);
                 out.line("STATUS", "REFUSED");
                 match *refusal {
                     Refusal::Time { at_s } => {
@@ -385,13 +522,18 @@ pub fn write_results(study: &Study) -> String {
                         out.line("REASON", "FRAME");
                         out.value("AT", "", Value::exact(at_s), Some("s"));
                     }
+                    Refusal::EarthOrientation { at_s } => {
+                        out.line("REASON", "EARTH_ORIENTATION");
+                        out.value("AT", "", Value::exact(at_s), Some("s"));
+                    }
                     Refusal::Footprint { satellite } => {
                         out.line("REASON", "FOOTPRINT");
                         out.line("SATELLITE_INDEX", &satellite.to_string());
                     }
                 }
             }
-            Status::Done(payload) => {
+            Status::Done { evidence, payload } => {
+                evidence_lines(&mut out, evidence);
                 out.line("STATUS", "DONE");
                 payload_lines(&mut out, payload);
             }
@@ -399,6 +541,19 @@ pub fn write_results(study: &Study) -> String {
         out.0.push_str("OUTPUT_STOP\n");
     }
     out.0
+}
+
+fn evidence_lines(out: &mut Out, e: &Evidence) {
+    out.line("EVIDENCE", e.class.keyword());
+    for g in e.gates {
+        out.line("GATE", g);
+    }
+    for a in e.assumptions {
+        out.line("ASSUMPTION", a);
+    }
+    for l in e.limitations {
+        out.line("LIMITATION", l);
+    }
 }
 
 fn payload_lines(out: &mut Out, payload: &Payload) {

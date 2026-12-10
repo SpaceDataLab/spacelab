@@ -2,10 +2,14 @@ SCENARIO_RESULTS_VERS = 1.0
 SCENARIO_SHA256 = 1481b461725df90843ab3814334f1521c0ddf043fd1eafc3743234903b21766b
 LIBRARY = spacelab-scenario
 LIBRARY_VERSION = 0.4.1
+LIBRARY_REVISION = *
+LIBRARY_TREE = *
 EPOCH_UTC = 2026-03-20T00:00:00
 LEAP_SECONDS_UPDATED = 2026-07-06
 LEAP_SECONDS_EXPIRES = 2027-06-28
 EARTH_ORIENTATION = NONE
+INTEGRATOR = NONE
+INTEGRATOR_REASON = Each satellite moves by Kepler's equation at its epoch elements, advanced at the secular J2 rates when the force model has them, solved in closed form at each instant.
 
 OUTPUT_START
 TYPE = ORBITS
@@ -51,6 +55,10 @@ GATE = crates/spacelab-scenario/tests/run.rs
 ASSUMPTION = Times are seconds past the epoch on the naive UTC coordinate.
 ASSUMPTION = The elevation is geometric: no refraction.
 ASSUMPTION = No Earth orientation data: UT1 = UTC, xp = yp = 0.
+LIMITATION = docs/limitations.md#lim-eop-zeroed
+LIMITATION = docs/limitations.md#lim-refraction
+LIMITATION = docs/limitations.md#lim-light-time
+LIMITATION = docs/limitations.md#lim-scan-floor
 STATUS = DONE
 PAIR = SSO-1 STATION SVALBARD
 WINDOW_COUNT = 2 EXACT
@@ -92,6 +100,7 @@ GATE = derivations/outward_rounding.mac
 GATE = crates/spacelab-scenario/tests/run.rs
 ASSUMPTION = Footprints are caps on a sphere of radius 6378137 m, not on the ellipsoid.
 ASSUMPTION = The footprint half-angles are under H-libm, not outward-rounded; the enclosure holds the area of those caps.
+LIMITATION = docs/limitations.md#lim-two-nadirs
 STATUS = DONE
 SENSOR = WIDE
 FOOTPRINT = SSO-1 0.11531502758407629 EXACT [rad]

@@ -133,6 +133,10 @@ impl ForceModel {
 pub enum EarthOrientation {
     /// No data: `UT1 = UTC`, `xp = yp = 0`, `LOD = 0` (`spacelab::EopSource::NoEop`).
     None,
+    /// An IERS `finals2000A` series the caller supplies with the run (`crate::Inputs::eop`),
+    /// interpolated to each instant (`spacelab::EopSource::Series`). The scenario names the format,
+    /// not the file; the results record names the file by its SHA-256.
+    IersFinals2000A,
 }
 
 impl EarthOrientation {
@@ -141,6 +145,7 @@ impl EarthOrientation {
     pub const fn keyword(self) -> &'static str {
         match self {
             Self::None => "NONE",
+            Self::IersFinals2000A => "IERS_FINALS2000A",
         }
     }
 }

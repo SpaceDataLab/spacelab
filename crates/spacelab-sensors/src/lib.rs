@@ -56,6 +56,7 @@ pub mod agile;
 pub mod comms;
 pub mod cone;
 pub mod cull;
+pub mod design;
 pub mod elevation;
 pub mod ellipsoid_grid;
 pub mod geoloc;

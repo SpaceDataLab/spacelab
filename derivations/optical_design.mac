@@ -1,0 +1,131 @@
+/* The optical design calculators of crates/spacelab-sensors/src/design/optical.rs, from their
+ * definitions (plan 18 Ф31.N).
+ *
+ * Geometry on a sphere of radius R, the satellite at rs = R + h = L R, a look eta off nadir in the
+ * plane of nadir (sa = sin eta, ca = cos eta). The look reaches the ground at incidence theta,
+ * sin theta = L sa (derivations/sar_incidence.mac), k = cos theta = sqrt(1 - L^2 sa^2), at the
+ * Earth-central angle lam = theta - eta.
+ *
+ * Shown here, every line printing `<name>: 0`:
+ *   1. the slant range is rho = rs ca - R k, the near root of the law of cosines, and the stable form
+ *      rho = (rs^2 - R^2)/(rs ca + R k) the code evaluates (G1);
+ *   2. the cross-track stretch: R dlam/deta = rho/k, so a pixel of angular size ifov spans
+ *      rho ifov / cos theta across the track (G2);
+ *   3. the general surface: a ray P(t) = S + rho(t)(u + t d) held on the ellipsoid
+ *      x^2/a^2 + y^2/a^2 + z^2/b^2 = 1 by the near root of its quadratic moves at
+ *      dP/dt = rho (d - (n.d)/(n.u) u), n the ellipsoid's gradient (G2); in the plane of n and u
+ *      that stretches |d| by 1/cos theta, across it not at all -- the along-track pixel is rho ifov;
+ *   4. nadir: eta = 0 gives rho = h, theta = 0, both GSDs h ifov (G3);
+ *   5. the flat Earth, R -> oo: rho -> h/cos eta, the cross-track GSD -> h ifov/cos^2 eta, the
+ *      along-track one -> h ifov/cos eta, and the swath edge R lam -> h tan eta (G3);
+ *   6. the clear circular pupil: its OTF is the overlap of two discs of diameter 1 at distance nu,
+ *      over the area of one: (2/pi)(acos nu - nu sqrt(1 - nu^2)); 1 at nu = 0 and 0 at the cutoff
+ *      nu = 1 (G2, G3); the forms the code evaluates, (2 phi - sin 2 phi)/pi with phi = acos nu, and
+ *      phi = 2 asin(sqrt((1 - nu)/2)); the alternating series of x - sin x and its tail bound;
+ *   7. a box of width w (the detector's footprint, or a linear smear of length s) transforms to
+ *      sin(pi w f)/(pi w f); a centred Gaussian of standard deviation sigma (random jitter) to
+ *      exp(-2 pi^2 sigma^2 f^2) (G2);
+ *   8. the camera equation: a Lambertian disc of radiance Lr and radius D/2 at distance F lights its
+ *      axial image point with pi Lr/(1 + 4 N^2), N = F/D (G2); the shot-noise limit of
+ *      S/sqrt(S + Nd + r^2) is sqrt(S) (G3).
+ * derivations/optical_design.gp recomputes each by an independent route at 60 digits.
+ *
+ * Run: timeout --kill-after=10 300 maxima --very-quiet -Q -b derivations/optical_design.mac </dev/null
+ */
+
+zero(name, expr) := block([d : expr],
+  printf(true, "~a: ~a~%", name, d),
+  if d # 0 then error("identity does not reduce to zero:", name))$
+display2d : false$
+assume(R > 0, h > 0, L > 1, w > 0, sig > 0, f > 0, F > 0, D > 0, Lr > 0)$
+
+/* With R = 1: k^2 = 1 - L^2 sa^2 and ca^2 = 1 - sa^2. */
+red(e) := ratsimp(ratsubst(1 - L^2*sa^2, k^2, ratsubst(1 - sa^2, ca^2, ratsimp(e))))$
+
+/* 1. The slant range. cos(lam) = cos(theta - eta) = k ca + L sa sa. */
+coslam : k*ca + L*sa^2$
+rho : L*ca - k$
+zero("slant_range_is_the_law_of_cosines_root", red(rho^2 - (L^2 + 1 - 2*L*coslam)))$
+zero("slant_range_stable_form", red(rho*(L*ca + k) - (L^2 - 1)))$
+
+/* 2. lam(eta) = asin(L sin eta) - eta; its derivative in sa, ca, k. */
+dlam : diff(asin(L*sin(et)) - et, et)$
+dlam : subst([sin(et) = sa, cos(et) = ca], dlam)$
+dlam : ratsubst(k, sqrt(1 - L^2*sa^2), dlam)$
+zero("cross_track_stretch_is_rho_over_cos_incidence", red(dlam - rho/k))$
+
+/* 3. The ray on the ellipsoid. A rho^2 + 2 B rho + C = 0 for P = S + rho v, v = u + t d; the near
+   root rho = (-B - Q)/A, Q = sqrt(B^2 - A C). Q is a symbol whose derivative is set by gradef. */
+S : [s1, s2, s3]$ u : [u1, u2, u3]$ dd : [d1, d2, d3]$
+v : u + t*dd$
+M : matrix([1/a^2, 0, 0], [0, 1/a^2, 0], [0, 0, 1/b^2])$
+qf(x, y) := (x . M . y)$
+A : qf(v, v)$ B : qf(S, v)$ C : qf(S, S) - 1$
+depends(Q, t)$
+gradef(Q, t, (2*B*diff(B, t) - diff(A, t)*C - A*diff(C, t))/(2*Q))$
+rhot : (-B - Q)/A$
+P : S + rhot*v$
+dP : diff(P, t)$
+nrm : 2*(M . P)$
+nrm : [nrm[1, 1], nrm[2, 1], nrm[3, 1]]$
+want : rhot*(dd - ((nrm . dd)/(nrm . v))*v)$
+/* At the base ray, t = 0; Q^2 = B^2 - A C closes the algebra on the numerator. */
+qred(e) := ratsimp(ratsubst(subst(t = 0, B^2 - A*C), Q^2, num(ratsimp(subst(t = 0, e)))))$
+for i : 1 thru 3 do
+  zero(concat("ray_on_ellipsoid_moves_as_the_projected_offset_", i), qred(dP[i] - want[i]))$
+/* In the plane of the unit normal (0, 1) and the unit ray (sin th, -cos th), the unit offset
+   perpendicular to the ray (cos th, sin th) maps to (1/cos th, 0); out of that plane n.d = 0. */
+n2 : [0, 1]$ u2 : [sin(th), -cos(th)]$ d2 : [cos(th), sin(th)]$
+img : d2 - ((n2 . d2)/(n2 . u2))*u2$
+zero("in_plane_offset_stretches_by_one_over_cos", trigsimp(img . img - 1/cos(th)^2))$
+zero("in_plane_offset_stays_on_the_tangent_plane", trigsimp(img . n2))$
+
+/* 4. Nadir. */
+zero("nadir_slant_range_is_the_altitude", ratsimp(subst([sa = 0, ca = 1, k = 1], rho) - (L - 1)))$
+zero("nadir_cross_and_along_track_agree", ratsimp(subst([sa = 0, ca = 1, k = 1], rho/k - rho)))$
+
+/* 5. The flat Earth: R = 1/e with h fixed, e -> 0; rho in metres is R (L ca - k), L = 1 + h e. */
+/* sa = sin(eta), ca = cos(eta) > 0. In the stable form of (1), rho = h (2 R + h)/(rs ca + R k)
+   = h (2 + h e)/((1 + h e) ca + k) with k = sqrt(1 - (1 + h e)^2 sa^2): nothing is singular at
+   e = 0, where k = ca. The swath edge R lam = (asin((1 + h e) sa) - asin(sa))/e is 0/0 at e = 0,
+   so its limit is the derivative of the numerator there. */
+assume(ca > 0)$
+atflat(x) := ratsimp(ratsubst(1 - sa^2, ca^2, ratsimp(subst(sqrt(1 - sa^2) = ca, subst(e = 0, x)))))$
+kf : sqrt(1 - (1 + h*e)^2*sa^2)$
+rhom : h*(2 + h*e)/((1 + h*e)*ca + kf)$
+zero("flat_earth_slant_range", atflat(rhom - h/ca))$
+zero("flat_earth_cross_track_gsd", atflat(rhom/kf - h/ca^2))$
+zero("flat_earth_swath_edge", atflat(diff(asin((1 + h*e)*sa), e) - h*sa/ca))$
+
+/* 6. The circular pupil. Discs of radius 1/2 centred at -nu/2 and nu/2 overlap in a lens of two
+   circular segments, each cut by a chord at nu/2 from its centre. */
+assume(nu > 0, nu < 1)$
+lens : 4*integrate(sqrt(1/4 - x^2), x, nu/2, 1/2)$
+mtf : (2/%pi)*(acos(nu) - nu*sqrt(1 - nu^2))$
+/* asin + acos = pi/2 on [-1, 1]. */
+zero("pupil_overlap_is_the_closed_form", ratsimp(subst(asin(nu) = %pi/2 - acos(nu), lens/(%pi/4) - mtf)))$
+zero("pupil_mtf_is_one_at_zero_frequency", limit(mtf, nu, 0, plus) - 1)$
+zero("pupil_mtf_is_zero_at_the_cutoff", limit(mtf, nu, 1, minus))$
+assume(ph > 0, ph < %pi/2)$
+zero("pupil_mtf_in_phi", trigsimp(trigexpand(subst(nu = cos(ph), %pi*mtf) - (2*ph - sin(2*ph)))))$
+/* both sides lie in [0, pi], where cos is one to one */
+zero("half_angle_form_of_acos", ratsimp(trigexpand(cos(2*asin(sqrt((1 - nu)/2)))) - nu))$
+/* x - sin x = sum_{j >= 1} (-1)^(j+1) x^(2j+1)/(2j+1)!, by the recurrence the code runs from
+   x^3/6; for x <= 2 the ratio of successive terms is at most 4/20, so the terms fall from the
+   first and the tail is below the first one omitted. */
+tm(j) := (-1)^(j + 1)*x^(2*j + 1)/(2*j + 1)!$
+zero("x_minus_sin_x_series", ratsimp(taylor(x - sin(x), x, 0, 31) - sum(tm(j), j, 1, 15)))$
+zero("series_term_recurrence", ratsimp(minfactorial(tm(j + 1)/tm(j)) + x^2/((2*j + 2)*(2*j + 3))))$
+
+/* 7. Box and Gaussian point spreads, unit area. */
+box : integrate(exp(-2*%pi*%i*f*y)/w, y, -w/2, w/2)$
+zero("box_transforms_to_sinc", ratsimp(trigsimp(exponentialize(box) - exponentialize(sin(%pi*w*f)/(%pi*w*f)))))$
+gau : exp(-y^2/(2*sig^2))/(sig*sqrt(2*%pi))$
+zero("gaussian_jitter_transform", radcan(integrate(gau*cos(2*%pi*f*y), y, minf, inf) - exp(-2*%pi^2*sig^2*f^2)))$
+
+/* 8. The camera equation: E = Lr int cos(th) dOmega over the cone of half-angle thm,
+   tan thm = (D/2)/F. */
+assume(thm > 0, thm < %pi/2)$
+E : 2*%pi*Lr*integrate(cos(th)*sin(th), th, 0, thm)$
+zero("camera_equation", trigsimp(ratsimp(subst(thm = atan(D/(2*F)), E) - %pi*Lr/(1 + 4*(F/D)^2))))$
+zero("shot_noise_limit", radcan(subst([Nd = 0, r = 0], Sg/sqrt(Sg + Nd + r^2)) - sqrt(Sg)))$

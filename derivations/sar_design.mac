@@ -1,0 +1,87 @@
+/* The SAR design calculators of crates/spacelab-sensors/src/design/sar.rs, from the range equation
+ * and the geometry of a circular orbit about a sphere (plan 18 Ф31.N).
+ *
+ * The look geometry is that of derivations/sar_incidence.mac and optical_design.mac: R = 1,
+ * rs = L, a look eta off nadir (sa, ca), incidence theta with sin theta = L sa, k = cos theta,
+ * slant range rho = L ca - k, Earth-central angle lam = theta - eta.
+ *
+ * Shown here, every line printing `<name>: 0`:
+ *   1. the ground-range stretch R dlam/drho = 1/sin theta, so the slant resolution c/(2 B) is
+ *      c/(2 B sin theta) on the ground (G2); its flat-Earth form c/(2 B sin eta) (G3); and at nadir
+ *      sin theta = 0, where the ground resolution has no finite value (G3: the code refuses it);
+ *   2. a target at central angle lam from the orbit plane, the satellite at angular rate w:
+ *      rho(t)^2 = rs^2 + R^2 - 2 rs R cos(lam) cos(w t); at zero Doppler drho/dt = 0 and
+ *      d2rho/dt2 = vs vg/rho with vs = rs w and vg = R cos(lam) w, the speed of the zero-Doppler line
+ *      over the ground (G2); vg/vs -> 1 on the flat Earth (G3);
+ *   3. the Doppler of a stationary target is (2 vs/lambda) sin(psi), psi the angle of the line of
+ *      sight from the zero-Doppler plane, so a beam of full width tha spans
+ *      B_D = 4 vs sin(tha/2)/lambda (G2), and with tha = lambda/La the azimuth resolution
+ *      vg/B_D -> (La/2)(vg/vs) as lambda/La -> 0 (G3);
+ *   4. the image SNR of a distributed target: the single-pulse SNR, times the range compression
+ *      gain tau B, times the pulses in the aperture PRF B_D/f_R, f_R = 2 vs vg/(lambda rho), on a
+ *      cell of c/(2 B sin theta) by vg/B_D; it is 1 at
+ *      NESZ = 4 (4 pi)^3 rho^3 kB T Ls B vs sin(theta)/(Pav G^2 lambda^3 c), Pav = Pt tau PRF, and
+ *      B_D cancels (G2); NESZ -> 0 as T -> 0 (G3);
+ *   5. the pulse timing: the echo [t_n, t_f + tau] fits between pulses k and k + 1 for PRF in
+ *      [k/(t_n - tau), (k + 1)/(t_f + tau)], and the nadir echo of pulse j - [t_h, t_h + tau_n]
+ *      after it - meets the echo window for PRF in (j/(t_f + tau - t_h), j/(t_n - tau_n - t_h)):
+ *      at each end the two touch (G1).
+ * derivations/sar_design.gp recomputes them by an independent route at 60 digits.
+ *
+ * Run: timeout --kill-after=10 300 maxima --very-quiet -Q -b derivations/sar_design.mac </dev/null
+ */
+
+zero(name, expr) := block([d : expr],
+  printf(true, "~a: ~a~%", name, d),
+  if d # 0 then error("identity does not reduce to zero:", name))$
+display2d : false$
+assume(L > 1, w > 0, rs > 0, Re > 0, lambda > 0, La > 0, vs > 0, vg > 0, ca > 0)$
+
+red(e) := ratsimp(ratsubst(1 - L^2*sa^2, k^2, ratsubst(1 - sa^2, ca^2, ratsimp(e))))$
+sc(e) := ratsubst(k, sqrt(1 - L^2*sa^2), subst([sin(et) = sa, cos(et) = ca], e))$
+
+/* 1. lam and rho as functions of eta. */
+dlam : sc(diff(asin(L*sin(et)) - et, et))$
+drho : sc(diff(L*cos(et) - sqrt(1 - L^2*sin(et)^2), et))$
+zero("ground_range_stretch_is_one_over_sin_incidence", red(dlam/drho - 1/(L*sa)))$
+zero("flat_earth_ground_resolution", ratsimp(subst(e = 0, (1 + h*e)*sa) - sa))$
+zero("nadir_incidence_has_zero_sine", subst(sa = 0, L*sa))$
+
+/* 2. The range history about zero Doppler. */
+r2 : rs^2 + Re^2 - 2*rs*Re*cos(lam)*cos(w*t)$
+rh : sqrt(r2)$
+zero("zero_doppler_has_no_range_rate", ratsimp(subst(t = 0, diff(rh, t))))$
+zero("range_curvature_is_vs_vg_over_rho",
+     ratsimp(subst(t = 0, diff(rh, t, 2)) - (rs*w)*(Re*cos(lam)*w)/subst(t = 0, rh)))$
+zero("flat_earth_ground_speed_ratio",
+     ratsimp(subst(e = 0, cos(asin((1 + h*e)*sa) - asin(sa))/(1 + h*e)) - 1))$
+
+/* 3. Doppler of a stationary target T from S(t): f = -(2/lambda) drho/dt, drho/dt = (S - T).S'/rho;
+   sin(psi) = (T - S).S'/(|S'| rho). */
+Sv : [p1(t), p2(t), p3(t)]$ Tv : [q1, q2, q3]$
+rr : sqrt((Sv - Tv) . (Sv - Tv))$
+Sd : diff(Sv, t)$
+spsi : ((Tv - Sv) . Sd)/(sqrt(Sd . Sd)*rr)$
+zero("doppler_is_two_vs_sin_psi_over_lambda",
+     ratsimp(-(2/lambda)*diff(rr, t) - (2*sqrt(Sd . Sd)/lambda)*spsi))$
+BD(tha) := (2*vs/lambda)*(sin(tha/2) - sin(-tha/2))$
+zero("doppler_bandwidth_of_a_beam", ratsimp(BD(tha) - 4*vs*sin(tha/2)/lambda))$
+zero("small_beam_azimuth_resolution", limit(vg/BD(lambda/La), lambda, 0) - (La/2)*(vg/vs))$
+
+/* 4. The image SNR of a distributed target, and the sigma0 where it is 1. */
+snr1 : Pt*G^2*lambda^2*sig/((4*%pi)^3*rho^4*kB*T*B*Ls)$
+fR : 2*vs*vg/(lambda*rho)$
+Na : PRF*Bd/fR$
+cell : (c/(2*B*sinth))*(vg/Bd)$
+snr : subst(sig = s0*cell, snr1*tau*B*Na)$
+nesz : 4*(4*%pi)^3*rho^3*kB*T*Ls*B*vs*sinth/(Pav*G^2*lambda^3*c)$
+sol : rhs(first(solve(subst(Pt = Pav/(tau*PRF), snr) = 1, s0)))$
+zero("nesz_from_the_range_equation", ratsimp(sol - nesz))$
+zero("nesz_does_not_depend_on_the_doppler_bandwidth", diff(sol, Bd))$
+zero("nesz_vanishes_without_noise", subst(T = 0, nesz))$
+
+/* 5. The pulse timing. */
+zero("echo_starts_as_pulse_k_ends", ratsimp(subst(P = kk/(tn - tau), kk/P + tau - tn)))$
+zero("echo_ends_as_pulse_k_plus_one_starts", ratsimp(subst(P = (kk + 1)/(tf + tau), (kk + 1)/P - (tf + tau))))$
+zero("nadir_echo_meets_the_window_end", ratsimp(subst(P = j/(tf + tau - th), th + j/P - (tf + tau))))$
+zero("nadir_echo_meets_the_window_start", ratsimp(subst(P = j/(tn - taun - th), th + j/P + taun - tn)))$

@@ -1390,6 +1390,8 @@ if have maxima; then
     mac_zeros footprint_ngon_sag.mac 7 "the drawn footprint N-gon dips inside its cap by theta - atan(cos(pi/N) tan(theta)), at most atan((1 - c)/(2 sqrt c))"
     mac_zeros comms_link_budget.mac 7 "slant range, free-space loss and the dB link budget"
     mac_zeros sar_incidence.mac 7 "SAR incidence, band edges and look side"
+    mac_zeros optical_design.mac 24 "the optical design calculators: the slant range and the cross-track stretch on the sphere, the ray on the ellipsoid, nadir and the flat Earth, the pupil MTF as the disc overlap and its stable forms, the box and Gaussian transforms, the camera equation and the shot-noise limit (Ф31.N)"
+    mac_zeros sar_design.mac 16 "the SAR design calculators: the ground-range stretch, the range history at zero Doppler, the beam's Doppler bandwidth, the NESZ from the range equation, the pulse-timing band ends (Ф31.N)"
     mac_zeros scan_catalogue.mac 12 "scan-angle catalogue end points, antisymmetry and VIIRS extent"
     mac_zeros wgs84_geodesy.mac 13 "WGS 84 derived constants and both geodetic maps"
     mac_zeros ellipsoid_geodesic.mac 43 "geodesic integrands from the metric and Clairaut, the series to sixth order as Karney prints them and against the elliptic-integral form at 50 digits (G1), the astroid root"
@@ -1662,7 +1664,7 @@ if have maxima; then
 fi
 if have gp; then
     for f in access_horizon_crossing root_reference_roots event_geometry box_wing_momentum brouwer_m2_phipps h3_definition photometry_closed_forms observability_diurnal_arc \
-        elevation_footprint cone_footprint footprint_ngon_sag comms_link_budget sar_incidence scan_catalogue \
+        elevation_footprint cone_footprint footprint_ngon_sag comms_link_budget sar_incidence optical_design sar_design scan_catalogue \
         wgs84_geodesy keplerian_elements design_orbit kepler_universal lifetime_exponential_decay lifetime_king_hele split_conformal_coverage cluster_design_effect group_sequential_obf group_sequential_skew tle_kozai_recovery harris_priester_law \
         soc_street_geometry flower_phasing draim_tetrahedral shell_surveillance analysis_alpha_closed_form analysis_alpha_exact kfold_coverage_area walker_min_separation outward_rounding repeat_track_gaps long_run_coverage \
         rk4_order rkn1210_order gauss_jackson8_generating symplectic_composition taylor_jet_recurrences \

@@ -3340,8 +3340,8 @@ enclosure (G3). The zone path calls only the `libm` crate and IEEE square roots:
 **Not yet.** Long-run coverage, beta angle, eclipse, contact plan, lifetime, the power and Δv budgets
 and collision risk are read, written and validated, and the runner answers each `NOT_YET_SUPPORTED`;
 so does k-fold coverage under a rectangular field of view. A sensor's field of view over a zone
-is not in the format: a zone is seen at its own mask. The record names no Earth orientation
-series, because the runner reads none.
+is not in the format: a zone is seen at its own mask. The runner reads one Earth orientation
+series, IERS finals2000A, and applies neither dX nor dY; C04 is not wired.
 
 ---
 

@@ -3508,6 +3508,9 @@ _FEASIBILITY = {
     "system_mtf": (sl.DesignError, lambda c: _tf(sl.system_mtf(*c.fs(5)))),
     "signal_electrons": (sl.DesignError, lambda c: _tf(sl.signal_electrons(*c.fs(7)))),
     "imaging_snr": (sl.DesignError, lambda c: _tf(*sl.imaging_snr(*c.fs(9)))),
+    "giqe5_weighted_gsd": (sl.DesignError, lambda c: _tf(sl.giqe5_weighted_gsd(*c.fs(2)))),
+    "giqe5_weighted_rer": (sl.DesignError, lambda c: _tf(sl.giqe5_weighted_rer(*c.fs(2)))),
+    "giqe5_niirs": (sl.DesignError, lambda c: _tf(sl.giqe5_niirs(*c.fs(4)))),
     "slant_range_resolution": (sl.DesignError, lambda c: _tf(sl.slant_range_resolution(c.f()))),
     "ground_range_resolution": (
         sl.DesignError,

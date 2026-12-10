@@ -42,8 +42,9 @@ use spacelab_propagation::thermal::{
 };
 use spacelab_sensors::design::DesignError;
 use spacelab_sensors::design::optical::{
-    DetectorNoise, MtfChain, Radiometry, box_mtf, diffraction_cutoff, diffraction_mtf,
-    ground_displacement, ground_sample_distance, imaging_snr, jitter_mtf, signal_electrons, swath,
+    DetectorNoise, MtfChain, Radiometry, box_mtf, diffraction_cutoff, diffraction_mtf, giqe5_niirs,
+    giqe5_weighted_gsd, giqe5_weighted_rer, ground_displacement, ground_sample_distance,
+    imaging_snr, jitter_mtf, signal_electrons, swath,
 };
 use spacelab_sensors::design::sar::{
     PulseTiming, SarRadar, Snr, Timing, azimuth_resolution, distributed_target_snr,
@@ -1526,6 +1527,46 @@ pub fn rows() -> Vec<Row> {
             )
             .map(|s| fl(&[s.signal, s.noise, s.snr]))
             .map_err(|e| variant(&e)),
+        );
+    }
+    for (case, g, e) in [
+        ("oblique", 0.5, 0.6),
+        ("nadir", 0.5, FRAC_PI_2),
+        ("below-the-data", 0.5, 0.1),
+        ("past-the-largest-double", f64::MAX, 0.2),
+    ] {
+        push(
+            "giqe5_weighted_gsd",
+            case,
+            fl(&[g, e]),
+            design(giqe5_weighted_gsd(g, e)),
+        );
+    }
+    for (case, a, b) in [
+        ("smeared", 0.329, 0.302),
+        ("swapped", 0.302, 0.329),
+        ("above-one", 1.2, 0.3),
+    ] {
+        push(
+            "giqe5_weighted_rer",
+            case,
+            fl(&[a, b]),
+            design(giqe5_weighted_rer(a, b)),
+        );
+    }
+    for (case, g, e, r, n) in [
+        ("nominal", 0.5, 1.0, 0.33, 50.0),
+        ("niirs-5-gsd-low-snr", 0.528_32, FRAC_PI_2, 0.1, 3.0),
+        ("no-edge", 0.5, 1.0, 0.0, 10.0),
+        ("snr-nan", 0.5, 1.0, 0.3, f64::NAN),
+        ("noise-past-the-largest-double", 0.5, 1.0, 0.3, 1e-310),
+        ("past-the-zenith", 0.5, 1.6, 0.3, 10.0),
+    ] {
+        push(
+            "giqe5_niirs",
+            case,
+            fl(&[g, e, r, n]),
+            design(giqe5_niirs(g, e, r, n)),
         );
     }
     for (case, b) in [("hundred-megahertz", 1e8), ("no-bandwidth", 0.0)] {

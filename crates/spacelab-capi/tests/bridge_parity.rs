@@ -452,7 +452,7 @@ fn both_bridges_name_the_same_feasibility_surface() {
         read("../spacelab-python/src/lib.rs"),
     );
     assert_eq!(feasibility_mismatch(&header, &bridge), None);
-    assert_eq!(feasibility_c_names(&header).len(), 65);
+    assert_eq!(feasibility_c_names(&header).len(), 68);
 }
 
 /// Rule 16: the comparison sees a function dropped from either side, and an exception that is

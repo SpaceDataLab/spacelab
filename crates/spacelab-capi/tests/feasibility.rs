@@ -706,6 +706,9 @@ fn through_the_c_abi(row: &Row) -> Result<Vec<Tok>, i32> {
             "diffraction_mtf" => run(|o| sl_diffraction_mtf(f(0), f(1), o)).map(|x| fl(&[x])),
             "box_mtf" => run(|o| sl_box_mtf(f(0), f(1), o)).map(|x| fl(&[x])),
             "jitter_mtf" => run(|o| sl_jitter_mtf(f(0), f(1), o)).map(|x| fl(&[x])),
+            "giqe5_weighted_gsd" => run(|o| sl_giqe5_weighted_gsd(f(0), f(1), o)).map(|x| fl(&[x])),
+            "giqe5_weighted_rer" => run(|o| sl_giqe5_weighted_rer(f(0), f(1), o)).map(|x| fl(&[x])),
+            "giqe5_niirs" => run(|o| sl_giqe5_niirs(f(0), f(1), f(2), f(3), o)).map(|x| fl(&[x])),
             "system_mtf" => {
                 let chain = SlMtfChain {
                     cutoff: f(0),
@@ -861,7 +864,7 @@ fn every_row_is_the_c_abi_s_answer_to_the_bit() {
         .collect();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
     let refused = rows.iter().filter(|r| r.result.is_err()).count();
-    assert_eq!((rows.len(), refused), (266, 111), "every row is counted");
+    assert_eq!((rows.len(), refused), (279, 118), "every row is counted");
 }
 
 /// Rule 16: the row check sees a flipped bit, a refusal answered, and a wrong status.

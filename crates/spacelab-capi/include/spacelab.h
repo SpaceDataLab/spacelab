@@ -3608,6 +3608,19 @@ typedef struct {
 sl_status sl_imaging_snr(const sl_radiometry *radiometry, const sl_detector_noise *noise,
                          sl_pixel_snr *out);
 
+/* GIQE 5's weighted GSD, gsd / sin(elevation)^(1/4), in the unit of `gsd` (NGA, GIQE Version 5.0,
+ * 2015, eq. (5)); `elevation_rad` in [8.9 deg, 90 deg], else SL_ERR_DOMAIN. */
+sl_status sl_giqe5_weighted_gsd(double gsd, double elevation_rad, double *out);
+
+/* GIQE 5's weighted RER, (RER_cs * RER_as^2)^(1/3), the lesser of the two weighted twice (eq. (7));
+ * both in (0, 1]. */
+sl_status sl_giqe5_weighted_rer(double cross_scan_rer, double along_scan_rer, double *out);
+
+/* GIQE 5's predicted NIIRS (eq. (2), Table 2) of a normal-plane GSD `gsd_m` seen at
+ * `elevation_rad` in [8.9 deg, 90 deg], with the weighted RER in (0, 1] and the SNR of the
+ * un-enhanced image. */
+sl_status sl_giqe5_niirs(double gsd_m, double elevation_rad, double rer, double snr, double *out);
+
 /* The slant-range resolution c / (2B), m. */
 sl_status sl_slant_range_resolution(double bandwidth_hz, double *out_m);
 

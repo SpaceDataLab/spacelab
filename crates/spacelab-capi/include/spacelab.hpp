@@ -3612,6 +3612,26 @@ try_ground_sample_distance(double re_m, double altitude_m, double look_angle_rad
     return s == SL_OK ? result<pixel_snr>(out) : detail::failure<pixel_snr>(s);
 }
 
+[[nodiscard]] inline result<double> try_giqe5_weighted_gsd(double gsd, double elevation_rad) {
+    double out = 0.0;
+    const ::sl_status s = ::sl_giqe5_weighted_gsd(gsd, elevation_rad, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<double> try_giqe5_weighted_rer(double cross_scan_rer,
+                                                           double along_scan_rer) {
+    double out = 0.0;
+    const ::sl_status s = ::sl_giqe5_weighted_rer(cross_scan_rer, along_scan_rer, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<double> try_giqe5_niirs(double gsd_m, double elevation_rad, double rer,
+                                                    double snr) {
+    double out = 0.0;
+    const ::sl_status s = ::sl_giqe5_niirs(gsd_m, elevation_rad, rer, snr, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
 [[nodiscard]] inline result<double> try_slant_range_resolution(double bandwidth_hz) {
     double out = 0.0;
     const ::sl_status s = ::sl_slant_range_resolution(bandwidth_hz, &out);
@@ -4880,6 +4900,19 @@ plane_spread_by_drift_orbit(double initial_axis_m, double inclination_rad, doubl
 
 [[nodiscard]] inline pixel_snr imaging_snr(const radiometry &r, const detector_noise &noise) {
     return detail::unwrap(try_imaging_snr(r, noise));
+}
+
+[[nodiscard]] inline double giqe5_weighted_gsd(double gsd, double elevation_rad) {
+    return detail::unwrap(try_giqe5_weighted_gsd(gsd, elevation_rad));
+}
+
+[[nodiscard]] inline double giqe5_weighted_rer(double cross_scan_rer, double along_scan_rer) {
+    return detail::unwrap(try_giqe5_weighted_rer(cross_scan_rer, along_scan_rer));
+}
+
+[[nodiscard]] inline double giqe5_niirs(double gsd_m, double elevation_rad, double rer,
+                                        double snr) {
+    return detail::unwrap(try_giqe5_niirs(gsd_m, elevation_rad, rer, snr));
 }
 
 [[nodiscard]] inline double slant_range_resolution(double bandwidth_hz) {

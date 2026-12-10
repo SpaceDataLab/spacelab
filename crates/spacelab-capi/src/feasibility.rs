@@ -59,8 +59,9 @@ use spacelab_propagation::thermal::{
     plate_view_factor, radiator_area, radiator_area_at, thermal_balance,
 };
 use spacelab_sensors::design::optical::{
-    DetectorNoise, MtfChain, Radiometry, box_mtf, diffraction_cutoff, diffraction_mtf,
-    ground_displacement, ground_sample_distance, imaging_snr, jitter_mtf, signal_electrons, swath,
+    DetectorNoise, MtfChain, Radiometry, box_mtf, diffraction_cutoff, diffraction_mtf, giqe5_niirs,
+    giqe5_weighted_gsd, giqe5_weighted_rer, ground_displacement, ground_sample_distance,
+    imaging_snr, jitter_mtf, signal_electrons, swath,
 };
 use spacelab_sensors::design::sar::{
     PulseTiming, SarRadar, Snr, Timing, azimuth_resolution, distributed_target_snr,
@@ -2843,6 +2844,75 @@ pub unsafe extern "C" fn sl_imaging_snr(
                 .map_err(|e| domain(WHO)(&e))
         })
     })
+}
+
+/// GIQE 5's weighted GSD. See the header.
+///
+/// # Safety
+/// `out` is writable for one double.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sl_giqe5_weighted_gsd(gsd: f64, elevation_rad: f64, out: *mut f64) -> i32 {
+    // SAFETY: `out` is as this function's `# Safety` states.
+    unsafe {
+        design_scalar(
+            "sl_giqe5_weighted_gsd",
+            &[("gsd", gsd), ("elevation_rad", elevation_rad)],
+            out,
+            || giqe5_weighted_gsd(gsd, elevation_rad),
+        )
+    }
+}
+
+/// GIQE 5's weighted RER. See the header.
+///
+/// # Safety
+/// `out` is writable for one double.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sl_giqe5_weighted_rer(
+    cross_scan_rer: f64,
+    along_scan_rer: f64,
+    out: *mut f64,
+) -> i32 {
+    // SAFETY: `out` is as this function's `# Safety` states.
+    unsafe {
+        design_scalar(
+            "sl_giqe5_weighted_rer",
+            &[
+                ("cross_scan_rer", cross_scan_rer),
+                ("along_scan_rer", along_scan_rer),
+            ],
+            out,
+            || giqe5_weighted_rer(cross_scan_rer, along_scan_rer),
+        )
+    }
+}
+
+/// GIQE 5's predicted NIIRS. See the header.
+///
+/// # Safety
+/// `out` is writable for one double.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sl_giqe5_niirs(
+    gsd_m: f64,
+    elevation_rad: f64,
+    rer: f64,
+    snr: f64,
+    out: *mut f64,
+) -> i32 {
+    // SAFETY: `out` is as this function's `# Safety` states.
+    unsafe {
+        design_scalar(
+            "sl_giqe5_niirs",
+            &[
+                ("gsd_m", gsd_m),
+                ("elevation_rad", elevation_rad),
+                ("rer", rer),
+                ("snr", snr),
+            ],
+            out,
+            || giqe5_niirs(gsd_m, elevation_rad, rer, snr),
+        )
+    }
 }
 
 /// The slant-range resolution `c/(2B)`. See the header.

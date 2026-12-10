@@ -7509,6 +7509,29 @@ fn imaging_snr(
     Ok((s.signal, s.noise, s.snr))
 }
 
+/// GIQE 5's weighted GSD `gsd/sin(elevation)^(1/4)`, in the unit of `gsd`, the elevation in
+/// radians within `[8.9°, 90°]` (NGA 2015, eq. (5); `design::optical::giqe5_weighted_gsd`). Raises
+/// `DesignError`.
+#[pyfunction]
+fn giqe5_weighted_gsd(gsd: f64, elevation: f64) -> PyResult<f64> {
+    feasibility_optical::giqe5_weighted_gsd(gsd, elevation).map_err(design_err)
+}
+
+/// GIQE 5's weighted RER `(RER_cs · RER_as²)^(1/3)`, the lesser of the two weighted twice, both in
+/// `(0, 1]` (NGA 2015, eq. (7); `design::optical::giqe5_weighted_rer`). Raises `DesignError`.
+#[pyfunction]
+fn giqe5_weighted_rer(cross_scan_rer: f64, along_scan_rer: f64) -> PyResult<f64> {
+    feasibility_optical::giqe5_weighted_rer(cross_scan_rer, along_scan_rer).map_err(design_err)
+}
+
+/// GIQE 5's predicted NIIRS of a normal-plane GSD `gsd` (m) seen at `elevation` radians within
+/// `[8.9°, 90°]`, with the weighted RER in `(0, 1]` and the SNR of the un-enhanced image (NGA 2015,
+/// eq. (2), Table 2; `design::optical::giqe5_niirs`). Raises `DesignError`.
+#[pyfunction]
+fn giqe5_niirs(gsd: f64, elevation: f64, rer: f64, snr: f64) -> PyResult<f64> {
+    feasibility_optical::giqe5_niirs(gsd, elevation, rer, snr).map_err(design_err)
+}
+
 /// The slant-range resolution `c/(2B)` (m) of a pulse of bandwidth `bandwidth` (Hz)
 /// (`design::sar::slant_range_resolution`). Raises `DesignError`.
 #[pyfunction]
@@ -9458,6 +9481,9 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(system_mtf, m)?)?;
     m.add_function(wrap_pyfunction!(signal_electrons, m)?)?;
     m.add_function(wrap_pyfunction!(imaging_snr, m)?)?;
+    m.add_function(wrap_pyfunction!(giqe5_weighted_gsd, m)?)?;
+    m.add_function(wrap_pyfunction!(giqe5_weighted_rer, m)?)?;
+    m.add_function(wrap_pyfunction!(giqe5_niirs, m)?)?;
     m.add_function(wrap_pyfunction!(slant_range_resolution, m)?)?;
     m.add_function(wrap_pyfunction!(ground_range_resolution, m)?)?;
     m.add_function(wrap_pyfunction!(doppler_bandwidth, m)?)?;

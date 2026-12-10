@@ -23,6 +23,7 @@ Build and run:
     uv run --no-project --with /tmp/w/*.whl python tests/bindings.py
 """
 
+import hashlib
 import math
 import os
 import platform
@@ -3237,6 +3238,46 @@ def test_a_scenario_runs_exports_and_reports_through_the_bridge():
             assert message in str(refused), str(refused)
         else:
             raise AssertionError(f"not refused: {message}")
+
+
+def test_a_scenario_takes_its_catalogue_and_space_weather_through_the_bridge():
+    """`catalogue` and `space_weather` reach `run_with_data` in their own slots.
+
+    The pinned feasibility scenario run on its catalogue, passed as the file's bytes, is the golden
+    results text the Rust suite pins, the build's revision masked, and the same catalogue as `str`
+    gives the same text; the record names it by the SHA-256 of those bytes. A missing catalogue,
+    and a space-weather file the scenario does not read, are each a `ScenarioError` naming the role.
+    """
+    feasibility = scenario_file("golden", "feasibility_run.scn")
+    path = os.path.join(SCENARIO_DIR, "golden", "feasibility_catalogue.tle")
+    with open(path, "rb") as handle:
+        catalogue = handle.read()
+    results = sl.scenario_run(feasibility, catalogue=catalogue)
+    assert build_masked(results) == scenario_file("golden", "feasibility_run.results")
+    assert sl.scenario_run(feasibility, catalogue=catalogue.decode("utf-8")) == results
+    assert f"SHA256 = {hashlib.sha256(catalogue).hexdigest()}\n" in results
+    assert hashlib.sha256(catalogue).hexdigest() in sl.scenario_report_html(
+        feasibility, catalogue=catalogue
+    )
+    refusals = {
+        "run: no CATALOGUE file was supplied": lambda: sl.scenario_run(feasibility),
+        "run: a SPACE_WEATHER file was supplied and the scenario does not use one": lambda: sl.scenario_run(
+            feasibility, space_weather=b"DATE\n", catalogue=catalogue
+        ),
+    }
+    for message, call in refusals.items():
+        try:
+            call()
+        except sl.ScenarioError as refused:
+            assert message in str(refused), str(refused)
+        else:
+            raise AssertionError(f"not refused: {message}")
+    try:
+        sl.scenario_run(feasibility, catalogue=1)
+    except TypeError as refused:
+        assert "a data file is `bytes` or `str`" in str(refused), str(refused)
+    else:
+        raise AssertionError("a catalogue of 1 was taken")
 
 
 class _Tokens:

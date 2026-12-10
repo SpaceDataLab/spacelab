@@ -8099,10 +8099,13 @@ fn access_zone_tabulated(
 
 // ---------------------------------------------------------------------------------------------
 // Scenarios (Ф31.A, Ф31.P, Ф31.Q). Each function takes the text of a scenario file and, when the
-// scenario declares `EARTH_ORIENTATION = IERS_FINALS2000A`, the text of the finals2000A file; it
-// reads, runs and writes in Rust (`spacelab_scenario`), so the text it returns is the bytes the
-// Rust API gives for the same scenario. An output the runner refuses or does not compute yet is in
-// the text, typed; what stops the whole study is a `ScenarioError`.
+// scenario declares `EARTH_ORIENTATION = IERS_FINALS2000A`, the text of the finals2000A file; a
+// `LIFETIME` output under `NRLMSISE00` or `SDTM1` reads the `space_weather` file and a
+// `COLLISION_RISK` output the `catalogue`, each `bytes` (hashed as given, as a file read with
+// `Path.read_bytes()` is on disk) or `str` (hashed as its UTF-8 bytes). It reads, runs and writes in
+// Rust (`spacelab_scenario::run_with_data`), so the text it returns is the bytes the Rust API gives
+// for the same scenario and files. An output the runner refuses or does not compute yet is in the
+// text, typed; what stops the whole study is a `ScenarioError`.
 // ---------------------------------------------------------------------------------------------
 
 pyo3::create_exception!(
@@ -8114,55 +8117,116 @@ pyo3::create_exception!(
      data file by its role, or the zone or footprint with no drawing; never the file's text."
 );
 
+/// A data file of a scenario run: its bytes as read, or its text.
+enum DataFile<'a> {
+    /// Hashed and read as given.
+    Bytes(&'a [u8]),
+    /// Hashed and read as its UTF-8 bytes.
+    Text(&'a str),
+}
+
+/// Borrowed from the `bytes` or `str` the caller passed, both immutable, so the run can read them
+/// with the interpreter detached.
+impl<'a> FromPyObject<'a, '_> for DataFile<'a> {
+    type Error = PyErr;
+
+    fn extract(obj: Borrowed<'a, '_, PyAny>) -> PyResult<Self> {
+        if let Ok(bytes) = obj.extract::<&'a [u8]>() {
+            return Ok(Self::Bytes(bytes));
+        }
+        obj.extract::<&'a str>()
+            .map(Self::Text)
+            .map_err(|_| pyo3::exceptions::PyTypeError::new_err("a data file is `bytes` or `str`"))
+    }
+}
+
+impl DataFile<'_> {
+    const fn bytes(&self) -> &[u8] {
+        match self {
+            Self::Bytes(b) => b,
+            Self::Text(t) => t.as_bytes(),
+        }
+    }
+}
+
 /// The scenario read and run on its data files, each failure a `ScenarioError` that says where.
 fn scenario_study(
     text: &str,
     eop: Option<&str>,
+    space_weather: Option<&DataFile<'_>>,
+    catalogue: Option<&DataFile<'_>>,
 ) -> PyResult<(spacelab_scenario::Scenario, spacelab_scenario::Study)> {
     let scenario = spacelab_scenario::parse_scenario(text)
         .map_err(|e| ScenarioError::new_err(format!("scenario: {e}")))?;
     let inputs = spacelab_scenario::Inputs {
         eop: eop.map(str::as_bytes),
     };
-    let study = spacelab_scenario::run_with(&scenario, &inputs)
+    let data = spacelab_scenario::DataFiles {
+        space_weather: space_weather.map(DataFile::bytes),
+        catalogue: catalogue.map(DataFile::bytes),
+    };
+    let study = spacelab_scenario::run_with_data(&scenario, &inputs, &data)
         .map_err(|e| ScenarioError::new_err(format!("run: {e}")))?;
     Ok((scenario, study))
 }
 
 /// Read and run the scenario `text`, and return its results text: the record, then each output
 /// with its status, evidence and numbers, every number with its kind (`spacelab_scenario::
-/// write_results`). `eop` is the text of the IERS finals2000A file the scenario declares; a file
-/// the scenario does not use is refused, not ignored. Raises `ScenarioError`, a `ValueError`.
+/// write_results`). `eop` is the text of the IERS finals2000A file the scenario declares;
+/// `space_weather` the `SW-All.csv` history a `LIFETIME` output under `NRLMSISE00` or `SDTM1`
+/// reads, and `catalogue` the two- or three-line element sets a `COLLISION_RISK` output reads, each
+/// `bytes` or `str`, named in the record by the SHA-256 of those bytes. A file the scenario does not
+/// use is refused, not ignored. Raises `ScenarioError`, a `ValueError`.
 #[pyfunction]
-#[pyo3(signature = (text, eop=None))]
-fn scenario_run(py: Python<'_>, text: &str, eop: Option<&str>) -> PyResult<String> {
+#[pyo3(signature = (text, eop=None, space_weather=None, catalogue=None))]
+fn scenario_run(
+    py: Python<'_>,
+    text: &str,
+    eop: Option<&str>,
+    space_weather: Option<DataFile<'_>>,
+    catalogue: Option<DataFile<'_>>,
+) -> PyResult<String> {
     py.detach(|| {
-        let (_, study) = scenario_study(text, eop)?;
+        let (_, study) = scenario_study(text, eop, space_weather.as_ref(), catalogue.as_ref())?;
         Ok(spacelab_scenario::write_results(&study))
     })
 }
 
 /// The study of the scenario `text` as GeoJSON (RFC 7946): zones, ground points, ground tracks,
 /// footprints and the k-fold areas, every number with its kind (`spacelab_scenario::to_geojson`).
-/// `eop` as for `scenario_run`. Raises `ScenarioError`.
+/// `eop`, `space_weather` and `catalogue` as for `scenario_run`. Raises `ScenarioError`.
 #[pyfunction]
-#[pyo3(signature = (text, eop=None))]
-fn scenario_export_geojson(py: Python<'_>, text: &str, eop: Option<&str>) -> PyResult<String> {
+#[pyo3(signature = (text, eop=None, space_weather=None, catalogue=None))]
+fn scenario_export_geojson(
+    py: Python<'_>,
+    text: &str,
+    eop: Option<&str>,
+    space_weather: Option<DataFile<'_>>,
+    catalogue: Option<DataFile<'_>>,
+) -> PyResult<String> {
     py.detach(|| {
-        let (scenario, study) = scenario_study(text, eop)?;
+        let (scenario, study) =
+            scenario_study(text, eop, space_weather.as_ref(), catalogue.as_ref())?;
         spacelab_scenario::to_geojson(&scenario, &study)
             .map_err(|e| ScenarioError::new_err(format!("export: {e}")))
     })
 }
 
 /// The study of the scenario `text` as CZML: its clock and record, tracks, ground points, and the
-/// access and zone windows as availability (`spacelab_scenario::to_czml`). `eop` as for
-/// `scenario_run`. Raises `ScenarioError`.
+/// access and zone windows as availability (`spacelab_scenario::to_czml`). `eop`, `space_weather`
+/// and `catalogue` as for `scenario_run`. Raises `ScenarioError`.
 #[pyfunction]
-#[pyo3(signature = (text, eop=None))]
-fn scenario_export_czml(py: Python<'_>, text: &str, eop: Option<&str>) -> PyResult<String> {
+#[pyo3(signature = (text, eop=None, space_weather=None, catalogue=None))]
+fn scenario_export_czml(
+    py: Python<'_>,
+    text: &str,
+    eop: Option<&str>,
+    space_weather: Option<DataFile<'_>>,
+    catalogue: Option<DataFile<'_>>,
+) -> PyResult<String> {
     py.detach(|| {
-        let (scenario, study) = scenario_study(text, eop)?;
+        let (scenario, study) =
+            scenario_study(text, eop, space_weather.as_ref(), catalogue.as_ref())?;
         spacelab_scenario::to_czml(&scenario, &study)
             .map_err(|e| ScenarioError::new_err(format!("export: {e}")))
     })
@@ -8171,24 +8235,40 @@ fn scenario_export_czml(py: Python<'_>, text: &str, eop: Option<&str>) -> PyResu
 /// The report of the scenario `text` as one self-contained HTML file: the record, the scenario,
 /// a ground-track map and a window timeline as inline SVG, and every output with its status, its
 /// evidence, links to its gates and limitations, and its numbers each with its kind
-/// (`spacelab_scenario::to_html`). `eop` as for `scenario_run`. Raises `ScenarioError`.
+/// (`spacelab_scenario::to_html`). `eop`, `space_weather` and `catalogue` as for `scenario_run`.
+/// Raises `ScenarioError`.
 #[pyfunction]
-#[pyo3(signature = (text, eop=None))]
-fn scenario_report_html(py: Python<'_>, text: &str, eop: Option<&str>) -> PyResult<String> {
+#[pyo3(signature = (text, eop=None, space_weather=None, catalogue=None))]
+fn scenario_report_html(
+    py: Python<'_>,
+    text: &str,
+    eop: Option<&str>,
+    space_weather: Option<DataFile<'_>>,
+    catalogue: Option<DataFile<'_>>,
+) -> PyResult<String> {
     py.detach(|| {
-        let (scenario, study) = scenario_study(text, eop)?;
+        let (scenario, study) =
+            scenario_study(text, eop, space_weather.as_ref(), catalogue.as_ref())?;
         spacelab_scenario::to_html(&scenario, &study)
             .map_err(|e| ScenarioError::new_err(format!("report: {e}")))
     })
 }
 
 /// The same report as one LaTeX file for `pdflatex` or `lualatex`, its figures TikZ code
-/// (`spacelab_scenario::to_tex`). `eop` as for `scenario_run`. Raises `ScenarioError`.
+/// (`spacelab_scenario::to_tex`). `eop`, `space_weather` and `catalogue` as for `scenario_run`.
+/// Raises `ScenarioError`.
 #[pyfunction]
-#[pyo3(signature = (text, eop=None))]
-fn scenario_report_tex(py: Python<'_>, text: &str, eop: Option<&str>) -> PyResult<String> {
+#[pyo3(signature = (text, eop=None, space_weather=None, catalogue=None))]
+fn scenario_report_tex(
+    py: Python<'_>,
+    text: &str,
+    eop: Option<&str>,
+    space_weather: Option<DataFile<'_>>,
+    catalogue: Option<DataFile<'_>>,
+) -> PyResult<String> {
     py.detach(|| {
-        let (scenario, study) = scenario_study(text, eop)?;
+        let (scenario, study) =
+            scenario_study(text, eop, space_weather.as_ref(), catalogue.as_ref())?;
         spacelab_scenario::to_tex(&scenario, &study)
             .map_err(|e| ScenarioError::new_err(format!("report: {e}")))
     })
@@ -13665,6 +13745,110 @@ mod interpreter_tests {
             )
             .expect("both sides re-enter");
             assert!((slope + 1.0).abs() < 0.3, "d ln T / d ln (S/m) = {slope}");
+        });
+    }
+
+    /// The scenario bindings hand `space_weather` and `catalogue` to `run_with_data` in their own
+    /// slots: the text is the Rust API's for the same files, the record names each by the SHA-256
+    /// of its bytes, `str` and `bytes` of the same file give the same text, and a file the scenario
+    /// does not read, or one it needs and lacks, is a `ScenarioError` naming its role.
+    #[test]
+    fn the_scenario_bindings_pass_their_data_files_into_the_record() {
+        const SCENARIO: &str =
+            include_str!("../../spacelab-scenario/tests/golden/feasibility_run.scn");
+        const CATALOGUE: &[u8] =
+            include_bytes!("../../spacelab-scenario/tests/golden/feasibility_catalogue.tle");
+        let rust = |text: &str, data: &spacelab_scenario::DataFiles<'_>| {
+            let scenario = spacelab_scenario::parse_scenario(text).expect("the scenario reads");
+            let inputs = spacelab_scenario::Inputs::default();
+            spacelab_scenario::write_results(
+                &spacelab_scenario::run_with_data(&scenario, &inputs, data).expect("a study"),
+            )
+        };
+        let hex = |bytes: &[u8]| spacelab_scenario::hex(&spacelab_scenario::sha256(bytes));
+        let digest = |bytes: &[u8]| format!("SHA256 = {}\n", hex(bytes));
+
+        // A lifetime under NRLMSISE-00 on a three-day history: read, hashed, and too short to
+        // warm up, so the output is refused `SPACE_WEATHER` and no decay is run.
+        let mut lifetime = spacelab_scenario::parse_scenario(SCENARIO).expect("the scenario reads");
+        lifetime
+            .outputs
+            .retain(|o| matches!(o.request, spacelab_scenario::Request::Lifetime(_)));
+        if let spacelab_scenario::Request::Lifetime(l) = &mut lifetime.outputs[0].request {
+            l.atmosphere = spacelab_scenario::LifetimeAtmosphere::Nrlmsise00;
+        }
+        let lifetime = spacelab_scenario::write_scenario(&lifetime);
+        let mut history = String::from(
+            "DATE,BSRN,ND,KP1,KP2,KP3,KP4,KP5,KP6,KP7,KP8,KP_SUM,AP1,AP2,AP3,AP4,AP5,AP6,AP7,AP8,AP_AVG,CP,C9,ISN,F10.7_OBS,F10.7_ADJ,F10.7_DATA_TYPE,F10.7_OBS_CENTER81,F10.7_OBS_LAST81,F10.7_ADJ_CENTER81,F10.7_ADJ_LAST81\n",
+        );
+        history.extend((1..=3).map(|day| {
+            format!(
+                "2026-03-0{day},2340,1,20,20,20,20,20,20,20,20,160,7,7,7,7,7,7,7,7,7,0.3,1,50,150.0,150.0,OBS,150.0,150.0,150.0,150.0\n"
+            )
+        }));
+
+        Python::attach(|py| {
+            let run = |text: &str, sw: Option<DataFile<'_>>, tle: Option<DataFile<'_>>| {
+                scenario_run(py, text, None, sw, tle)
+            };
+            let got = run(SCENARIO, None, Some(DataFile::Bytes(CATALOGUE))).expect("a study");
+            let data = spacelab_scenario::DataFiles {
+                space_weather: None,
+                catalogue: Some(CATALOGUE),
+            };
+            assert_eq!(got, rust(SCENARIO, &data));
+            assert!(got.contains("ROLE = CATALOGUE\n") && got.contains(&digest(CATALOGUE)));
+            let as_text = core::str::from_utf8(CATALOGUE).expect("the catalogue is text");
+            assert_eq!(
+                run(SCENARIO, None, Some(DataFile::Text(as_text))).expect("a study"),
+                got
+            );
+            for export in [
+                scenario_export_geojson(py, SCENARIO, None, None, Some(DataFile::Bytes(CATALOGUE))),
+                scenario_export_czml(py, SCENARIO, None, None, Some(DataFile::Bytes(CATALOGUE))),
+                scenario_report_html(py, SCENARIO, None, None, Some(DataFile::Bytes(CATALOGUE))),
+                scenario_report_tex(py, SCENARIO, None, None, Some(DataFile::Bytes(CATALOGUE))),
+            ] {
+                assert!(export.expect("drawn").contains(&hex(CATALOGUE)));
+            }
+
+            let got = run(&lifetime, Some(DataFile::Text(&history)), None).expect("a study");
+            let data = spacelab_scenario::DataFiles {
+                space_weather: Some(history.as_bytes()),
+                catalogue: None,
+            };
+            assert_eq!(got, rust(&lifetime, &data));
+            assert!(
+                got.contains("ROLE = SPACE_WEATHER\n") && got.contains(&digest(history.as_bytes()))
+            );
+            assert!(got.contains("REASON = SPACE_WEATHER\n"), "{got}");
+
+            for (message, refused) in [
+                (
+                    "run: no CATALOGUE file was supplied",
+                    run(SCENARIO, None, None),
+                ),
+                (
+                    "run: a SPACE_WEATHER file was supplied and the scenario does not use one",
+                    run(
+                        SCENARIO,
+                        Some(DataFile::Text(&history)),
+                        Some(DataFile::Bytes(CATALOGUE)),
+                    ),
+                ),
+                (
+                    "run: a CATALOGUE file was supplied and the scenario does not use one",
+                    run(
+                        &lifetime,
+                        Some(DataFile::Text(&history)),
+                        Some(DataFile::Bytes(CATALOGUE)),
+                    ),
+                ),
+            ] {
+                let error = refused.expect_err(message);
+                assert!(error.is_instance_of::<ScenarioError>(py));
+                assert!(error.to_string().contains(message), "{error}");
+            }
         });
     }
 

@@ -139,7 +139,7 @@ fn values(v: impl Iterator<Item = Value>) -> Json {
 
 /// A zone's boundary: its vertices as given, and between each two the points of their geodesic at
 /// most [`ZONE_EDGE_SPACING_M`] apart.
-fn zone_boundary(z: &Zone) -> Option<Vec<LonLat>> {
+pub(crate) fn zone_boundary(z: &Zone) -> Option<Vec<LonLat>> {
     let points: Vec<SurfacePoint> = z
         .vertices_deg
         .iter()

@@ -1,0 +1,453 @@
+\documentclass[a4paper,10pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2cm]{geometry}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usepackage{longtable}
+\usepackage[hidelinks]{hyperref}
+\ifdefined\pdfvariable
+  \pdfvariable trailerid {}
+  \pdfvariable suppressoptionalinfo 1023
+\else
+  \ifdefined\pdftrailerid
+    \pdftrailerid{}
+    \pdfinfoomitdate=1
+    \pdfsuppressptexinfo=-1
+  \fi
+\fi
+\definecolor{slzone}{HTML}{257DE0}
+\definecolor{slfootprint}{HTML}{00B894}
+\definecolor{sltrack}{HTML}{F47230}
+\definecolor{slstation}{HTML}{191919}
+\definecolor{sltarget}{HTML}{6A4CE2}
+\definecolor{slrule}{HTML}{D9D9D9}
+\definecolor{slmuted}{HTML}{666666}
+\newcommand{\sltt}[1]{\texttt{#1}}
+\newcommand{\slname}[1]{\texttt{#1}}
+\newcommand{\slquote}[1]{\emph{#1}}
+\newcommand{\slchar}[1]{\textsf{\footnotesize U+#1}}
+\newcommand{\slnum}[4]{\texttt{#2}#3 {\footnotesize\color{slmuted}\textsf{#1}#4}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlength{\LTpre}{2pt}
+\setlength{\LTpost}{6pt}
+\raggedright
+\begin{document}
+{\Large\bfseries \slname{Report \textless{}one pass\textgreater{} \& a \textquotedbl{}Walker\textquotedbl{} pair: 100\% \#1 \{x\} \$5 \textasciitilde{} \textasciicircum{} \_ \textbackslash{} \textquotesingle{}q\textquotesingle{} \textasciigrave{}g\textasciigrave{} -{}-{} end}\par}\medskip
+A feasibility study run by \sltt{spacelab-{}scenario} \sltt{0.4.1}. Every number carries its kind: \sltt{EXACT} is a closed form or a finite exact procedure evaluated in binary64, \sltt{ENCLOSURE} an interval that holds the value, \sltt{SAMPLED} a root a scan located within the stated error. Times are seconds past the epoch on the naive UTC coordinate. Links are repository-{}relative: they resolve from the root of a checkout at the recorded revision.\par
+\hypertarget{record}{}\section*{Record}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Scenario SHA-{}256} & \sltt{66e7c7dda9ad8457cd28a4adcdf5fb02c9f3ad01811882cf1044947045619356}\\
+\textbf{Library} & \sltt{spacelab-{}scenario} \sltt{0.4.1}\\
+\textbf{Library revision} & \sltt{*}\\
+\textbf{Library tree} & \sltt{*}\\
+\textbf{Epoch, UTC} & \sltt{2026-{}03-{}20T00:00:00}\\
+\textbf{Leap-{}second table} & updated \sltt{2026-{}07-{}06}, expires \sltt{2027-{}06-{}28}\\
+\textbf{Earth orientation} & \sltt{NONE}\\
+\textbf{Integrator} & \sltt{NONE}: \slquote{Each satellite moves by Kepler\textquotesingle{}s equation at its epoch elements, advanced at the secular J2 rates when the force model has them, solved in closed form at each instant.}\\
+\end{longtable}}
+The run read no data file.\par
+\hypertarget{scenario}{}\section*{Scenario}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Name} & \slname{Report \textless{}one pass\textgreater{} \& a \textquotedbl{}Walker\textquotedbl{} pair: 100\% \#1 \{x\} \$5 \textasciitilde{} \textasciicircum{} \_ \textbackslash{} \textquotesingle{}q\textquotesingle{} \textasciigrave{}g\textasciigrave{} -{}-{} end}\\
+\textbf{Epoch} & \sltt{2026-{}03-{}20T00:00:00} \sltt{UTC}\\
+\textbf{Duration} & \slnum{EXACT}{1200}{\,s}{}\\
+\textbf{Force model} & \sltt{TWO\_BODY}\\
+\textbf{Satellites} & \slname{PASS}\newline \slname{W-{}1-{}1}\newline \slname{W-{}2-{}1}\\
+\end{longtable}}
+\subsection*{Stations}
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}@{}}
+\textbf{Name} & \textbf{Latitude} & \textbf{Longitude} & \textbf{Height} & \textbf{Elevation mask}\\
+\hline
+\endhead
+\slname{LIMASSOL} & \slnum{EXACT}{34.7}{\,deg}{} & \slnum{EXACT}{33.04}{\,deg}{} & \slnum{EXACT}{0.02}{\,km}{} & \slnum{EXACT}{5}{\,deg}{}\\
+\slname{SINGAPORE} & \slnum{EXACT}{1.35}{\,deg}{} & \slnum{EXACT}{103.82}{\,deg}{} & \slnum{EXACT}{0.015}{\,km}{} & \slnum{EXACT}{5}{\,deg}{}\\
+\end{longtable}}
+\subsection*{Targets}
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}@{}}
+\textbf{Name} & \textbf{Latitude} & \textbf{Longitude} & \textbf{Height} & \textbf{Elevation mask}\\
+\hline
+\endhead
+\slname{NICOSIA} & \slnum{EXACT}{35.17}{\,deg}{} & \slnum{EXACT}{33.36}{\,deg}{} & \slnum{EXACT}{0.15}{\,km}{} & \slnum{EXACT}{10}{\,deg}{}\\
+\end{longtable}}
+\subsection*{Zones}
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}@{}}
+\textbf{Name} & \textbf{Access} & \textbf{Elevation mask} & \textbf{Vertices}\\
+\hline
+\endhead
+\slname{CYPRUS-{}ANY} & \sltt{ANY} & \slnum{EXACT}{20}{\,deg}{} & \slnum{EXACT}{4}{}{}\\
+\slname{CYPRUS-{}ALL} & \sltt{ALL} & \slnum{EXACT}{20}{\,deg}{} & \slnum{EXACT}{4}{}{}\\
+\end{longtable}}
+\hypertarget{figures}{}\section*{Figures}
+\begin{center}
+\begin{tikzpicture}[x=0.045cm,y=0.045cm]
+\fill[white] (-180,-90) rectangle (180,90);
+\draw[slrule] (-150.00,-90) -- (-150.00,90);
+\draw[slrule] (-120.00,-90) -- (-120.00,90);
+\draw[slrule] (-90.00,-90) -- (-90.00,90);
+\draw[slrule] (-60.00,-90) -- (-60.00,90);
+\draw[slrule] (-30.00,-90) -- (-30.00,90);
+\draw[slrule] (0.00,-90) -- (0.00,90);
+\draw[slrule] (30.00,-90) -- (30.00,90);
+\draw[slrule] (60.00,-90) -- (60.00,90);
+\draw[slrule] (90.00,-90) -- (90.00,90);
+\draw[slrule] (120.00,-90) -- (120.00,90);
+\draw[slrule] (150.00,-90) -- (150.00,90);
+\draw[slrule] (-180,-60.00) -- (180,-60.00);
+\draw[slrule] (-180,-30.00) -- (180,-30.00);
+\draw[slrule] (-180,0.00) -- (180,0.00);
+\draw[slrule] (-180,30.00) -- (180,30.00);
+\draw[slrule] (-180,60.00) -- (180,60.00);
+\begin{scope}
+\clip (-180,-90) rectangle (180,90);
+\filldraw[draw=slzone,fill=slzone,fill opacity=0.25,even odd rule] (31.50,33.50)--(32.00,33.51)--(32.50,33.51)--(33.00,33.52)--(33.50,33.52)--(34.00,33.52)--(34.50,33.51)--(35.00,33.51)--(35.50,33.50)--(35.50,33.92)--(35.50,34.33)--(35.50,34.75)--(35.50,35.17)--(35.50,35.58)--(35.50,36.00)--(35.00,36.01)--(34.50,36.01)--(34.00,36.02)--(33.50,36.02)--(33.00,36.02)--(32.50,36.01)--(32.00,36.01)--(31.50,36.00)--(31.50,35.58)--(31.50,35.17)--(31.50,34.75)--(31.50,34.33)--(31.50,33.92)--(31.50,33.50)--cycle;
+\filldraw[draw=slzone,fill=slzone,fill opacity=0.25,even odd rule] (31.50,33.50)--(32.00,33.51)--(32.50,33.51)--(33.00,33.52)--(33.50,33.52)--(34.00,33.52)--(34.50,33.51)--(35.00,33.51)--(35.50,33.50)--(35.50,33.92)--(35.50,34.33)--(35.50,34.75)--(35.50,35.17)--(35.50,35.58)--(35.50,36.00)--(35.00,36.01)--(34.50,36.01)--(34.00,36.02)--(33.50,36.02)--(33.00,36.02)--(32.50,36.01)--(32.00,36.01)--(31.50,36.00)--(31.50,35.58)--(31.50,35.17)--(31.50,34.75)--(31.50,34.33)--(31.50,33.92)--(31.50,33.50)--cycle;
+\filldraw[draw=slfootprint,fill=slfootprint,fill opacity=0.12,even odd rule] (14.41,7.84)--(14.41,7.94)--(14.41,8.03)--(14.40,8.13)--(14.40,8.23)--(14.39,8.32)--(14.39,8.42)--(14.38,8.52)--(14.36,8.61)--(14.35,8.71)--(14.34,8.80)--(14.32,8.90)--(14.30,8.99)--(14.28,9.09)--(14.26,9.18)--(14.24,9.28)--(14.21,9.37)--(14.19,9.46)--(14.16,9.55)--(14.13,9.65)--(14.10,9.74)--(14.07,9.83)--(14.03,9.92)--(14.00,10.01)--(13.96,10.10)--(13.92,10.19)--(13.88,10.27)--(13.84,10.36)--(13.79,10.45)--(13.75,10.53)--(13.70,10.62)--(13.65,10.70)--(13.60,10.78)--(13.55,10.87)--(13.50,10.95)--(13.44,11.03)--(13.39,11.11)--(13.33,11.19)--(13.27,11.26)--(13.21,11.34)--(13.15,11.41)--(13.09,11.49)--(13.02,11.56)--(12.96,11.63)--(12.89,11.70)--(12.82,11.77)--(12.75,11.84)--(12.68,11.91)--(12.61,11.98)--(12.54,12.04)--(12.47,12.10)--(12.39,12.17)--(12.31,12.23)--(12.24,12.29)--(12.16,12.35)--(12.08,12.40)--(12.00,12.46)--(11.92,12.51)--(11.84,12.56)--(11.75,12.62)--(11.67,12.67)--(11.58,12.71)--(11.50,12.76)--(11.41,12.81)--(11.32,12.85)--(11.23,12.89)--(11.14,12.93)--(11.05,12.97)--(10.96,13.01)--(10.87,13.05)--(10.78,13.08)--(10.69,13.11)--(10.59,13.14)--(10.50,13.17)--(10.41,13.20)--(10.31,13.23)--(10.22,13.25)--(10.12,13.27)--(10.02,13.30)--(9.93,13.32)--(9.83,13.33)--(9.73,13.35)--(9.64,13.36)--(9.54,13.38)--(9.44,13.39)--(9.34,13.40)--(9.24,13.41)--(9.15,13.41)--(9.05,13.42)--(8.95,13.42)--(8.85,13.42)--(8.75,13.42)--(8.65,13.42)--(8.55,13.41)--(8.46,13.41)--(8.36,13.40)--(8.26,13.39)--(8.16,13.38)--(8.06,13.36)--(7.97,13.35)--(7.87,13.33)--(7.77,13.32)--(7.68,13.30)--(7.58,13.27)--(7.48,13.25)--(7.39,13.23)--(7.29,13.20)--(7.20,13.17)--(7.11,13.14)--(7.01,13.11)--(6.92,13.08)--(6.83,13.05)--(6.74,13.01)--(6.65,12.97)--(6.56,12.93)--(6.47,12.89)--(6.38,12.85)--(6.29,12.81)--(6.20,12.76)--(6.12,12.71)--(6.03,12.67)--(5.95,12.62)--(5.86,12.56)--(5.78,12.51)--(5.70,12.46)--(5.62,12.40)--(5.54,12.35)--(5.46,12.29)--(5.39,12.23)--(5.31,12.17)--(5.23,12.10)--(5.16,12.04)--(5.09,11.98)--(5.02,11.91)--(4.95,11.84)--(4.88,11.77)--(4.81,11.70)--(4.74,11.63)--(4.68,11.56)--(4.61,11.49)--(4.55,11.41)--(4.49,11.34)--(4.43,11.26)--(4.37,11.19)--(4.31,11.11)--(4.26,11.03)--(4.20,10.95)--(4.15,10.87)--(4.10,10.78)--(4.05,10.70)--(4.00,10.62)--(3.95,10.53)--(3.91,10.45)--(3.86,10.36)--(3.82,10.27)--(3.78,10.19)--(3.74,10.10)--(3.70,10.01)--(3.67,9.92)--(3.63,9.83)--(3.60,9.74)--(3.57,9.65)--(3.54,9.55)--(3.51,9.46)--(3.49,9.37)--(3.46,9.28)--(3.44,9.18)--(3.42,9.09)--(3.40,8.99)--(3.38,8.90)--(3.36,8.80)--(3.35,8.71)--(3.34,8.61)--(3.32,8.52)--(3.31,8.42)--(3.31,8.32)--(3.30,8.23)--(3.30,8.13)--(3.29,8.03)--(3.29,7.94)--(3.29,7.84)--(3.29,7.74)--(3.30,7.65)--(3.30,7.55)--(3.31,7.46)--(3.32,7.36)--(3.33,7.26)--(3.34,7.17)--(3.36,7.07)--(3.37,6.98)--(3.39,6.88)--(3.41,6.79)--(3.43,6.69)--(3.45,6.60)--(3.47,6.50)--(3.50,6.41)--(3.53,6.32)--(3.55,6.23)--(3.58,6.13)--(3.62,6.04)--(3.65,5.95)--(3.68,5.86)--(3.72,5.77)--(3.76,5.68)--(3.80,5.60)--(3.84,5.51)--(3.88,5.42)--(3.92,5.34)--(3.97,5.25)--(4.02,5.17)--(4.06,5.08)--(4.11,5.00)--(4.16,4.92)--(4.22,4.84)--(4.27,4.76)--(4.33,4.68)--(4.38,4.60)--(4.44,4.52)--(4.50,4.45)--(4.56,4.37)--(4.62,4.30)--(4.69,4.22)--(4.75,4.15)--(4.82,4.08)--(4.88,4.01)--(4.95,3.94)--(5.02,3.88)--(5.09,3.81)--(5.16,3.74)--(5.23,3.68)--(5.31,3.62)--(5.38,3.56)--(5.46,3.50)--(5.53,3.44)--(5.61,3.38)--(5.69,3.33)--(5.77,3.27)--(5.85,3.22)--(5.93,3.17)--(6.01,3.12)--(6.10,3.07)--(6.18,3.02)--(6.26,2.98)--(6.35,2.93)--(6.44,2.89)--(6.52,2.85)--(6.61,2.81)--(6.70,2.77)--(6.79,2.73)--(6.88,2.70)--(6.97,2.67)--(7.06,2.63)--(7.15,2.60)--(7.24,2.57)--(7.33,2.55)--(7.43,2.52)--(7.52,2.50)--(7.61,2.48)--(7.71,2.45)--(7.80,2.44)--(7.89,2.42)--(7.99,2.40)--(8.08,2.39)--(8.18,2.38)--(8.27,2.36)--(8.37,2.36)--(8.47,2.35)--(8.56,2.34)--(8.66,2.34)--(8.75,2.34)--(8.85,2.33)--(8.95,2.34)--(9.04,2.34)--(9.14,2.34)--(9.23,2.35)--(9.33,2.36)--(9.43,2.36)--(9.52,2.38)--(9.62,2.39)--(9.71,2.40)--(9.81,2.42)--(9.90,2.44)--(9.99,2.45)--(10.09,2.48)--(10.18,2.50)--(10.27,2.52)--(10.37,2.55)--(10.46,2.57)--(10.55,2.60)--(10.64,2.63)--(10.73,2.67)--(10.82,2.70)--(10.91,2.73)--(11.00,2.77)--(11.09,2.81)--(11.18,2.85)--(11.26,2.89)--(11.35,2.93)--(11.44,2.98)--(11.52,3.02)--(11.60,3.07)--(11.69,3.12)--(11.77,3.17)--(11.85,3.22)--(11.93,3.27)--(12.01,3.33)--(12.09,3.38)--(12.17,3.44)--(12.24,3.50)--(12.32,3.56)--(12.39,3.62)--(12.47,3.68)--(12.54,3.74)--(12.61,3.81)--(12.68,3.88)--(12.75,3.94)--(12.82,4.01)--(12.88,4.08)--(12.95,4.15)--(13.01,4.22)--(13.08,4.30)--(13.14,4.37)--(13.20,4.45)--(13.26,4.52)--(13.32,4.60)--(13.37,4.68)--(13.43,4.76)--(13.48,4.84)--(13.54,4.92)--(13.59,5.00)--(13.64,5.08)--(13.68,5.17)--(13.73,5.25)--(13.78,5.34)--(13.82,5.42)--(13.86,5.51)--(13.90,5.60)--(13.94,5.68)--(13.98,5.77)--(14.02,5.86)--(14.05,5.95)--(14.08,6.04)--(14.12,6.13)--(14.15,6.23)--(14.17,6.32)--(14.20,6.41)--(14.23,6.50)--(14.25,6.60)--(14.27,6.69)--(14.29,6.79)--(14.31,6.88)--(14.33,6.98)--(14.34,7.07)--(14.36,7.17)--(14.37,7.26)--(14.38,7.36)--(14.39,7.46)--(14.40,7.55)--(14.40,7.65)--(14.41,7.74)--(14.41,7.84)--cycle;
+\filldraw[draw=slfootprint,fill=slfootprint,fill opacity=0.12,even odd rule] (179.91,5.83)--(179.81,5.78)--(179.71,5.72)--(179.62,5.67)--(179.52,5.61)--(179.43,5.55)--(179.33,5.49)--(179.24,5.43)--(179.15,5.37)--(179.06,5.30)--(178.97,5.24)--(178.88,5.17)--(178.80,5.10)--(178.71,5.03)--(178.63,4.96)--(178.54,4.88)--(178.46,4.81)--(178.38,4.73)--(178.30,4.65)--(178.23,4.57)--(178.15,4.49)--(178.08,4.41)--(178.00,4.33)--(177.93,4.24)--(177.86,4.16)--(177.79,4.07)--(177.73,3.98)--(177.66,3.89)--(177.60,3.80)--(177.53,3.71)--(177.47,3.62)--(177.41,3.52)--(177.36,3.43)--(177.30,3.33)--(177.25,3.23)--(177.19,3.14)--(177.14,3.04)--(177.09,2.94)--(177.05,2.84)--(177.00,2.74)--(176.96,2.64)--(176.92,2.53)--(176.87,2.43)--(176.84,2.32)--(176.80,2.22)--(176.76,2.11)--(176.73,2.01)--(176.70,1.90)--(176.67,1.79)--(176.64,1.69)--(176.62,1.58)--(176.59,1.47)--(176.57,1.36)--(176.55,1.25)--(176.53,1.14)--(176.52,1.03)--(176.50,0.92)--(176.49,0.81)--(176.48,0.70)--(176.47,0.59)--(176.47,0.48)--(176.46,0.37)--(176.46,0.26)--(176.46,0.15)--(176.46,0.04)--(176.46,-0.08)--(176.47,-0.19)--(176.47,-0.30)--(176.48,-0.41)--(176.49,-0.52)--(176.50,-0.63)--(176.52,-0.74)--(176.54,-0.85)--(176.55,-0.96)--(176.57,-1.07)--(176.60,-1.18)--(176.62,-1.29)--(176.64,-1.39)--(176.67,-1.50)--(176.70,-1.61)--(176.73,-1.71)--(176.77,-1.82)--(176.80,-1.93)--(176.84,-2.03)--(176.88,-2.14)--(176.92,-2.24)--(176.96,-2.34)--(177.00,-2.44)--(177.05,-2.54)--(177.10,-2.65)--(177.14,-2.74)--(177.20,-2.84)--(177.25,-2.94)--(177.30,-3.04)--(177.36,-3.13)--(177.42,-3.23)--(177.47,-3.32)--(177.54,-3.42)--(177.60,-3.51)--(177.66,-3.60)--(177.73,-3.69)--(177.79,-3.78)--(177.86,-3.86)--(177.93,-3.95)--(178.00,-4.03)--(178.08,-4.12)--(178.15,-4.20)--(178.23,-4.28)--(178.31,-4.36)--(178.38,-4.44)--(178.46,-4.51)--(178.55,-4.59)--(178.63,-4.66)--(178.71,-4.74)--(178.80,-4.81)--(178.88,-4.88)--(178.97,-4.94)--(179.06,-5.01)--(179.15,-5.07)--(179.24,-5.14)--(179.33,-5.20)--(179.43,-5.26)--(179.52,-5.32)--(179.62,-5.37)--(179.71,-5.43)--(179.81,-5.48)--(179.91,-5.53)--(180.00,-5.58)--(180.00,5.88)--(179.91,5.83)--cycle (-170.87,0.15)--(-170.87,0.26)--(-170.87,0.37)--(-170.88,0.48)--(-170.88,0.59)--(-170.89,0.70)--(-170.90,0.81)--(-170.92,0.92)--(-170.93,1.03)--(-170.95,1.14)--(-170.96,1.25)--(-170.98,1.36)--(-171.01,1.47)--(-171.03,1.58)--(-171.05,1.69)--(-171.08,1.79)--(-171.11,1.90)--(-171.14,2.01)--(-171.18,2.11)--(-171.21,2.22)--(-171.25,2.32)--(-171.29,2.43)--(-171.33,2.53)--(-171.37,2.64)--(-171.41,2.74)--(-171.46,2.84)--(-171.50,2.94)--(-171.55,3.04)--(-171.60,3.14)--(-171.66,3.23)--(-171.71,3.33)--(-171.77,3.43)--(-171.82,3.52)--(-171.88,3.62)--(-171.94,3.71)--(-172.01,3.80)--(-172.07,3.89)--(-172.14,3.98)--(-172.20,4.07)--(-172.27,4.16)--(-172.34,4.24)--(-172.41,4.33)--(-172.49,4.41)--(-172.56,4.49)--(-172.64,4.57)--(-172.71,4.65)--(-172.79,4.73)--(-172.87,4.81)--(-172.95,4.88)--(-173.04,4.96)--(-173.12,5.03)--(-173.21,5.10)--(-173.29,5.17)--(-173.38,5.24)--(-173.47,5.30)--(-173.56,5.37)--(-173.65,5.43)--(-173.74,5.49)--(-173.84,5.55)--(-173.93,5.61)--(-174.03,5.67)--(-174.12,5.72)--(-174.22,5.78)--(-174.32,5.83)--(-174.42,5.88)--(-174.52,5.93)--(-174.62,5.97)--(-174.72,6.02)--(-174.82,6.06)--(-174.93,6.10)--(-175.03,6.14)--(-175.13,6.18)--(-175.24,6.21)--(-175.35,6.25)--(-175.45,6.28)--(-175.56,6.31)--(-175.67,6.34)--(-175.77,6.36)--(-175.88,6.39)--(-175.99,6.41)--(-176.10,6.43)--(-176.21,6.45)--(-176.32,6.46)--(-176.43,6.48)--(-176.54,6.49)--(-176.65,6.50)--(-176.76,6.51)--(-176.87,6.52)--(-176.98,6.52)--(-177.09,6.53)--(-177.21,6.53)--(-177.32,6.53)--(-177.43,6.52)--(-177.54,6.52)--(-177.65,6.51)--(-177.76,6.50)--(-177.87,6.49)--(-177.98,6.48)--(-178.09,6.46)--(-178.20,6.45)--(-178.31,6.43)--(-178.42,6.41)--(-178.53,6.39)--(-178.64,6.36)--(-178.74,6.34)--(-178.85,6.31)--(-178.96,6.28)--(-179.07,6.25)--(-179.17,6.21)--(-179.28,6.18)--(-179.38,6.14)--(-179.49,6.10)--(-179.59,6.06)--(-179.69,6.02)--(-179.79,5.97)--(-179.89,5.93)--(-179.99,5.88)--(-180.00,5.88)--(-180.00,-5.58)--(-179.99,-5.58)--(-179.89,-5.63)--(-179.79,-5.68)--(-179.69,-5.72)--(-179.59,-5.77)--(-179.48,-5.81)--(-179.38,-5.85)--(-179.28,-5.88)--(-179.17,-5.92)--(-179.06,-5.95)--(-178.96,-5.98)--(-178.85,-6.01)--(-178.74,-6.04)--(-178.64,-6.07)--(-178.53,-6.09)--(-178.42,-6.11)--(-178.31,-6.13)--(-178.20,-6.15)--(-178.09,-6.17)--(-177.98,-6.18)--(-177.87,-6.20)--(-177.76,-6.21)--(-177.65,-6.22)--(-177.54,-6.22)--(-177.43,-6.23)--(-177.32,-6.23)--(-177.21,-6.23)--(-177.09,-6.23)--(-176.98,-6.23)--(-176.87,-6.22)--(-176.76,-6.22)--(-176.65,-6.21)--(-176.54,-6.20)--(-176.43,-6.18)--(-176.32,-6.17)--(-176.21,-6.15)--(-176.10,-6.13)--(-175.99,-6.11)--(-175.88,-6.09)--(-175.77,-6.07)--(-175.67,-6.04)--(-175.56,-6.01)--(-175.45,-5.98)--(-175.35,-5.95)--(-175.24,-5.92)--(-175.14,-5.88)--(-175.03,-5.85)--(-174.93,-5.81)--(-174.82,-5.77)--(-174.72,-5.72)--(-174.62,-5.68)--(-174.52,-5.63)--(-174.42,-5.58)--(-174.32,-5.53)--(-174.22,-5.48)--(-174.12,-5.43)--(-174.03,-5.37)--(-173.93,-5.32)--(-173.84,-5.26)--(-173.75,-5.20)--(-173.65,-5.14)--(-173.56,-5.07)--(-173.47,-5.01)--(-173.38,-4.94)--(-173.30,-4.88)--(-173.21,-4.81)--(-173.12,-4.74)--(-173.04,-4.66)--(-172.96,-4.59)--(-172.88,-4.51)--(-172.80,-4.44)--(-172.72,-4.36)--(-172.64,-4.28)--(-172.56,-4.20)--(-172.49,-4.12)--(-172.42,-4.03)--(-172.34,-3.95)--(-172.27,-3.86)--(-172.21,-3.78)--(-172.14,-3.69)--(-172.07,-3.60)--(-172.01,-3.51)--(-171.95,-3.42)--(-171.89,-3.32)--(-171.83,-3.23)--(-171.77,-3.13)--(-171.71,-3.04)--(-171.66,-2.94)--(-171.61,-2.84)--(-171.56,-2.74)--(-171.51,-2.65)--(-171.46,-2.54)--(-171.41,-2.44)--(-171.37,-2.34)--(-171.33,-2.24)--(-171.29,-2.14)--(-171.25,-2.03)--(-171.21,-1.93)--(-171.18,-1.82)--(-171.14,-1.71)--(-171.11,-1.61)--(-171.08,-1.50)--(-171.06,-1.39)--(-171.03,-1.29)--(-171.01,-1.18)--(-170.98,-1.07)--(-170.96,-0.96)--(-170.95,-0.85)--(-170.93,-0.74)--(-170.92,-0.63)--(-170.90,-0.52)--(-170.89,-0.41)--(-170.88,-0.30)--(-170.88,-0.19)--(-170.87,-0.08)--(-170.87,0.04)--(-170.87,0.15)--cycle;
+\filldraw[draw=slfootprint,fill=slfootprint,fill opacity=0.12,even odd rule] (9.13,-0.15)--(9.13,-0.04)--(9.13,0.08)--(9.12,0.19)--(9.12,0.30)--(9.11,0.41)--(9.10,0.52)--(9.08,0.63)--(9.07,0.74)--(9.05,0.85)--(9.04,0.96)--(9.02,1.07)--(8.99,1.18)--(8.97,1.29)--(8.94,1.39)--(8.92,1.50)--(8.89,1.61)--(8.86,1.71)--(8.82,1.82)--(8.79,1.93)--(8.75,2.03)--(8.71,2.14)--(8.67,2.24)--(8.63,2.34)--(8.59,2.44)--(8.54,2.54)--(8.49,2.65)--(8.44,2.74)--(8.39,2.84)--(8.34,2.94)--(8.29,3.04)--(8.23,3.13)--(8.17,3.23)--(8.11,3.32)--(8.05,3.42)--(7.99,3.51)--(7.93,3.60)--(7.86,3.69)--(7.79,3.78)--(7.73,3.86)--(7.66,3.95)--(7.58,4.03)--(7.51,4.12)--(7.44,4.20)--(7.36,4.28)--(7.28,4.36)--(7.20,4.44)--(7.12,4.51)--(7.04,4.59)--(6.96,4.66)--(6.88,4.74)--(6.79,4.81)--(6.70,4.88)--(6.62,4.94)--(6.53,5.01)--(6.44,5.07)--(6.35,5.14)--(6.25,5.20)--(6.16,5.26)--(6.07,5.32)--(5.97,5.37)--(5.88,5.43)--(5.78,5.48)--(5.68,5.53)--(5.58,5.58)--(5.48,5.63)--(5.38,5.68)--(5.28,5.72)--(5.18,5.77)--(5.07,5.81)--(4.97,5.85)--(4.86,5.88)--(4.76,5.92)--(4.65,5.95)--(4.55,5.98)--(4.44,6.01)--(4.33,6.04)--(4.23,6.07)--(4.12,6.09)--(4.01,6.11)--(3.90,6.13)--(3.79,6.15)--(3.68,6.17)--(3.57,6.18)--(3.46,6.20)--(3.35,6.21)--(3.24,6.22)--(3.13,6.22)--(3.02,6.23)--(2.91,6.23)--(2.79,6.23)--(2.68,6.23)--(2.57,6.23)--(2.46,6.22)--(2.35,6.22)--(2.24,6.21)--(2.13,6.20)--(2.02,6.18)--(1.91,6.17)--(1.80,6.15)--(1.69,6.13)--(1.58,6.11)--(1.47,6.09)--(1.36,6.07)--(1.26,6.04)--(1.15,6.01)--(1.04,5.98)--(0.94,5.95)--(0.83,5.92)--(0.72,5.88)--(0.62,5.85)--(0.52,5.81)--(0.41,5.77)--(0.31,5.72)--(0.21,5.68)--(0.11,5.63)--(0.01,5.58)--(-0.09,5.53)--(-0.19,5.48)--(-0.29,5.43)--(-0.38,5.37)--(-0.48,5.32)--(-0.57,5.26)--(-0.67,5.20)--(-0.76,5.14)--(-0.85,5.07)--(-0.94,5.01)--(-1.03,4.94)--(-1.12,4.88)--(-1.20,4.81)--(-1.29,4.74)--(-1.37,4.66)--(-1.45,4.59)--(-1.54,4.51)--(-1.62,4.44)--(-1.69,4.36)--(-1.77,4.28)--(-1.85,4.20)--(-1.92,4.12)--(-2.00,4.03)--(-2.07,3.95)--(-2.14,3.86)--(-2.21,3.78)--(-2.27,3.69)--(-2.34,3.60)--(-2.40,3.51)--(-2.46,3.42)--(-2.53,3.32)--(-2.58,3.23)--(-2.64,3.13)--(-2.70,3.04)--(-2.75,2.94)--(-2.80,2.84)--(-2.86,2.74)--(-2.90,2.65)--(-2.95,2.54)--(-3.00,2.44)--(-3.04,2.34)--(-3.08,2.24)--(-3.12,2.14)--(-3.16,2.03)--(-3.20,1.93)--(-3.23,1.82)--(-3.27,1.71)--(-3.30,1.61)--(-3.33,1.50)--(-3.36,1.39)--(-3.38,1.29)--(-3.40,1.18)--(-3.43,1.07)--(-3.45,0.96)--(-3.46,0.85)--(-3.48,0.74)--(-3.50,0.63)--(-3.51,0.52)--(-3.52,0.41)--(-3.53,0.30)--(-3.53,0.19)--(-3.54,0.08)--(-3.54,-0.04)--(-3.54,-0.15)--(-3.54,-0.26)--(-3.54,-0.37)--(-3.53,-0.48)--(-3.53,-0.59)--(-3.52,-0.70)--(-3.51,-0.81)--(-3.50,-0.92)--(-3.48,-1.03)--(-3.47,-1.14)--(-3.45,-1.25)--(-3.43,-1.36)--(-3.41,-1.47)--(-3.38,-1.58)--(-3.36,-1.69)--(-3.33,-1.79)--(-3.30,-1.90)--(-3.27,-2.01)--(-3.24,-2.11)--(-3.20,-2.22)--(-3.16,-2.32)--(-3.13,-2.43)--(-3.08,-2.53)--(-3.04,-2.64)--(-3.00,-2.74)--(-2.95,-2.84)--(-2.91,-2.94)--(-2.86,-3.04)--(-2.81,-3.14)--(-2.75,-3.23)--(-2.70,-3.33)--(-2.64,-3.43)--(-2.59,-3.52)--(-2.53,-3.62)--(-2.47,-3.71)--(-2.40,-3.80)--(-2.34,-3.89)--(-2.27,-3.98)--(-2.21,-4.07)--(-2.14,-4.16)--(-2.07,-4.24)--(-2.00,-4.33)--(-1.92,-4.41)--(-1.85,-4.49)--(-1.77,-4.57)--(-1.70,-4.65)--(-1.62,-4.73)--(-1.54,-4.81)--(-1.46,-4.88)--(-1.37,-4.96)--(-1.29,-5.03)--(-1.20,-5.10)--(-1.12,-5.17)--(-1.03,-5.24)--(-0.94,-5.30)--(-0.85,-5.37)--(-0.76,-5.43)--(-0.67,-5.49)--(-0.57,-5.55)--(-0.48,-5.61)--(-0.38,-5.67)--(-0.29,-5.72)--(-0.19,-5.78)--(-0.09,-5.83)--(0.01,-5.88)--(0.11,-5.93)--(0.21,-5.97)--(0.31,-6.02)--(0.41,-6.06)--(0.51,-6.10)--(0.62,-6.14)--(0.72,-6.18)--(0.83,-6.21)--(0.93,-6.25)--(1.04,-6.28)--(1.15,-6.31)--(1.26,-6.34)--(1.36,-6.36)--(1.47,-6.39)--(1.58,-6.41)--(1.69,-6.43)--(1.80,-6.45)--(1.91,-6.46)--(2.02,-6.48)--(2.13,-6.49)--(2.24,-6.50)--(2.35,-6.51)--(2.46,-6.52)--(2.57,-6.52)--(2.68,-6.53)--(2.79,-6.53)--(2.91,-6.53)--(3.02,-6.52)--(3.13,-6.52)--(3.24,-6.51)--(3.35,-6.50)--(3.46,-6.49)--(3.57,-6.48)--(3.68,-6.46)--(3.79,-6.45)--(3.90,-6.43)--(4.01,-6.41)--(4.12,-6.39)--(4.23,-6.36)--(4.33,-6.34)--(4.44,-6.31)--(4.55,-6.28)--(4.65,-6.25)--(4.76,-6.21)--(4.87,-6.18)--(4.97,-6.14)--(5.07,-6.10)--(5.18,-6.06)--(5.28,-6.02)--(5.38,-5.97)--(5.48,-5.93)--(5.58,-5.88)--(5.68,-5.83)--(5.78,-5.78)--(5.88,-5.72)--(5.97,-5.67)--(6.07,-5.61)--(6.16,-5.55)--(6.26,-5.49)--(6.35,-5.43)--(6.44,-5.37)--(6.53,-5.30)--(6.62,-5.24)--(6.71,-5.17)--(6.79,-5.10)--(6.88,-5.03)--(6.96,-4.96)--(7.05,-4.88)--(7.13,-4.81)--(7.21,-4.73)--(7.29,-4.65)--(7.36,-4.57)--(7.44,-4.49)--(7.51,-4.41)--(7.59,-4.33)--(7.66,-4.24)--(7.73,-4.16)--(7.80,-4.07)--(7.86,-3.98)--(7.93,-3.89)--(7.99,-3.80)--(8.06,-3.71)--(8.12,-3.62)--(8.18,-3.52)--(8.23,-3.43)--(8.29,-3.33)--(8.34,-3.23)--(8.40,-3.14)--(8.45,-3.04)--(8.50,-2.94)--(8.54,-2.84)--(8.59,-2.74)--(8.63,-2.64)--(8.67,-2.53)--(8.71,-2.43)--(8.75,-2.32)--(8.79,-2.22)--(8.82,-2.11)--(8.86,-2.01)--(8.89,-1.90)--(8.92,-1.79)--(8.95,-1.69)--(8.97,-1.58)--(8.99,-1.47)--(9.02,-1.36)--(9.04,-1.25)--(9.05,-1.14)--(9.07,-1.03)--(9.08,-0.92)--(9.10,-0.81)--(9.11,-0.70)--(9.12,-0.59)--(9.12,-0.48)--(9.13,-0.37)--(9.13,-0.26)--(9.13,-0.15)--cycle;
+\draw[sltrack,line width=0.8pt] (8.85,7.87)--(10.85,10.78)--(12.90,13.67)--(15.00,16.53)--(17.17,19.37)--(19.42,22.17)--(21.78,24.93)--(24.25,27.65)--(26.86,30.30)--(29.63,32.89)--(32.57,35.40)--(35.71,37.83)--(39.07,40.14)--(42.69,42.34)--(46.56,44.39)--(50.73,46.29)--(55.20,48.00)--(59.96,49.51)--(65.02,50.78)--(70.35,51.81)--(75.89,52.56);
+\draw[sltrack,line width=0.8pt] (-177.21,0.15)--(-175.31,3.01)--(-173.40,5.88)--(-171.46,8.73)--(-169.50,11.57)--(-167.49,14.39)--(-165.42,17.19)--(-163.28,19.96)--(-161.06,22.70)--(-158.74,25.40)--(-156.31,28.05)--(-153.74,30.64)--(-151.02,33.17)--(-148.12,35.62)--(-145.04,37.98)--(-141.73,40.24)--(-138.20,42.39)--(-134.40,44.40)--(-130.33,46.26)--(-125.97,47.94)--(-121.32,49.43);
+\draw[sltrack,line width=0.8pt] (2.79,-0.15)--(4.69,2.72)--(6.60,5.58)--(8.53,8.44)--(10.49,11.28)--(12.50,14.10)--(14.56,16.90)--(16.69,19.68)--(18.90,22.42)--(21.21,25.12)--(23.64,27.77)--(26.19,30.37)--(28.89,32.91)--(31.77,35.37)--(34.83,37.74)--(38.11,40.01)--(41.63,42.17)--(45.40,44.20)--(49.44,46.07)--(53.77,47.77)--(58.39,49.28);
+\fill[slstation] (33.04,34.70) circle (2pt);\node[anchor=south west,font=\tiny,inner sep=1pt] at (33.04,34.70) {\slname{LIMASSOL}};
+\fill[slstation] (103.82,1.35) circle (2pt);\node[anchor=south west,font=\tiny,inner sep=1pt] at (103.82,1.35) {\slname{SINGAPORE}};
+\fill[sltarget] (31.36,33.17) rectangle (35.36,37.17);\node[anchor=south west,font=\tiny,inner sep=1pt] at (33.36,35.17) {\slname{NICOSIA}};
+\end{scope}
+\draw (-180,-90) rectangle (180,90);
+\fill[slzone] (-180.00,-104.00) rectangle (-174.00,-100.00);\node[anchor=west,font=\scriptsize] at (-173.00,-102.00) {zone};
+\fill[slfootprint] (-151.60,-104.00) rectangle (-145.60,-100.00);\node[anchor=west,font=\scriptsize] at (-144.60,-102.00) {footprint at the epoch};
+\fill[sltrack] (-58.40,-104.00) rectangle (-52.40,-100.00);\node[anchor=west,font=\scriptsize] at (-51.40,-102.00) {ground track};
+\fill[slstation] (-1.20,-104.00) rectangle (4.80,-100.00);\node[anchor=west,font=\scriptsize] at (5.80,-102.00) {station};
+\fill[sltarget] (38.00,-104.00) rectangle (44.00,-100.00);\node[anchor=west,font=\scriptsize] at (45.00,-102.00) {target};
+\end{tikzpicture}
+\end{center}
+{\small Zones, footprints at the epoch, ground tracks, stations and targets on an equirectangular map of geodetic longitude, east to the right, and latitude; graticule every \slnum{EXACT}{30}{\,deg}{}. A drawing, not a result: its coordinates are rounded for drawing and carry no kind, and its lines are straight between their points. The numbers are in the outputs below; the drawing\textquotesingle{}s limits are \href{docs/limitations.md\#lim-report-drawing}{\sltt{docs/limitations.md\#lim-{}report-{}drawing}}.\par}
+\begin{center}
+\begin{tikzpicture}[x=0.1cm,y=0.5cm]
+\draw (0,0) rectangle (100,-15.00);
+\node[anchor=east,font=\scriptsize] at (-1,-0.50) {\slname{PASS to CYPRUS-{}ANY}};
+\fill[slzone] (29.77,-0.20) rectangle (70.56,-0.80);
+\draw[slrule] (0,-1.00) -- (100,-1.00);
+\node[anchor=east,font=\scriptsize] at (-1,-1.50) {\slname{PASS to CYPRUS-{}ALL}};
+\fill[slzone] (35.67,-1.20) rectangle (64.72,-1.80);
+\draw[slrule] (0,-2.00) -- (100,-2.00);
+\node[anchor=east,font=\scriptsize] at (-1,-2.50) {\slname{W-{}1-{}1 to CYPRUS-{}ANY}};
+\draw[slrule] (0,-3.00) -- (100,-3.00);
+\node[anchor=east,font=\scriptsize] at (-1,-3.50) {\slname{W-{}1-{}1 to CYPRUS-{}ALL}};
+\draw[slrule] (0,-4.00) -- (100,-4.00);
+\node[anchor=east,font=\scriptsize] at (-1,-4.50) {\slname{W-{}2-{}1 to CYPRUS-{}ANY}};
+\fill[slzone] (43.26,-4.20) rectangle (88.53,-4.80);
+\draw[slrule] (0,-5.00) -- (100,-5.00);
+\node[anchor=east,font=\scriptsize] at (-1,-5.50) {\slname{W-{}2-{}1 to CYPRUS-{}ALL}};
+\fill[slzone] (49.32,-5.20) rectangle (82.56,-5.80);
+\draw[slrule] (0,-6.00) -- (100,-6.00);
+\node[anchor=east,font=\scriptsize] at (-1,-6.50) {\slname{PASS to LIMASSOL}};
+\fill[sltrack] (19.41,-6.20) rectangle (80.25,-6.80);
+\draw[slrule] (0,-7.00) -- (100,-7.00);
+\node[anchor=east,font=\scriptsize] at (-1,-7.50) {\slname{PASS to SINGAPORE}};
+\draw[slrule] (0,-8.00) -- (100,-8.00);
+\node[anchor=east,font=\scriptsize] at (-1,-8.50) {\slname{PASS to NICOSIA}};
+\fill[sltrack] (25.41,-8.20) rectangle (75.66,-8.80);
+\draw[slrule] (0,-9.00) -- (100,-9.00);
+\node[anchor=east,font=\scriptsize] at (-1,-9.50) {\slname{W-{}1-{}1 to LIMASSOL}};
+\draw[slrule] (0,-10.00) -- (100,-10.00);
+\node[anchor=east,font=\scriptsize] at (-1,-10.50) {\slname{W-{}1-{}1 to SINGAPORE}};
+\draw[slrule] (0,-11.00) -- (100,-11.00);
+\node[anchor=east,font=\scriptsize] at (-1,-11.50) {\slname{W-{}1-{}1 to NICOSIA}};
+\draw[slrule] (0,-12.00) -- (100,-12.00);
+\node[anchor=east,font=\scriptsize] at (-1,-12.50) {\slname{W-{}2-{}1 to LIMASSOL}};
+\fill[sltrack] (32.17,-12.20) rectangle (98.94,-12.80);
+\draw[slrule] (0,-13.00) -- (100,-13.00);
+\node[anchor=east,font=\scriptsize] at (-1,-13.50) {\slname{W-{}2-{}1 to SINGAPORE}};
+\draw[slrule] (0,-14.00) -- (100,-14.00);
+\node[anchor=east,font=\scriptsize] at (-1,-14.50) {\slname{W-{}2-{}1 to NICOSIA}};
+\fill[sltrack] (38.43,-14.20) rectangle (94.12,-14.80);
+\fill[sltrack] (0.00,-16.20) rectangle (2.70,-15.84);\node[anchor=west,font=\scriptsize] at (3.15,-16.02) {access window};
+\fill[slzone] (27.36,-16.20) rectangle (30.06,-15.84);\node[anchor=west,font=\scriptsize] at (30.51,-16.02) {zone};
+\end{tikzpicture}
+\end{center}
+{\small Access windows to stations and targets, and zone windows, from the start of the study to its end at \slnum{EXACT}{1200}{\,s}{}, one row per satellite and ground point or zone. A drawing, not a result: the window edges are in the outputs below.\par}
+\hypertarget{output-{}1}{}\section*{\sltt{output/1} \sltt{ORBITS}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Status} & \sltt{DONE}\\
+\textbf{Evidence class} & \sltt{MATHEMATICAL\_GATE}\\
+\textbf{Gates} & \href{derivations/keplerian_elements.mac}{\sltt{derivations/keplerian\_elements.mac}}\newline \href{derivations/walker_phasing.mac}{\sltt{derivations/walker\_phasing.mac}}\newline \href{crates/spacelab-scenario/tests/run.rs}{\sltt{crates/spacelab-{}scenario/tests/run.rs}}\\
+\textbf{Assumptions} & \slquote{The elements are osculating in GCRF at the epoch, as the scenario states them.}\\
+\textbf{Limitations} & none\\
+\end{longtable}}
+\subsection*{\slname{PASS}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Semi-{}major axis} & \slnum{EXACT}{7078137}{\,m}{}\\
+\textbf{Eccentricity} & \slnum{EXACT}{0}{}{}\\
+\textbf{Inclination} & \slnum{EXACT}{0.9250245035569946}{\,rad}{}\\
+\textbf{Right ascension of the node} & \slnum{EXACT}{3.141592653589793}{\,rad}{}\\
+\textbf{Argument of pericentre} & \slnum{EXACT}{0}{\,rad}{}\\
+\textbf{True anomaly} & \slnum{EXACT}{0.17453292519943295}{\,rad}{}\\
+\textbf{Period} & \slnum{EXACT}{5926.37907113444}{\,s}{}\\
+\end{longtable}}
+\subsection*{\slname{W-{}1-{}1}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Semi-{}major axis} & \slnum{EXACT}{7178137}{\,m}{}\\
+\textbf{Eccentricity} & \slnum{EXACT}{0}{}{}\\
+\textbf{Inclination} & \slnum{EXACT}{0.9250245035569946}{\,rad}{}\\
+\textbf{Right ascension of the node} & \slnum{EXACT}{0}{\,rad}{}\\
+\textbf{Argument of pericentre} & \slnum{EXACT}{0}{\,rad}{}\\
+\textbf{True anomaly} & \slnum{EXACT}{0}{\,rad}{}\\
+\textbf{Period} & \slnum{EXACT}{6052.413549492112}{\,s}{}\\
+\end{longtable}}
+\subsection*{\slname{W-{}2-{}1}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Semi-{}major axis} & \slnum{EXACT}{7178137}{\,m}{}\\
+\textbf{Eccentricity} & \slnum{EXACT}{0}{}{}\\
+\textbf{Inclination} & \slnum{EXACT}{0.9250245035569946}{\,rad}{}\\
+\textbf{Right ascension of the node} & \slnum{EXACT}{3.141592653589793}{\,rad}{}\\
+\textbf{Argument of pericentre} & \slnum{EXACT}{0}{\,rad}{}\\
+\textbf{True anomaly} & \slnum{EXACT}{0}{\,rad}{}\\
+\textbf{Period} & \slnum{EXACT}{6052.413549492112}{\,s}{}\\
+\end{longtable}}
+\hypertarget{output-{}2}{}\section*{\sltt{output/2} \sltt{ZONE\_ACCESS}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Edge tolerance} & \slnum{EXACT}{0.001}{\,s}{}\\
+\textbf{Status} & \sltt{DONE}\\
+\textbf{Evidence class} & \sltt{MATHEMATICAL\_GATE}\\
+\textbf{Gates} & \href{derivations/step_bound.mac}{\sltt{derivations/step\_bound.mac}}\newline \href{derivations/access_zone_elevation.mac}{\sltt{derivations/access\_zone\_elevation.mac}}\newline \href{derivations/zone_meridian_crossing.mac}{\sltt{derivations/zone\_meridian\_crossing.mac}}\newline \href{derivations/ellipsoid_geodesic.mac}{\sltt{derivations/ellipsoid\_geodesic.mac}}\newline \href{derivations/root_reference_roots.mac}{\sltt{derivations/root\_reference\_roots.mac}}\newline \href{crates/spacelab-scenario/tests/zones.rs}{\sltt{crates/spacelab-{}scenario/tests/zones.rs}}\\
+\textbf{Assumptions} & \slquote{Times are seconds past the epoch on the naive UTC coordinate.}\newline \slquote{The elevation is geometric: no refraction.}\newline \slquote{No Earth orientation data: UT1 = UTC, xp = yp = 0.}\newline \slquote{Zone edges are the shortest geodesics on WGS 84; a point within 1e-{}6 m of an edge is in the zone.}\\
+\textbf{Limitations} & \href{docs/limitations.md\#lim-eop-zeroed}{\sltt{docs/limitations.md\#lim-{}eop-{}zeroed}}\newline \href{docs/limitations.md\#lim-refraction}{\sltt{docs/limitations.md\#lim-{}refraction}}\newline \href{docs/limitations.md\#lim-light-time}{\sltt{docs/limitations.md\#lim-{}light-{}time}}\newline \href{docs/limitations.md\#lim-scan-floor}{\sltt{docs/limitations.md\#lim-{}scan-{}floor}}\newline \href{docs/limitations.md\#lim-zone-boundary}{\sltt{docs/limitations.md\#lim-{}zone-{}boundary}}\\
+\end{longtable}}
+\subsection*{\slname{PASS} to \sltt{ZONE} \slname{CYPRUS-{}ANY}}
+Windows: \slnum{EXACT}{1}{}{}\par
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}@{}}
+\textbf{Rise} & \textbf{Set}\\
+\hline
+\endhead
+\slnum{SAMPLED}{357.2571616179929}{\,s}{ $\pm$ \texttt{0.0010000000010658141}\,s} & \slnum{SAMPLED}{846.7092961954194}{\,s}{ $\pm$ \texttt{0.0010000000010658141}\,s}\\
+\end{longtable}}
+\subsection*{\slname{PASS} to \sltt{ZONE} \slname{CYPRUS-{}ALL}}
+Windows: \slnum{EXACT}{1}{}{}\par
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}@{}}
+\textbf{Rise} & \textbf{Set}\\
+\hline
+\endhead
+\slnum{SAMPLED}{428.0232917009134}{\,s}{ $\pm$ \texttt{0.0010000000010658141}\,s} & \slnum{SAMPLED}{776.5923217101866}{\,s}{ $\pm$ \texttt{0.0010000000010658141}\,s}\\
+\end{longtable}}
+\subsection*{\slname{W-{}1-{}1} to \sltt{ZONE} \slname{CYPRUS-{}ANY}}
+Windows: \slnum{EXACT}{0}{}{}\par
+\subsection*{\slname{W-{}1-{}1} to \sltt{ZONE} \slname{CYPRUS-{}ALL}}
+Windows: \slnum{EXACT}{0}{}{}\par
+\subsection*{\slname{W-{}2-{}1} to \sltt{ZONE} \slname{CYPRUS-{}ANY}}
+Windows: \slnum{EXACT}{1}{}{}\par
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}@{}}
+\textbf{Rise} & \textbf{Set}\\
+\hline
+\endhead
+\slnum{SAMPLED}{519.1612920687152}{\,s}{ $\pm$ \texttt{0.0010000000010658141}\,s} & \slnum{SAMPLED}{1062.322750333215}{\,s}{ $\pm$ \texttt{0.0010000000010658141}\,s}\\
+\end{longtable}}
+\subsection*{\slname{W-{}2-{}1} to \sltt{ZONE} \slname{CYPRUS-{}ALL}}
+Windows: \slnum{EXACT}{1}{}{}\par
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}@{}}
+\textbf{Rise} & \textbf{Set}\\
+\hline
+\endhead
+\slnum{SAMPLED}{591.7800312206799}{\,s}{ $\pm$ \texttt{0.0010000000010658141}\,s} & \slnum{SAMPLED}{990.6834147281845}{\,s}{ $\pm$ \texttt{0.0010000000010658141}\,s}\\
+\end{longtable}}
+\hypertarget{output-{}3}{}\section*{\sltt{output/3} \sltt{MINIMUM\_SEPARATION}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Status} & \sltt{DONE}\\
+\textbf{Evidence class} & \sltt{MATHEMATICAL\_GATE}\\
+\textbf{Gates} & \href{derivations/walker_min_separation.mac}{\sltt{derivations/walker\_min\_separation.mac}}\newline \href{crates/spacelab-scenario/tests/zones.rs}{\sltt{crates/spacelab-{}scenario/tests/zones.rs}}\\
+\textbf{Assumptions} & \slquote{Every node and every argument of latitude of a shell turns at common rates, as two-{}body and secular J2 motion turn them.}\newline \slquote{The enclosures carry a first-{}order round-{}off allowance under H-{}libm, not outward rounding; each value is its enclosure\textquotesingle{}s midpoint.}\\
+\textbf{Limitations} & \href{docs/limitations.md\#lim-separation-scope}{\sltt{docs/limitations.md\#lim-{}separation-{}scope}}\\
+\end{longtable}}
+\subsection*{Shell \slname{W}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Least angle} & \slnum{ENCLOSURE}{1.2915436464758039}{\,rad}{ [\texttt{1.291543646475786}, \texttt{1.2915436464758219}]\,rad}\\
+\textbf{Least chord} & \slnum{ENCLOSURE}{8639821.369687147}{\,m}{ [\texttt{8639821.369687045}, \texttt{8639821.369687252}]\,m}\\
+\textbf{Plane offset} & \slnum{EXACT}{1}{}{}\\
+\end{longtable}}
+\hypertarget{output-{}4}{}\section*{\sltt{output/4} \sltt{ACCESS\_WINDOWS}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Edge tolerance} & \slnum{EXACT}{0.001}{\,s}{}\\
+\textbf{Status} & \sltt{DONE}\\
+\textbf{Evidence class} & \sltt{MATHEMATICAL\_GATE}\\
+\textbf{Gates} & \href{derivations/step_bound.mac}{\sltt{derivations/step\_bound.mac}}\newline \href{derivations/access_station_geometry.mac}{\sltt{derivations/access\_station\_geometry.mac}}\newline \href{derivations/root_reference_roots.mac}{\sltt{derivations/root\_reference\_roots.mac}}\newline \href{crates/spacelab-scenario/tests/run.rs}{\sltt{crates/spacelab-{}scenario/tests/run.rs}}\\
+\textbf{Assumptions} & \slquote{Times are seconds past the epoch on the naive UTC coordinate.}\newline \slquote{The elevation is geometric: no refraction.}\newline \slquote{No Earth orientation data: UT1 = UTC, xp = yp = 0.}\\
+\textbf{Limitations} & \href{docs/limitations.md\#lim-eop-zeroed}{\sltt{docs/limitations.md\#lim-{}eop-{}zeroed}}\newline \href{docs/limitations.md\#lim-refraction}{\sltt{docs/limitations.md\#lim-{}refraction}}\newline \href{docs/limitations.md\#lim-light-time}{\sltt{docs/limitations.md\#lim-{}light-{}time}}\newline \href{docs/limitations.md\#lim-scan-floor}{\sltt{docs/limitations.md\#lim-{}scan-{}floor}}\\
+\end{longtable}}
+\subsection*{\slname{PASS} to \sltt{STATION} \slname{LIMASSOL}}
+Windows: \slnum{EXACT}{1}{}{}\par
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}@{}}
+\textbf{Rise} & \textbf{Set}\\
+\hline
+\endhead
+\slnum{SAMPLED}{232.91221820776872}{\,s}{ $\pm$ \texttt{0.0010000000010658141}\,s} & \slnum{SAMPLED}{962.9787623551484}{\,s}{ $\pm$ \texttt{0.0010000000010658141}\,s}\\
+\end{longtable}}
+\subsection*{\slname{PASS} to \sltt{STATION} \slname{SINGAPORE}}
+Windows: \slnum{EXACT}{0}{}{}\par
+\subsection*{\slname{PASS} to \sltt{TARGET} \slname{NICOSIA}}
+Windows: \slnum{EXACT}{1}{}{}\par
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}@{}}
+\textbf{Rise} & \textbf{Set}\\
+\hline
+\endhead
+\slnum{SAMPLED}{304.94074560617946}{\,s}{ $\pm$ \texttt{0.0010000000010658141}\,s} & \slnum{SAMPLED}{907.8941184919787}{\,s}{ $\pm$ \texttt{0.0010000000010658141}\,s}\\
+\end{longtable}}
+\subsection*{\slname{W-{}1-{}1} to \sltt{STATION} \slname{LIMASSOL}}
+Windows: \slnum{EXACT}{0}{}{}\par
+\subsection*{\slname{W-{}1-{}1} to \sltt{STATION} \slname{SINGAPORE}}
+Windows: \slnum{EXACT}{0}{}{}\par
+\subsection*{\slname{W-{}1-{}1} to \sltt{TARGET} \slname{NICOSIA}}
+Windows: \slnum{EXACT}{0}{}{}\par
+\subsection*{\slname{W-{}2-{}1} to \sltt{STATION} \slname{LIMASSOL}}
+Windows: \slnum{EXACT}{1}{}{}\par
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}@{}}
+\textbf{Rise} & \textbf{Set}\\
+\hline
+\endhead
+\slnum{SAMPLED}{386.03357708953087}{\,s}{ $\pm$ \texttt{0.0010000000010658141}\,s} & \slnum{SAMPLED}{1187.266730208457}{\,s}{ $\pm$ \texttt{0.0010000000010658141}\,s}\\
+\end{longtable}}
+\subsection*{\slname{W-{}2-{}1} to \sltt{STATION} \slname{SINGAPORE}}
+Windows: \slnum{EXACT}{0}{}{}\par
+\subsection*{\slname{W-{}2-{}1} to \sltt{TARGET} \slname{NICOSIA}}
+Windows: \slnum{EXACT}{1}{}{}\par
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}@{}}
+\textbf{Rise} & \textbf{Set}\\
+\hline
+\endhead
+\slnum{SAMPLED}{461.1259001786627}{\,s}{ $\pm$ \texttt{0.0010000000010658141}\,s} & \slnum{SAMPLED}{1129.486337891023}{\,s}{ $\pm$ \texttt{0.0010000000010658141}\,s}\\
+\end{longtable}}
+\hypertarget{output-{}5}{}\section*{\sltt{output/5} \sltt{GROUND\_TRACK}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Step} & \slnum{EXACT}{60}{\,s}{}\\
+\textbf{Status} & \sltt{DONE}\\
+\textbf{Evidence class} & \sltt{MATHEMATICAL\_GATE}\\
+\textbf{Gates} & \href{derivations/keplerian_elements.mac}{\sltt{derivations/keplerian\_elements.mac}}\newline \href{derivations/gcrf_itrf_chain.mac}{\sltt{derivations/gcrf\_itrf\_chain.mac}}\newline \href{derivations/wgs84_geodesy.mac}{\sltt{derivations/wgs84\_geodesy.mac}}\newline \href{crates/spacelab-scenario/tests/exports.rs}{\sltt{crates/spacelab-{}scenario/tests/exports.rs}}\\
+\textbf{Assumptions} & \slquote{Times are seconds past the epoch on the naive UTC coordinate.}\newline \slquote{No Earth orientation data: UT1 = UTC, xp = yp = 0.}\newline \slquote{Latitude and height are geodetic on WGS 84.}\\
+\textbf{Limitations} & \href{docs/limitations.md\#lim-eop-zeroed}{\sltt{docs/limitations.md\#lim-{}eop-{}zeroed}}\\
+\end{longtable}}
+\subsection*{\slname{PASS}}
+Samples: \slnum{EXACT}{21}{}{}\par
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}@{}}
+\textbf{Time} & \textbf{Geodetic latitude} & \textbf{Longitude} & \textbf{Height}\\
+\hline
+\endhead
+\slnum{EXACT}{0}{\,s}{} & \slnum{EXACT}{0.13739968845684547}{\,rad}{} & \slnum{EXACT}{0.15446189346118833}{\,rad}{} & \slnum{EXACT}{700398.1494385983}{\,m}{}\\
+\slnum{EXACT}{60}{\,s}{} & \slnum{EXACT}{0.18810191708795002}{\,rad}{} & \slnum{EXACT}{0.18940037070497268}{\,rad}{} & \slnum{EXACT}{700742.2015566725}{\,m}{}\\
+\slnum{EXACT}{120}{\,s}{} & \slnum{EXACT}{0.23850348384778683}{\,rad}{} & \slnum{EXACT}{0.2250942997212375}{\,rad}{} & \slnum{EXACT}{701184.8746749982}{\,m}{}\\
+\slnum{EXACT}{180}{\,s}{} & \slnum{EXACT}{0.28851355118519845}{\,rad}{} & \slnum{EXACT}{0.2617677061906167}{\,rad}{} & \slnum{EXACT}{701718.9618653579}{\,m}{}\\
+\slnum{EXACT}{240}{\,s}{} & \slnum{EXACT}{0.3380341173302896}{\,rad}{} & \slnum{EXACT}{0.2996587222403696}{\,rad}{} & \slnum{EXACT}{702335.773135728}{\,m}{}\\
+\slnum{EXACT}{300}{\,s}{} & \slnum{EXACT}{0.3869580393904277}{\,rad}{} & \slnum{EXACT}{0.3390226750884199}{\,rad}{} & \slnum{EXACT}{703025.2795816502}{\,m}{}\\
+\slnum{EXACT}{360}{\,s}{} & \slnum{EXACT}{0.4351667922794662}{\,rad}{} & \slnum{EXACT}{0.38013506967599203}{\,rad}{} & \slnum{EXACT}{703776.2792862402}{\,m}{}\\
+\slnum{EXACT}{420}{\,s}{} & \slnum{EXACT}{0.48252792077991546}{\,rad}{} & \slnum{EXACT}{0.4232942744996091}{\,rad}{} & \slnum{EXACT}{704576.5820405337}{\,m}{}\\
+\slnum{EXACT}{480}{\,s}{} & \slnum{EXACT}{0.5288921541465513}{\,rad}{} & \slnum{EXACT}{0.4688235908680893}{\,rad}{} & \slnum{EXACT}{705413.2096618919}{\,m}{}\\
+\slnum{EXACT}{540}{\,s}{} & \slnum{EXACT}{0.574090177515054}{\,rad}{} & \slnum{EXACT}{0.517072200137291}{\,rad}{} & \slnum{EXACT}{706272.6084618045}{\,m}{}\\
+\slnum{EXACT}{600}{\,s}{} & \slnum{EXACT}{0.61792909995008}{\,rad}{} & \slnum{EXACT}{0.5684142263453851}{\,rad}{} & \slnum{EXACT}{707140.8702572191}{\,m}{}\\
+\slnum{EXACT}{660}{\,s}{} & \slnum{EXACT}{0.6601887363693872}{\,rad}{} & \slnum{EXACT}{0.6232448145635301}{\,rad}{} & \slnum{EXACT}{708003.9582314675}{\,m}{}\\
+\slnum{EXACT}{720}{\,s}{} & \slnum{EXACT}{0.7006179438941018}{\,rad}{} & \slnum{EXACT}{0.6819717195539876}{\,rad}{} & \slnum{EXACT}{708847.933930068}{\,m}{}\\
+\slnum{EXACT}{780}{\,s}{} & \slnum{EXACT}{0.7389314372972867}{\,rad}{} & \slnum{EXACT}{0.7450004815208152}{\,rad}{} & \slnum{EXACT}{709659.1817193518}{\,m}{}\\
+\slnum{EXACT}{840}{\,s}{} & \slnum{EXACT}{0.7748077625853399}{\,rad}{} & \slnum{EXACT}{0.8127109773753822}{\,rad}{} & \slnum{EXACT}{710424.627137742}{\,m}{}\\
+\slnum{EXACT}{900}{\,s}{} & \slnum{EXACT}{0.8078894228825824}{\,rad}{} & \slnum{EXACT}{0.8854232527418409}{\,rad}{} & \slnum{EXACT}{711131.9457247443}{\,m}{}\\
+\slnum{EXACT}{960}{\,s}{} & \slnum{EXACT}{0.8377864753981485}{\,rad}{} & \slnum{EXACT}{0.9633515023957212}{\,rad}{} & \slnum{EXACT}{711769.7591153932}{\,m}{}\\
+\slnum{EXACT}{1020}{\,s}{} & \slnum{EXACT}{0.8640851296740364}{\,rad}{} & \slnum{EXACT}{1.046547422185853}{\,rad}{} & \slnum{EXACT}{712327.8154317994}{\,m}{}\\
+\slnum{EXACT}{1080}{\,s}{} & \slnum{EXACT}{0.8863627623110282}{\,rad}{} & \slnum{EXACT}{1.1348382958506125}{\,rad}{} & \slnum{EXACT}{712797.1512822638}{\,m}{}\\
+\slnum{EXACT}{1140}{\,s}{} & \slnum{EXACT}{0.9042100485739257}{\,rad}{} & \slnum{EXACT}{1.2277707876447352}{\,rad}{} & \slnum{EXACT}{713170.2329863806}{\,m}{}\\
+\slnum{EXACT}{1200}{\,s}{} & \slnum{EXACT}{0.9172593955283503}{\,rad}{} & \slnum{EXACT}{1.3245767548581069}{\,rad}{} & \slnum{EXACT}{713441.0749759189}{\,m}{}\\
+\end{longtable}}
+\subsection*{\slname{W-{}1-{}1}}
+Samples: \slnum{EXACT}{21}{}{}\par
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}@{}}
+\textbf{Time} & \textbf{Geodetic latitude} & \textbf{Longitude} & \textbf{Height}\\
+\hline
+\endhead
+\slnum{EXACT}{0}{\,s}{} & \slnum{EXACT}{0.0025745542066725456}{\,rad}{} & \slnum{EXACT}{-3.0928190060332286}{\,rad}{} & \slnum{EXACT}{800000.1406650912}{\,m}{}\\
+\slnum{EXACT}{60}{\,s}{} & \slnum{EXACT}{0.05260468803788749}{\,rad}{} & \slnum{EXACT}{-3.0596745685753692}{\,rad}{} & \slnum{EXACT}{800058.6733117522}{\,m}{}\\
+\slnum{EXACT}{120}{\,s}{} & \slnum{EXACT}{0.10255740785216949}{\,rad}{} & \slnum{EXACT}{-3.0263343215518734}{\,rad}{} & \slnum{EXACT}{800222.4481509995}{\,m}{}\\
+\slnum{EXACT}{180}{\,s}{} & \slnum{EXACT}{0.15235777874593404}{\,rad}{} & \slnum{EXACT}{-2.9926092361240775}{\,rad}{} & \slnum{EXACT}{800488.9064169048}{\,m}{}\\
+\slnum{EXACT}{240}{\,s}{} & \slnum{EXACT}{0.2019282946902435}{\,rad}{} & \slnum{EXACT}{-2.958304843792452}{\,rad}{} & \slnum{EXACT}{800853.8861271403}{\,m}{}\\
+\slnum{EXACT}{300}{\,s}{} & \slnum{EXACT}{0.2511875254703913}{\,rad}{} & \slnum{EXACT}{-2.9232185285297745}{\,rad}{} & \slnum{EXACT}{801311.6885932017}{\,m}{}\\
+\slnum{EXACT}{360}{\,s}{} & \slnum{EXACT}{0.30004864468673587}{\,rad}{} & \slnum{EXACT}{-2.8871367702255695}{\,rad}{} & \slnum{EXACT}{801855.1693520225}{\,m}{}\\
+\slnum{EXACT}{420}{\,s}{} & \slnum{EXACT}{0.3484177976713325}{\,rad}{} & \slnum{EXACT}{-2.8498323556912926}{\,rad}{} & \slnum{EXACT}{802475.8519454445}{\,m}{}\\
+\slnum{EXACT}{480}{\,s}{} & \slnum{EXACT}{0.3961922676230192}{\,rad}{} & \slnum{EXACT}{-2.811061608264781}{\,rad}{} & \slnum{EXACT}{803164.0625928814}{\,m}{}\\
+\slnum{EXACT}{540}{\,s}{} & \slnum{EXACT}{0.4432583995463743}{\,rad}{} & \slnum{EXACT}{-2.7705617407105403}{\,rad}{} & \slnum{EXACT}{803909.0834635423}{\,m}{}\\
+\slnum{EXACT}{600}{\,s}{} & \slnum{EXACT}{0.4894892466609483}{\,rad}{} & \slnum{EXACT}{-2.728048516682821}{\,rad}{} & \slnum{EXACT}{804699.3219645879}{\,m}{}\\
+\slnum{EXACT}{660}{\,s}{} & \slnum{EXACT}{0.5347419159334521}{\,rad}{} & \slnum{EXACT}{-2.6832145239019756}{\,rad}{} & \slnum{EXACT}{805522.4932245233}{\,m}{}\\
+\slnum{EXACT}{720}{\,s}{} & \slnum{EXACT}{0.5788546130183604}{\,rad}{} & \slnum{EXACT}{-2.635728529576271}{\,rad}{} & \slnum{EXACT}{806365.8127702357}{\,m}{}\\
+\slnum{EXACT}{780}{\,s}{} & \slnum{EXACT}{0.6216434290851537}{\,rad}{} & \slnum{EXACT}{-2.585236617129732}{\,rad}{} & \slnum{EXACT}{807216.1962722633}{\,m}{}\\
+\slnum{EXACT}{840}{\,s}{} & \slnum{EXACT}{0.6628989822251445}{\,rad}{} & \slnum{EXACT}{-2.531366098376577}{\,rad}{} & \slnum{EXACT}{808060.4631659723}{\,m}{}\\
+\slnum{EXACT}{900}{\,s}{} & \slnum{EXACT}{0.702383136085813}{\,rad}{} & \slnum{EXACT}{-2.4737335442339257}{\,rad}{} & \slnum{EXACT}{808885.540944443}{\,m}{}\\
+\slnum{EXACT}{960}{\,s}{} & \slnum{EXACT}{0.7398261800697855}{\,rad}{} & \slnum{EXACT}{-2.4119586279410665}{\,rad}{} & \slnum{EXACT}{809678.6669594329}{\,m}{}\\
+\slnum{EXACT}{1020}{\,s}{} & \slnum{EXACT}{0.7749250757264873}{\,rad}{} & \slnum{EXACT}{-2.345685703864069}{\,rad}{} & \slnum{EXACT}{810427.5846554555}{\,m}{}\\
+\slnum{EXACT}{1080}{\,s}{} & \slnum{EXACT}{0.8073436434640813}{\,rad}{} & \slnum{EXACT}{-2.274614918220017}{\,rad}{} & \slnum{EXACT}{811120.7312950903}{\,m}{}\\
+\slnum{EXACT}{1140}{\,s}{} & \slnum{EXACT}{0.8367158382556248}{\,rad}{} & \slnum{EXACT}{-2.198543799143624}{\,rad}{} & \slnum{EXACT}{811747.4144055065}{\,m}{}\\
+\slnum{EXACT}{1200}{\,s}{} & \slnum{EXACT}{0.8626534403895729}{\,rad}{} & \slnum{EXACT}{-2.117418254350544}{\,rad}{} & \slnum{EXACT}{812297.9743824813}{\,m}{}\\
+\end{longtable}}
+\subsection*{\slname{W-{}2-{}1}}
+Samples: \slnum{EXACT}{21}{}{}\par
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}@{}}
+\textbf{Time} & \textbf{Geodetic latitude} & \textbf{Longitude} & \textbf{Height}\\
+\hline
+\endhead
+\slnum{EXACT}{0}{\,s}{} & \slnum{EXACT}{-0.0025745542066725456}{\,rad}{} & \slnum{EXACT}{0.04877364755656453}{\,rad}{} & \slnum{EXACT}{800000.1406650912}{\,m}{}\\
+\slnum{EXACT}{60}{\,s}{} & \slnum{EXACT}{0.04745657902892903}{\,rad}{} & \slnum{EXACT}{0.0819121900408728}{\,rad}{} & \slnum{EXACT}{800047.7592437244}{\,m}{}\\
+\slnum{EXACT}{120}{\,s}{} & \slnum{EXACT}{0.0974179050153838}{\,rad}{} & \slnum{EXACT}{0.11522729206028812}{\,rad}{} & \slnum{EXACT}{800200.7787765864}{\,m}{}\\
+\slnum{EXACT}{180}{\,s}{} & \slnum{EXACT}{0.14723467076586194}{\,rad}{} & \slnum{EXACT}{0.14890757131017024}{\,rad}{} & \slnum{EXACT}{800456.8084906548}{\,m}{}\\
+\slnum{EXACT}{240}{\,s}{} & \slnum{EXACT}{0.19682968622853236}{\,rad}{} & \slnum{EXACT}{0.18314680787935406}{\,rad}{} & \slnum{EXACT}{800811.8491682664}{\,m}{}\\
+\slnum{EXACT}{300}{\,s}{} & \slnum{EXACT}{0.24612198119418152}{\,rad}{} & \slnum{EXACT}{0.21814664635053166}{\,rad}{} & \slnum{EXACT}{801260.3570642159}{\,m}{}\\
+\slnum{EXACT}{360}{\,s}{} & \slnum{EXACT}{0.2950253474685545}{\,rad}{} & \slnum{EXACT}{0.25411934670900044}{\,rad}{} & \slnum{EXACT}{801795.3323801914}{\,m}{}\\
+\slnum{EXACT}{420}{\,s}{} & \slnum{EXACT}{0.3434467252891511}{\,rad}{} & \slnum{EXACT}{0.2912905705125455}{\,rad}{} & \slnum{EXACT}{802408.4307646209}{\,m}{}\\
+\slnum{EXACT}{480}{\,s}{} & \slnum{EXACT}{0.3912843923092129}{\,rad}{} & \slnum{EXACT}{0.3299021555586772}{\,rad}{} & \slnum{EXACT}{803090.0959208856}{\,m}{}\\
+\slnum{EXACT}{540}{\,s}{} & \slnum{EXACT}{0.4384259144978672}{\,rad}{} & \slnum{EXACT}{0.3702147808972162}{\,rad}{} & \slnum{EXACT}{803829.7110632397}{\,m}{}\\
+\slnum{EXACT}{600}{\,s}{} & \slnum{EXACT}{0.4847458228844017}{\,rad}{} & \slnum{EXACT}{0.41251034668045694}{\,rad}{} & \slnum{EXACT}{804615.7666646086}{\,m}{}\\
+\slnum{EXACT}{660}{\,s}{} & \slnum{EXACT}{0.530102991174657}{\,rad}{} & \slnum{EXACT}{0.4570937798610911}{\,rad}{} & \slnum{EXACT}{805436.0416977161}{\,m}{}\\
+\slnum{EXACT}{720}{\,s}{} & \slnum{EXACT}{0.574337711435498}{\,rad}{} & \slnum{EXACT}{0.50429381508391}{\,rad}{} & \slnum{EXACT}{806277.7953843226}{\,m}{}\\
+\slnum{EXACT}{780}{\,s}{} & \slnum{EXACT}{0.6172685049437087}{\,rad}{} & \slnum{EXACT}{0.5544620784003907}{\,rad}{} & \slnum{EXACT}{807127.966337593}{\,m}{}\\
+\slnum{EXACT}{840}{\,s}{} & \slnum{EXACT}{0.658688772118771}{\,rad}{} & \slnum{EXACT}{0.6079695132294356}{\,rad}{} & \slnum{EXACT}{807973.3759099299}{\,m}{}\\
+\slnum{EXACT}{900}{\,s}{} & \slnum{EXACT}{0.6983634907323863}{\,rad}{} & \slnum{EXACT}{0.6651988433539774}{\,rad}{} & \slnum{EXACT}{808800.9325412862}{\,m}{}\\
+\slnum{EXACT}{960}{\,s}{} & \slnum{EXACT}{0.7360263274343272}{\,rad}{} & \slnum{EXACT}{0.7265314133059336}{\,rad}{} & \slnum{EXACT}{809597.8339380173}{\,m}{}\\
+\slnum{EXACT}{1020}{\,s}{} & \slnum{EXACT}{0.7713777418235513}{\,rad}{} & \slnum{EXACT}{0.7923264967774861}{\,rad}{} & \slnum{EXACT}{810351.7639965999}{\,m}{}\\
+\slnum{EXACT}{1080}{\,s}{} & \slnum{EXACT}{0.804084927806619}{\,rad}{} & \slnum{EXACT}{0.8628912397320305}{\,rad}{} & \slnum{EXACT}{811051.081514928}{\,m}{}\\
+\slnum{EXACT}{1140}{\,s}{} & \slnum{EXACT}{0.8337847142749711}{\,rad}{} & \slnum{EXACT}{0.9384401595835963}{\,rad}{} & \slnum{EXACT}{811684.9979021839}{\,m}{}\\
+\slnum{EXACT}{1200}{\,s}{} & \slnum{EXACT}{0.8600907409869928}{\,rad}{} & \slnum{EXACT}{1.0190450005470864}{\,rad}{} & \slnum{EXACT}{812243.7413011177}{\,m}{}\\
+\end{longtable}}
+\hypertarget{output-{}6}{}\section*{\sltt{output/6} \sltt{KFOLD\_COVERAGE}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Sensor} & \slname{WIDE}\\
+\textbf{Status} & \sltt{DONE}\\
+\textbf{Evidence class} & \sltt{MATHEMATICAL\_GATE}\\
+\textbf{Gates} & \href{derivations/footprint3.mac}{\sltt{derivations/footprint3.mac}}\newline \href{derivations/cone_footprint.mac}{\sltt{derivations/cone\_footprint.mac}}\newline \href{derivations/kfold_coverage_area.mac}{\sltt{derivations/kfold\_coverage\_area.mac}}\newline \href{derivations/outward_rounding.mac}{\sltt{derivations/outward\_rounding.mac}}\newline \href{crates/spacelab-scenario/tests/run.rs}{\sltt{crates/spacelab-{}scenario/tests/run.rs}}\\
+\textbf{Assumptions} & \slquote{Footprints are caps on a sphere of radius 6378137 m, not on the ellipsoid.}\newline \slquote{The footprint half-{}angles are under H-{}libm, not outward-{}rounded; the enclosure holds the area of those caps.}\newline \slquote{Each footprint\textquotesingle{}s position is its satellite\textquotesingle{}s ITRF position at the epoch, under the run\textquotesingle{}s Earth orientation; the areas do not depend on it.}\\
+\textbf{Limitations} & \href{docs/limitations.md\#lim-two-nadirs}{\sltt{docs/limitations.md\#lim-{}two-{}nadirs}}\\
+\end{longtable}}
+\subsection*{Footprints at the epoch}
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}@{}}
+\textbf{Satellite} & \textbf{Half-{}angle} & \textbf{ITRF position x, y, z}\\
+\hline
+\endhead
+\slname{PASS} & \slnum{EXACT}{0.0961116002453418}{\,rad}{} & \slnum{EXACT}{6928736.026859285}{\,m}{}\newline \slnum{EXACT}{1078819.0230382562}{\,m}{}\newline \slnum{EXACT}{963737.5038889047}{\,m}{}\\
+\slname{W-{}1-{}1} & \slnum{EXACT}{0.11059909886498569}{\,rad}{} & \slnum{EXACT}{-7169577.290324081}{\,m}{}\newline \slnum{EXACT}{-349963.9860315278}{\,m}{}\newline \slnum{EXACT}{18370.5557662017}{\,m}{}\\
+\slname{W-{}2-{}1} & \slnum{EXACT}{0.11059909886498569}{\,rad}{} & \slnum{EXACT}{7169577.290324081}{\,m}{}\newline \slnum{EXACT}{349963.98603152693}{\,m}{}\newline \slnum{EXACT}{-18370.5557662017}{\,m}{}\\
+\end{longtable}}
+\subsection*{Area covered at least k times}
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}@{}}
+\textbf{k} & \textbf{Area}\\
+\hline
+\endhead
+\slnum{EXACT}{1}{}{} & \slnum{ENCLOSURE}{0.10336543387883508}{\,sr}{ [\texttt{0.10336543387881952}, \texttt{0.10336543387885082}]\,sr}\\
+\slnum{EXACT}{2}{}{} & \slnum{ENCLOSURE}{0.002411126555425129}{\,sr}{ [\texttt{0.0024111265554157177}, \texttt{0.0024111265554343946}]\,sr}\\
+\slnum{EXACT}{3}{}{} & \slnum{ENCLOSURE}{0}{\,sr}{ [\texttt{0}, \texttt{5.3309522283336804e-15}]\,sr}\\
+\end{longtable}}
+\subsection*{After the loss of any one satellite}
+A point keeps k-{}fold coverage whichever one satellite is lost exactly when more than k footprints cover it: losing a satellite that covers the point takes one footprint away, and a point covered at all has such a satellite. So the area that keeps k-{}fold coverage is the area covered more than k times, the next row of the table above, the same number with the same kind.\par
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}@{}}
+\textbf{k} & \textbf{Area that keeps k-{}fold coverage}\\
+\hline
+\endhead
+\slnum{EXACT}{1}{}{} & \slnum{ENCLOSURE}{0.002411126555425129}{\,sr}{ [\texttt{0.0024111265554157177}, \texttt{0.0024111265554343946}]\,sr}\\
+\slnum{EXACT}{2}{}{} & \slnum{ENCLOSURE}{0}{\,sr}{ [\texttt{0}, \texttt{5.3309522283336804e-15}]\,sr}\\
+\end{longtable}}
+\hypertarget{output-{}7}{}\section*{\sltt{output/7} \sltt{LIFETIME}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Status} & \sltt{NOT\_YET\_SUPPORTED}\\
+\textbf{Reason} & \slquote{the runner does not compute this output yet}\\
+\end{longtable}}
+This version of the runner does not compute this output: it has no numbers.\par
+\end{document}

@@ -573,6 +573,37 @@ figures *ARGS:
     uv run --no-project --with target/figures-wheel/*.whl --with numpy --with matplotlib \
         --with sgp4 --with pyerfa python tools/gen-figures.py {{ARGS}}
 
+# ── The report's PDF ──────────────────────────────────────────────────────────
+
+# Ф31.Q's PDF gate: the pinned report (`tests/golden/report_run.tex`, which `tests/report.rs` holds
+# byte-identical to what `to_tex` writes) compiled twice by pdflatex and twice by lualatex under
+# SOURCE_DATE_EPOCH, in different directories; each pair is byte-identical, and no PDF carries a
+# date or a trailer `/ID`. A recipe, not a test: it needs TeX Live, which CI does not install, and a
+# test that skips where TeX is absent would pass unnoticed there.
+report-pdf:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    command -v latexmk >/dev/null || { echo "report-pdf: latexmk is not on PATH (TeX Live)"; exit 1; }
+    tex=$PWD/crates/spacelab-scenario/tests/golden/report_run.tex
+    out=$(mktemp -d)
+    trap 'rm -rf "$out"' EXIT
+    for engine in pdflatex lualatex; do
+        for run in 1 2; do
+            dir="$out/$engine-$run"
+            mkdir -p "$dir" && cp "$tex" "$dir/"
+            if ! (cd "$dir" && SOURCE_DATE_EPOCH=0 timeout 600 latexmk "-$engine" -interaction=nonstopmode \
+                    -halt-on-error report_run.tex >latexmk.log 2>&1); then
+                echo "report-pdf: $engine failed"; tail -40 "$dir/report_run.log"; exit 1
+            fi
+        done
+        a="$out/$engine-1/report_run.pdf" b="$out/$engine-2/report_run.pdf"
+        cmp "$a" "$b" || { echo "report-pdf: $engine's two PDFs differ"; exit 1; }
+        if LC_ALL=C grep -a -E -q '/(CreationDate|ModDate)|/ID ?\[' "$a"; then
+            echo "report-pdf: $engine's PDF carries a date or an /ID"; exit 1
+        fi
+        printf '%-9s %s  %d bytes, byte-identical twice\n' "$engine" "$(sha256sum "$a" | cut -c1-16)" "$(stat -c %s "$a")"
+    done
+
 # ── Mutation campaign ─────────────────────────────────────────────────────────
 #
 # Every recipe below runs under two nested memory caps, because a mutated adaptive integrator is

@@ -21,6 +21,11 @@
 //! every number with its kind and every instant an ISO 8601 UTC label that reads back to its bits
 //! (`tests/exports.rs`). OEM stays the ephemeris format.
 //!
+//! [`to_html`] and [`to_tex`] write the study's report (Ф31.Q): one self-contained HTML file and one
+//! LaTeX file, with the whole record, a ground-track map and a window timeline drawn by hand, and
+//! every output with its status, its evidence and its numbers, each with its kind
+//! (`tests/report.rs`).
+//!
 //! # Example
 //!
 //! ```
@@ -80,6 +85,7 @@ mod error;
 mod export;
 mod model;
 mod read;
+mod report;
 mod results;
 mod run;
 mod write;
@@ -93,6 +99,7 @@ pub use model::{
     VERSION_KEYWORD, WalkerPattern, WalkerShell, Zone, ZoneAccess,
 };
 pub use read::parse_scenario;
+pub use report::{to_html, to_tex};
 pub use results::{
     Evidence, EvidenceClass, Footprint, GroundRole, GroundTrack, InputRecord, Integrator,
     KfoldCoverage, Kind, OutputResult, PairWindows, Payload, RESULTS_VERSION_KEYWORD, Record,

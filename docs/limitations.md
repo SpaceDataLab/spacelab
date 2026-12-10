@@ -236,6 +236,18 @@ less than a micrometre at the satellite's height can be lost.
   constant acceleration below a 114.59° plane change, with no eclipses and no `J₂`. No
   launch-vehicle performance, finite-burn loss or mass ratio enters; the budget sums magnitudes,
   which bounds any combination of the same burns from above.
+- <a id="lim-report-drawing"></a>**A report's figures draw; its tables compute.** The report of a
+  study (`spacelab_scenario::to_html`, `to_tex`, Ф31.Q) prints every number of the study with its
+  kind in its tables. Its two figures, a ground-track map and a window timeline, are drawings: they
+  keep the limits of `lim-export-drawing`, since they are drawn from the same geometry, and their
+  coordinates are rounded to two decimals of the drawing unit, 0.005° of the SVG map and 0.01° of
+  the TikZ one, with no kind. Labels on the map can overlap, and neither figure has tick labels: the
+  captions give the graticule's spacing and the study's span. A ground track is drawn with every
+  sample, so a long study at a fine step makes a large figure; how many points `pdflatex` holds in
+  one TikZ path before its memory runs out is not measured. In the LaTeX, a character outside
+  printable ASCII in the scenario's text (a name, the title) prints as its code point, `U+XXXX`,
+  since `pdflatex` has no glyph for most of them. A gate or a limitation is a repository-relative
+  link, which resolves from the root of a checkout at the recorded revision.
 
 - <a id="lim-two-nadirs"></a>**Two nadirs, now both expressible.** Cell zeniths use the geodetic normal, while `Cone` and
   `AgileOptical` measure off-nadir from the *geocentric* one. The deflection is

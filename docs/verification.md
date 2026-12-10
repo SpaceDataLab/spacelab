@@ -1817,6 +1817,7 @@ short arc as a test (`the_lambert_binding_solves_next_to_a_half_turn_and_on_a_sh
 | scenario | The epoch on UTC, and the results text with its record (Ф31.A; plan 20 Ф34.H; §4.24) | TT = TAI + 32.184 s and TAI − UTC from the leap table; each number `KEY = [labels] value KIND [parameters] [unit]`, `KIND` one of `EXACT`, `ENCLOSURE lo hi`, `SAMPLED err`; the record: the scenario's SHA-256, the library and its version, the epoch on UTC, the leap table's update and expiry dates, the Earth orientation source | G3: 2026-06-21T12:00:32.184 TT is 11:59:23 UTC; S2: the pinned scenario's results byte-identical run to run, through a write and a re-read of the scenario, and to `tests/golden/small_run.results`; every numeric line carries a kind; one changed byte of the scenario changes the digest and the text; an output not computed yet says so | the epoch **exact**; the results **byte-identical** on x86-64 Linux (the other platforms are Ф32.C) | tests/run.rs |
 | scenario | SHA-256, the record's identity of a scenario (Ф31.A) | FIPS 180-4 §4.2.2, §5.3.3, §6.2 | G5: the standard's one- and two-block example messages and the empty message against their published digests; messages either side of the padding's one- and two-block boundaries against `spacelab-testkit`'s copy, which `sha256sum` gates | **exact** | src/digest.rs |
 | scenario | Exports of a study, `to_geojson` and `to_czml` (Ф31.P, §4.24) — tracks, footprints, zones, stations and targets, k-fold areas, access and zone windows; each number with its kind, each instant an ISO 8601 label; a footprint the cap drawn as a 360-gon; a line or ring cut at the antimeridian and closed through a pole | RFC 7946 §3.1.1 (`[lon, lat]`), §3.1.6 (closed rings of at least four positions, "exterior rings are counterclockwise, and holes are clockwise"), §3.1.9 (antimeridian cutting), §5.3 (poles); the CZML rules `to_czml` states (the document packet first, ids unique, parents before children, availability intervals ordered, disjoint and in the clock, samples in increasing time); the chord's dip inside the cap `θ − atan(cos(π/N) tan θ)`, at most `atan((1 − c)/(2√c))`, `c = cos(π/N)` (`derivations/footprint_ngon_sag.mac`, 7 identities; `footprint_ngon_sag.gp` at 60 digits) | G1: every number the study carries read back from both files by a minimal JSON reader of the test tree (`tests/export_support`), to the bit and with its kind, every label back to the study's seconds; the pinned scenario (11 features, 23 packets) and 64 random three-satellite studies with tracks over the poles and across the antimeridian, small and large zones and their complements; 2 048 drawn labels near the table's leap seconds; G3: a 30 s track across the table's last leap second (2016-12-31) has no `23:59:60` label, and 61 SI seconds between two labels where the study counts 60; each of 360 vertices at the cap's radius, each chord's dip the closed form; S2: both checkers clean on every file; the RFC's own rectangle cut as the RFC cuts it; the files byte-identical run to run and to the goldens; rule 16: 14 planted defects (a reversed ring, an open ring, swapped coordinates, an unsplit crossing, a kindless number, one moved bit; a repeated id, the document second, a backwards interval, unordered intervals, shuffled samples, a kindless number, a `23:59:60` label, a moved window edge), each caught | every number and label **bit-exact**; vertex angle within 1e-11 rad; the dip at most 1.903883038566722369e-5 rad (121.43 m on `a`) at N = 360; the files **byte-identical** on x86-64 Linux | tests/exports.rs |
+| scenario | The report of a study, `to_html` and `to_tex` (Ф31.Q, §4.24) — the record, the scenario's ground points and zones, a ground-track map and a window timeline (SVG and TikZ), every output with its status, evidence, gates, limitations and numbers; the area after the loss of any one satellite | each number `value unit KIND [parameters]`; HTML that loads nothing; LaTeX for `pdflatex` and `lualatex` with no `svg` package and no image; escapers lossless on any string; a point keeps k-fold coverage under every single loss exactly when more than k cover it | G1: the single-loss identity on all coverage patterns of 1 to 10 satellites; the escapers' decoders give back 2 048 arbitrary strings and 2 048 strings of special characters; S2: 354 numbers on the pinned scenario, each in a number element with its kind, in both files; the name with every special character escaped in both, the markup checkers clean; 37 links, each to a file or a `limitations.md` anchor; the results, HTML and LaTeX byte-identical run to run and to the goldens; `just report-pdf`: two PDFs per engine byte-identical, no date, no `/ID`; rule 16: a kindless number, a wrong kind, a stripped number element (both files), a raw name, a raw `<`, `&` and `%`, a forgotten character in each escaper, two broken links | the files **byte-identical** on x86-64 Linux; the PDFs **byte-identical** on this machine's TeX Live 2026 | tests/report.rs |
 | grid | H3 grid fidelity | the grid Uber's H3 (v4.5.0) constructs: 20 icosahedron faces (centres and axis azimuths from `faceijk.c`), on each a gnomonic hexagonal lattice whose resolution-0 unit is `(3 − √5)/2`, so the face's vertices are lattice points, divided by √7 and turned by ±atan(√3/5) at each finer resolution; a point's cell is the nearest lattice point on the closest face (F90: H3's `RES0_U_GNOMONIC` is `(3 − √5)/2` to 4e-16) | **Maxima** `derivations/h3_definition.mac` (13 identities: the face centres a regular icosahedron's, the axes on the vertices, the unit exact, the aperture-7 angle and nesting, `2 + 120·7^r` cells, 24 cell centres 1–7° from a face centre at every resolution, built at 40 digits and exactly, the table decided in Arb balls; the cross-face overage is not in it), PARI/GP `h3_definition.gp` at 100 digits; `h3o`'s cell centres and counts held to them; the k-ring count 1+3k(k+1) and equal area | centres 4.3e-14° (bound 1e-13°); point→cell→centre < 0.01°; area ratio < 1.15 | tests/h3_maxima.rs, tests/grid.rs |
 | grid | culled accumulate ≡ full map; end-to-end AOI revisit pipeline | internal API contract | self-consistency + integration property | byte-identical; 18-plane < 2 h SLA | tests/culled_accumulate.rs, constellation.rs |
 | control | Attitude error — quaternion and MRP | Wie & Barba, JGCD 8(3), 1985; Schaub & Junkins, *Analytical Mechanics of Space Systems* 4th ed. §8.4 | the crate's own verified `exp_so3`: the quaternion of `exp(theta n)` must be `(cos(theta/2), sin(theta/2) n)` | half-angle pair < 1e-12 over theta in 1e-6…3.0; at `theta = pi - 1e-9` the recovery is **exact** (0.000e0) where the naive `sqrt(1+tr)/2` branch returns `q0 = 0.0` and then divides by zero | src/attitude.rs |
@@ -3367,6 +3368,30 @@ digits). The checkers fail on each of 14 planted defects (rule 16), and the pinn
 are `tests/golden/export_run.geojson` and `.czml`, byte for byte. No validator and no schema file is
 in the tree, and no dependency was added (D-44). The drawing's limits are `lim-export-drawing` in
 `docs/limitations.md`.
+
+**The report (Ф31.Q).** `to_html` and `to_tex` write one document twice: a self-contained HTML
+file, which loads no style sheet, script, font or image, and a LaTeX file for `pdflatex` or
+`lualatex`. It is rendered in Rust, not in Python on the wheel as D-44 had it: the wheel is one
+compiled module (F138), so a Python renderer would change its import shape, while Rust keeps the
+byte identity and the `libm` rule of the results text; the cost is markup and figures written by
+hand, with no template engine and no plotting package. The report shows the whole record, the
+scenario's ground points and zones, a ground-track map and a window timeline (inline SVG and TikZ,
+drawn from the exports' geometry), and every output under its export id with its status, evidence
+class, assumptions, and links to its gates and `docs/limitations.md` rows. A refused output shows
+its refusal and a `NOT_YET_SUPPORTED` one its reason; neither is dropped. k-fold coverage adds the
+area that keeps k-fold coverage after the loss of any one satellite. That is the area covered more
+than k times, the same number with the same kind; the identity holds on every coverage pattern of up
+to ten satellites (G1, exhaustive). The document model has one place for a number, and it holds the
+`Value` with its `Kind`. A checker reads every number of each file: 354 on the pinned scenario, each
+with its kind, and it fails on a planted kindless number, a wrong kind word and a stripped number
+element (rule 16). Scenario text is untrusted. Each escaper is lossless on 2 048 arbitrary strings
+and on 2 048 strings of the special characters, and each fails when it forgets one character. The
+pinned scenario's name holds every character HTML or LaTeX gives a meaning to: the markup checkers
+find nothing, and the name written raw fails both. The results, the HTML and the LaTeX of
+`tests/golden/report_run.scn` are byte-identical run to run and to their goldens (S2). `just
+report-pdf` compiles the pinned LaTeX twice with `pdflatex` and twice with `lualatex` under
+`SOURCE_DATE_EPOCH`: each pair is byte-identical, with no date and no trailer `/ID`. The figures'
+limits are `lim-report-drawing`.
 
 ---
 
@@ -13182,8 +13207,8 @@ not** — 139 physics, 22 parsers, 6 generated tables, 51 infrastructure. The nu
 verdict on the modules — most of the 139 are covered by tests and by the oracle rows of §1–§5; what they lack is a re-runnable identity
 named where the formula lives. The CI step fails when a module joins this list silently or when an
 entry goes stale, so the list can only shrink deliberately, one named derivation at a time
-(`plans/16` Ф17.B orders them). **Today, in the public tree: 360 modules, 274 name a check, 86 do
-not** — no physics module, 26 parsers, 4 generated and 56 infrastructure. Ф17.B batches 4 and 5 (2026-10-27) took out
+(`plans/16` Ф17.B orders them). **Today, in the public tree: 365 modules, 276 name a check, 89 do
+not** — no physics module, 28 parsers, 4 generated and 57 infrastructure. Ф17.B batches 4 and 5 (2026-10-27) took out
 the last 42 — GNSS, SLR, the NeQuick ionosphere, earthvision, signal, vision, sensors and
 astrometry (`earthvision/sfm.rs` and `cloud.rs` hold no formula of their own and moved to
 infrastructure) — and fixed what the gates found: the GLONASS `J2` was the ICD's 8-digit
@@ -13323,6 +13348,9 @@ crates/spacelab-propagation/src/space_weather.rs | parser | format reader/writer
 crates/spacelab-propagation/src/tolerance.rs | infra | types, traits, drivers or re-exports; nothing to derive
 crates/spacelab-propagation/src/wind_data.rs | parser | format reader/writer; conformance is the crate's fixture tests, not a formula
 crates/spacelab-scenario/src/error.rs | infra | types, traits, drivers or re-exports; nothing to derive
+crates/spacelab-scenario/src/report/figure.rs | infra | a drawing of the study through the exports' geometry, gated in tests/exports.rs; its coordinates carry no kind
+crates/spacelab-scenario/src/report/html.rs | parser | format writer; byte identity, kinds and markup are tests/report.rs (S2), not a formula
+crates/spacelab-scenario/src/report/tex.rs | parser | format writer; byte identity, kinds and markup are tests/report.rs (S2), not a formula
 crates/spacelab-sensors/src/grid.rs | infra | types, traits, drivers or re-exports; nothing to derive
 crates/spacelab-sgp4/src/lib.rs | infra | types, traits, drivers or re-exports; nothing to derive
 crates/spacelab-sgp4/src/omm.rs | parser | format reader/writer; conformance is the crate's fixture tests, not a formula

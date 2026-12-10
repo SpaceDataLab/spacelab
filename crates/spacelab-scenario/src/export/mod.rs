@@ -50,7 +50,7 @@
 
 mod czml;
 mod geojson;
-mod geometry;
+pub(crate) mod geometry;
 
 use core::fmt;
 use core::fmt::Write as _;
@@ -63,6 +63,7 @@ use crate::write::format_real;
 
 pub use czml::to_czml;
 pub use geojson::to_geojson;
+pub(crate) use geojson::zone_boundary;
 
 /// The vertices of a footprint's drawn polygon. The great-circle chord between two neighbours dips
 /// inside the cap by at most `atan((1 − cos(π/N)) / (2 √cos(π/N)))`, `1.903 883·10⁻⁵` rad or 121.43 m

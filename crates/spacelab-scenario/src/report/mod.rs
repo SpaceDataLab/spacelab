@@ -1,0 +1,828 @@
+//! The report of a study (plan 18 Ф31.Q): one document, written as a self-contained HTML file
+//! ([`to_html`]) and as a LaTeX file ([`to_tex`]) that `pdflatex` or `lualatex` turns into a PDF.
+//!
+//! **Where it is rendered.** Here, in Rust, and exposed through the Python bridge: plan 18 D-44 had
+//! the report rendered in Python on the wheel. The `spacedatalab` wheel is one compiled module
+//! (plan 18 F138), so a Python renderer would need a mixed maturin layout, a Python package around
+//! the extension, which changes how the wheel is imported. Rendering in Rust keeps the wheel's shape
+//! and gives the report what the results text has: the same bytes for the same study on every run,
+//! every number through [`crate::format_real`] and none through a platform's formatting or `libm`.
+//! The cost: no template engine and no plotting package, so the markup and the two figures are
+//! written by hand, and a change of layout is a change of this crate.
+//!
+//! **What it shows.** The whole [`Record`](crate::Record): the scenario's SHA-256, the library, its
+//! version, revision and tree, the epoch on UTC, the leap-second table, the Earth orientation source
+//! and every data file the run read, and the integrator. The scenario's ground points and zones.
+//! Then every output in the scenario's order, under the id the exports give it (`output/<k>`): its
+//! status — done, refused with the refusal, or not yet supported with the reason, never dropped —
+//! its evidence class, each gate and each `docs/limitations.md` row as a link, its assumptions as
+//! the run states them, and its numbers. k-fold coverage adds the area that keeps k-fold coverage
+//! after the loss of any one satellite: a point keeps it exactly when at least `k + 1` footprints
+//! cover it, so that area is the area covered at least `k + 1` times, the same number with the same
+//! kind (`tests/report.rs` checks the identity on every coverage pattern of up to ten satellites).
+//!
+//! **Numbers.** The document model has one place a number can stand, [`Inline::Number`], and it
+//! holds a [`Value`], so a number cannot be written without its [`Kind`]: `EXACT`, `ENCLOSURE`
+//! with its bounds, `SAMPLED` with its error, beside the value. A number that is not finite is
+//! refused ([`ExportError::NotFinite`]). Text the report quotes from the study (an assumption, a
+//! reason) is quoted as the run wrote it, as the results text writes it. `tests/report.rs` reads
+//! every number of both files and fails on one without a kind (rule 16, planted).
+//!
+//! **Links.** A gate or a limitation is a repository-relative link, `derivations/step_bound.mac` or
+//! `docs/limitations.md#lim-refraction`: it resolves when the report sits at the root of a checkout
+//! at the recorded revision.
+//!
+//! **Figures** (`figure.rs`). A ground-track map and a window timeline, inline SVG in the HTML and
+//! TikZ in the LaTeX, drawn from the study through the exports' geometry, so they regenerate with
+//! the study. A figure is a drawing: its coordinates are rounded to two decimals of the drawing unit
+//! and carry no kind (`docs/limitations.md#lim-report-drawing`, linked from the map's caption).
+//!
+//! **The files.** The HTML loads nothing: no external style sheet, script, font or image. The LaTeX
+//! uses `fontenc` (T1), `lmodern`, `geometry`, `xcolor`, `tikz`, `longtable` and `hyperref`, all in
+//! a plain TeX Live, no `svg` package and no image file, and it switches off what makes a PDF differ
+//! run to run: under `SOURCE_DATE_EPOCH` two compilations are byte-identical (`just report-pdf`).
+//! Text from the scenario is escaped for each (`escape.rs`), a trust boundary.
+
+// HTML, LaTeX, TikZ, pdfTeX and LuaTeX are format and program names in prose, not identifiers.
+#![allow(clippy::doc_markdown)]
+
+mod escape;
+mod figure;
+mod html;
+mod tex;
+
+use crate::export::geometry::{self, LonLat, Polygon};
+use crate::export::{ExportError, FOOTPRINT_VERTICES, origin, output_id, zone_boundary};
+use crate::model::{GroundPoint, Request, Scenario};
+use crate::results::{
+    Evidence, Integrator, KfoldCoverage, Kind, Payload, Refusal, Revision, Status, Study, Value,
+    WindowValue,
+};
+use figure::{Figure, Layer, Map, Row};
+use spacelab_core::Vec3;
+use spacelab_ndm::kvn;
+
+/// The row of `docs/limitations.md` that bounds the report's figures.
+const REPORT_LIMITATION: &str = "docs/limitations.md#lim-report-drawing";
+
+/// One piece of text in the report.
+#[derive(Debug, Clone)]
+pub(crate) enum Inline {
+    /// The report's own words: literals of this module.
+    Prose(&'static str),
+    /// Text from the scenario or the study: a name or the title. Untrusted, escaped.
+    Name(String),
+    /// A sentence the study states, an assumption or a reason, quoted as the run wrote it.
+    Quote(&'static str),
+    /// An identifier: a keyword, a digest, a date, a label, an id.
+    Code(String),
+    /// A path in the repository, linked: a gate, or a row of `docs/limitations.md`.
+    Link(&'static str),
+    /// A number with its kind, and its unit.
+    Number(Value, Option<&'static str>),
+    /// A line break inside a cell or a paragraph.
+    Break,
+}
+
+/// One block of the report.
+#[derive(Debug, Clone)]
+pub(crate) enum Block {
+    /// A heading, levels 2 and 3, with an anchor.
+    Heading {
+        level: u8,
+        id: Option<String>,
+        text: Vec<Inline>,
+    },
+    Para(Vec<Inline>),
+    /// Label and content, one row each.
+    Fields(Vec<(&'static str, Vec<Inline>)>),
+    Table {
+        head: Vec<&'static str>,
+        rows: Vec<Vec<Vec<Inline>>>,
+    },
+    Figure {
+        figure: Figure,
+        caption: Vec<Inline>,
+    },
+}
+
+/// The report: a title from the scenario, and its blocks.
+#[derive(Debug, Clone)]
+pub(crate) struct Document {
+    pub(crate) title: String,
+    pub(crate) blocks: Vec<Block>,
+}
+
+use Inline::{Break, Code, Name, Prose, Quote};
+
+fn finite(v: f64) -> Result<(), ExportError> {
+    if v.is_finite() {
+        Ok(())
+    } else {
+        Err(ExportError::NotFinite)
+    }
+}
+
+/// A number of the report, refused unless it and its kind's parameters are finite.
+fn num(v: Value, unit: Option<&'static str>) -> Result<Inline, ExportError> {
+    finite(v.value)?;
+    match v.kind {
+        Kind::Exact => {}
+        Kind::Enclosure { lower, upper } => {
+            finite(lower)?;
+            finite(upper)?;
+        }
+        Kind::Sampled { error } => finite(error)?,
+    }
+    Ok(Inline::Number(v, unit))
+}
+
+/// An input of the scenario, or a count or an index of the study: exact.
+fn exact(x: f64, unit: Option<&'static str>) -> Result<Inline, ExportError> {
+    num(crate::export::exact(x), unit)
+}
+
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a count or an index is far below 2^53"
+)]
+fn count(n: usize) -> Result<Inline, ExportError> {
+    exact(n as f64, None)
+}
+
+fn date((y, m, d): (i32, u8, u8)) -> Inline {
+    Code(format!("{y:04}-{m:02}-{d:02}"))
+}
+
+fn heading(level: u8, id: Option<String>, text: Vec<Inline>) -> Block {
+    Block::Heading { level, id, text }
+}
+
+/// `items` joined by line breaks.
+fn lines(items: impl IntoIterator<Item = Inline>) -> Vec<Inline> {
+    let mut out = Vec::new();
+    for (i, item) in items.into_iter().enumerate() {
+        if i > 0 {
+            out.push(Break);
+        }
+        out.push(item);
+    }
+    if out.is_empty() {
+        out.push(Prose("none"));
+    }
+    out
+}
+
+/// The report of `study`, the run of `scenario`, as its document.
+fn document(scenario: &Scenario, study: &Study) -> Result<Document, ExportError> {
+    origin(scenario, study)?;
+    let mut b = vec![Block::Para(vec![
+        Prose("A feasibility study run by "),
+        Code(study.record.library.into()),
+        Prose(" "),
+        Code(study.record.library_version.into()),
+        Prose(". Every number carries its kind: "),
+        Code("EXACT".into()),
+        Prose(" is a closed form or a finite exact procedure evaluated in binary64, "),
+        Code("ENCLOSURE".into()),
+        Prose(" an interval that holds the value, "),
+        Code("SAMPLED".into()),
+        Prose(
+            " a root a scan located within the stated error. Times are seconds past the epoch on the naive UTC coordinate. Links are repository-relative: they resolve from the root of a checkout at the recorded revision.",
+        ),
+    ])];
+    record(&mut b, study);
+    inputs(&mut b, scenario)?;
+    figures(&mut b, scenario, study)?;
+    for (k, o) in study.outputs.iter().enumerate() {
+        output(&mut b, k, &o.request, &o.status)?;
+    }
+    Ok(Document {
+        title: scenario.name.clone(),
+        blocks: b,
+    })
+}
+
+fn record(b: &mut Vec<Block>, study: &Study) {
+    let r = &study.record;
+    b.push(heading(2, Some("record".into()), vec![Prose("Record")]));
+    let (revision, tree) = match r.library_revision {
+        Revision::Git { sha1, modified } => (sha1, if modified { "MODIFIED" } else { "CLEAN" }),
+        Revision::Unknown => ("UNKNOWN", "UNKNOWN"),
+    };
+    let mut epoch = String::new();
+    kvn::write_epoch(&mut epoch, r.epoch_utc);
+    let integrator = match r.integrator {
+        Integrator::None { reason } => vec![Code("NONE".into()), Prose(": "), Quote(reason)],
+    };
+    b.push(Block::Fields(vec![
+        (
+            "Scenario SHA-256",
+            vec![Code(crate::digest::hex(&r.scenario_sha256))],
+        ),
+        (
+            "Library",
+            vec![
+                Code(r.library.into()),
+                Prose(" "),
+                Code(r.library_version.into()),
+            ],
+        ),
+        ("Library revision", vec![Code(revision.into())]),
+        ("Library tree", vec![Code(tree.into())]),
+        ("Epoch, UTC", vec![Code(epoch)]),
+        (
+            "Leap-second table",
+            vec![
+                Prose("updated "),
+                date(r.leap_seconds.0),
+                Prose(", expires "),
+                date(r.leap_seconds.1),
+            ],
+        ),
+        (
+            "Earth orientation",
+            vec![Code(r.earth_orientation.keyword().into())],
+        ),
+        ("Integrator", integrator),
+    ]));
+    if r.inputs.is_empty() {
+        b.push(Block::Para(vec![Prose("The run read no data file.")]));
+    }
+    for i in &r.inputs {
+        b.push(heading(
+            3,
+            None,
+            vec![Prose("Data file "), Code(i.role.into())],
+        ));
+        b.push(Block::Fields(vec![
+            ("Format", vec![Code(i.format.into())]),
+            ("SHA-256", vec![Code(crate::digest::hex(&i.sha256))]),
+            ("First day", vec![date(i.first_day)]),
+            ("Last day", vec![date(i.last_day)]),
+            (
+                "Last observed day",
+                vec![
+                    i.last_observed_day
+                        .map_or_else(|| Code("NONE".into()), date),
+                ],
+            ),
+        ]));
+    }
+}
+
+fn ground_rows(points: &[GroundPoint]) -> Result<Vec<Vec<Vec<Inline>>>, ExportError> {
+    points
+        .iter()
+        .map(|p| {
+            Ok(vec![
+                vec![Name(p.name.clone())],
+                vec![exact(p.latitude_deg, Some("deg"))?],
+                vec![exact(p.longitude_deg, Some("deg"))?],
+                vec![exact(p.height_km, Some("km"))?],
+                vec![exact(p.elevation_mask_deg, Some("deg"))?],
+            ])
+        })
+        .collect()
+}
+
+fn inputs(b: &mut Vec<Block>, s: &Scenario) -> Result<(), ExportError> {
+    b.push(heading(2, Some("scenario".into()), vec![Prose("Scenario")]));
+    let mut epoch = String::new();
+    kvn::write_epoch(&mut epoch, s.epoch);
+    b.push(Block::Fields(vec![
+        ("Name", vec![Name(s.name.clone())]),
+        (
+            "Epoch",
+            vec![
+                Code(epoch),
+                Prose(" "),
+                Code(s.time_system.keyword().into()),
+            ],
+        ),
+        ("Duration", vec![exact(s.duration_s, Some("s"))?]),
+        ("Force model", vec![Code(s.force_model.keyword().into())]),
+        (
+            "Satellites",
+            lines(s.satellite_names().into_iter().map(Name)),
+        ),
+    ]));
+    let head = vec!["Name", "Latitude", "Longitude", "Height", "Elevation mask"];
+    for (title, points) in [("Stations", &s.stations), ("Targets", &s.targets)] {
+        if !points.is_empty() {
+            b.push(heading(3, None, vec![Prose(title)]));
+            b.push(Block::Table {
+                head: head.clone(),
+                rows: ground_rows(points)?,
+            });
+        }
+    }
+    if !s.zones.is_empty() {
+        b.push(heading(3, None, vec![Prose("Zones")]));
+        let rows = s
+            .zones
+            .iter()
+            .map(|z| {
+                Ok(vec![
+                    vec![Name(z.name.clone())],
+                    vec![Code(z.access.keyword().into())],
+                    vec![exact(z.elevation_mask_deg, Some("deg"))?],
+                    vec![count(z.vertices_deg.len())?],
+                ])
+            })
+            .collect::<Result<_, ExportError>>()?;
+        b.push(Block::Table {
+            head: vec!["Name", "Access", "Elevation mask", "Vertices"],
+            rows,
+        });
+    }
+    Ok(())
+}
+
+// ── Figures ─────────────────────────────────────────────────────────────────────────────────────
+
+fn footprint_regions(c: &KfoldCoverage, map: &mut Map) -> Result<(), ExportError> {
+    for (i, f) in c.footprints.iter().enumerate() {
+        let refused = ExportError::Footprint { index: i };
+        let [x, y, z] = f.position_itrf_m.map(|v| v.value);
+        let boundary = geometry::cap_boundary(
+            Vec3::new(x, y, z),
+            f.half_angle_rad.value,
+            FOOTPRINT_VERTICES,
+        )
+        .ok_or(refused)?;
+        let drawn: Vec<Polygon> = geometry::region(&boundary).map_err(|_| refused)?;
+        map.regions
+            .push((Layer::Footprint, f.satellite.clone(), drawn));
+    }
+    Ok(())
+}
+
+fn fractions(windows: &[WindowValue], duration: f64) -> Vec<(f64, f64)> {
+    windows
+        .iter()
+        .map(|w| (w.rise_s.value / duration, w.set_s.value / duration))
+        .collect()
+}
+
+fn figures(b: &mut Vec<Block>, s: &Scenario, study: &Study) -> Result<(), ExportError> {
+    let mut map = Map::default();
+    for (k, z) in s.zones.iter().enumerate() {
+        let refused = ExportError::Zone { zone: k };
+        let boundary = zone_boundary(z).ok_or(refused)?;
+        let drawn = geometry::region(&boundary).map_err(|_| refused)?;
+        map.regions.push((Layer::Zone, z.name.clone(), drawn));
+    }
+    let mut rows = Vec::new();
+    for o in &study.outputs {
+        let Status::Done { payload, .. } = &o.status else {
+            continue;
+        };
+        match payload {
+            Payload::KfoldCoverage(c) => footprint_regions(c, &mut map)?,
+            Payload::GroundTrack(tracks) => {
+                for t in tracks {
+                    let points: Vec<LonLat> = t
+                        .samples
+                        .iter()
+                        .map(|x| {
+                            [
+                                x.longitude_rad.value.to_degrees(),
+                                x.latitude_rad.value.to_degrees(),
+                            ]
+                        })
+                        .collect();
+                    map.tracks
+                        .push((t.satellite.clone(), geometry::polyline(&points)));
+                }
+            }
+            Payload::AccessWindows(pairs) => rows.extend(pairs.iter().map(|p| Row {
+                layer: Layer::Access,
+                satellite: p.satellite.clone(),
+                ground: p.ground.clone(),
+                windows: fractions(&p.windows, s.duration_s),
+            })),
+            Payload::ZoneAccess(pairs) => rows.extend(pairs.iter().map(|p| Row {
+                layer: Layer::Zone,
+                satellite: p.satellite.clone(),
+                ground: p.zone.clone(),
+                windows: fractions(&p.windows, s.duration_s),
+            })),
+            _ => {}
+        }
+    }
+    for (layer, points) in [(Layer::Station, &s.stations), (Layer::Target, &s.targets)] {
+        for p in points {
+            map.points
+                .push((layer, p.name.clone(), [p.longitude_deg, p.latitude_deg]));
+        }
+    }
+    b.push(heading(2, Some("figures".into()), vec![Prose("Figures")]));
+    b.push(Block::Figure {
+        figure: Figure::Map(map),
+        caption: vec![
+            Prose("Zones, footprints at the epoch, ground tracks, stations and targets on an equirectangular map of geodetic longitude, east to the right, and latitude; graticule every "),
+            exact(figure::GRATICULE_DEG, Some("deg"))?,
+            Prose(". A drawing, not a result: its coordinates are rounded for drawing and carry no kind, and its lines are straight between their points. The numbers are in the outputs below; the drawing's limits are "),
+            Inline::Link(REPORT_LIMITATION),
+            Prose("."),
+        ],
+    });
+    if rows.is_empty() {
+        b.push(Block::Para(vec![Prose(
+            "No access or zone windows were computed, so there is no timeline.",
+        )]));
+    } else {
+        b.push(Block::Figure {
+            figure: Figure::Timeline(rows),
+            caption: vec![
+                Prose("Access windows to stations and targets, and zone windows, from the start of the study to its end at "),
+                exact(s.duration_s, Some("s"))?,
+                Prose(", one row per satellite and ground point or zone. A drawing, not a result: the window edges are in the outputs below."),
+            ],
+        });
+    }
+    Ok(())
+}
+
+// ── Outputs ─────────────────────────────────────────────────────────────────────────────────────
+
+fn evidence(e: &Evidence) -> Vec<(&'static str, Vec<Inline>)> {
+    vec![
+        ("Evidence class", vec![Code(e.class.keyword().into())]),
+        ("Gates", lines(e.gates.iter().map(|g| Inline::Link(g)))),
+        ("Assumptions", lines(e.assumptions.iter().map(|a| Quote(a)))),
+        (
+            "Limitations",
+            lines(e.limitations.iter().map(|l| Inline::Link(l))),
+        ),
+    ]
+}
+
+fn request_fields(r: &Request) -> Result<Vec<(&'static str, Vec<Inline>)>, ExportError> {
+    Ok(match r {
+        Request::AccessWindows { tolerance_s } | Request::ZoneAccess { tolerance_s } => {
+            vec![("Edge tolerance", vec![exact(*tolerance_s, Some("s"))?])]
+        }
+        Request::GroundTrack { step_s } => vec![("Step", vec![exact(*step_s, Some("s"))?])],
+        Request::KfoldCoverage { sensor } => vec![("Sensor", vec![Name(sensor.clone())])],
+        _ => Vec::new(),
+    })
+}
+
+fn refusal(r: Refusal) -> Result<Vec<Inline>, ExportError> {
+    let at = |word: &str, at_s: f64| -> Result<Vec<Inline>, ExportError> {
+        Ok(vec![
+            Code(word.into()),
+            Prose(" at "),
+            exact(at_s, Some("s"))?,
+        ])
+    };
+    let index = |word: &str, what: &'static str, i: usize| -> Result<Vec<Inline>, ExportError> {
+        Ok(vec![Code(word.into()), Prose(what), count(i)?])
+    };
+    match r {
+        Refusal::Time { at_s } => at("TIME", at_s),
+        Refusal::Frame { at_s } => at("FRAME", at_s),
+        Refusal::EarthOrientation { at_s } => at("EARTH_ORIENTATION", at_s),
+        Refusal::BelowSurface { at_s } => at("BELOW_SURFACE", at_s),
+        Refusal::Footprint { satellite } => index("FOOTPRINT", ", satellite index ", satellite),
+        Refusal::Zone { zone } => index("ZONE", ", zone index ", zone),
+        Refusal::NoPair { walker } => index("NO_PAIR", ", Walker shell index ", walker),
+    }
+}
+
+fn output(
+    b: &mut Vec<Block>,
+    k: usize,
+    request: &Request,
+    status: &Status,
+) -> Result<(), ExportError> {
+    let id = output_id(k);
+    b.push(heading(
+        2,
+        Some(id.replace('/', "-")),
+        vec![Code(id), Prose(" "), Code(request.keyword().into())],
+    ));
+    let mut fields = request_fields(request)?;
+    match status {
+        Status::NotYetSupported { reason } => {
+            fields.push(("Status", vec![Code("NOT_YET_SUPPORTED".into())]));
+            fields.push(("Reason", vec![Quote(reason)]));
+            b.push(Block::Fields(fields));
+            b.push(Block::Para(vec![Prose(
+                "This version of the runner does not compute this output: it has no numbers.",
+            )]));
+        }
+        Status::Refused {
+            evidence: e,
+            refusal: r,
+        } => {
+            fields.push(("Status", vec![Code("REFUSED".into())]));
+            fields.push(("Refusal", refusal(*r)?));
+            fields.extend(evidence(e));
+            b.push(Block::Fields(fields));
+            b.push(Block::Para(vec![Prose(
+                "The computation refused: this output has no numbers.",
+            )]));
+        }
+        Status::Done {
+            evidence: e,
+            payload,
+        } => {
+            fields.push(("Status", vec![Code("DONE".into())]));
+            fields.extend(evidence(e));
+            b.push(Block::Fields(fields));
+            payload_blocks(b, payload)?;
+        }
+    }
+    Ok(())
+}
+
+fn window_table(windows: &[WindowValue]) -> Result<Block, ExportError> {
+    let rows = windows
+        .iter()
+        .map(|w| {
+            Ok(vec![
+                vec![num(w.rise_s, Some("s"))?],
+                vec![num(w.set_s, Some("s"))?],
+            ])
+        })
+        .collect::<Result<_, ExportError>>()?;
+    Ok(Block::Table {
+        head: vec!["Rise", "Set"],
+        rows,
+    })
+}
+
+/// One satellite's windows to one station, target or zone: a heading, the count, the table.
+fn pair_blocks(
+    b: &mut Vec<Block>,
+    satellite: &str,
+    role: &str,
+    ground: &str,
+    windows: &[WindowValue],
+) -> Result<(), ExportError> {
+    b.push(heading(
+        3,
+        None,
+        vec![
+            Name(satellite.into()),
+            Prose(" to "),
+            Code(role.into()),
+            Prose(" "),
+            Name(ground.into()),
+        ],
+    ));
+    b.push(Block::Para(vec![Prose("Windows: "), count(windows.len())?]));
+    if !windows.is_empty() {
+        b.push(window_table(windows)?);
+    }
+    Ok(())
+}
+
+fn payload_blocks(b: &mut Vec<Block>, payload: &Payload) -> Result<(), ExportError> {
+    match payload {
+        Payload::Orbits(sats) => {
+            for s in sats {
+                b.push(heading(3, None, vec![Name(s.name.clone())]));
+                b.push(Block::Fields(vec![
+                    (
+                        "Semi-major axis",
+                        vec![num(s.semi_major_axis_m, Some("m"))?],
+                    ),
+                    ("Eccentricity", vec![num(s.eccentricity, None)?]),
+                    ("Inclination", vec![num(s.inclination_rad, Some("rad"))?]),
+                    (
+                        "Right ascension of the node",
+                        vec![num(s.raan_rad, Some("rad"))?],
+                    ),
+                    (
+                        "Argument of pericentre",
+                        vec![num(s.arg_of_pericenter_rad, Some("rad"))?],
+                    ),
+                    ("True anomaly", vec![num(s.true_anomaly_rad, Some("rad"))?]),
+                    ("Period", vec![num(s.period_s, Some("s"))?]),
+                ]));
+            }
+        }
+        Payload::AccessWindows(pairs) => {
+            for p in pairs {
+                pair_blocks(b, &p.satellite, p.role.keyword(), &p.ground, &p.windows)?;
+            }
+        }
+        Payload::ZoneAccess(pairs) => {
+            for p in pairs {
+                pair_blocks(b, &p.satellite, "ZONE", &p.zone, &p.windows)?;
+            }
+        }
+        Payload::MinimumSeparation(shells) => {
+            for s in shells {
+                b.push(heading(
+                    3,
+                    None,
+                    vec![Prose("Shell "), Name(s.shell.clone())],
+                ));
+                b.push(Block::Fields(vec![
+                    ("Least angle", vec![num(s.angle_rad, Some("rad"))?]),
+                    ("Least chord", vec![num(s.chord_m, Some("m"))?]),
+                    (
+                        "Plane offset",
+                        vec![exact(f64::from(s.plane_offset), None)?],
+                    ),
+                ]));
+            }
+        }
+        Payload::GroundTrack(tracks) => {
+            for t in tracks {
+                b.push(heading(3, None, vec![Name(t.satellite.clone())]));
+                b.push(Block::Para(vec![
+                    Prose("Samples: "),
+                    count(t.samples.len())?,
+                ]));
+                let rows = t
+                    .samples
+                    .iter()
+                    .map(|x| {
+                        Ok(vec![
+                            vec![num(x.t_s, Some("s"))?],
+                            vec![num(x.latitude_rad, Some("rad"))?],
+                            vec![num(x.longitude_rad, Some("rad"))?],
+                            vec![num(x.height_m, Some("m"))?],
+                        ])
+                    })
+                    .collect::<Result<_, ExportError>>()?;
+                b.push(Block::Table {
+                    head: vec!["Time", "Geodetic latitude", "Longitude", "Height"],
+                    rows,
+                });
+            }
+        }
+        Payload::KfoldCoverage(c) => kfold_blocks(b, c)?,
+    }
+    Ok(())
+}
+
+#[expect(
+    clippy::many_single_char_names,
+    reason = "x, y, z are the position's coordinates; b, c, f the blocks, the coverage, a footprint"
+)]
+fn kfold_blocks(b: &mut Vec<Block>, c: &KfoldCoverage) -> Result<(), ExportError> {
+    b.push(heading(3, None, vec![Prose("Footprints at the epoch")]));
+    let rows = c
+        .footprints
+        .iter()
+        .map(|f| {
+            let [x, y, z] = f.position_itrf_m;
+            Ok(vec![
+                vec![Name(f.satellite.clone())],
+                vec![num(f.half_angle_rad, Some("rad"))?],
+                vec![
+                    num(x, Some("m"))?,
+                    Break,
+                    num(y, Some("m"))?,
+                    Break,
+                    num(z, Some("m"))?,
+                ],
+            ])
+        })
+        .collect::<Result<_, ExportError>>()?;
+    b.push(Block::Table {
+        head: vec!["Satellite", "Half-angle", "ITRF position x, y, z"],
+        rows,
+    });
+    b.push(heading(
+        3,
+        None,
+        vec![Prose("Area covered at least k times")],
+    ));
+    let rows = c
+        .at_least_sr
+        .iter()
+        .enumerate()
+        .map(|(i, a)| Ok(vec![vec![count(i + 1)?], vec![num(*a, Some("sr"))?]]))
+        .collect::<Result<_, ExportError>>()?;
+    b.push(Block::Table {
+        head: vec!["k", "Area"],
+        rows,
+    });
+    b.push(heading(
+        3,
+        None,
+        vec![Prose("After the loss of any one satellite")],
+    ));
+    b.push(Block::Para(vec![Prose(
+        "A point keeps k-fold coverage whichever one satellite is lost exactly when more than k footprints cover it: losing a satellite that covers the point takes one footprint away, and a point covered at all has such a satellite. So the area that keeps k-fold coverage is the area covered more than k times, the next row of the table above, the same number with the same kind.",
+    )]));
+    let rows = c
+        .at_least_sr
+        .iter()
+        .enumerate()
+        .skip(1)
+        .map(|(i, a)| Ok(vec![vec![count(i)?], vec![num(*a, Some("sr"))?]]))
+        .collect::<Result<Vec<_>, ExportError>>()?;
+    if rows.is_empty() {
+        b.push(Block::Para(vec![Prose(
+            "With one satellite no point keeps any coverage after its loss.",
+        )]));
+    } else {
+        b.push(Block::Table {
+            head: vec!["k", "Area that keeps k-fold coverage"],
+            rows,
+        });
+    }
+    Ok(())
+}
+
+/// The study as a self-contained HTML report: no external style sheet, script, font or image, the
+/// figures inline SVG (the module docs).
+///
+/// # Errors
+///
+/// As [`crate::to_geojson`]: [`ExportError::ScenarioMismatch`] if the study is not `scenario`'s,
+/// [`ExportError::Zone`] or [`ExportError::Footprint`] for a region with no drawing, and
+/// [`ExportError::NotFinite`] for a number that is not finite.
+///
+/// ```
+/// use spacelab_scenario::{parse_scenario, run, to_html};
+///
+/// let scenario = parse_scenario(
+///     "SCENARIO_VERS = 1.0
+/// NAME = One orbit <and> 100% of it
+/// EPOCH = 2026-01-01T00:00:00
+/// TIME_SYSTEM = UTC
+/// DURATION = 60 [s]
+/// FORCE_MODEL = TWO_BODY
+/// GM = 398600.4418 [km**3/s**2]
+/// EARTH_ORIENTATION = NONE
+///
+/// ORBIT_START
+/// NAME = SAT-A
+/// SEMI_MAJOR_AXIS = 7000 [km]
+/// ECCENTRICITY = 0
+/// INCLINATION = 0 [deg]
+/// RA_OF_ASC_NODE = 0 [deg]
+/// ARG_OF_PERICENTER = 0 [deg]
+/// TRUE_ANOMALY = 0 [deg]
+/// ORBIT_STOP
+///
+/// OUTPUT_START
+/// TYPE = ORBITS
+/// OUTPUT_STOP
+/// ",
+/// )?;
+/// let html = to_html(&scenario, &run(&scenario)?)?;
+/// assert!(html.starts_with("<!DOCTYPE html>"));
+/// // The title is escaped, and each number carries its kind beside it.
+/// assert!(html.contains("One orbit &lt;and&gt; 100% of it"));
+/// assert!(html.contains("<span class=\"n\" data-kind=\"EXACT\">7000000 m <em class=\"k\">EXACT</em></span>"));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+pub fn to_html(scenario: &Scenario, study: &Study) -> Result<String, ExportError> {
+    Ok(html::render(&document(scenario, study)?))
+}
+
+/// The study as a LaTeX report for `pdflatex` or `lualatex`: one file, the figures TikZ code (the
+/// module docs list the packages).
+///
+/// # Errors
+///
+/// As [`to_html`].
+///
+/// ```
+/// use spacelab_scenario::{parse_scenario, run, to_tex};
+///
+/// let scenario = parse_scenario(
+///     "SCENARIO_VERS = 1.0
+/// NAME = One orbit, 100% & more
+/// EPOCH = 2026-01-01T00:00:00
+/// TIME_SYSTEM = UTC
+/// DURATION = 60 [s]
+/// FORCE_MODEL = TWO_BODY
+/// GM = 398600.4418 [km**3/s**2]
+/// EARTH_ORIENTATION = NONE
+///
+/// ORBIT_START
+/// NAME = SAT-A
+/// SEMI_MAJOR_AXIS = 7000 [km]
+/// ECCENTRICITY = 0
+/// INCLINATION = 0 [deg]
+/// RA_OF_ASC_NODE = 0 [deg]
+/// ARG_OF_PERICENTER = 0 [deg]
+/// TRUE_ANOMALY = 0 [deg]
+/// ORBIT_STOP
+///
+/// OUTPUT_START
+/// TYPE = ORBITS
+/// OUTPUT_STOP
+/// ",
+/// )?;
+/// let tex = to_tex(&scenario, &run(&scenario)?)?;
+/// assert!(tex.starts_with("\\documentclass"));
+/// assert!(tex.contains("One orbit, 100\\% \\& more"));
+/// assert!(tex.contains("\\slnum{EXACT}{7000000}{\\,m}{}"));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+pub fn to_tex(scenario: &Scenario, study: &Study) -> Result<String, ExportError> {
+    Ok(tex::render(&document(scenario, study)?))
+}

@@ -427,10 +427,7 @@ fn every_eclipse_number_is_the_library_s_bit_for_bit() {
             panic!("the second output is the eclipse");
         };
         let sun = sun(&s);
-        let d = {
-            let [x, y, z] = sun.position(0.0);
-            (x * x + y * y + z * z).sqrt()
-        };
+        let d = sun_distance(sun, 0.0);
         let span = s.duration_s;
         let end = tai_seconds(&s, span);
         let error = tolerance_s + 4.0 * f64::EPSILON * end + 1e-9;

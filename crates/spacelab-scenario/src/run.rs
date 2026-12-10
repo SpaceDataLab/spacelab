@@ -156,8 +156,24 @@ pub struct Inputs<'a> {
     pub eop: Option<&'a [u8]>,
 }
 
+/// The data files beyond the Earth orientation series, as bytes ([`run_with_data`]). No output
+/// reads one yet: a file supplied here is refused as unused until the output that reads it lands.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DataFiles<'a> {
+    /// The space-weather history, for an output whose atmosphere reads observed indices.
+    pub space_weather: Option<&'a [u8]>,
+    /// The tracked-object catalogue, for an output that counts the objects about an orbit.
+    pub catalogue: Option<&'a [u8]>,
+}
+
 /// The role [`InputRecord::role`] gives the Earth orientation series.
 const EOP_ROLE: &str = "EARTH_ORIENTATION";
+
+/// The role [`InputRecord::role`] gives the space-weather history.
+const SPACE_WEATHER_ROLE: &str = "SPACE_WEATHER";
+
+/// The role [`InputRecord::role`] gives the tracked-object catalogue.
+const CATALOGUE_ROLE: &str = "CATALOGUE";
 
 /// MJD of 1970-01-01, the origin of `spacelab_core::calendar`'s day count.
 const MJD_OF_1970: i64 = 40_587;
@@ -435,18 +451,39 @@ pub fn run(scenario: &Scenario) -> Result<Study, RunError> {
     run_with(scenario, &Inputs::default())
 }
 
-/// Run `scenario` on the data files in `inputs`; the record names each by its SHA-256.
+/// Run `scenario` on the Earth orientation series in `inputs`: [`run_with_data`] and no
+/// [`DataFiles`].
 ///
 /// # Errors
 ///
 /// As [`run`], and [`RunError::Input`] if a file the scenario declares is missing or does not
 /// parse, or a file it does not use was given.
 pub fn run_with(scenario: &Scenario, inputs: &Inputs<'_>) -> Result<Study, RunError> {
+    run_with_data(scenario, inputs, &DataFiles::default())
+}
+
+/// Run `scenario` on the data files in `inputs` and `data`; the record names each by its SHA-256,
+/// in the order Earth orientation, space weather, catalogue.
+///
+/// # Errors
+///
+/// As [`run_with`], for the files of `data` as for the series of `inputs`.
+pub fn run_with_data(
+    scenario: &Scenario,
+    inputs: &Inputs<'_>,
+    data: &DataFiles<'_>,
+) -> Result<Study, RunError> {
     scenario.validate().map_err(RunError::Invalid)?;
     let epoch = epoch_utc(scenario).map_err(RunError::Epoch)?;
     let tai0 = utc_to_tai(epoch).map_err(RunError::Epoch)?;
     let eop =
         earth_orientation_input(scenario.earth_orientation, inputs).map_err(RunError::Input)?;
+    for (role, bytes) in [
+        (SPACE_WEATHER_ROLE, data.space_weather),
+        (CATALOGUE_ROLE, data.catalogue),
+    ] {
+        data_file(scenario, role, bytes).map_err(RunError::Input)?;
+    }
     let clock = Clock {
         start_naive_ns: epoch.naive_ns_since_j2000(),
         tai0_ns: tai0.ns_since_j2000(),
@@ -486,6 +523,31 @@ fn mjd_day(mjd: f64) -> Option<(i32, u8, u8)> {
     )]
     let day = mjd as i64;
     civil_from_days(day - MJD_OF_1970)
+}
+
+/// The role of the data file `request` reads besides the Earth orientation series, if any. None
+/// reads one yet: the outputs that read the space weather and the catalogue name their role here.
+const fn reads(_request: &Request) -> Option<&'static str> {
+    None
+}
+
+/// The bytes of the data file of `role` for a reader, if an output of `scenario` reads one; a file
+/// it reads and was not given is missing, one given that nothing reads is unused.
+fn data_file<'a>(
+    scenario: &Scenario,
+    role: &'static str,
+    bytes: Option<&'a [u8]>,
+) -> Result<Option<&'a [u8]>, InputError> {
+    let read = scenario
+        .outputs
+        .iter()
+        .any(|o| reads(&o.request) == Some(role));
+    match (read, bytes) {
+        (false, None) => Ok(None),
+        (false, Some(_)) => Err(InputError::Unused(role)),
+        (true, None) => Err(InputError::Missing(role)),
+        (true, Some(b)) => Ok(Some(b)),
+    }
 }
 
 /// The Earth orientation series the scenario declares, parsed, with its record entry.
@@ -532,14 +594,30 @@ fn earth_orientation_input(
 }
 
 impl Record {
-    /// Whether this record describes a run of `scenario` on `inputs` by this build: the same
-    /// scenario digest, the same library, version and revision, and the same digest for every data
-    /// file, none missing and none extra. Re-running such a scenario gives the same results bytes.
+    /// Whether this record describes a run of `scenario` on `inputs` and no other data file:
+    /// [`Record::check_data`] and no [`DataFiles`].
     ///
     /// # Errors
     ///
     /// The first [`RecordMismatch`] found.
     pub fn check(&self, scenario: &Scenario, inputs: &Inputs<'_>) -> Result<(), RecordMismatch> {
+        self.check_data(scenario, inputs, &DataFiles::default())
+    }
+
+    /// Whether this record describes a run of `scenario` on `inputs` and `data` by this build: the
+    /// same scenario digest, the same library, version and revision, and the same digest for every
+    /// data file, none missing and none extra. Re-running such a scenario gives the same results
+    /// bytes.
+    ///
+    /// # Errors
+    ///
+    /// The first [`RecordMismatch`] found, the data files in the record's order.
+    pub fn check_data(
+        &self,
+        scenario: &Scenario,
+        inputs: &Inputs<'_>,
+        data: &DataFiles<'_>,
+    ) -> Result<(), RecordMismatch> {
         if self.scenario_sha256 != crate::digest::sha256(crate::write_scenario(scenario).as_bytes())
         {
             return Err(RecordMismatch::Scenario);
@@ -553,13 +631,19 @@ impl Record {
         {
             return Err(RecordMismatch::Library);
         }
-        // One role today; a second file adds its own arm here.
-        let recorded = self.inputs.iter().find(|i| i.role == EOP_ROLE);
-        match (recorded, inputs.eop) {
-            (None, None) => Ok(()),
-            (Some(r), Some(b)) if r.sha256 == crate::digest::sha256(b) => Ok(()),
-            _ => Err(RecordMismatch::Input(EOP_ROLE)),
+        for (role, bytes) in [
+            (EOP_ROLE, inputs.eop),
+            (SPACE_WEATHER_ROLE, data.space_weather),
+            (CATALOGUE_ROLE, data.catalogue),
+        ] {
+            let recorded = self.inputs.iter().find(|i| i.role == role);
+            match (recorded, bytes) {
+                (None, None) => {}
+                (Some(r), Some(b)) if r.sha256 == crate::digest::sha256(b) => {}
+                _ => return Err(RecordMismatch::Input(role)),
+            }
         }
+        Ok(())
     }
 }
 

@@ -415,6 +415,25 @@ pub enum Refusal {
         /// The shell's index in the scenario's order.
         walker: usize,
     },
+    /// An output that needs a circular orbit met a satellite with `e > 0`; `e = 0` is circular, as
+    /// every Walker satellite is.
+    NotCircular {
+        /// The satellite's index in the study's order.
+        satellite: usize,
+    },
+    /// An instant of the study is more than a Julian century from J2000, where the analytic Sun
+    /// (`spacelab_propagation::ephemeris::AnalyticSun`) was not measured.
+    SunSpan {
+        /// Seconds past the epoch on the naive UTC coordinate.
+        at_s: f64,
+    },
+    /// The library refused an input as outside its domain.
+    Domain {
+        /// The satellite's, or the item's, index in the output's order.
+        index: usize,
+        /// What was refused: the library error's name in upper case, e.g. `BAD_RADIUS`.
+        quantity: &'static str,
+    },
 }
 
 impl Refusal {
@@ -430,6 +449,9 @@ impl Refusal {
             Self::Zone { .. } => "ZONE",
             Self::BelowSurface { .. } => "BELOW_SURFACE",
             Self::NoPair { .. } => "NO_PAIR",
+            Self::NotCircular { .. } => "NOT_CIRCULAR",
+            Self::SunSpan { .. } => "SUN_SPAN",
+            Self::Domain { .. } => "DOMAIN",
         }
     }
 }
@@ -617,14 +639,19 @@ pub fn write_results(study: &Study) -> String {
                     Refusal::Time { at_s }
                     | Refusal::Frame { at_s }
                     | Refusal::EarthOrientation { at_s }
-                    | Refusal::BelowSurface { at_s } => {
+                    | Refusal::BelowSurface { at_s }
+                    | Refusal::SunSpan { at_s } => {
                         out.value("AT", "", Value::exact(at_s), Some("s"));
                     }
-                    Refusal::Footprint { satellite } => {
+                    Refusal::Footprint { satellite } | Refusal::NotCircular { satellite } => {
                         out.line("SATELLITE_INDEX", &satellite.to_string());
                     }
                     Refusal::Zone { zone } => out.line("ZONE_INDEX", &zone.to_string()),
                     Refusal::NoPair { walker } => out.line("WALKER_INDEX", &walker.to_string()),
+                    Refusal::Domain { index, quantity } => {
+                        out.line("INDEX", &index.to_string());
+                        out.line("QUANTITY", quantity);
+                    }
                 }
             }
             Status::Done { evidence, payload } => {

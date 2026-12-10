@@ -11,7 +11,8 @@
 //! [`run`] returns a [`Study`]: one result per requested output, each number a [`Value`] with its
 //! [`Kind`] — exact, an enclosure, or sampled with its error — and a [`Record`] of what produced
 //! it: the scenario's SHA-256, the library's version and source revision, the leap-second table,
-//! the Earth orientation source and the SHA-256 of its series ([`run_with`]), the integrator, and
+//! the Earth orientation source and the SHA-256 of its series ([`run_with`]) and of any other data
+//! file ([`run_with_data`]), the integrator, and
 //! per output the evidence class, gates, assumptions and `docs/limitations.md` rows in force. [`write_results`] gives the same bytes for the same scenario on every run;
 //! no platform number formatting is on that path (`tests/run.rs`). Outputs the format admits and
 //! the runner does not compute yet come back as [`Status::NotYetSupported`], not as a panic.
@@ -106,7 +107,10 @@ pub use results::{
     Refusal, Revision, SatelliteElements, ShellSeparation, Status, Study, TrackSample, Value,
     WindowValue, ZoneWindows, write_results,
 };
-pub use run::{InputError, Inputs, RATE_MARGIN, RecordMismatch, RunError, run, run_with};
+pub use run::{
+    DataFiles, InputError, Inputs, RATE_MARGIN, RecordMismatch, RunError, run, run_with,
+    run_with_data,
+};
 pub use write::{format_real, write_scenario};
 
 // The README's example, run by `cargo test --doc` as crates.io shows it (tools/gen-readme.py).

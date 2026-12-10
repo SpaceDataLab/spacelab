@@ -28,9 +28,9 @@ use spacelab_elements::KeplerianElements;
 use spacelab_fa::utc_to_tai;
 use spacelab_frames::{Gcrf, Position, gcrf_to_itrf};
 use spacelab_scenario::{
-    EarthOrientation, FieldOfView, GroundPoint, InputError, Inputs, Kind, Output, Payload,
-    RecordMismatch, Refusal, Request, Revision, RunError, Scenario, Status, Study, Value, hex,
-    parse_scenario, run, run_with, sha256, write_results, write_scenario,
+    DataFiles, EarthOrientation, FieldOfView, GroundPoint, InputError, Inputs, Kind, Output,
+    Payload, RecordMismatch, Refusal, Request, Revision, RunError, Scenario, Status, Study, Value,
+    hex, parse_scenario, run, run_with, run_with_data, sha256, write_results, write_scenario,
 };
 
 const SMALL: &str = include_str!("golden/small_run.scn");
@@ -520,6 +520,48 @@ fn the_inputs_are_what_the_scenario_declares() {
     assert_eq!(eop.earth_orientation, EarthOrientation::IersFinals2000A);
 }
 
+/// A space-weather history or a catalogue that no output reads is refused as unused, as an Earth
+/// orientation series is, and a record checked against files its run did not read fails on the first
+/// in the record's order.
+#[test]
+fn a_data_file_nothing_reads_is_refused_and_the_check_names_it() {
+    let s = without_access(SMALL);
+    let unused = |data: DataFiles<'_>| run_with_data(&s, &Inputs::default(), &data).unwrap_err();
+    assert_eq!(
+        unused(DataFiles {
+            space_weather: Some(b"DATE"),
+            catalogue: None
+        }),
+        RunError::Input(InputError::Unused("SPACE_WEATHER"))
+    );
+    assert_eq!(
+        unused(DataFiles {
+            space_weather: None,
+            catalogue: Some(b"1 25544U")
+        }),
+        RunError::Input(InputError::Unused("CATALOGUE"))
+    );
+    let study = run_with_data(&s, &Inputs::default(), &DataFiles::default()).unwrap();
+    assert_eq!(study, run(&s).unwrap());
+    let record = &study.record;
+    assert_eq!(
+        record.check_data(&s, &Inputs::default(), &DataFiles::default()),
+        Ok(())
+    );
+    let both = DataFiles {
+        space_weather: Some(b"DATE"),
+        catalogue: Some(b"1 25544U"),
+    };
+    assert_eq!(
+        record.check_data(&s, &Inputs::default(), &both),
+        Err(RecordMismatch::Input("SPACE_WEATHER"))
+    );
+    assert_eq!(
+        record.check_data(&s, &Inputs { eop: Some(FINALS) }, &both),
+        Err(RecordMismatch::Input("EARTH_ORIENTATION"))
+    );
+}
+
 /// Plan 20 Ф34.H: the record names the scenario by its digest, and one changed byte of the scenario
 /// changes the digest and the results text.
 #[test]
@@ -596,6 +638,7 @@ const NOT_NUMBERS: &[&str] = &[
     "ASSUMPTION",
     "LIMITATION",
     "PAIR",
+    "INDEX",
     "SATELLITE",
     "SATELLITE_INDEX",
     "SENSOR",
@@ -683,6 +726,15 @@ fn every_refusal_writes_its_keyword_and_no_kindless_number() {
         (Refusal::Zone { zone: 1 }, "ZONE"),
         (Refusal::BelowSurface { at_s: 1.5 }, "BELOW_SURFACE"),
         (Refusal::NoPair { walker: 0 }, "NO_PAIR"),
+        (Refusal::NotCircular { satellite: 1 }, "NOT_CIRCULAR"),
+        (Refusal::SunSpan { at_s: 1.5 }, "SUN_SPAN"),
+        (
+            Refusal::Domain {
+                index: 2,
+                quantity: "BAD_RADIUS",
+            },
+            "DOMAIN",
+        ),
     ];
     for (refusal, word) in refusals {
         assert_eq!(refusal.keyword(), word);

@@ -3,8 +3,11 @@
 //! The grammar is the NDM one — `KEYWORD = VALUE [UNIT]`, `COMMENT` lines, bare block markers — and
 //! the file opens with `SCENARIO_VERS = 1.0`. Keywords outside any block form the header; each block
 //! `X_START` … `X_STOP` is one section. Each section has a fixed table of keywords, every keyword at
-//! most once except `VERTEX`, and a keyword the table does not hold is refused rather than skipped:
-//! a mistyped `INCLINATON` read as absent is a satellite on the equator.
+//! most once except the repeatable ones (`REPEATABLE`), and a keyword the table does not hold is
+//! refused rather than skipped: a mistyped `INCLINATON` read as absent is a satellite on the equator.
+//! An output section's table is its `TYPE`'s (`REQUESTS`): a keyword of another `TYPE` is
+//! `Inapplicable` at its line, and a stated unit is checked against the one the chosen `TYPE` gives
+//! the keyword, since two `TYPE`s may give one keyword different units.
 //!
 //! A malformed file is a [`ScenarioError`] naming the line and the keyword, and no input the tests
 //! draw makes the reader panic (`tests/round_trip.rs`); a bounded Kani proof of that did not settle
@@ -93,35 +96,59 @@ pub(crate) const ZONE: &[Field] = &[
     field("VERTEX", DEG),
 ];
 
-pub(crate) const OUTPUT: &[Field] = &[
-    field("TYPE", None),
-    field("TOLERANCE", S),
-    field("SENSOR", None),
-    field("STEP", S),
+/// The keyword every output section names its request by.
+const TYPE: Field = field("TYPE", None);
+
+/// The keywords an output section takes beside `TYPE`, by its `TYPE`, each with the unit the format
+/// gives it in that request. A keyword a request requires is read with `Raw::real` and its siblings,
+/// which refuse it missing; an optional one with `Raw::get`.
+pub(crate) const REQUESTS: &[(&str, &[Field])] = &[
+    ("ORBITS", &[]),
+    ("ACCESS_WINDOWS", &[field("TOLERANCE", S)]),
+    ("KFOLD_COVERAGE", &[field("SENSOR", None)]),
+    ("ZONE_ACCESS", &[field("TOLERANCE", S)]),
+    ("GROUND_TRACK", &[field("STEP", S)]),
+    ("LONG_RUN_COVERAGE", &[]),
+    ("BETA_ANGLE", &[]),
+    ("ECLIPSE", &[]),
+    ("MINIMUM_SEPARATION", &[]),
+    ("CONTACT_PLAN", &[]),
+    ("LIFETIME", &[]),
+    ("POWER_BUDGET", &[]),
+    ("DELTA_V_BUDGET", &[]),
+    ("COLLISION_RISK", &[]),
 ];
 
-/// The only keyword a section may repeat.
-const REPEATABLE: &str = "VERTEX";
+/// The keywords a section may repeat, each line one more value.
+pub(crate) const REPEATABLE: &[&str] = &["VERTEX"];
 
-fn table(section: Section) -> &'static [Field] {
-    match section {
+/// The keyword `key` names in `section`, with its unit; for an output section, any `TYPE`'s
+/// keyword, whose unit `request` checks once the `TYPE` is known.
+fn field_of(section: Section, key: &str) -> Option<Field> {
+    let table = match section {
         Section::Header => HEADER,
         Section::Orbit => ORBIT,
         Section::Walker => WALKER,
         Section::Sensor => SENSOR,
         Section::Station | Section::Target => GROUND,
         Section::Zone => ZONE,
-        Section::Output => OUTPUT,
-    }
+        Section::Output => {
+            return core::iter::once(&TYPE)
+                .chain(REQUESTS.iter().flat_map(|(_, fields)| fields.iter()))
+                .find(|f| f.keyword == key)
+                .copied();
+        }
+    };
+    table.iter().find(|f| f.keyword == key).copied()
 }
 
-/// One section as read: its keywords with their lines and values, in file order.
+/// One section as read: its keywords with their lines, values and stated units, in file order.
 struct Raw<'a> {
     section: Section,
     start: usize,
     end: usize,
     comments: Vec<String>,
-    entries: Vec<(&'static str, usize, &'a str)>,
+    entries: Vec<(&'static str, usize, &'a str, Option<&'a str>)>,
 }
 
 impl<'a> Raw<'a> {
@@ -135,27 +162,30 @@ impl<'a> Raw<'a> {
         }
     }
 
-    /// Record `key = value`, refusing a keyword outside the table, a repeat, or a wrong unit.
+    /// Record `key = value`, refusing a keyword outside the table, a repeat, or a wrong unit; an
+    /// output section's units wait for its `TYPE` (`request`).
     fn set(
         &mut self,
         line: usize,
         key: &str,
         value: &'a str,
-        raw: &str,
+        raw: &'a str,
     ) -> Result<(), ScenarioError> {
-        let Some(f) = table(self.section).iter().find(|f| f.keyword == key) else {
+        let Some(f) = field_of(self.section, key) else {
             return Err(ScenarioError::UnknownKeyword {
                 line,
                 section: self.section,
             });
         };
-        if f.keyword != REPEATABLE && self.entries.iter().any(|e| e.0 == f.keyword) {
+        if !REPEATABLE.contains(&f.keyword) && self.entries.iter().any(|e| e.0 == f.keyword) {
             return Err(ScenarioError::DuplicateKeyword {
                 line,
                 keyword: f.keyword,
             });
         }
-        if let Some(stated) = stated_unit(raw)
+        let unit = stated_unit(raw);
+        if self.section != Section::Output
+            && let Some(stated) = unit
             && Some(stated) != f.unit
         {
             return Err(ScenarioError::WrongUnit {
@@ -163,7 +193,7 @@ impl<'a> Raw<'a> {
                 keyword: f.keyword,
             });
         }
-        self.entries.push((f.keyword, line, value));
+        self.entries.push((f.keyword, line, value, unit));
         Ok(())
     }
 
@@ -525,8 +555,8 @@ fn sensor(raw: &Raw<'_>, comments: Vec<String>) -> Result<Sensor, ScenarioError>
 
 fn zone(raw: &Raw<'_>, comments: Vec<String>) -> Result<Zone, ScenarioError> {
     let mut vertices_deg = Vec::new();
-    for &(keyword, line, text) in &raw.entries {
-        if keyword != REPEATABLE {
+    for &(keyword, line, text, _) in &raw.entries {
+        if keyword != "VERTEX" {
             continue;
         }
         let mut parts = text.split_whitespace();
@@ -547,9 +577,28 @@ fn zone(raw: &Raw<'_>, comments: Vec<String>) -> Result<Zone, ScenarioError> {
     })
 }
 
+/// The request an output section states. Its keywords are its `TYPE`'s table, each with that
+/// table's unit, before any value is read.
 fn request(raw: &Raw<'_>) -> Result<Request, ScenarioError> {
     let (line, kind) = raw.require("TYPE")?;
-    let request = match kind {
+    let Some(&(_, fields)) = REQUESTS.iter().find(|(word, _)| *word == kind) else {
+        return Err(ScenarioError::MalformedValue {
+            line,
+            keyword: "TYPE",
+        });
+    };
+    for &(keyword, line, _, stated) in &raw.entries {
+        let Some(f) = core::iter::once(&TYPE)
+            .chain(fields)
+            .find(|f| f.keyword == keyword)
+        else {
+            return Err(ScenarioError::Inapplicable { line, keyword });
+        };
+        if stated.is_some() && stated != f.unit {
+            return Err(ScenarioError::WrongUnit { line, keyword });
+        }
+    }
+    Ok(match kind {
         "ACCESS_WINDOWS" => Request::AccessWindows {
             tolerance_s: raw.real("TOLERANCE")?,
         },
@@ -566,18 +615,5 @@ fn request(raw: &Raw<'_>) -> Result<Request, ScenarioError> {
             line,
             keyword: "TYPE",
         })?,
-    };
-    if !matches!(
-        request,
-        Request::AccessWindows { .. } | Request::ZoneAccess { .. }
-    ) {
-        raw.forbid("TOLERANCE")?;
-    }
-    if !matches!(request, Request::KfoldCoverage { .. }) {
-        raw.forbid("SENSOR")?;
-    }
-    if !matches!(request, Request::GroundTrack { .. }) {
-        raw.forbid("STEP")?;
-    }
-    Ok(request)
+    })
 }

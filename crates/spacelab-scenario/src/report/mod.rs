@@ -486,10 +486,18 @@ fn refusal(r: Refusal) -> Result<Vec<Inline>, ExportError> {
         Refusal::Time { at_s }
         | Refusal::Frame { at_s }
         | Refusal::EarthOrientation { at_s }
-        | Refusal::BelowSurface { at_s } => at(word, at_s),
-        Refusal::Footprint { satellite } => index(word, ", satellite index ", satellite),
+        | Refusal::BelowSurface { at_s }
+        | Refusal::SunSpan { at_s } => at(word, at_s),
+        Refusal::Footprint { satellite } | Refusal::NotCircular { satellite } => {
+            index(word, ", satellite index ", satellite)
+        }
         Refusal::Zone { zone } => index(word, ", zone index ", zone),
         Refusal::NoPair { walker } => index(word, ", Walker shell index ", walker),
+        Refusal::Domain { index: i, quantity } => {
+            let mut text = index(word, ", index ", i)?;
+            text.extend([Prose(", quantity "), Code(quantity.into())]);
+            Ok(text)
+        }
     }
 }
 

@@ -285,6 +285,30 @@ pub struct PairWindows {
     pub windows: Vec<WindowValue>,
 }
 
+/// The access windows of one satellite to one zone.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ZoneWindows {
+    /// The satellite's name.
+    pub satellite: String,
+    /// The zone's name.
+    pub zone: String,
+    /// The windows, in time order.
+    pub windows: Vec<WindowValue>,
+}
+
+/// The minimum over all time of the distance between two satellites of one Walker shell.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShellSeparation {
+    /// The shell's name.
+    pub shell: String,
+    /// The least angle between two position vectors, rad. The value is the enclosure's midpoint.
+    pub angle_rad: Value,
+    /// The least chord at the shell's radius, m. The value is the enclosure's midpoint.
+    pub chord_m: Value,
+    /// A plane offset whose pairs reach the minimum: 0 is two satellites of one plane.
+    pub plane_offset: u32,
+}
+
 /// The k-fold coverage of the sphere by the footprints at the epoch.
 #[derive(Debug, Clone, PartialEq)]
 pub struct KfoldCoverage {
@@ -306,6 +330,10 @@ pub enum Payload {
     AccessWindows(Vec<PairWindows>),
     /// [`Request::KfoldCoverage`].
     KfoldCoverage(KfoldCoverage),
+    /// [`Request::ZoneAccess`].
+    ZoneAccess(Vec<ZoneWindows>),
+    /// [`Request::MinimumSeparation`]: one entry per Walker shell, in the scenario's order.
+    MinimumSeparation(Vec<ShellSeparation>),
 }
 
 /// Why an output was refused at run time. A refused output has no numbers.
@@ -332,6 +360,23 @@ pub enum Refusal {
     Footprint {
         /// The satellite's index in the study's order.
         satellite: usize,
+    },
+    /// The zone's geometry is refused (`spacelab::zone::Zone::new`): an edge whose geodesic is not
+    /// unique, or edges that cross.
+    Zone {
+        /// The zone's index in the scenario's order.
+        zone: usize,
+    },
+    /// At an instant of a zone scan the satellite is not above the ellipsoid, where a zone's
+    /// elevation has more than its two extremes.
+    BelowSurface {
+        /// Seconds past the epoch on the naive UTC coordinate.
+        at_s: f64,
+    },
+    /// A Walker shell has fewer than two satellites, so no pair to separate.
+    NoPair {
+        /// The shell's index in the scenario's order.
+        walker: usize,
     },
 }
 
@@ -530,6 +575,18 @@ pub fn write_results(study: &Study) -> String {
                         out.line("REASON", "FOOTPRINT");
                         out.line("SATELLITE_INDEX", &satellite.to_string());
                     }
+                    Refusal::Zone { zone } => {
+                        out.line("REASON", "ZONE");
+                        out.line("ZONE_INDEX", &zone.to_string());
+                    }
+                    Refusal::BelowSurface { at_s } => {
+                        out.line("REASON", "BELOW_SURFACE");
+                        out.value("AT", "", Value::exact(at_s), Some("s"));
+                    }
+                    Refusal::NoPair { walker } => {
+                        out.line("REASON", "NO_PAIR");
+                        out.line("WALKER_INDEX", &walker.to_string());
+                    }
                 }
             }
             Status::Done { evidence, payload } => {
@@ -581,16 +638,26 @@ fn payload_lines(out: &mut Out, payload: &Payload) {
                     "PAIR",
                     &format!("{} {} {}", p.satellite, p.role.keyword(), p.ground),
                 );
-                #[allow(
-                    clippy::cast_precision_loss,
-                    reason = "a window count is far below 2^53"
-                )]
-                let count = p.windows.len() as f64;
-                out.value("WINDOW_COUNT", "", Value::exact(count), None);
-                for w in &p.windows {
-                    out.value("RISE", "", w.rise_s, Some("s"));
-                    out.value("SET", "", w.set_s, Some("s"));
-                }
+                window_lines(out, &p.windows);
+            }
+        }
+        Payload::ZoneAccess(pairs) => {
+            for p in pairs {
+                out.line("PAIR", &format!("{} ZONE {}", p.satellite, p.zone));
+                window_lines(out, &p.windows);
+            }
+        }
+        Payload::MinimumSeparation(shells) => {
+            for s in shells {
+                out.line("SHELL", &s.shell);
+                out.value("MIN_ANGLE", "", s.angle_rad, Some("rad"));
+                out.value("MIN_CHORD", "", s.chord_m, Some("m"));
+                out.value(
+                    "PLANE_OFFSET",
+                    "",
+                    Value::exact(f64::from(s.plane_offset)),
+                    None,
+                );
             }
         }
         Payload::KfoldCoverage(k) => {
@@ -602,5 +669,18 @@ fn payload_lines(out: &mut Out, payload: &Payload) {
                 out.value("AREA_AT_LEAST", &(i + 1).to_string(), *v, Some("sr"));
             }
         }
+    }
+}
+
+fn window_lines(out: &mut Out, windows: &[WindowValue]) {
+    #[allow(
+        clippy::cast_precision_loss,
+        reason = "a window count is far below 2^53"
+    )]
+    let count = windows.len() as f64;
+    out.value("WINDOW_COUNT", "", Value::exact(count), None);
+    for w in windows {
+        out.value("RISE", "", w.rise_s, Some("s"));
+        out.value("SET", "", w.set_s, Some("s"));
     }
 }

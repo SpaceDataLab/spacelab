@@ -324,7 +324,8 @@ pub struct Output {
 
 /// What an output section asks for.
 ///
-/// The runner computes the first three. The others are read, written and reported as not yet
+/// The runner computes orbits, access windows, k-fold coverage, zone access and the minimum
+/// separation inside each Walker shell. The others are read, written and reported as not yet
 /// supported; each takes its parameters when its own ticket defines them.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -342,15 +343,20 @@ pub enum Request {
         /// The sensor whose field of view and minimum elevation make each footprint.
         sensor: String,
     },
-    /// Access windows of the zones.
-    ZoneAccess,
+    /// The windows in which each satellite is in access to each zone, as the zone's
+    /// [`ZoneAccess`] and mask state (`spacelab::access::ZoneConstraint`).
+    ZoneAccess {
+        /// The edge tolerance, seconds, positive.
+        tolerance_s: f64,
+    },
     /// Long-run coverage statistics of a ground point (`spacelab_constellation::long_run_coverage`).
     LongRunCoverage,
     /// The beta angle.
     BetaAngle,
     /// Eclipse statistics.
     Eclipse,
-    /// The minimum distance inside a Walker shell.
+    /// The minimum distance over all time between two satellites of each Walker shell
+    /// (`spacelab_constellation::walker_min_separation`).
     MinimumSeparation,
     /// The contact plan and the data volume.
     ContactPlan,
@@ -372,7 +378,7 @@ impl Request {
             Self::Orbits => "ORBITS",
             Self::AccessWindows { .. } => "ACCESS_WINDOWS",
             Self::KfoldCoverage { .. } => "KFOLD_COVERAGE",
-            Self::ZoneAccess => "ZONE_ACCESS",
+            Self::ZoneAccess { .. } => "ZONE_ACCESS",
             Self::LongRunCoverage => "LONG_RUN_COVERAGE",
             Self::BetaAngle => "BETA_ANGLE",
             Self::Eclipse => "ECLIPSE",
@@ -389,7 +395,6 @@ impl Request {
     pub(crate) fn bare(text: &str) -> Option<Self> {
         [
             Self::Orbits,
-            Self::ZoneAccess,
             Self::LongRunCoverage,
             Self::BetaAngle,
             Self::Eclipse,
@@ -730,7 +735,7 @@ impl Scenario {
             let s = Section::Output;
             comments(s, k, &out.comments)?;
             match &out.request {
-                Request::AccessWindows { tolerance_s }
+                Request::AccessWindows { tolerance_s } | Request::ZoneAccess { tolerance_s }
                     if !(tolerance_s.is_finite() && *tolerance_s > 0.0) =>
                 {
                     return breach(s, k, "TOLERANCE", Rule::Domain);

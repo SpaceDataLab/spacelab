@@ -43,19 +43,39 @@
 //! (`derivations/kfold_coverage_area.mac`, `derivations/outward_rounding.mac`). The footprints are
 //! the sphere's, not the ellipsoid's: the enclosure holds the area of those caps.
 //!
+//! **Zone access.** `spacelab::access::ZoneConstraint::g` of each zone (Ф31.C), its edges the
+//! shortest geodesics on WGS 84 (Ф20.U), scanned by `spacelab_coverage::windows` on the clock and the
+//! ITRF positions of the station scan. Its function is a Lipschitz `H` whose rate is at most
+//! `(1 + |sin ε_min|)·|ṙ|` for `ANY` and `|ṙ|` for `ALL` (`derivations/access_zone_elevation.mac`),
+//! so the scan's bound is the satellite's speed bound above, at the horizon, times
+//! `ZoneConstraint::rate_factor`. Each edge is [`Kind::Sampled`] with the station scan's error. A
+//! zone the geometry refuses (an edge whose geodesic is not unique, or edges that cross) refuses the
+//! output, as does an instant at which the satellite is not above the ellipsoid.
+//!
+//! **Minimum separation.** `spacelab_constellation::walker_min_separation` of each Walker shell
+//! (Ф27.J): the least distance between two of its satellites over all time, in closed form. It
+//! depends only on the differences of node and argument of latitude, so it holds under two-body
+//! motion and under the secular `J2` rates alike, which turn every node and every argument of
+//! latitude of a circular shell at common rates. The angle and the chord are enclosures with the
+//! library's first-order round-off allowance, not outward-rounded.
+//!
 //! Nothing here iterates a hash map or a thread pool: the order of every result is the scenario's,
 //! and the same scenario gives the same [`crate::write_results`] bytes on every run.
 
 use core::cell::Cell;
 use core::fmt;
 
-use spacelab::access::{Station, elevation_mask};
+use spacelab::access::{Station, ZoneConstraint, elevation_mask};
 use spacelab::eop::{EopError, EopQuality, EopSeries};
+use spacelab::zone::Zone;
 use spacelab::{EarthOrientationError, EopSource, earth_orientation_at};
-use spacelab_constellation::{SphericalCap, Walker, kfold_areas};
+use spacelab_constellation::{
+    SeparationError, SphericalCap, Walker, kfold_areas, walker_min_separation,
+};
 use spacelab_core::calendar::civil_from_days;
 use spacelab_core::time::tt_to_tai;
 use spacelab_core::{Angle, Epoch, Tai, Tt, UtcDateTime, Vec3};
+use spacelab_earth::SurfacePoint;
 use spacelab_elements::KeplerianElements;
 use spacelab_fa::{LeapError, leap_table_status, tai_to_utc, utc_to_tai};
 use spacelab_frames::{EARTH_ROTATION_RATE, Gcrf, Position, gcrf_to_itrf};
@@ -63,12 +83,12 @@ use spacelab_sensors::{And, Cone, Constraint, CullBody, ElevationMask, OrbitBoun
 
 use crate::model::{
     Breach, EarthOrientation, FieldOfView, ForceModel, GroundPoint, Request, Scenario, Sensor,
-    TimeSystem, WalkerPattern,
+    TimeSystem, WalkerPattern, WalkerShell, ZoneAccess,
 };
 use crate::results::{
     Evidence, EvidenceClass, GroundRole, InputRecord, Integrator, KfoldCoverage, Kind,
-    OutputResult, PairWindows, Payload, Record, Refusal, Revision, SatelliteElements, Status,
-    Study, Value, WindowValue,
+    OutputResult, PairWindows, Payload, Record, Refusal, Revision, SatelliteElements,
+    ShellSeparation, Status, Study, Value, WindowValue, ZoneWindows,
 };
 
 /// The factor on an access scan's rate bound: ten per cent over the rotation the bound states,
@@ -248,6 +268,8 @@ enum Fault {
     Time,
     Frame,
     EarthOrientation,
+    /// The satellite is not above the ellipsoid, where a zone's function is not defined.
+    BelowSurface,
 }
 
 impl Clock<'_> {
@@ -321,21 +343,25 @@ fn satellites(scenario: &Scenario) -> Vec<Satellite> {
         });
     }
     for w in &scenario.walkers {
-        Walker {
-            pattern: match w.pattern {
-                WalkerPattern::Delta => spacelab_constellation::WalkerPattern::Delta,
-                WalkerPattern::Star => spacelab_constellation::WalkerPattern::Star,
-            },
-            inclination: Angle::from_degrees(w.inclination_deg),
-            planes: w.planes,
-            per_plane: w.per_plane,
-            phasing: w.phasing,
-            semi_major_axis: w.semi_major_axis_km * M_PER_KM,
-            mu,
-        }
-        .generate(&mut push);
+        walker(w, mu).generate(&mut push);
     }
     out
+}
+
+/// The generator of a Walker section, under the gravitational parameter `mu`, m³/s².
+fn walker(w: &WalkerShell, mu: f64) -> Walker {
+    Walker {
+        pattern: match w.pattern {
+            WalkerPattern::Delta => spacelab_constellation::WalkerPattern::Delta,
+            WalkerPattern::Star => spacelab_constellation::WalkerPattern::Star,
+        },
+        inclination: Angle::from_degrees(w.inclination_deg),
+        planes: w.planes,
+        per_plane: w.per_plane,
+        phasing: w.phasing,
+        semi_major_axis: w.semi_major_axis_km * M_PER_KM,
+        mu,
+    }
 }
 
 /// Run `scenario`, which reads no data file: [`run_with`] and no [`Inputs`].
@@ -609,6 +635,63 @@ const KFOLD_EVIDENCE: Evidence = Evidence {
     limitations: &["docs/limitations.md#lim-two-nadirs"],
 };
 
+const ZONE_GATES: &[&str] = &[
+    "derivations/step_bound.mac",
+    "derivations/access_zone_elevation.mac",
+    "derivations/zone_meridian_crossing.mac",
+    "derivations/ellipsoid_geodesic.mac",
+    "derivations/root_reference_roots.mac",
+    "crates/spacelab-scenario/tests/zones.rs",
+];
+
+const ZONE_EVIDENCE: Evidence = Evidence {
+    class: EvidenceClass::MathematicalGate,
+    gates: ZONE_GATES,
+    assumptions: &[
+        "Times are seconds past the epoch on the naive UTC coordinate.",
+        "The elevation is geometric: no refraction.",
+        "No Earth orientation data: UT1 = UTC, xp = yp = 0.",
+        "Zone edges are the shortest geodesics on WGS 84; a point within 1e-6 m of an edge is in the zone.",
+    ],
+    limitations: &[
+        "docs/limitations.md#lim-eop-zeroed",
+        "docs/limitations.md#lim-refraction",
+        "docs/limitations.md#lim-light-time",
+        "docs/limitations.md#lim-scan-floor",
+        "docs/limitations.md#lim-zone-boundary",
+    ],
+};
+
+const ZONE_EOP_EVIDENCE: Evidence = Evidence {
+    class: EvidenceClass::MathematicalGate,
+    gates: ZONE_GATES,
+    assumptions: &[
+        "Times are seconds past the epoch on the naive UTC coordinate.",
+        "The elevation is geometric: no refraction.",
+        "UT1 - UTC, the pole and LOD are interpolated from the supplied IERS series; the celestial-pole offsets dX, dY are not applied.",
+        "Zone edges are the shortest geodesics on WGS 84; a point within 1e-6 m of an edge is in the zone.",
+    ],
+    limitations: &[
+        "docs/limitations.md#lim-refraction",
+        "docs/limitations.md#lim-light-time",
+        "docs/limitations.md#lim-scan-floor",
+        "docs/limitations.md#lim-zone-boundary",
+    ],
+};
+
+const SEPARATION_EVIDENCE: Evidence = Evidence {
+    class: EvidenceClass::MathematicalGate,
+    gates: &[
+        "derivations/walker_min_separation.mac",
+        "crates/spacelab-scenario/tests/zones.rs",
+    ],
+    assumptions: &[
+        "Every node and every argument of latitude of a shell turns at common rates, as two-body and secular J2 motion turn them.",
+        "The enclosures carry a first-order round-off allowance under H-libm, not outward rounding; each value is its enclosure's midpoint.",
+    ],
+    limitations: &["docs/limitations.md#lim-separation-scope"],
+};
+
 /// What a computation came to, before its evidence is attached.
 enum Outcome {
     Done(Payload),
@@ -640,6 +723,12 @@ fn output(
                 EarthOrientation::IersFinals2000A => ACCESS_EOP_EVIDENCE,
             })
         }
+        Request::ZoneAccess { tolerance_s } => zone_access(scenario, clock, sats, *tolerance_s)
+            .with(match scenario.earth_orientation {
+                EarthOrientation::None => ZONE_EVIDENCE,
+                EarthOrientation::IersFinals2000A => ZONE_EOP_EVIDENCE,
+            }),
+        Request::MinimumSeparation => separation(scenario).with(SEPARATION_EVIDENCE),
         Request::KfoldCoverage { sensor } => {
             // `validate` has checked that the sensor exists.
             match scenario.sensors.iter().find(|s| &s.name == sensor) {
@@ -723,13 +812,8 @@ fn access(scenario: &Scenario, clock: &Clock<'_>, sats: &[Satellite], tol: f64) 
                     set_s: edge(w.set),
                 });
             });
-            match fault.into_inner() {
-                Some((Fault::Time, at_s)) => return Outcome::Refused(Refusal::Time { at_s }),
-                Some((Fault::Frame, at_s)) => return Outcome::Refused(Refusal::Frame { at_s }),
-                Some((Fault::EarthOrientation, at_s)) => {
-                    return Outcome::Refused(Refusal::EarthOrientation { at_s });
-                }
-                None => {}
+            if let Some(refusal) = refusal(fault.into_inner()) {
+                return Outcome::Refused(refusal);
             }
             pairs.push(PairWindows {
                 satellite: sat.name.clone(),
@@ -740,6 +824,118 @@ fn access(scenario: &Scenario, clock: &Clock<'_>, sats: &[Satellite], tol: f64) 
         }
     }
     Outcome::Done(Payload::AccessWindows(pairs))
+}
+
+/// The refusal for the first fault of a scan, if there was one.
+fn refusal(fault: Option<(Fault, f64)>) -> Option<Refusal> {
+    fault.map(|(f, at_s)| match f {
+        Fault::Time => Refusal::Time { at_s },
+        Fault::Frame => Refusal::Frame { at_s },
+        Fault::EarthOrientation => Refusal::EarthOrientation { at_s },
+        Fault::BelowSurface => Refusal::BelowSurface { at_s },
+    })
+}
+
+fn zone_access(scenario: &Scenario, clock: &Clock<'_>, sats: &[Satellite], tol: f64) -> Outcome {
+    let mut zones = Vec::with_capacity(scenario.zones.len());
+    for (k, z) in scenario.zones.iter().enumerate() {
+        let vertices: Vec<SurfacePoint> = z
+            .vertices_deg
+            .iter()
+            .map(|&(lat, lon)| SurfacePoint {
+                latitude: Angle::from_degrees(lat),
+                longitude: Angle::from_degrees(lon),
+            })
+            .collect();
+        let Ok(zone) = Zone::new(&vertices) else {
+            return Outcome::Refused(Refusal::Zone { zone: k });
+        };
+        zones.push(zone);
+    }
+    let error = tol + 4.0 * f64::EPSILON * scenario.duration_s;
+    let edge = |t| Value {
+        value: t,
+        kind: Kind::Sampled { error },
+    };
+    let mut pairs = Vec::new();
+    for sat in sats {
+        let speed = sat.rate_bound(ElevationMask::HORIZON);
+        for (z, zone) in scenario.zones.iter().zip(&zones) {
+            let points = match z.access {
+                ZoneAccess::Any => spacelab::access::ZoneAccess::Any,
+                ZoneAccess::All => spacelab::access::ZoneAccess::All,
+            };
+            // `validate` holds the mask inside (−90°, 90°], the domain this refuses.
+            let Ok(constraint) = ZoneConstraint::new(
+                zone,
+                points,
+                Angle::from_degrees(z.elevation_mask_deg).radians(),
+            ) else {
+                return Outcome::NotYetSupported("a zone mask the access layer refuses");
+            };
+            let fault: Cell<Option<(Fault, f64)>> = Cell::new(None);
+            let record = |f: Fault, t: f64| {
+                // The first fault is the one reported; minus infinity ends the scan at once.
+                let first = fault.take().unwrap_or((f, t));
+                fault.set(Some(first));
+                f64::NEG_INFINITY
+            };
+            let g = |t: f64| match clock.itrf(sat, t) {
+                Ok(r) => constraint
+                    .g(r)
+                    .unwrap_or_else(|| record(Fault::BelowSurface, t)),
+                Err(f) => record(f, t),
+            };
+            let mut windows = Vec::new();
+            spacelab_coverage::windows(
+                g,
+                constraint.rate_factor() * speed,
+                0.0,
+                scenario.duration_s,
+                tol,
+                |w| {
+                    windows.push(WindowValue {
+                        rise_s: edge(w.rise),
+                        set_s: edge(w.set),
+                    });
+                },
+            );
+            if let Some(refusal) = refusal(fault.into_inner()) {
+                return Outcome::Refused(refusal);
+            }
+            pairs.push(ZoneWindows {
+                satellite: sat.name.clone(),
+                zone: z.name.clone(),
+                windows,
+            });
+        }
+    }
+    Outcome::Done(Payload::ZoneAccess(pairs))
+}
+
+fn separation(scenario: &Scenario) -> Outcome {
+    let mu = scenario.force_model.gm_km3_s2() * M3_PER_KM3;
+    let enclosure = |lower: f64, upper: f64| Value {
+        value: 0.5 * (lower + upper),
+        kind: Kind::Enclosure { lower, upper },
+    };
+    let mut shells = Vec::with_capacity(scenario.walkers.len());
+    for (k, w) in scenario.walkers.iter().enumerate() {
+        match walker_min_separation(&walker(w, mu)) {
+            Ok(s) => shells.push(ShellSeparation {
+                shell: w.name.clone(),
+                angle_rad: enclosure(s.angle_lower, s.angle_upper),
+                chord_m: enclosure(s.chord_lower, s.chord_upper),
+                plane_offset: s.plane_offset,
+            }),
+            Err(SeparationError::NoPair) => {
+                return Outcome::Refused(Refusal::NoPair { walker: k });
+            }
+            // `validate` holds the radius, `mu` and the inclination inside the domain this refuses.
+            Err(_) => return Outcome::NotYetSupported("a shell the separation model refuses"),
+        }
+    }
+    Outcome::Done(Payload::MinimumSeparation(shells))
 }
 
 fn kfold(sensor: &Sensor, sats: &[Satellite]) -> Outcome {

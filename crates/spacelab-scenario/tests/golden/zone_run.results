@@ -1,0 +1,68 @@
+SCENARIO_RESULTS_VERS = 1.0
+SCENARIO_SHA256 = 46e4055690eb841604af9aca2f9de32120d333d204438e1e47e5e27a489b65a0
+LIBRARY = spacelab-scenario
+LIBRARY_VERSION = 0.4.1
+LIBRARY_REVISION = *
+LIBRARY_TREE = *
+EPOCH_UTC = 2026-03-20T00:00:00
+LEAP_SECONDS_UPDATED = 2026-07-06
+LEAP_SECONDS_EXPIRES = 2027-06-28
+EARTH_ORIENTATION = NONE
+INTEGRATOR = NONE
+INTEGRATOR_REASON = Each satellite moves by Kepler's equation at its epoch elements, advanced at the secular J2 rates when the force model has them, solved in closed form at each instant.
+
+OUTPUT_START
+TYPE = ZONE_ACCESS
+EVIDENCE = MATHEMATICAL_GATE
+GATE = derivations/step_bound.mac
+GATE = derivations/access_zone_elevation.mac
+GATE = derivations/zone_meridian_crossing.mac
+GATE = derivations/ellipsoid_geodesic.mac
+GATE = derivations/root_reference_roots.mac
+GATE = crates/spacelab-scenario/tests/zones.rs
+ASSUMPTION = Times are seconds past the epoch on the naive UTC coordinate.
+ASSUMPTION = The elevation is geometric: no refraction.
+ASSUMPTION = No Earth orientation data: UT1 = UTC, xp = yp = 0.
+ASSUMPTION = Zone edges are the shortest geodesics on WGS 84; a point within 1e-6 m of an edge is in the zone.
+LIMITATION = docs/limitations.md#lim-eop-zeroed
+LIMITATION = docs/limitations.md#lim-refraction
+LIMITATION = docs/limitations.md#lim-light-time
+LIMITATION = docs/limitations.md#lim-scan-floor
+LIMITATION = docs/limitations.md#lim-zone-boundary
+STATUS = DONE
+PAIR = PASS ZONE CYPRUS-ANY
+WINDOW_COUNT = 1 EXACT
+RISE = 357.2571616179929 SAMPLED 0.0010000000010658141 [s]
+SET = 846.7092961954194 SAMPLED 0.0010000000010658141 [s]
+PAIR = PASS ZONE CYPRUS-ALL
+WINDOW_COUNT = 1 EXACT
+RISE = 428.0232917009134 SAMPLED 0.0010000000010658141 [s]
+SET = 776.5923217101866 SAMPLED 0.0010000000010658141 [s]
+PAIR = W-1-1 ZONE CYPRUS-ANY
+WINDOW_COUNT = 0 EXACT
+PAIR = W-1-1 ZONE CYPRUS-ALL
+WINDOW_COUNT = 0 EXACT
+PAIR = W-2-1 ZONE CYPRUS-ANY
+WINDOW_COUNT = 1 EXACT
+RISE = 519.1612920687152 SAMPLED 0.0010000000010658141 [s]
+SET = 1062.322750333215 SAMPLED 0.0010000000010658141 [s]
+PAIR = W-2-1 ZONE CYPRUS-ALL
+WINDOW_COUNT = 1 EXACT
+RISE = 591.7800312206799 SAMPLED 0.0010000000010658141 [s]
+SET = 990.6834147281845 SAMPLED 0.0010000000010658141 [s]
+OUTPUT_STOP
+
+OUTPUT_START
+TYPE = MINIMUM_SEPARATION
+EVIDENCE = MATHEMATICAL_GATE
+GATE = derivations/walker_min_separation.mac
+GATE = crates/spacelab-scenario/tests/zones.rs
+ASSUMPTION = Every node and every argument of latitude of a shell turns at common rates, as two-body and secular J2 motion turn them.
+ASSUMPTION = The enclosures carry a first-order round-off allowance under H-libm, not outward rounding; each value is its enclosure's midpoint.
+LIMITATION = docs/limitations.md#lim-separation-scope
+STATUS = DONE
+SHELL = W
+MIN_ANGLE = 1.2915436464758039 ENCLOSURE 1.291543646475786 1.2915436464758219 [rad]
+MIN_CHORD = 8639821.369687147 ENCLOSURE 8639821.369687045 8639821.369687252 [m]
+PLANE_OFFSET = 1 EXACT
+OUTPUT_STOP

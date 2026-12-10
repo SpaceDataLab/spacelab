@@ -552,6 +552,9 @@ fn request(raw: &Raw<'_>) -> Result<Request, ScenarioError> {
         "ACCESS_WINDOWS" => Request::AccessWindows {
             tolerance_s: raw.real("TOLERANCE")?,
         },
+        "ZONE_ACCESS" => Request::ZoneAccess {
+            tolerance_s: raw.real("TOLERANCE")?,
+        },
         "KFOLD_COVERAGE" => Request::KfoldCoverage {
             sensor: raw.text("SENSOR")?,
         },
@@ -560,7 +563,10 @@ fn request(raw: &Raw<'_>) -> Result<Request, ScenarioError> {
             keyword: "TYPE",
         })?,
     };
-    if !matches!(request, Request::AccessWindows { .. }) {
+    if !matches!(
+        request,
+        Request::AccessWindows { .. } | Request::ZoneAccess { .. }
+    ) {
         raw.forbid("TOLERANCE")?;
     }
     if !matches!(request, Request::KfoldCoverage { .. }) {

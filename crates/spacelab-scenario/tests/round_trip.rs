@@ -218,7 +218,6 @@ fn zone() -> impl Strategy<Value = Zone> {
 fn request(sensors: Vec<String>) -> impl Strategy<Value = Request> {
     let bare = prop::sample::select(vec![
         Request::Orbits,
-        Request::ZoneAccess,
         Request::LongRunCoverage,
         Request::BetaAngle,
         Request::Eclipse,
@@ -230,12 +229,13 @@ fn request(sensors: Vec<String>) -> impl Strategy<Value = Request> {
         Request::CollisionRisk,
     ]);
     let access = positive().prop_map(|tolerance_s| Request::AccessWindows { tolerance_s });
+    let zones = positive().prop_map(|tolerance_s| Request::ZoneAccess { tolerance_s });
     if sensors.is_empty() {
-        prop_oneof![bare, access].boxed()
+        prop_oneof![bare, access, zones].boxed()
     } else {
         let kfold =
             prop::sample::select(sensors).prop_map(|sensor| Request::KfoldCoverage { sensor });
-        prop_oneof![bare, access, kfold].boxed()
+        prop_oneof![bare, access, zones, kfold].boxed()
     }
 }
 
@@ -683,6 +683,21 @@ fn every_malformed_file_is_a_typed_error_at_its_line() {
         ),
         (
             with("OUTPUT_START\nTYPE = ACCESS_WINDOWS\nTOLERANCE = 0 [s]\nOUTPUT_STOP\n"),
+            ScenarioError::Invalid {
+                line: 11,
+                keyword: "TOLERANCE",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            with("OUTPUT_START\nTYPE = ZONE_ACCESS\nOUTPUT_STOP\n"),
+            ScenarioError::MissingKeyword {
+                line: 11,
+                keyword: "TOLERANCE",
+            },
+        ),
+        (
+            with("OUTPUT_START\nTYPE = ZONE_ACCESS\nTOLERANCE = -1 [s]\nOUTPUT_STOP\n"),
             ScenarioError::Invalid {
                 line: 11,
                 keyword: "TOLERANCE",

@@ -191,7 +191,20 @@ scope:
 - A loose bound costs steps, not answers. Near a crossing where `|dg/dt|` is the fraction `r` of
   `max_rate`, each step closes only the fraction `r` of the distance that remains.
 
+<a id="lim-zone-boundary"></a>A zone scan (`spacelab::access::ZoneConstraint`) has one more floor. Its
+function is the extreme of the elevation over the zone, found by branch and bound to a tolerance of
+`1e-6 m / h` in sine at the satellite's height `h`, and a zone's boundary is itself 1e-6 m wide
+(`spacelab::zone::ON_EDGE_M`). Where the search ends within that tolerance of the mask without
+deciding, the extreme it reached decides, so a window in which the zone's extreme passes the mask by
+less than a micrometre at the satellite's height can be lost.
+
 ## Modelling simplifications currently in force
+
+- <a id="lim-separation-scope"></a>**Minimum separation is per Walker shell.** The scenario runner's
+  `MINIMUM_SEPARATION` is the closed form of `spacelab_constellation::walker_min_separation` for the
+  satellites of one shell. Pairs across two shells, and the explicit orbits of a scenario, are not
+  screened; the closed form holds only while every node and argument of latitude of the shell turns at
+  common rates (two-body or secular `J2` motion of a circular shell), not under drag or tesseral terms.
 
 - <a id="lim-two-nadirs"></a>**Two nadirs, now both expressible.** Cell zeniths use the geodetic normal, while `Cone` and
   `AgileOptical` measure off-nadir from the *geocentric* one. The deflection is

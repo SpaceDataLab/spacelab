@@ -164,7 +164,9 @@ pub fn write_scenario(scenario: &Scenario) -> String {
         out.comments(&o.comments);
         out.line("TYPE", o.request.keyword(), None);
         match &o.request {
-            Request::AccessWindows { tolerance_s } => out.real("TOLERANCE", *tolerance_s, S),
+            Request::AccessWindows { tolerance_s } | Request::ZoneAccess { tolerance_s } => {
+                out.real("TOLERANCE", *tolerance_s, S);
+            }
             Request::KfoldCoverage { sensor } => out.line("SENSOR", sensor, None),
             _ => {}
         }

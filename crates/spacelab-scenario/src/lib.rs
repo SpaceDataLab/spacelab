@@ -89,7 +89,8 @@ pub use read::parse_scenario;
 pub use results::{
     Evidence, EvidenceClass, GroundRole, InputRecord, Integrator, KfoldCoverage, Kind,
     OutputResult, PairWindows, Payload, RESULTS_VERSION_KEYWORD, Record, Refusal, Revision,
-    SatelliteElements, Status, Study, Value, WindowValue, write_results,
+    SatelliteElements, ShellSeparation, Status, Study, Value, WindowValue, ZoneWindows,
+    write_results,
 };
 pub use run::{InputError, Inputs, RATE_MARGIN, RecordMismatch, RunError, run, run_with};
 pub use write::{format_real, write_scenario};

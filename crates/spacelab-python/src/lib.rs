@@ -116,6 +116,7 @@ use spacelab_elements::design::{
 };
 use spacelab_elements::{BrouwerLyddane, KeplerianElements};
 use spacelab_ephemeris::{Ephemeris as De440Ephemeris, Epoch as EphEpoch, Frame as EphFrame};
+use spacelab_estimation::exposure as feasibility_exposure;
 use spacelab_estimation::{
     AKSIM_PAVLOV_2022, Band, BistaticGeometry, ConjunctionGeometry, CoronaSeries, CoronaTerm,
     DopplerLink, DopplerReference, DopplerSignature, GaussNewton, PlasmaSignature, Quasar,
@@ -152,6 +153,7 @@ use spacelab_ionosphere::{
     DateTimeComponents, GeodeticPoint, NeQuickGalileo, path_delay as iono_path_delay,
 };
 use spacelab_propagation::attitude::Inertia;
+use spacelab_propagation::delta_v as feasibility_dv;
 use spacelab_propagation::density_calibration::{DensityCorrection, DensitySample};
 use spacelab_propagation::density_data::{grid_samples, orbit_mean_samples, parse_density};
 use spacelab_propagation::density_rom::{DensityRom, DmdcModel, ReducedDynamics};
@@ -159,17 +161,21 @@ use spacelab_propagation::dop853::Dop853Dense;
 use spacelab_propagation::driver::{Controls, DEFAULT_MAX_STEPS, Trajectory, integrate_dop853};
 use spacelab_propagation::dsst::auxiliary::DsstAuxiliary;
 use spacelab_propagation::dsst::drag::DsstAtmosphericDrag;
+use spacelab_propagation::eclipse as feasibility_eclipse;
 use spacelab_propagation::ephemeris::{AnalyticMoon, AnalyticSun, Ephemeris};
 use spacelab_propagation::forces::{
     Acceleration, BodyOriented, Drag, EarthFixed, ExponentialAtmosphere, J2, Newtonian, NoWind,
     Plain, PointMass, SolarRadiationPressure, ThirdBody,
 };
 use spacelab_propagation::ias15::{Ias15Dense, integrate_ias15_dense};
+use spacelab_propagation::launch::J2Field;
 use spacelab_propagation::lifetime::{
     DecayAtmosphere, DecayModel, Lifetime,
     ballistic_log_sensitivity as estimation_ballistic_sensitivity,
     ensemble_lifetime as estimation_ensemble_lifetime, lifetime as estimation_lifetime,
 };
+use spacelab_propagation::lifetime_screening as feasibility_screening;
+use spacelab_propagation::power as feasibility_power;
 use spacelab_propagation::relativity::EARTH_ANGULAR_MOMENTUM_PER_MASS;
 use spacelab_propagation::sdtm::{
     Envelope, SdtmAtmosphere, SdtmDrivers, SdtmPoint, StormHour, StormInterval, Thermosphere,
@@ -186,6 +192,7 @@ use spacelab_propagation::space_weather::{
     density_drivers, nrlmsise_ap_array, parse_space_weather,
 };
 use spacelab_propagation::symplectic::yoshida8_scalar;
+use spacelab_propagation::thermal as feasibility_thermal;
 use spacelab_propagation::time_variable_gravity::{TimeVariableField, parse_icgem_time_variable};
 use spacelab_propagation::{
     DeSitter, Dop853, DsstError, DsstMeanPropagator, DsstSolarRadiationPressure, DsstTesseral,
@@ -194,6 +201,8 @@ use spacelab_propagation::{
     conventional_zonal_coefficients as tvg_conventional, gtd7d,
     secular_zonal_correction as tvg_secular, sentman_panel, speed_ratio as sentman_speed_ratio,
 };
+use spacelab_sensors::design::optical as feasibility_optical;
+use spacelab_sensors::design::sar as feasibility_sar;
 use spacelab_sensors::{AgileOptical, ElevationMask, OrbitBound, SideLookingSAR};
 use spacelab_sgp4::tle::{TleBuilder, TleModel, seed_elements};
 use spacelab_sgp4::{Convention, Satellite};
@@ -6132,6 +6141,1581 @@ fn shapiro_delay(r_emitter: f64, r_receiver: f64, path: f64, gm: f64) -> f64 {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Mission feasibility (Ф31.G, Ф31.J–N, Ф34.E).
+// The design-time layer of a feasibility study: the eclipse statistics of a circular orbit
+// (`spacelab_propagation::eclipse`), the power and battery budget (`power`), the one-node thermal
+// balance (`thermal`), the Δv items (`delta_v`, and Edelbaum's spiral in `spacelab_astro`), the
+// lifetime screening against the disposal rules (`lifetime_screening`), the collision exposure
+// (`spacelab_estimation::exposure`) and the optical and SAR calculators
+// (`spacelab_sensors::design`). Every argument is SI and every angle radians, as the Rust API takes
+// them, so each answer is the Rust API's to the bit; `crates/spacelab-capi/tests/fixtures/
+// bridge_feasibility_reference.tsv` holds both bridges to it. Each module's refusals are one
+// exception, a `ValueError`, whose message is the Rust error's.
+// ---------------------------------------------------------------------------------------------
+
+pyo3::create_exception!(
+    spacedatalab,
+    EclipseError,
+    PyValueError,
+    "An eclipse statistic the model refuses: a radius not above the body, a beta outside \
+     [-pi/2, pi/2], a plane, Sun, rate, window or tolerance outside its domain, or an instant more \
+     than a Julian century from J2000."
+);
+
+pyo3::create_exception!(
+    spacedatalab,
+    PowerError,
+    PyValueError,
+    "A power figure the model refuses: a beta, shadow half-angle, panel normal, array, load, \
+     battery, period or Sun distance outside its domain, the eclipse geometry's refusal, or an \
+     attitude or shadow word the bridge does not know."
+);
+
+pyo3::create_exception!(
+    spacedatalab,
+    ThermalError,
+    PyValueError,
+    "A thermal figure the model refuses or could not compute: a geometry, environment, radiator, \
+     node or requirement outside its domain, no area that holds the temperature, a node with no \
+     heat, or a periodic solution that did not converge."
+);
+
+pyo3::create_exception!(
+    spacedatalab,
+    DeltaVError,
+    PyValueError,
+    "A Δv item or budget the model refuses: each refusal names the argument outside its domain, \
+     or the drift, phasing or spiral that does not exist."
+);
+
+pyo3::create_exception!(
+    spacedatalab,
+    ScreeningError,
+    PyValueError,
+    "A lifetime-screening input the model refuses: King-Hele's rates outside their bounded domain, \
+     a horizon or tolerance that is not positive, a window that is not one, an end-of-life \
+     eccentricity outside [0, 1), or a rule index past the five rules."
+);
+
+pyo3::create_exception!(
+    spacedatalab,
+    ExposureError,
+    PyValueError,
+    "A collision-exposure input the model refuses: a flux, duration, area, density, speed, \
+     radius, shell, apsides, bin edges, encounter or threshold outside its domain, naming it."
+);
+
+pyo3::create_exception!(
+    spacedatalab,
+    DesignError,
+    PyValueError,
+    "A sensor design quantity the model refuses: an input outside its domain, a line of sight past \
+     the limb, or a signal and noise that are both zero."
+);
+
+/// The exception of a module, its message the Rust error's.
+fn eclipse_err(e: feasibility_eclipse::EclipseError) -> PyErr {
+    EclipseError::new_err(e.to_string())
+}
+
+fn power_err(e: feasibility_power::PowerError) -> PyErr {
+    PowerError::new_err(e.to_string())
+}
+
+fn thermal_err(e: feasibility_thermal::ThermalError) -> PyErr {
+    ThermalError::new_err(e.to_string())
+}
+
+fn delta_v_err(e: feasibility_dv::DeltaVError) -> PyErr {
+    DeltaVError::new_err(e.to_string())
+}
+
+fn screening_err(e: feasibility_screening::ScreeningError) -> PyErr {
+    ScreeningError::new_err(e.to_string())
+}
+
+fn exposure_err(e: feasibility_exposure::ExposureError) -> PyErr {
+    ExposureError::new_err(e.to_string())
+}
+
+fn design_err(e: spacelab_sensors::design::DesignError) -> PyErr {
+    DesignError::new_err(e.to_string())
+}
+
+/// An enclosure as `(lower, upper)`.
+const fn ends(e: feasibility_eclipse::Enclosure) -> (f64, f64) {
+    (e.lower, e.upper)
+}
+
+/// The words of the attitude laws, in the order of `PanelAttitude`'s variants.
+const ATTITUDES: &str = "orbit_fixed, single_axis_tracking, two_axis_tracking, nadir_body_fixed or \
+                         inertially_fixed";
+
+/// The panel attitude a word names. The two tracking laws read no normal; the three fixed laws need
+/// one.
+fn panel_attitude(
+    attitude: &str,
+    normal: Option<[f64; 3]>,
+) -> PyResult<feasibility_power::PanelAttitude> {
+    use feasibility_power::PanelAttitude;
+    let fixed = |make: fn([f64; 3]) -> PanelAttitude| {
+        normal
+            .map(make)
+            .ok_or_else(|| PowerError::new_err(format!("the {attitude} law needs a normal")))
+    };
+    match attitude {
+        "orbit_fixed" => fixed(|normal| PanelAttitude::OrbitFixed { normal }),
+        "single_axis_tracking" => Ok(PanelAttitude::SingleAxisTracking),
+        "two_axis_tracking" => Ok(PanelAttitude::TwoAxisTracking),
+        "nadir_body_fixed" => fixed(|normal| PanelAttitude::NadirBodyFixed { normal }),
+        "inertially_fixed" => fixed(|normal| PanelAttitude::InertiallyFixed { normal }),
+        other => Err(PowerError::new_err(format!(
+            "attitude {other:?} is not {ATTITUDES}"
+        ))),
+    }
+}
+
+/// The shadow model a word names, or `None`.
+fn shadow_of(shadow: &str) -> Option<feasibility_power::Shadow> {
+    match shadow {
+        "cylinder" => Some(feasibility_power::Shadow::Cylinder),
+        "cones" => Some(feasibility_power::Shadow::Cones),
+        _ => None,
+    }
+}
+
+fn unknown_shadow(shadow: &str) -> String {
+    format!("shadow {shadow:?} is not cylinder or cones")
+}
+
+/// The β angle of the plane with node `raan` and inclination `inclination` (radians, `[0, π]`) for
+/// the Sun at `sun` (any frame the plane is given in, any non-zero length): radians in
+/// `[−π/2, π/2]`, positive on the side of the orbit normal (`eclipse::beta_angle`). Raises
+/// `EclipseError`.
+#[pyfunction]
+fn beta_angle(raan: f64, inclination: f64, sun: [f64; 3]) -> PyResult<f64> {
+    feasibility_eclipse::beta_angle(raan, inclination, sun).map_err(eclipse_err)
+}
+
+/// `β* = asin(R/r)`, radians: the β angle at and above which a circular orbit of radius
+/// `orbit_radius` (m) about a body of radius `body_radius` (m) is in full sun on every revolution,
+/// by the cylinder (`eclipse::critical_beta`). Raises `EclipseError`.
+#[pyfunction]
+fn critical_beta(orbit_radius: f64, body_radius: f64) -> PyResult<f64> {
+    feasibility_eclipse::critical_beta(orbit_radius, body_radius).map_err(eclipse_err)
+}
+
+/// The fraction of each revolution a circular orbit of radius `orbit_radius` (m) spends in the
+/// cylindrical shadow of a body of radius `body_radius` (m) at β angle `beta` (radians):
+/// `acos(cos β*/cos β)/π` below `β*`, 0 at or above it (`eclipse::eclipse_fraction`). Raises
+/// `EclipseError`.
+#[pyfunction]
+fn eclipse_fraction(orbit_radius: f64, body_radius: f64, beta: f64) -> PyResult<f64> {
+    feasibility_eclipse::eclipse_fraction(orbit_radius, body_radius, beta).map_err(eclipse_err)
+}
+
+/// The eclipse of a circular orbit in the umbra and penumbra cones of a spherical body and the Sun
+/// at `sun_distance` (metres; β in radians), as `(umbra, penumbra, mean_shadow, umbra_onset,
+/// penumbra_onset)`: the fractions of a revolution with the whole and with some of the Sun hidden,
+/// the orbit mean of the hidden part of its disc, and the two onsets in radians
+/// (`eclipse::conical_eclipse`). Raises `EclipseError`.
+#[pyfunction]
+fn conical_eclipse(
+    orbit_radius: f64,
+    body_radius: f64,
+    sun_distance: f64,
+    beta: f64,
+) -> PyResult<(f64, f64, f64, f64, f64)> {
+    let c = feasibility_eclipse::conical_eclipse(orbit_radius, body_radius, sun_distance, beta)
+        .map_err(eclipse_err)?;
+    Ok((
+        c.umbra,
+        c.penumbra,
+        c.mean_shadow,
+        c.umbra_onset,
+        c.penumbra_onset,
+    ))
+}
+
+/// The β angle, radians, at `t` seconds past `sun_epoch_j2000_s` (seconds past J2000, the
+/// `AnalyticSun`'s epoch) of a circular orbit of radius `radius` (m), inclination and node at `t = 0`
+/// on the J2000 mean equator (radians), node rate `node_rate` (rad/s) and period `period` (s)
+/// (`eclipse::beta_at`). Raises `EclipseError`.
+#[pyfunction]
+#[allow(clippy::too_many_arguments)] // the orbit's five numbers, the Sun's epoch and the instant
+fn beta_at(
+    radius: f64,
+    inclination: f64,
+    raan: f64,
+    node_rate: f64,
+    period: f64,
+    sun_epoch_j2000_s: f64,
+    t: f64,
+) -> PyResult<f64> {
+    let orbit = feasibility_eclipse::CircularOrbit {
+        radius,
+        inclination,
+        raan,
+        node_rate,
+        period,
+    };
+    let sun = AnalyticSun {
+        epoch_j2000_seconds: sun_epoch_j2000_s,
+    };
+    feasibility_eclipse::beta_at(&orbit, sun, t).map_err(eclipse_err)
+}
+
+/// The eclipse seasons of the circular orbit of `beta_at` about a body of radius `body_radius` (m)
+/// on `[t0, t1]` seconds past the Sun's epoch, the season edges to `tol` seconds
+/// (`eclipse::eclipse_seasons`).
+///
+/// Returns `(seasons, full_sun, least_beta, longest_eclipse)`: the windows `(rise, set)` with
+/// `|β| ≤ β*`, the full-sun windows between them, the least `|β|` of the window as `(lower, upper)`
+/// radians, and the longest eclipse as `(lower, upper)` seconds, whose upper end is the safe side
+/// for a battery. Raises `EclipseError`.
+#[pyfunction]
+#[allow(clippy::too_many_arguments)] // the orbit, the body, the Sun's epoch, the window and its tolerance
+#[allow(clippy::type_complexity)] // the four parts of the answer, each a plain tuple or list
+fn eclipse_seasons(
+    py: Python<'_>,
+    radius: f64,
+    inclination: f64,
+    raan: f64,
+    node_rate: f64,
+    period: f64,
+    body_radius: f64,
+    sun_epoch_j2000_s: f64,
+    t0: f64,
+    t1: f64,
+    tol: f64,
+) -> PyResult<(Vec<(f64, f64)>, Vec<(f64, f64)>, (f64, f64), (f64, f64))> {
+    py.detach(|| {
+        let orbit = feasibility_eclipse::CircularOrbit {
+            radius,
+            inclination,
+            raan,
+            node_rate,
+            period,
+        };
+        let sun = AnalyticSun {
+            epoch_j2000_seconds: sun_epoch_j2000_s,
+        };
+        let s = feasibility_eclipse::eclipse_seasons(&orbit, body_radius, sun, t0, t1, tol)
+            .map_err(eclipse_err)?;
+        let windows = |w: &[spacelab_coverage::Window]| w.iter().map(|w| (w.rise, w.set)).collect();
+        Ok((
+            windows(&s.seasons),
+            windows(&s.full_sun),
+            ends(s.least_beta),
+            ends(s.longest_eclipse),
+        ))
+    })
+}
+
+/// The clipped incidence cosine `max(0, n̂·ŝ)` of a flat panel at argument of latitude `u` from
+/// orbit noon, zero in the shadow `|u − π| < half_angle` (radians throughout;
+/// `power::illuminated_cosine`). `attitude` is `"orbit_fixed"` (normal in RSW),
+/// `"single_axis_tracking"`, `"two_axis_tracking"`, `"nadir_body_fixed"` (normal in the LVLH body
+/// axes) or `"inertially_fixed"` (normal in `p̂`, `q̂`, `ĥ`); `normal` is any non-zero 3-list, read
+/// by the three fixed laws and ignored by the two tracking ones, which may pass `None`. Raises
+/// `PowerError`.
+#[pyfunction]
+fn illuminated_cosine(
+    attitude: &str,
+    normal: Option<[f64; 3]>,
+    beta: f64,
+    half_angle: f64,
+    u: f64,
+) -> PyResult<f64> {
+    let law = panel_attitude(attitude, normal)?;
+    feasibility_power::illuminated_cosine(law, beta, half_angle, u).map_err(power_err)
+}
+
+/// The orbit average of the clipped incidence cosine over one revolution with the shadow of
+/// half-angle `half_angle` about the anti-Sun point, in `[0, 1]` (`power::mean_cosine`).
+/// `attitude` and `normal` as for `illuminated_cosine`. Raises `PowerError`.
+#[pyfunction]
+fn mean_cosine(
+    attitude: &str,
+    normal: Option<[f64; 3]>,
+    beta: f64,
+    half_angle: f64,
+) -> PyResult<f64> {
+    let law = panel_attitude(attitude, normal)?;
+    feasibility_power::mean_cosine(law, beta, half_angle).map_err(power_err)
+}
+
+/// `S☉·(1 au/d)²`, W m⁻², the solar irradiance at the Sun's distance `sun_distance` (m), with
+/// `S☉ = 1361 W m⁻²` (`power::solar_irradiance`). Raises `PowerError`.
+#[pyfunction]
+fn solar_irradiance(sun_distance: f64) -> PyResult<f64> {
+    feasibility_power::solar_irradiance(sun_distance).map_err(power_err)
+}
+
+/// The half-angle of the eclipse arc about the anti-Sun point, radians, as `(lower, upper)`: the
+/// cylinder's at both ends (`shadow = "cylinder"`, which does not read `sun_distance`), or the
+/// umbra's and the penumbra's (`shadow = "cones"`) (`power::eclipse_half_angles`). Raises
+/// `PowerError`.
+#[pyfunction]
+fn eclipse_half_angles(
+    orbit_radius: f64,
+    body_radius: f64,
+    sun_distance: f64,
+    beta: f64,
+    shadow: &str,
+) -> PyResult<(f64, f64)> {
+    let model = shadow_of(shadow).ok_or_else(|| PowerError::new_err(unknown_shadow(shadow)))?;
+    feasibility_power::eclipse_half_angles(orbit_radius, body_radius, sun_distance, beta, model)
+        .map(ends)
+        .map_err(power_err)
+}
+
+/// The array's effective area `A·η·(1 − δ)^L·(1 + κ ΔT)`, m²: `area` m², `efficiency` in `(0, 1]`,
+/// `loss_per_year` in `[0, 1)` over `years`, and the temperature coefficient `κ` per kelvin at
+/// `temperature_offset` K from the rating temperature (`power::SolarArray::effective_area`).
+/// Raises `PowerError`.
+#[pyfunction]
+fn solar_array_effective_area(
+    area: f64,
+    efficiency: f64,
+    loss_per_year: f64,
+    years: f64,
+    temperature_coefficient: f64,
+    temperature_offset: f64,
+) -> PyResult<f64> {
+    feasibility_power::SolarArray {
+        area,
+        efficiency,
+        loss_per_year,
+        years,
+        temperature_coefficient,
+        temperature_offset,
+    }
+    .effective_area()
+    .map_err(power_err)
+}
+
+/// One revolution's power and battery budget of a flat panel on a circular orbit
+/// (`power::power_budget`): metres, radians, seconds, watts and joules; the shadow, attitude and
+/// normal as for `eclipse_half_angles` and `illuminated_cosine`; the array as for
+/// `solar_array_effective_area`; a constant `load` (W); the battery's usable `capacity` (J) and its
+/// charge and discharge efficiencies.
+///
+/// Returns seven `(lower, upper)` enclosures: the eclipse half-angle (rad), the eclipse duration
+/// (s), the mean incidence cosine, the mean array power (W), the array energy per revolution (J),
+/// the battery's net gain per revolution (J; the lower end is the safe side for an accept) and the
+/// depth of discharge (the upper end is the safe side; above 1 the battery cannot carry the load).
+/// With `"cylinder"` the ends coincide. Raises `PowerError`.
+#[pyfunction]
+#[allow(clippy::too_many_arguments)] // the orbit, the Sun, the shadow, the panel, the array, the load, the battery
+#[allow(clippy::type_complexity)] // seven enclosures, in the order of `PowerBudget`'s fields
+fn power_budget(
+    orbit_radius: f64,
+    body_radius: f64,
+    sun_distance: f64,
+    beta: f64,
+    period: f64,
+    shadow: &str,
+    attitude: &str,
+    normal: Option<[f64; 3]>,
+    area: f64,
+    efficiency: f64,
+    loss_per_year: f64,
+    years: f64,
+    temperature_coefficient: f64,
+    temperature_offset: f64,
+    load: f64,
+    capacity: f64,
+    charge_efficiency: f64,
+    discharge_efficiency: f64,
+) -> PyResult<(
+    (f64, f64),
+    (f64, f64),
+    (f64, f64),
+    (f64, f64),
+    (f64, f64),
+    (f64, f64),
+    (f64, f64),
+)> {
+    let model = shadow_of(shadow).ok_or_else(|| PowerError::new_err(unknown_shadow(shadow)))?;
+    let input = feasibility_power::PowerInput {
+        orbit_radius,
+        body_radius,
+        sun_distance,
+        beta,
+        period,
+        shadow: model,
+        attitude: panel_attitude(attitude, normal)?,
+        array: feasibility_power::SolarArray {
+            area,
+            efficiency,
+            loss_per_year,
+            years,
+            temperature_coefficient,
+            temperature_offset,
+        },
+        load,
+        battery: feasibility_power::Battery {
+            capacity,
+            charge_efficiency,
+            discharge_efficiency,
+        },
+    };
+    let b = feasibility_power::power_budget(&input).map_err(power_err)?;
+    Ok((
+        ends(b.eclipse_half_angle),
+        ends(b.eclipse_duration),
+        ends(b.mean_cosine),
+        ends(b.mean_array_power),
+        ends(b.array_energy),
+        ends(b.margin),
+        ends(b.depth_of_discharge),
+    ))
+}
+
+/// The view factor of a flat plate to a sphere, in `[0, sin²ρ]`: `nadir_angle` `γ` between the
+/// plate's normal and the direction to the sphere's centre, `angular_radius` `ρ` the sphere's,
+/// both radians (`thermal::plate_view_factor`). Raises `ThermalError`.
+#[pyfunction]
+fn plate_view_factor(nadir_angle: f64, angular_radius: f64) -> PyResult<f64> {
+    feasibility_thermal::plate_view_factor(nadir_angle, angular_radius).map_err(thermal_err)
+}
+
+/// The plate's exposure from its twelve arguments, every thermal function's first twelve: the orbit
+/// and body radii and the Sun's distance (m), β (rad), the shadow word, the albedo, the Earth's
+/// infrared exitance (W m⁻²), the front face's normal in RSW, the number of faces (1 or 2), the
+/// infrared emittance, the solar absorptance and the fraction drawn off as electricity.
+#[allow(clippy::too_many_arguments)] // the twelve numbers of `thermal::Exposure`, flattened
+fn thermal_exposure(
+    orbit_radius: f64,
+    body_radius: f64,
+    sun_distance: f64,
+    beta: f64,
+    shadow: &str,
+    albedo: f64,
+    earth_infrared: f64,
+    normal: [f64; 3],
+    faces: u32,
+    emittance: f64,
+    absorptance: f64,
+    drawn_off: f64,
+) -> PyResult<feasibility_thermal::Exposure> {
+    let model = shadow_of(shadow).ok_or_else(|| ThermalError::new_err(unknown_shadow(shadow)))?;
+    let faces = match faces {
+        1 => feasibility_thermal::Faces::One,
+        2 => feasibility_thermal::Faces::Two,
+        other => {
+            return Err(ThermalError::new_err(format!(
+                "a plate has 1 or 2 radiating faces, not {other}"
+            )));
+        }
+    };
+    Ok(feasibility_thermal::Exposure {
+        orbit_radius,
+        body_radius,
+        sun_distance,
+        beta,
+        shadow: model,
+        albedo,
+        earth_infrared,
+        radiator: feasibility_thermal::Radiator {
+            normal,
+            faces,
+            emittance,
+            absorptance,
+            drawn_off,
+        },
+    })
+}
+
+/// The flux the plate absorbs at argument of latitude `u` (radians from orbit noon), W per m² of
+/// plate summed over its faces, as `(lower, upper)`: a hot case reads the upper end, a cold case the
+/// lower (`thermal::absorbed_flux`). The first twelve arguments are the plate's exposure: the orbit
+/// and body radii and the Sun's distance (m), β (rad), `"cylinder"` or `"cones"`, the albedo, the
+/// Earth's infrared exitance (W m⁻²), the front face's normal in RSW, 1 or 2 faces, the infrared
+/// emittance, the solar absorptance and the fraction drawn off as electricity. Raises
+/// `ThermalError`.
+#[pyfunction]
+#[allow(clippy::too_many_arguments)] // the exposure's twelve numbers and the instant
+fn absorbed_flux(
+    orbit_radius: f64,
+    body_radius: f64,
+    sun_distance: f64,
+    beta: f64,
+    shadow: &str,
+    albedo: f64,
+    earth_infrared: f64,
+    normal: [f64; 3],
+    faces: u32,
+    emittance: f64,
+    absorptance: f64,
+    drawn_off: f64,
+    u: f64,
+) -> PyResult<(f64, f64)> {
+    let exposure = thermal_exposure(
+        orbit_radius,
+        body_radius,
+        sun_distance,
+        beta,
+        shadow,
+        albedo,
+        earth_infrared,
+        normal,
+        faces,
+        emittance,
+        absorptance,
+        drawn_off,
+    )?;
+    feasibility_thermal::absorbed_flux(&exposure, u)
+        .map(ends)
+        .map_err(thermal_err)
+}
+
+/// The orbit mean of `absorbed_flux`, W per m² of plate, as `(lower, upper)`
+/// (`thermal::mean_absorbed_flux`). The twelve arguments are the exposure of `absorbed_flux`.
+/// Raises `ThermalError`.
+#[pyfunction]
+#[allow(clippy::too_many_arguments)] // the exposure's twelve numbers
+fn mean_absorbed_flux(
+    orbit_radius: f64,
+    body_radius: f64,
+    sun_distance: f64,
+    beta: f64,
+    shadow: &str,
+    albedo: f64,
+    earth_infrared: f64,
+    normal: [f64; 3],
+    faces: u32,
+    emittance: f64,
+    absorptance: f64,
+    drawn_off: f64,
+) -> PyResult<(f64, f64)> {
+    let exposure = thermal_exposure(
+        orbit_radius,
+        body_radius,
+        sun_distance,
+        beta,
+        shadow,
+        albedo,
+        earth_infrared,
+        normal,
+        faces,
+        emittance,
+        absorptance,
+        drawn_off,
+    )?;
+    feasibility_thermal::mean_absorbed_flux(&exposure)
+        .map(ends)
+        .map_err(thermal_err)
+}
+
+/// The radiator area that rejects `internal_heat` (W) at `required_temperature` (K)
+/// (`thermal::radiator_area`), as `((lower, upper), sufficient)`: the area (m²) at which the
+/// orbit-average equilibrium is the required temperature, the upper end the safe side, and an area
+/// that holds it at every instant whatever the capacity, or `None` when no finite area does. The
+/// first twelve arguments are the exposure of `absorbed_flux`. Raises `ThermalError`.
+#[pyfunction]
+#[allow(clippy::too_many_arguments)] // the exposure's twelve numbers and the requirement
+fn radiator_area(
+    orbit_radius: f64,
+    body_radius: f64,
+    sun_distance: f64,
+    beta: f64,
+    shadow: &str,
+    albedo: f64,
+    earth_infrared: f64,
+    normal: [f64; 3],
+    faces: u32,
+    emittance: f64,
+    absorptance: f64,
+    drawn_off: f64,
+    internal_heat: f64,
+    required_temperature: f64,
+) -> PyResult<((f64, f64), Option<f64>)> {
+    let exposure = thermal_exposure(
+        orbit_radius,
+        body_radius,
+        sun_distance,
+        beta,
+        shadow,
+        albedo,
+        earth_infrared,
+        normal,
+        faces,
+        emittance,
+        absorptance,
+        drawn_off,
+    )?;
+    let a = feasibility_thermal::radiator_area(&exposure, internal_heat, required_temperature)
+        .map_err(thermal_err)?;
+    Ok((ends(a.orbit_average), a.sufficient))
+}
+
+/// The area (m²) that balances `internal_heat` (W) at `required_temperature` (K) with the flux of
+/// one instant `u` (radians from orbit noon), the zero-capacity sizing, as `(lower, upper)`; the
+/// upper end is the safe side (`thermal::radiator_area_at`). The first twelve arguments are the
+/// exposure of `absorbed_flux`. Raises `ThermalError`.
+#[pyfunction]
+#[allow(clippy::too_many_arguments)] // the exposure's twelve numbers, the requirement and the instant
+fn radiator_area_at(
+    orbit_radius: f64,
+    body_radius: f64,
+    sun_distance: f64,
+    beta: f64,
+    shadow: &str,
+    albedo: f64,
+    earth_infrared: f64,
+    normal: [f64; 3],
+    faces: u32,
+    emittance: f64,
+    absorptance: f64,
+    drawn_off: f64,
+    internal_heat: f64,
+    required_temperature: f64,
+    u: f64,
+) -> PyResult<(f64, f64)> {
+    let exposure = thermal_exposure(
+        orbit_radius,
+        body_radius,
+        sun_distance,
+        beta,
+        shadow,
+        albedo,
+        earth_infrared,
+        normal,
+        faces,
+        emittance,
+        absorptance,
+        drawn_off,
+    )?;
+    feasibility_thermal::radiator_area_at(&exposure, internal_heat, required_temperature, u)
+        .map(ends)
+        .map_err(thermal_err)
+}
+
+/// One isothermal node's balance over a revolution (`thermal::thermal_balance`): the plate's
+/// `area` (m², one face), the heat `capacity` (J/K), the `internal_heat` dissipated (W) and the
+/// `period` (s), after the exposure of `absorbed_flux`.
+///
+/// Returns `(mean_absorbed_flux, equilibrium, time_constant, minimum, maximum, iterations)`, each
+/// figure `(lower, upper)`: W m⁻², K, s, and the least and greatest temperature of the
+/// orbit-periodic solution in K; a hot case reads the upper end, a cold case the lower. Raises
+/// `ThermalError`, also when the periodic solution does not converge.
+#[pyfunction]
+#[allow(clippy::too_many_arguments)] // the exposure's twelve numbers and the node's four
+#[allow(clippy::type_complexity)] // five enclosures and a count, in the order of `ThermalBalance`
+fn thermal_balance(
+    py: Python<'_>,
+    orbit_radius: f64,
+    body_radius: f64,
+    sun_distance: f64,
+    beta: f64,
+    shadow: &str,
+    albedo: f64,
+    earth_infrared: f64,
+    normal: [f64; 3],
+    faces: u32,
+    emittance: f64,
+    absorptance: f64,
+    drawn_off: f64,
+    area: f64,
+    capacity: f64,
+    internal_heat: f64,
+    period: f64,
+) -> PyResult<(
+    (f64, f64),
+    (f64, f64),
+    (f64, f64),
+    (f64, f64),
+    (f64, f64),
+    u32,
+)> {
+    let exposure = thermal_exposure(
+        orbit_radius,
+        body_radius,
+        sun_distance,
+        beta,
+        shadow,
+        albedo,
+        earth_infrared,
+        normal,
+        faces,
+        emittance,
+        absorptance,
+        drawn_off,
+    )?;
+    let node = feasibility_thermal::Node {
+        area,
+        capacity,
+        internal_heat,
+        period,
+    };
+    py.detach(|| {
+        let b = feasibility_thermal::thermal_balance(&exposure, &node).map_err(thermal_err)?;
+        Ok((
+            ends(b.mean_absorbed_flux),
+            ends(b.equilibrium),
+            ends(b.time_constant),
+            ends(b.minimum),
+            ends(b.maximum),
+            b.iterations,
+        ))
+    })
+}
+
+/// The Hohmann transfer from a circle of radius `r1` to one of radius `r2` (m, either way) about
+/// `mu` (m³/s²), as `(first, second, time)`: the two burns (m/s) and the transfer time (s)
+/// (`delta_v::hohmann`). Raises `DeltaVError`.
+#[pyfunction]
+fn hohmann(r1: f64, r2: f64, mu: f64) -> PyResult<(f64, f64, f64)> {
+    let h = feasibility_dv::hohmann(r1, r2, mu).map_err(delta_v_err)?;
+    Ok((
+        h.first.metres_per_second(),
+        h.second.metres_per_second(),
+        h.time,
+    ))
+}
+
+/// The Δv (m/s) that moves a circular orbit of semi-major axis `a` (m) to `a + delta_a`, the
+/// Hohmann pair (`delta_v::semi_major_axis_correction`). Raises `DeltaVError`.
+#[pyfunction]
+fn semi_major_axis_correction(a: f64, delta_a: f64, mu: f64) -> PyResult<f64> {
+    feasibility_dv::semi_major_axis_correction(a, delta_a, mu)
+        .map(feasibility_dv::DeltaV::metres_per_second)
+        .map_err(delta_v_err)
+}
+
+/// The Δv (m/s) that turns the plane of a circular orbit of semi-major axis `a` (m) by `delta_i`
+/// (radians, either sign, `|δi| ≤ π`) at the node, `2v sin(|δi|/2)`
+/// (`delta_v::inclination_correction`). Raises `DeltaVError`.
+#[pyfunction]
+fn inclination_correction(a: f64, delta_i: f64, mu: f64) -> PyResult<f64> {
+    feasibility_dv::inclination_correction(a, delta_i, mu)
+        .map(feasibility_dv::DeltaV::metres_per_second)
+        .map_err(delta_v_err)
+}
+
+/// The first-order `J₂` node rate `−³⁄₂ n J₂ (R/a)² cos i` (rad/s) of a circular orbit of
+/// semi-major axis `a` (m) and inclination `inclination` (rad) in the field `mu` (m³/s²), `radius`
+/// (m), `j2` (`delta_v::circular_node_rate`). Raises `DeltaVError`.
+#[pyfunction]
+fn circular_node_rate(a: f64, inclination: f64, mu: f64, radius: f64, j2: f64) -> PyResult<f64> {
+    feasibility_dv::circular_node_rate(a, inclination, J2Field { mu, radius, j2 })
+        .map_err(delta_v_err)
+}
+
+/// The drift orbit that opens a node difference `delta_raan` (rad, signed, east positive) against
+/// satellites left at `initial_axis` (m) in `time` seconds, inclination held, in the `J₂` field
+/// `mu`, `radius`, `j2`, with no orbit below `floor_radius` (m) (`delta_v::plane_spread_by_time`).
+/// Returns `(drift_axis, delta_v, time)`: m, m/s for the Hohmann pair there and back, s. Raises
+/// `DeltaVError`.
+#[pyfunction]
+#[allow(clippy::too_many_arguments)] // the orbit, the node difference, the time, the field and the floor
+fn plane_spread_by_time(
+    initial_axis: f64,
+    inclination: f64,
+    delta_raan: f64,
+    time: f64,
+    mu: f64,
+    radius: f64,
+    j2: f64,
+    floor_radius: f64,
+) -> PyResult<(f64, f64, f64)> {
+    let p = feasibility_dv::plane_spread_by_time(
+        initial_axis,
+        inclination,
+        delta_raan,
+        time,
+        J2Field { mu, radius, j2 },
+        floor_radius,
+    )
+    .map_err(delta_v_err)?;
+    Ok((p.drift_axis, p.delta_v.metres_per_second(), p.time))
+}
+
+/// The time a drift orbit of semi-major axis `drift_axis` (m) takes to open `delta_raan` (rad,
+/// signed), with the cost of `plane_spread_by_time` and the same return
+/// (`delta_v::plane_spread_by_drift_orbit`). Raises `DeltaVError`.
+#[pyfunction]
+#[allow(clippy::too_many_arguments)] // the orbit, the node difference, the drift orbit, the field and the floor
+fn plane_spread_by_drift_orbit(
+    initial_axis: f64,
+    inclination: f64,
+    delta_raan: f64,
+    drift_axis: f64,
+    mu: f64,
+    radius: f64,
+    j2: f64,
+    floor_radius: f64,
+) -> PyResult<(f64, f64, f64)> {
+    let p = feasibility_dv::plane_spread_by_drift_orbit(
+        initial_axis,
+        inclination,
+        delta_raan,
+        drift_axis,
+        J2Field { mu, radius, j2 },
+        floor_radius,
+    )
+    .map_err(delta_v_err)?;
+    Ok((p.drift_axis, p.delta_v.metres_per_second(), p.time))
+}
+
+/// The phasing orbit that moves a satellite on a circle of radius `axis` (m) by `phase` radians of
+/// argument of latitude (positive ahead) in `revolutions` revolutions of it, with no apsis below
+/// `floor_radius` (m) (`delta_v::phasing`). Returns `(semi_major_axis, other_apsis, delta_v,
+/// time)`: m, m, m/s for both burns, s. Raises `DeltaVError`.
+#[pyfunction]
+fn phasing(
+    axis: f64,
+    phase: f64,
+    revolutions: u32,
+    mu: f64,
+    floor_radius: f64,
+) -> PyResult<(f64, f64, f64, f64)> {
+    let p =
+        feasibility_dv::phasing(axis, phase, revolutions, mu, floor_radius).map_err(delta_v_err)?;
+    Ok((
+        p.semi_major_axis,
+        p.other_apsis,
+        p.delta_v.metres_per_second(),
+        p.time,
+    ))
+}
+
+/// The Δv rate, m/s per Julian year, that holds a circular orbit of semi-major axis `a` (m) against
+/// drag through `density` (kg/m³) with ballistic coefficient `C_D·S/m` (m²/kg): `½ρBv²`
+/// (`delta_v::drag_makeup`). Raises `DeltaVError`.
+#[pyfunction]
+fn drag_makeup(a: f64, density: f64, ballistic_coefficient: f64, mu: f64) -> PyResult<f64> {
+    feasibility_dv::drag_makeup(a, density, ballistic_coefficient, mu)
+        .map(feasibility_dv::DeltaVRate::metres_per_second_per_year)
+        .map_err(delta_v_err)
+}
+
+/// A collision-avoidance allowance, m/s per Julian year: `manoeuvres_per_year` times
+/// `per_manoeuvre` (m/s), both the caller's assumptions (`delta_v::avoidance_allowance`). Raises
+/// `DeltaVError`.
+#[pyfunction]
+fn avoidance_allowance(manoeuvres_per_year: f64, per_manoeuvre: f64) -> PyResult<f64> {
+    feasibility_dv::DeltaV::from_metres_per_second(per_manoeuvre)
+        .and_then(|per| feasibility_dv::avoidance_allowance(manoeuvres_per_year, per))
+        .map(feasibility_dv::DeltaVRate::metres_per_second_per_year)
+        .map_err(delta_v_err)
+}
+
+/// The retrograde burn (m/s) that lowers the perigee of a circular orbit of radius `axis` (m) to
+/// `perigee_radius` (m) (`delta_v::deorbit`). Raises `DeltaVError`.
+#[pyfunction]
+fn deorbit(axis: f64, perigee_radius: f64, mu: f64) -> PyResult<f64> {
+    feasibility_dv::deorbit(axis, perigee_radius, mu)
+        .map(feasibility_dv::DeltaV::metres_per_second)
+        .map_err(delta_v_err)
+}
+
+/// The total of a Δv budget, `Σ (1 + m_k)·|Δv_k|` in m/s, every sum and product rounded upward
+/// (`delta_v::DeltaVBudget`). `items` is a list of `(kind, value, seconds, margin)` in the order
+/// they are added: `("impulse", Δv m/s, ignored, margin)` or `("rate", m/s per Julian year,
+/// seconds, margin)`, `margin` relative (0.1 for 10 %). An empty list is 0. Raises `DeltaVError` at
+/// the first item refused.
+#[pyfunction]
+fn delta_v_budget(items: Vec<(String, f64, f64, f64)>) -> PyResult<f64> {
+    let mut budget = feasibility_dv::DeltaVBudget::new();
+    for (kind, value, seconds, margin) in &items {
+        match kind.as_str() {
+            "impulse" => feasibility_dv::DeltaV::from_metres_per_second(*value)
+                .and_then(|d| budget.add(d, *margin)),
+            "rate" => feasibility_dv::DeltaVRate::from_metres_per_second_per_year(*value)
+                .and_then(|r| budget.add_rate(r, *seconds, *margin)),
+            other => {
+                return Err(DeltaVError::new_err(format!(
+                    "item kind {other:?} is not impulse or rate"
+                )));
+            }
+        }
+        .map_err(delta_v_err)?;
+    }
+    Ok(budget.total().metres_per_second())
+}
+
+/// Edelbaum's Δv of a low-thrust spiral between circular orbits of speeds `v0` and `v1` with a
+/// plane change `plane_change` (radians, either sign, below 2 rad), in the speeds' unit
+/// (`spacelab_astro::lowthrust::edelbaum_delta_v`). Raises `DeltaVError`.
+#[pyfunction]
+fn edelbaum_delta_v(v0: f64, v1: f64, plane_change: f64) -> PyResult<f64> {
+    spacelab_astro::lowthrust::edelbaum_delta_v(v0, v1, plane_change)
+        .map_err(|e| DeltaVError::new_err(e.to_string()))
+}
+
+/// King-Hele's orbit-averaged decay of an orbit of semi-major axis `a` (m) and eccentricity `e`
+/// (at most 0.2) through an exponential atmosphere of density `perigee_density` (kg/m³) at the
+/// perigee and scale height `scale_height` (m), for a ballistic coefficient (m²/kg) and `mu`
+/// (`lifetime_screening::king_hele_rates`). Returns `(da_dt, de_dt, a_bound, e_bound)`: m/s, 1/s,
+/// and the certified relative bounds on the truncation of each. Raises `ScreeningError`.
+#[pyfunction]
+fn king_hele_rates(
+    a: f64,
+    e: f64,
+    perigee_density: f64,
+    scale_height: f64,
+    ballistic_coefficient: f64,
+    mu: f64,
+) -> PyResult<(f64, f64, f64, f64)> {
+    let k = feasibility_screening::king_hele_rates(
+        a,
+        e,
+        perigee_density,
+        scale_height,
+        ballistic_coefficient,
+        mu,
+    )
+    .map_err(screening_err)?;
+    Ok((
+        k.semi_major_axis,
+        k.eccentricity,
+        k.semi_major_axis_bound,
+        k.eccentricity_bound,
+    ))
+}
+
+/// The re-entry of an orbit `(a, e)` (m) under King-Hele's averaged equations through the
+/// exponential atmosphere `reference_density` (kg/m³) at `reference_altitude` (m) above a sphere of
+/// `earth_radius` (m) with `scale_height` (m), for `ballistic_coefficient` (m²/kg), `mu`, the body
+/// `body_radius` (m) the perigee altitude is measured from, and `reentry_altitude` (m)
+/// (`lifetime_screening::semi_analytic_lifetime`). One run over `horizon` seconds, the crossing
+/// bisected to `tolerance` seconds.
+///
+/// Returns `(outcome, seconds, perigee_altitude)` as `orbital_lifetime` does, `outcome`
+/// `"reentry"` or `"survives"`. Raises `ScreeningError`, also when the run breaks down.
+#[pyfunction]
+#[allow(clippy::too_many_arguments)] // the spacecraft, the atmosphere, the body, the orbit and the run
+fn semi_analytic_lifetime(
+    py: Python<'_>,
+    ballistic_coefficient: f64,
+    reference_density: f64,
+    reference_altitude: f64,
+    scale_height: f64,
+    earth_radius: f64,
+    mu: f64,
+    body_radius: f64,
+    reentry_altitude: f64,
+    a: f64,
+    e: f64,
+    horizon: f64,
+    tolerance: f64,
+) -> PyResult<(&'static str, f64, f64)> {
+    py.detach(|| {
+        let atmosphere = spacelab_propagation::forces::ExponentialAtmosphere {
+            reference_density,
+            reference_altitude,
+            scale_height,
+            earth_radius,
+        };
+        let model = feasibility_screening::SemiAnalyticModel {
+            ballistic_coefficient,
+            mu,
+            body_radius,
+            reentry_altitude,
+        };
+        feasibility_screening::semi_analytic_lifetime(&model, &atmosphere, a, e, horizon, tolerance)
+            .map(lifetime_outcome)
+            .map_err(screening_err)
+    })
+}
+
+/// The disposal rules as plain data (`lifetime_screening::RULES`), one tuple each:
+/// `(name, document, clause, date, status, limit_years, counted_from)`, `status` one of
+/// `"in_force"`, `"guideline"` or `"proposed"` and `limit_years` `None` where the text sets no
+/// number. `screen_lifetime` takes a rule by its index here.
+#[pyfunction]
+#[allow(clippy::type_complexity)] // the seven fields of `Rule`, in its order
+fn lifetime_rules() -> Vec<(
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    Option<u32>,
+    &'static str,
+)> {
+    feasibility_screening::RULES
+        .iter()
+        .map(|r| {
+            let status = match r.status {
+                feasibility_screening::RuleStatus::InForce => "in_force",
+                feasibility_screening::RuleStatus::Guideline => "guideline",
+                feasibility_screening::RuleStatus::Proposed => "proposed",
+            };
+            (
+                r.name,
+                r.document,
+                r.clause,
+                r.date,
+                status,
+                r.limit_years,
+                r.counted_from,
+            )
+        })
+        .collect()
+}
+
+/// The screening verdict of the lifetime window `[lower, upper]` (s, `upper` may be infinite)
+/// against the rule at index `rule` of `lifetime_rules()`, judged by its conservative end
+/// (`lifetime_screening::screen`): `"pass"`, `"fail"`, `"straddles"` or `"no_limit"`. A screening,
+/// never a certificate. Raises `ScreeningError` for a window that is not one or an index past the
+/// rules.
+#[pyfunction]
+fn screen_lifetime(rule: usize, lower: f64, upper: f64) -> PyResult<&'static str> {
+    use feasibility_screening::{ScreeningVerdict, Undetermined};
+    let Some(rule) = feasibility_screening::RULES.get(rule) else {
+        return Err(ScreeningError::new_err(format!(
+            "rule {rule} is past the {} rules",
+            feasibility_screening::RULES.len()
+        )));
+    };
+    let window =
+        feasibility_screening::LifetimeInterval::new(lower, upper).map_err(screening_err)?;
+    Ok(match feasibility_screening::screen(rule, &window) {
+        ScreeningVerdict::Pass => "pass",
+        ScreeningVerdict::Fail => "fail",
+        ScreeningVerdict::Undetermined(Undetermined::Straddles) => "straddles",
+        ScreeningVerdict::Undetermined(Undetermined::NoLimit) => "no_limit",
+        ScreeningVerdict::Undetermined(Undetermined::UnresolvedMembers) => "unresolved_members",
+        ScreeningVerdict::Undetermined(Undetermined::EmptySweep) => "empty_sweep",
+    })
+}
+
+/// Ф23.F's window `[T·e^{−r}, T·e^{r}]` (s) for a point lifetime `point` (s) and a conformal
+/// radius `radius` in `ln` (`lifetime_screening::LifetimeInterval::conformal`), as
+/// `(lower, upper)`. Raises `ScreeningError`.
+#[pyfunction]
+fn conformal_lifetime_window(point: f64, radius: f64) -> PyResult<(f64, f64)> {
+    let w =
+        feasibility_screening::LifetimeInterval::conformal(point, radius).map_err(screening_err)?;
+    Ok((w.lower(), w.upper()))
+}
+
+/// The window `[horizon·e^{−r}, ∞)` (s) of a lifetime known only to exceed `horizon`
+/// (`lifetime_screening::LifetimeInterval::censored`), as `(lower, upper)` with `upper` infinite.
+/// Raises `ScreeningError`.
+#[pyfunction]
+fn censored_lifetime_window(horizon: f64, radius: f64) -> PyResult<(f64, f64)> {
+    let w = feasibility_screening::LifetimeInterval::censored(horizon, radius)
+        .map_err(screening_err)?;
+    Ok((w.lower(), w.upper()))
+}
+
+/// The percentile ESSB-ST-U-007 6.2 g asks of a solar-cycle sweep: 0.5 below an end-of-life
+/// eccentricity of 0.3, 0.9 at and above it (`lifetime_screening::assessment_percentile`). Raises
+/// `ScreeningError` outside `[0, 1)`.
+#[pyfunction]
+fn assessment_percentile(e: f64) -> PyResult<f64> {
+    feasibility_screening::assessment_percentile(e).map_err(screening_err)
+}
+
+/// A flux table: `(flux per m² per s, duration s)` pairs.
+fn flux_segments(segments: &[(f64, f64)]) -> Vec<feasibility_exposure::FluxSegment> {
+    segments
+        .iter()
+        .map(|&(flux, duration)| feasibility_exposure::FluxSegment { flux, duration })
+        .collect()
+}
+
+/// The expected number of impacts `Σ F·A·Δt` on a cross-section `cross_section` (m²) over a flux
+/// table of `(flux, duration)` pairs (per m² per s, s), every product and sum rounded upward
+/// (`exposure::expected_impacts`). An empty table is 0. Raises `ExposureError`, naming a segment.
+#[pyfunction]
+fn expected_impacts(segments: Vec<(f64, f64)>, cross_section: f64) -> PyResult<f64> {
+    feasibility_exposure::expected_impacts(&flux_segments(&segments), cross_section)
+        .map_err(exposure_err)
+}
+
+/// The cumulative collision probability `1 − exp(−Σ F·A·Δt)` of `expected_impacts`'s table, which
+/// errs high (`exposure::cumulative_collision_probability`). Raises `ExposureError`.
+#[pyfunction]
+fn cumulative_collision_probability(
+    segments: Vec<(f64, f64)>,
+    cross_section: f64,
+) -> PyResult<f64> {
+    feasibility_exposure::cumulative_collision_probability(&flux_segments(&segments), cross_section)
+        .map_err(exposure_err)
+}
+
+/// The probability `1 − e^{−λ}` of at least one event of a Poisson process of mean `exposure`,
+/// widened upward and capped at 1; an infinite exposure is 1 (`exposure::poisson_probability`).
+/// Raises `ExposureError`.
+#[pyfunction]
+fn poisson_probability(exposure: f64) -> PyResult<f64> {
+    feasibility_exposure::poisson_probability(exposure).map_err(exposure_err)
+}
+
+/// The kinetic-gas encounter rate `ρ·σ·w` (1/s) of a target among objects of spatial density
+/// `density` (m⁻³) passing inside `cross_section` (m²) at mean relative speed `relative_speed`
+/// (m/s), rounded upward (`exposure::encounter_rate`). Raises `ExposureError`.
+#[pyfunction]
+fn encounter_rate(density: f64, cross_section: f64, relative_speed: f64) -> PyResult<f64> {
+    feasibility_exposure::encounter_rate(density, cross_section, relative_speed)
+        .map_err(exposure_err)
+}
+
+/// The mean relative speed `(4/π)·√(μ/r)` (m/s) between circular orbits of radius `radius` (m)
+/// whose normals are uniform on the sphere (`exposure::isotropic_mean_relative_speed`). Raises
+/// `ExposureError`.
+#[pyfunction]
+fn isotropic_mean_relative_speed(radius: f64, mu: f64) -> PyResult<f64> {
+    feasibility_exposure::isotropic_mean_relative_speed(radius, mu).map_err(exposure_err)
+}
+
+/// The volume (m³) of the shell between radii `inner` and `outer` (m) (`exposure::shell_volume`).
+/// Raises `ExposureError`.
+#[pyfunction]
+fn shell_volume(inner: f64, outer: f64) -> PyResult<f64> {
+    feasibility_exposure::shell_volume(inner, outer).map_err(exposure_err)
+}
+
+/// The fraction of its period an orbit of apsides `perigee` and `apogee` (m) spends at radii in
+/// `[lower, upper)` (m), by Kepler's equation (`exposure::radial_time_fraction`). Raises
+/// `ExposureError`.
+#[pyfunction]
+fn radial_time_fraction(perigee: f64, apogee: f64, lower: f64, upper: f64) -> PyResult<f64> {
+    feasibility_exposure::radial_time_fraction(
+        feasibility_exposure::Apsides { perigee, apogee },
+        lower,
+        upper,
+    )
+    .map_err(exposure_err)
+}
+
+/// The time-averaged number density (m⁻³) of a catalogue of `(perigee, apogee)` orbits (m) in each
+/// radial bin between consecutive `edges` (m) (`exposure::spatial_density`), as
+/// `(densities, held)`: one density per bin and the number of objects the bins hold on average.
+/// Raises `ExposureError`, naming the orbit; nothing partial is returned.
+#[pyfunction]
+fn spatial_density(orbits: Vec<(f64, f64)>, edges: Vec<f64>) -> PyResult<(Vec<f64>, f64)> {
+    let apsides: Vec<_> = orbits
+        .iter()
+        .map(|&(perigee, apogee)| feasibility_exposure::Apsides { perigee, apogee })
+        .collect();
+    let mut density = vec![0.0; edges.len().saturating_sub(1)];
+    let held = feasibility_exposure::spatial_density(&apsides, &edges, &mut density)
+        .map_err(exposure_err)?;
+    Ok((density, held))
+}
+
+/// The miss distances `(inner, outer)` (m) between which the boundary of `{d : Pc(d) ≥ threshold}`
+/// lies, for a hard-body radius `hard_body_radius` (m) and an isotropic Gaussian position error
+/// `sigma` (m) in the encounter plane; both 0 when no conjunction reaches the threshold
+/// (`exposure::pc_threshold_radii`). Raises `ExposureError`.
+#[pyfunction]
+fn pc_threshold_radii(hard_body_radius: f64, sigma: f64, threshold: f64) -> PyResult<(f64, f64)> {
+    let p = feasibility_exposure::pc_threshold_radii(hard_body_radius, sigma, threshold)
+        .map_err(exposure_err)?;
+    Ok((p.inner, p.outer))
+}
+
+/// The ground sample distance of a pixel of angular size `ifov` (rad) looking `look_angle` rad off
+/// nadir in the plane of nadir from `altitude` (m) over a sphere of radius `re` (m)
+/// (`design::optical::ground_sample_distance`), as `(cross_track, along_track, slant_range,
+/// incidence)`: m, m, m, rad. Raises `DesignError`.
+#[pyfunction]
+fn ground_sample_distance(
+    re: f64,
+    altitude: f64,
+    look_angle: f64,
+    ifov: f64,
+) -> PyResult<(f64, f64, f64, f64)> {
+    let g = feasibility_optical::ground_sample_distance(re, altitude, look_angle, ifov)
+        .map_err(design_err)?;
+    Ok((g.cross_track, g.along_track, g.slant_range, g.incidence))
+}
+
+/// How far (m) the ground point moves when the unit line of sight `line_of_sight` changes by
+/// `offset`, on a surface of normal `normal` at the point the ray meets after `slant_range` m:
+/// `ρ(δ − (n·δ)/(n·u) u)` (`design::optical::ground_displacement`). Raises `DesignError`.
+#[pyfunction]
+fn ground_displacement(
+    line_of_sight: [f64; 3],
+    normal: [f64; 3],
+    slant_range: f64,
+    offset: [f64; 3],
+) -> PyResult<[f64; 3]> {
+    let v = |a: [f64; 3]| Vec3::new(a[0], a[1], a[2]);
+    let d = feasibility_optical::ground_displacement(
+        v(line_of_sight),
+        v(normal),
+        slant_range,
+        v(offset),
+    )
+    .map_err(design_err)?;
+    Ok([d.x, d.y, d.z])
+}
+
+/// The swath of a field of view of half-angle `half_field_of_view` (rad) about a boresight
+/// `boresight_look_angle` rad off nadir, from `altitude` (m) over a sphere of radius `re` (m), with
+/// the Earth's curvature (`design::optical::swath`), as `(lower_edge, upper_edge, width)`: the
+/// signed ground arcs from the sub-satellite point to each edge and their difference, m. Raises
+/// `DesignError`.
+#[pyfunction]
+fn optical_swath(
+    re: f64,
+    altitude: f64,
+    boresight_look_angle: f64,
+    half_field_of_view: f64,
+) -> PyResult<(f64, f64, f64)> {
+    let s = feasibility_optical::swath(re, altitude, boresight_look_angle, half_field_of_view)
+        .map_err(design_err)?;
+    Ok((s.lower_edge, s.upper_edge, s.width))
+}
+
+/// The diffraction cutoff `1/(λN)`, cycles per metre in the focal plane, of a clear circular pupil
+/// (`design::optical::diffraction_cutoff`). Raises `DesignError`.
+#[pyfunction]
+fn diffraction_cutoff(wavelength: f64, f_number: f64) -> PyResult<f64> {
+    feasibility_optical::diffraction_cutoff(wavelength, f_number).map_err(design_err)
+}
+
+/// The diffraction MTF of a clear circular pupil at `frequency` for the cutoff `cutoff` (both
+/// cycles per metre), 0 at and past the cutoff (`design::optical::diffraction_mtf`). Raises
+/// `DesignError`.
+#[pyfunction]
+fn diffraction_mtf(frequency: f64, cutoff: f64) -> PyResult<f64> {
+    feasibility_optical::diffraction_mtf(frequency, cutoff).map_err(design_err)
+}
+
+/// The MTF `|sin(πwf)/(πwf)|` of a box of width `width` (m) in the focal plane, a detector or a
+/// linear smear, at `frequency` cycles per metre (`design::optical::box_mtf`). Raises
+/// `DesignError`.
+#[pyfunction]
+fn box_mtf(frequency: f64, width: f64) -> PyResult<f64> {
+    feasibility_optical::box_mtf(frequency, width).map_err(design_err)
+}
+
+/// The MTF `exp(−2π²σ²f²)` of random jitter of standard deviation `sigma` (m) in the focal plane
+/// (`design::optical::jitter_mtf`). Raises `DesignError`.
+#[pyfunction]
+fn jitter_mtf(frequency: f64, sigma: f64) -> PyResult<f64> {
+    feasibility_optical::jitter_mtf(frequency, sigma).map_err(design_err)
+}
+
+/// The system MTF at `frequency` (cycles per metre): diffraction at `cutoff` times the boxes of the
+/// detector width and the smear length times the jitter, every length metres in the focal plane
+/// (`design::optical::MtfChain::mtf`). Raises `DesignError`.
+#[pyfunction]
+fn system_mtf(
+    cutoff: f64,
+    detector_width: f64,
+    smear_length: f64,
+    jitter_sigma: f64,
+    frequency: f64,
+) -> PyResult<f64> {
+    feasibility_optical::MtfChain {
+        cutoff,
+        detector_width,
+        smear_length,
+        jitter_sigma,
+    }
+    .mtf(frequency)
+    .map_err(design_err)
+}
+
+/// The radiometry of an axial pixel, from the seven arguments `signal_electrons` takes.
+const fn radiometry(
+    radiance: f64,
+    wavelength: f64,
+    f_number: f64,
+    pixel_pitch: f64,
+    transmission: f64,
+    quantum_efficiency: f64,
+    integration_time: f64,
+) -> feasibility_optical::Radiometry {
+    feasibility_optical::Radiometry {
+        radiance,
+        wavelength,
+        f_number,
+        pixel_pitch,
+        transmission,
+        quantum_efficiency,
+        integration_time,
+    }
+}
+
+/// The signal electrons of an axial pixel, `πLτ/(1 + 4N²)·p²·t·η·λ/(hc)`: band radiance
+/// (W m⁻² sr⁻¹), effective wavelength (m), focal ratio, pixel pitch (m), transmission and quantum
+/// efficiency in `(0, 1]`, integration time (s) (`design::optical::signal_electrons`). Raises
+/// `DesignError`.
+#[pyfunction]
+fn signal_electrons(
+    radiance: f64,
+    wavelength: f64,
+    f_number: f64,
+    pixel_pitch: f64,
+    transmission: f64,
+    quantum_efficiency: f64,
+    integration_time: f64,
+) -> PyResult<f64> {
+    feasibility_optical::signal_electrons(&radiometry(
+        radiance,
+        wavelength,
+        f_number,
+        pixel_pitch,
+        transmission,
+        quantum_efficiency,
+        integration_time,
+    ))
+    .map_err(design_err)
+}
+
+/// The SNR of an axial pixel with shot, dark-current (electrons/s) and read noise (electrons rms),
+/// after the seven arguments of `signal_electrons` (`design::optical::imaging_snr`), as
+/// `(signal, noise, snr)` in electrons. Raises `DesignError`, also when signal and noise are both
+/// zero.
+#[pyfunction]
+#[allow(clippy::too_many_arguments)] // the radiometry's seven numbers and the detector's two
+fn imaging_snr(
+    radiance: f64,
+    wavelength: f64,
+    f_number: f64,
+    pixel_pitch: f64,
+    transmission: f64,
+    quantum_efficiency: f64,
+    integration_time: f64,
+    dark_current: f64,
+    read_noise: f64,
+) -> PyResult<(f64, f64, f64)> {
+    let s = feasibility_optical::imaging_snr(
+        &radiometry(
+            radiance,
+            wavelength,
+            f_number,
+            pixel_pitch,
+            transmission,
+            quantum_efficiency,
+            integration_time,
+        ),
+        &feasibility_optical::DetectorNoise {
+            dark_current,
+            read_noise,
+        },
+    )
+    .map_err(design_err)?;
+    Ok((s.signal, s.noise, s.snr))
+}
+
+/// The slant-range resolution `c/(2B)` (m) of a pulse of bandwidth `bandwidth` (Hz)
+/// (`design::sar::slant_range_resolution`). Raises `DesignError`.
+#[pyfunction]
+fn slant_range_resolution(bandwidth: f64) -> PyResult<f64> {
+    feasibility_sar::slant_range_resolution(bandwidth).map_err(design_err)
+}
+
+/// The ground-range resolution `c/(2B sin θ)` (m) of a look `look_angle` rad off nadir (not nadir)
+/// from `altitude` (m) over a sphere of radius `re` (m) (`design::sar::ground_range_resolution`).
+/// Raises `DesignError`.
+#[pyfunction]
+fn ground_range_resolution(
+    re: f64,
+    altitude: f64,
+    look_angle: f64,
+    bandwidth: f64,
+) -> PyResult<f64> {
+    feasibility_sar::ground_range_resolution(re, altitude, look_angle, bandwidth)
+        .map_err(design_err)
+}
+
+/// The Doppler bandwidth `4v sin(θ_a/2)/λ` (Hz) of stationary targets crossing a beam of full width
+/// `beamwidth` (rad, in `(0, π]`) from a platform at `platform_speed` (m/s), wavelength in metres
+/// (`design::sar::doppler_bandwidth`). Raises `DesignError`.
+#[pyfunction]
+fn doppler_bandwidth(platform_speed: f64, wavelength: f64, beamwidth: f64) -> PyResult<f64> {
+    feasibility_sar::doppler_bandwidth(platform_speed, wavelength, beamwidth).map_err(design_err)
+}
+
+/// The stripmap azimuth resolution (m) of an antenna of length `antenna_length` (m) looking
+/// `look_angle` rad off nadir from `altitude` (m) over a sphere of radius `re` (m)
+/// (`design::sar::azimuth_resolution`). Raises `DesignError`.
+#[pyfunction]
+fn azimuth_resolution(
+    re: f64,
+    altitude: f64,
+    look_angle: f64,
+    wavelength: f64,
+    antenna_length: f64,
+) -> PyResult<f64> {
+    feasibility_sar::azimuth_resolution(re, altitude, look_angle, wavelength, antenna_length)
+        .map_err(design_err)
+}
+
+/// The noise-equivalent sigma zero, linear, of a SAR: average power (W), one-way gain (linear),
+/// wavelength (m), bandwidth (Hz), system noise temperature (K), losses (linear, at least 1) and
+/// platform speed (m/s), looking `look_angle` rad off nadir from `altitude` (m) over a sphere of
+/// radius `re` (m) (`design::sar::nesz`). Raises `DesignError`.
+#[pyfunction]
+#[allow(clippy::too_many_arguments)] // the radar's seven numbers and the look geometry's three
+fn nesz(
+    average_power: f64,
+    antenna_gain: f64,
+    wavelength: f64,
+    bandwidth: f64,
+    system_temperature: f64,
+    losses: f64,
+    platform_speed: f64,
+    re: f64,
+    altitude: f64,
+    look_angle: f64,
+) -> PyResult<f64> {
+    let radar = feasibility_sar::SarRadar {
+        average_power,
+        antenna_gain,
+        wavelength,
+        bandwidth,
+        system_temperature,
+        losses,
+        platform_speed,
+    };
+    feasibility_sar::nesz(&radar, re, altitude, look_angle).map_err(design_err)
+}
+
+/// The image SNR `σ⁰/NESZ` (linear) of a distributed target, or `None` when there is no noise and a
+/// positive signal, an unbounded ratio (`design::sar::distributed_target_snr`). Raises
+/// `DesignError`, also when both are zero.
+#[pyfunction]
+fn distributed_target_snr(sigma0: f64, nesz: f64) -> PyResult<Option<f64>> {
+    Ok(
+        match feasibility_sar::distributed_target_snr(sigma0, nesz).map_err(design_err)? {
+            feasibility_sar::Snr::Finite(ratio) => Some(ratio),
+            feasibility_sar::Snr::NoiseFree => None,
+        },
+    )
+}
+
+/// The pulse timing of a swath between the looks `near_look < far_look` (rad off nadir) from
+/// `altitude` (m) over a sphere of radius `re` (m), for a pulse of `pulse_length` (s) and a nadir
+/// return of `nadir_length` (s).
+fn pulse_timing(
+    re: f64,
+    altitude: f64,
+    near_look: f64,
+    far_look: f64,
+    pulse_length: f64,
+    nadir_length: f64,
+) -> PyResult<feasibility_sar::PulseTiming> {
+    feasibility_sar::PulseTiming::new(
+        re,
+        altitude,
+        near_look,
+        far_look,
+        pulse_length,
+        nadir_length,
+    )
+    .map_err(design_err)
+}
+
+/// The swath's echo start, end of reception and nadir echo, seconds after the pulse's leading edge,
+/// for the swath and pulses of the six arguments: `re` (m), `altitude` (m), `near_look` and
+/// `far_look` (rad off nadir), `pulse_length` and `nadir_length` (s)
+/// (`design::sar::PulseTiming::times`). Raises `DesignError`.
+#[pyfunction]
+fn pulse_timing_times(
+    re: f64,
+    altitude: f64,
+    near_look: f64,
+    far_look: f64,
+    pulse_length: f64,
+    nadir_length: f64,
+) -> PyResult<(f64, f64, f64)> {
+    Ok(pulse_timing(
+        re,
+        altitude,
+        near_look,
+        far_look,
+        pulse_length,
+        nadir_length,
+    )?
+    .times())
+}
+
+/// The PRFs `(lower, upper)` (Hz) at which the echo falls between the pulses `pulses_in_flight` and
+/// `pulses_in_flight + 1` after its own, or `None` when that band is empty; the swath as for
+/// `pulse_timing_times` (`design::sar::PulseTiming::echo_band`). Raises `DesignError`.
+#[pyfunction]
+#[allow(clippy::too_many_arguments)] // the swath's six numbers and the pulse count
+fn pulse_echo_band(
+    re: f64,
+    altitude: f64,
+    near_look: f64,
+    far_look: f64,
+    pulse_length: f64,
+    nadir_length: f64,
+    pulses_in_flight: u32,
+) -> PyResult<Option<(f64, f64)>> {
+    Ok(pulse_timing(
+        re,
+        altitude,
+        near_look,
+        far_look,
+        pulse_length,
+        nadir_length,
+    )?
+    .echo_band(pulses_in_flight))
+}
+
+/// The open band of PRFs `(lower, upper)` (Hz) at which the nadir echo of the pulse `pulses_back`
+/// before the echo's own meets the echo window, or `None`; the swath as for `pulse_timing_times`
+/// (`design::sar::PulseTiming::nadir_band`). Raises `DesignError`.
+#[pyfunction]
+#[allow(clippy::too_many_arguments)] // the swath's six numbers and the pulse count
+fn pulse_nadir_band(
+    re: f64,
+    altitude: f64,
+    near_look: f64,
+    far_look: f64,
+    pulse_length: f64,
+    nadir_length: f64,
+    pulses_back: u32,
+) -> PyResult<Option<(f64, f64)>> {
+    Ok(pulse_timing(
+        re,
+        altitude,
+        near_look,
+        far_look,
+        pulse_length,
+        nadir_length,
+    )?
+    .nadir_band(pulses_back))
+}
+
+/// Where the swath's echo falls at `prf` (Hz), decided with a margin that may refuse a PRF next to
+/// an edge and never accepts one inside a forbidden band (`design::sar::PulseTiming::timing`):
+/// `("clear", pulses_in_flight)`, `("transmit_in_window", 0)` or `("nadir_in_window",
+/// pulses_back)`. The swath as for `pulse_timing_times`. Raises `DesignError`.
+#[pyfunction]
+#[allow(clippy::too_many_arguments)] // the swath's six numbers and the PRF
+fn pulse_timing_at(
+    re: f64,
+    altitude: f64,
+    near_look: f64,
+    far_look: f64,
+    pulse_length: f64,
+    nadir_length: f64,
+    prf: f64,
+) -> PyResult<(&'static str, u32)> {
+    let timing = pulse_timing(
+        re,
+        altitude,
+        near_look,
+        far_look,
+        pulse_length,
+        nadir_length,
+    )?
+    .timing(prf)
+    .map_err(design_err)?;
+    Ok(match timing {
+        feasibility_sar::Timing::Clear { pulses_in_flight } => ("clear", pulses_in_flight),
+        feasibility_sar::Timing::TransmitInWindow => ("transmit_in_window", 0),
+        feasibility_sar::Timing::NadirInWindow { pulses_back } => ("nadir_in_window", pulses_back),
+    })
+}
+
+// ---------------------------------------------------------------------------------------------
 // Access on any ephemeris (Ф31.C). The Rust API is `spacelab::access`, and each function here is
 // its scan over a list of stations, station by station: angles in radians as the API takes them,
 // so that every window comes back with the Rust bits, and a batch with one refused station
@@ -7729,6 +9313,79 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(access_zone_sgp4, m)?)?;
     m.add_function(wrap_pyfunction!(access_zone_tabulated, m)?)?;
     m.add("ScenarioError", m.py().get_type::<ScenarioError>())?;
+    m.add_function(wrap_pyfunction!(beta_angle, m)?)?;
+    m.add_function(wrap_pyfunction!(critical_beta, m)?)?;
+    m.add_function(wrap_pyfunction!(eclipse_fraction, m)?)?;
+    m.add_function(wrap_pyfunction!(conical_eclipse, m)?)?;
+    m.add_function(wrap_pyfunction!(beta_at, m)?)?;
+    m.add_function(wrap_pyfunction!(eclipse_seasons, m)?)?;
+    m.add_function(wrap_pyfunction!(illuminated_cosine, m)?)?;
+    m.add_function(wrap_pyfunction!(mean_cosine, m)?)?;
+    m.add_function(wrap_pyfunction!(solar_irradiance, m)?)?;
+    m.add_function(wrap_pyfunction!(eclipse_half_angles, m)?)?;
+    m.add_function(wrap_pyfunction!(solar_array_effective_area, m)?)?;
+    m.add_function(wrap_pyfunction!(power_budget, m)?)?;
+    m.add_function(wrap_pyfunction!(plate_view_factor, m)?)?;
+    m.add_function(wrap_pyfunction!(absorbed_flux, m)?)?;
+    m.add_function(wrap_pyfunction!(mean_absorbed_flux, m)?)?;
+    m.add_function(wrap_pyfunction!(radiator_area, m)?)?;
+    m.add_function(wrap_pyfunction!(radiator_area_at, m)?)?;
+    m.add_function(wrap_pyfunction!(thermal_balance, m)?)?;
+    m.add_function(wrap_pyfunction!(hohmann, m)?)?;
+    m.add_function(wrap_pyfunction!(semi_major_axis_correction, m)?)?;
+    m.add_function(wrap_pyfunction!(inclination_correction, m)?)?;
+    m.add_function(wrap_pyfunction!(circular_node_rate, m)?)?;
+    m.add_function(wrap_pyfunction!(plane_spread_by_time, m)?)?;
+    m.add_function(wrap_pyfunction!(plane_spread_by_drift_orbit, m)?)?;
+    m.add_function(wrap_pyfunction!(phasing, m)?)?;
+    m.add_function(wrap_pyfunction!(drag_makeup, m)?)?;
+    m.add_function(wrap_pyfunction!(avoidance_allowance, m)?)?;
+    m.add_function(wrap_pyfunction!(deorbit, m)?)?;
+    m.add_function(wrap_pyfunction!(delta_v_budget, m)?)?;
+    m.add_function(wrap_pyfunction!(edelbaum_delta_v, m)?)?;
+    m.add_function(wrap_pyfunction!(king_hele_rates, m)?)?;
+    m.add_function(wrap_pyfunction!(semi_analytic_lifetime, m)?)?;
+    m.add_function(wrap_pyfunction!(lifetime_rules, m)?)?;
+    m.add_function(wrap_pyfunction!(screen_lifetime, m)?)?;
+    m.add_function(wrap_pyfunction!(conformal_lifetime_window, m)?)?;
+    m.add_function(wrap_pyfunction!(censored_lifetime_window, m)?)?;
+    m.add_function(wrap_pyfunction!(assessment_percentile, m)?)?;
+    m.add_function(wrap_pyfunction!(expected_impacts, m)?)?;
+    m.add_function(wrap_pyfunction!(cumulative_collision_probability, m)?)?;
+    m.add_function(wrap_pyfunction!(poisson_probability, m)?)?;
+    m.add_function(wrap_pyfunction!(encounter_rate, m)?)?;
+    m.add_function(wrap_pyfunction!(isotropic_mean_relative_speed, m)?)?;
+    m.add_function(wrap_pyfunction!(shell_volume, m)?)?;
+    m.add_function(wrap_pyfunction!(radial_time_fraction, m)?)?;
+    m.add_function(wrap_pyfunction!(spatial_density, m)?)?;
+    m.add_function(wrap_pyfunction!(pc_threshold_radii, m)?)?;
+    m.add_function(wrap_pyfunction!(ground_sample_distance, m)?)?;
+    m.add_function(wrap_pyfunction!(ground_displacement, m)?)?;
+    m.add_function(wrap_pyfunction!(optical_swath, m)?)?;
+    m.add_function(wrap_pyfunction!(diffraction_cutoff, m)?)?;
+    m.add_function(wrap_pyfunction!(diffraction_mtf, m)?)?;
+    m.add_function(wrap_pyfunction!(box_mtf, m)?)?;
+    m.add_function(wrap_pyfunction!(jitter_mtf, m)?)?;
+    m.add_function(wrap_pyfunction!(system_mtf, m)?)?;
+    m.add_function(wrap_pyfunction!(signal_electrons, m)?)?;
+    m.add_function(wrap_pyfunction!(imaging_snr, m)?)?;
+    m.add_function(wrap_pyfunction!(slant_range_resolution, m)?)?;
+    m.add_function(wrap_pyfunction!(ground_range_resolution, m)?)?;
+    m.add_function(wrap_pyfunction!(doppler_bandwidth, m)?)?;
+    m.add_function(wrap_pyfunction!(azimuth_resolution, m)?)?;
+    m.add_function(wrap_pyfunction!(nesz, m)?)?;
+    m.add_function(wrap_pyfunction!(distributed_target_snr, m)?)?;
+    m.add_function(wrap_pyfunction!(pulse_timing_times, m)?)?;
+    m.add_function(wrap_pyfunction!(pulse_echo_band, m)?)?;
+    m.add_function(wrap_pyfunction!(pulse_nadir_band, m)?)?;
+    m.add_function(wrap_pyfunction!(pulse_timing_at, m)?)?;
+    m.add("EclipseError", m.py().get_type::<EclipseError>())?;
+    m.add("PowerError", m.py().get_type::<PowerError>())?;
+    m.add("ThermalError", m.py().get_type::<ThermalError>())?;
+    m.add("DeltaVError", m.py().get_type::<DeltaVError>())?;
+    m.add("ScreeningError", m.py().get_type::<ScreeningError>())?;
+    m.add("ExposureError", m.py().get_type::<ExposureError>())?;
+    m.add("DesignError", m.py().get_type::<DesignError>())?;
     m.add_function(wrap_pyfunction!(scenario_run, m)?)?;
     m.add_function(wrap_pyfunction!(scenario_export_geojson, m)?)?;
     m.add_function(wrap_pyfunction!(scenario_export_czml, m)?)?;

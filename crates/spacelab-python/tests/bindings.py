@@ -3239,6 +3239,411 @@ def test_a_scenario_runs_exports_and_reports_through_the_bridge():
             raise AssertionError(f"not refused: {message}")
 
 
+class _Tokens:
+    """A cursor over the argument tokens of one row of `bridge_feasibility_reference.tsv`."""
+
+    def __init__(self, tokens):
+        self.tokens, self.at = tokens, 0
+
+    def _take(self):
+        token = self.tokens[self.at]
+        self.at += 1
+        return token
+
+    def f(self):
+        token = self._take()
+        assert token.startswith("0x"), token
+        return _f64_of(token)
+
+    def fs(self, n):
+        return [self.f() for _ in range(n)]
+
+    def i(self):
+        token = self._take()
+        assert token.isdigit(), token
+        return int(token)
+
+    def s(self):
+        token = self._take()
+        assert token.startswith("s:"), token
+        return token[2:]
+
+    def pairs(self):
+        return [tuple(self.fs(2)) for _ in range(self.i())]
+
+    def exposure(self):
+        return [*self.fs(4), self.s(), *self.fs(2), self.fs(3), self.i(), *self.fs(3)]
+
+
+def _tf(*values):
+    """The tokens of doubles; each must be a Python float, as an f64 crosses the bridge."""
+    for x in values:
+        assert type(x) is float, (x, type(x))
+    return ["0x" + _bits(x) for x in values]
+
+
+def _ti(n):
+    assert type(n) is int, (n, type(n))
+    return [str(n)]
+
+
+def _ts(word):
+    assert type(word) is str, word
+    return ["s:" + word]
+
+
+def _tt(text):
+    assert type(text) is str, text
+    return ["t:" + text.encode("utf-8").hex()]
+
+
+def _flat(pairs):
+    return [token for pair in pairs for token in _tf(*pair)]
+
+
+def _band(band):
+    return ["none"] if band is None else _tf(*band)
+
+
+def _seasons(answer):
+    seasons, full_sun, least, longest = answer
+    return [
+        *_ti(len(seasons)),
+        *_flat(seasons),
+        *_ti(len(full_sun)),
+        *_flat(full_sun),
+        *_tf(*least, *longest),
+    ]
+
+
+def _radiator(answer):
+    (lower, upper), sufficient = answer
+    return _tf(lower, upper) + (["none"] if sufficient is None else _tf(sufficient))
+
+
+def _balance(answer):
+    *enclosures, iterations = answer
+    return _flat(enclosures) + _ti(iterations)
+
+
+def _rule(rule):
+    name, document, clause, date, status, limit, counted_from = rule
+    return [
+        *_tt(name),
+        *_tt(document),
+        *_tt(clause),
+        *_tt(date),
+        *_ts(status),
+        *(["none"] if limit is None else _ti(limit)),
+        *_tt(counted_from),
+    ]
+
+
+def _density(answer):
+    densities, held = answer
+    return _ti(len(densities)) + _tf(*densities, held)
+
+
+def _snr(ratio):
+    return _ts("noise_free") if ratio is None else _ts("finite") + _tf(ratio)
+
+
+# Each function of the feasibility layer: its exception and how a row's arguments become a call
+# and its answer the row's tokens, in the order `crates/spacelab-capi/tests/feasibility/
+# reference.rs` writes them.
+_FEASIBILITY = {
+    "beta_angle": (sl.EclipseError, lambda c: _tf(sl.beta_angle(c.f(), c.f(), c.fs(3)))),
+    "critical_beta": (sl.EclipseError, lambda c: _tf(sl.critical_beta(*c.fs(2)))),
+    "eclipse_fraction": (sl.EclipseError, lambda c: _tf(sl.eclipse_fraction(*c.fs(3)))),
+    "conical_eclipse": (sl.EclipseError, lambda c: _tf(*sl.conical_eclipse(*c.fs(4)))),
+    "beta_at": (sl.EclipseError, lambda c: _tf(sl.beta_at(*c.fs(7)))),
+    "eclipse_seasons": (sl.EclipseError, lambda c: _seasons(sl.eclipse_seasons(*c.fs(10)))),
+    "illuminated_cosine": (
+        sl.PowerError,
+        lambda c: _tf(sl.illuminated_cosine(c.s(), c.fs(3), *c.fs(3))),
+    ),
+    "mean_cosine": (sl.PowerError, lambda c: _tf(sl.mean_cosine(c.s(), c.fs(3), *c.fs(2)))),
+    "solar_irradiance": (sl.PowerError, lambda c: _tf(sl.solar_irradiance(c.f()))),
+    "eclipse_half_angles": (
+        sl.PowerError,
+        lambda c: _tf(*sl.eclipse_half_angles(*c.fs(4), c.s())),
+    ),
+    "solar_array_effective_area": (
+        sl.PowerError,
+        lambda c: _tf(sl.solar_array_effective_area(*c.fs(6))),
+    ),
+    "power_budget": (
+        sl.PowerError,
+        lambda c: _flat(
+            sl.power_budget(*c.fs(5), c.s(), c.s(), c.fs(3), *c.fs(6), c.f(), *c.fs(3))
+        ),
+    ),
+    "plate_view_factor": (sl.ThermalError, lambda c: _tf(sl.plate_view_factor(*c.fs(2)))),
+    "absorbed_flux": (sl.ThermalError, lambda c: _tf(*sl.absorbed_flux(*c.exposure(), c.f()))),
+    "mean_absorbed_flux": (sl.ThermalError, lambda c: _tf(*sl.mean_absorbed_flux(*c.exposure()))),
+    "radiator_area": (
+        sl.ThermalError,
+        lambda c: _radiator(sl.radiator_area(*c.exposure(), *c.fs(2))),
+    ),
+    "radiator_area_at": (
+        sl.ThermalError,
+        lambda c: _tf(*sl.radiator_area_at(*c.exposure(), *c.fs(3))),
+    ),
+    "thermal_balance": (
+        sl.ThermalError,
+        lambda c: _balance(sl.thermal_balance(*c.exposure(), *c.fs(4))),
+    ),
+    "hohmann": (sl.DeltaVError, lambda c: _tf(*sl.hohmann(*c.fs(3)))),
+    "semi_major_axis_correction": (
+        sl.DeltaVError,
+        lambda c: _tf(sl.semi_major_axis_correction(*c.fs(3))),
+    ),
+    "inclination_correction": (
+        sl.DeltaVError,
+        lambda c: _tf(sl.inclination_correction(*c.fs(3))),
+    ),
+    "circular_node_rate": (sl.DeltaVError, lambda c: _tf(sl.circular_node_rate(*c.fs(5)))),
+    "plane_spread_by_time": (sl.DeltaVError, lambda c: _tf(*sl.plane_spread_by_time(*c.fs(8)))),
+    "plane_spread_by_drift_orbit": (
+        sl.DeltaVError,
+        lambda c: _tf(*sl.plane_spread_by_drift_orbit(*c.fs(8))),
+    ),
+    "phasing": (sl.DeltaVError, lambda c: _tf(*sl.phasing(*c.fs(2), c.i(), *c.fs(2)))),
+    "drag_makeup": (sl.DeltaVError, lambda c: _tf(sl.drag_makeup(*c.fs(4)))),
+    "avoidance_allowance": (sl.DeltaVError, lambda c: _tf(sl.avoidance_allowance(*c.fs(2)))),
+    "deorbit": (sl.DeltaVError, lambda c: _tf(sl.deorbit(*c.fs(3)))),
+    "delta_v_budget": (
+        sl.DeltaVError,
+        lambda c: _tf(sl.delta_v_budget([(c.s(), *c.fs(3)) for _ in range(c.i())])),
+    ),
+    "edelbaum_delta_v": (sl.DeltaVError, lambda c: _tf(sl.edelbaum_delta_v(*c.fs(3)))),
+    "king_hele_rates": (sl.ScreeningError, lambda c: _tf(*sl.king_hele_rates(*c.fs(6)))),
+    "semi_analytic_lifetime": (
+        sl.ScreeningError,
+        lambda c: (lambda o: _ts(o[0]) + _tf(*o[1:]))(sl.semi_analytic_lifetime(*c.fs(12))),
+    ),
+    "lifetime_rules": (sl.ScreeningError, lambda c: _rule(sl.lifetime_rules()[c.i()])),
+    "screen_lifetime": (sl.ScreeningError, lambda c: _ts(sl.screen_lifetime(c.i(), *c.fs(2)))),
+    "conformal_lifetime_window": (
+        sl.ScreeningError,
+        lambda c: _tf(*sl.conformal_lifetime_window(*c.fs(2))),
+    ),
+    "censored_lifetime_window": (
+        sl.ScreeningError,
+        lambda c: _tf(*sl.censored_lifetime_window(*c.fs(2))),
+    ),
+    "assessment_percentile": (sl.ScreeningError, lambda c: _tf(sl.assessment_percentile(c.f()))),
+    "expected_impacts": (sl.ExposureError, lambda c: _tf(sl.expected_impacts(c.pairs(), c.f()))),
+    "cumulative_collision_probability": (
+        sl.ExposureError,
+        lambda c: _tf(sl.cumulative_collision_probability(c.pairs(), c.f())),
+    ),
+    "poisson_probability": (sl.ExposureError, lambda c: _tf(sl.poisson_probability(c.f()))),
+    "encounter_rate": (sl.ExposureError, lambda c: _tf(sl.encounter_rate(*c.fs(3)))),
+    "isotropic_mean_relative_speed": (
+        sl.ExposureError,
+        lambda c: _tf(sl.isotropic_mean_relative_speed(*c.fs(2))),
+    ),
+    "shell_volume": (sl.ExposureError, lambda c: _tf(sl.shell_volume(*c.fs(2)))),
+    "radial_time_fraction": (sl.ExposureError, lambda c: _tf(sl.radial_time_fraction(*c.fs(4)))),
+    "spatial_density": (
+        sl.ExposureError,
+        lambda c: _density(sl.spatial_density(c.pairs(), c.fs(c.i()))),
+    ),
+    "pc_threshold_radii": (sl.ExposureError, lambda c: _tf(*sl.pc_threshold_radii(*c.fs(3)))),
+    "ground_sample_distance": (
+        sl.DesignError,
+        lambda c: _tf(*sl.ground_sample_distance(*c.fs(4))),
+    ),
+    "ground_displacement": (
+        sl.DesignError,
+        lambda c: _tf(*sl.ground_displacement(c.fs(3), c.fs(3), c.f(), c.fs(3))),
+    ),
+    "optical_swath": (sl.DesignError, lambda c: _tf(*sl.optical_swath(*c.fs(4)))),
+    "diffraction_cutoff": (sl.DesignError, lambda c: _tf(sl.diffraction_cutoff(*c.fs(2)))),
+    "diffraction_mtf": (sl.DesignError, lambda c: _tf(sl.diffraction_mtf(*c.fs(2)))),
+    "box_mtf": (sl.DesignError, lambda c: _tf(sl.box_mtf(*c.fs(2)))),
+    "jitter_mtf": (sl.DesignError, lambda c: _tf(sl.jitter_mtf(*c.fs(2)))),
+    "system_mtf": (sl.DesignError, lambda c: _tf(sl.system_mtf(*c.fs(5)))),
+    "signal_electrons": (sl.DesignError, lambda c: _tf(sl.signal_electrons(*c.fs(7)))),
+    "imaging_snr": (sl.DesignError, lambda c: _tf(*sl.imaging_snr(*c.fs(9)))),
+    "slant_range_resolution": (sl.DesignError, lambda c: _tf(sl.slant_range_resolution(c.f()))),
+    "ground_range_resolution": (
+        sl.DesignError,
+        lambda c: _tf(sl.ground_range_resolution(*c.fs(4))),
+    ),
+    "doppler_bandwidth": (sl.DesignError, lambda c: _tf(sl.doppler_bandwidth(*c.fs(3)))),
+    "azimuth_resolution": (sl.DesignError, lambda c: _tf(sl.azimuth_resolution(*c.fs(5)))),
+    "nesz": (sl.DesignError, lambda c: _tf(sl.nesz(*c.fs(10)))),
+    "distributed_target_snr": (
+        sl.DesignError,
+        lambda c: _snr(sl.distributed_target_snr(*c.fs(2))),
+    ),
+    "pulse_timing_times": (sl.DesignError, lambda c: _tf(*sl.pulse_timing_times(*c.fs(6)))),
+    "pulse_echo_band": (sl.DesignError, lambda c: _band(sl.pulse_echo_band(*c.fs(6), c.i()))),
+    "pulse_nadir_band": (sl.DesignError, lambda c: _band(sl.pulse_nadir_band(*c.fs(6), c.i()))),
+    "pulse_timing_at": (
+        sl.DesignError,
+        lambda c: (lambda t: _ts(t[0]) + _ti(t[1]))(sl.pulse_timing_at(*c.fs(7))),
+    ),
+}
+
+
+def _feasibility_rows():
+    """The rows of `bridge_feasibility_reference.tsv`: function, case, argument tokens, answer."""
+    path = os.path.join(
+        os.path.dirname(__file__),
+        "..",
+        "..",
+        "spacelab-capi",
+        "tests",
+        "fixtures",
+        "bridge_feasibility_reference.tsv",
+    )
+    rows = []
+    with open(path, encoding="utf-8") as handle:
+        for line in handle:
+            if line.startswith("#"):
+                continue
+            function, case, args, answer = line.rstrip("\n").split("\t")
+            rows.append((function, case, args.split(",") if args else [], answer))
+    return rows
+
+
+def _feasibility_answer(function, args):
+    """What the bridge answers a row, rendered as the reference renders the Rust API's."""
+    refusal, call = _FEASIBILITY[function]
+    cursor = _Tokens(args)
+    try:
+        tokens = call(cursor)
+    except ValueError as refused:
+        assert type(refused) is refusal, (function, args, type(refused), refused)
+        assert str(refused), (function, args)
+        answer = "err"
+    else:
+        answer = "ok:" + ",".join(tokens)
+    assert cursor.at == len(args), (function, args, cursor.at)
+    return answer
+
+
+def test_the_feasibility_layer_returns_the_rust_reference_to_the_bit():
+    """Every case of the feasibility layer (Ф31.G, Ф31.J–N, Ф34.E), through the bridge, answers what
+    the Rust API answered when the reference was written: the same bits, or a refusal by the
+    module's exception where the Rust API refused."""
+    rows = _feasibility_rows()
+    refused = 0
+    for function, case, args, expected in rows:
+        answer = _feasibility_answer(function, args)
+        if expected.startswith("err:"):
+            refused += 1
+            assert answer == "err", (function, case, answer, expected)
+        else:
+            assert answer == expected, (function, case, answer, expected)
+    assert len(rows) >= 250 and refused >= 100, (len(rows), refused)
+    assert {row[0] for row in rows} == set(_FEASIBILITY)
+    assert len(sl.lifetime_rules()) == sum(row[0] == "lifetime_rules" for row in rows)
+
+    # A planted defect: the comparison must see a single flipped bit in a single answer.
+    function, case, args, expected = next(
+        r for r in rows if r[0] == "power_budget" and r[3].startswith("ok:")
+    )
+    tokens = expected[len("ok:") :].split(",")
+    tokens[-1] = "0x" + f"{int(tokens[-1], 16) ^ 1:016x}"
+    assert _feasibility_answer(function, args) != "ok:" + ",".join(tokens), case
+
+
+def test_the_feasibility_layer_refuses_what_only_the_bridge_reads():
+    """The words, the face count, the rule index and the item kinds exist only at the boundary: each
+    unknown one is the module's exception, never a default, and a tracking law needs no normal."""
+    errors = [
+        sl.EclipseError,
+        sl.PowerError,
+        sl.ThermalError,
+        sl.DeltaVError,
+        sl.ScreeningError,
+        sl.ExposureError,
+        sl.DesignError,
+    ]
+    assert len(set(errors)) == len(errors)
+    assert all(issubclass(e, ValueError) for e in errors)
+
+    r = RE + 700e3
+    au = 1.495978707e11
+    half = math.pi * sl.eclipse_fraction(r, RE, 0.3)
+    tracked = sl.illuminated_cosine("two_axis_tracking", None, 0.3, half, 1.0)
+    assert tracked == sl.illuminated_cosine("two_axis_tracking", [5.0, 6.0, 7.0], 0.3, half, 1.0)
+    assert sl.mean_cosine("single_axis_tracking", None, 0.3, half) > 0.0
+
+    array = [2.0, 0.3, 0.0275, 5.0, -0.0035, 30.0]
+    battery = [72000.0, 0.95, 0.9]
+    exposure = [RE + 550e3, RE, au, 0.4]
+    plate = [0.3, 230.0, [-1.0, 0.0, 0.0]]
+    orbit = [r, RE, au, 0.3, 5928.0]
+    refusals = [
+        (
+            sl.PowerError,
+            "sideways",
+            lambda: sl.illuminated_cosine("sideways", [1.0, 0.0, 0.0], 0.3, half, 1.0),
+        ),
+        (
+            sl.PowerError,
+            "needs a normal",
+            lambda: sl.illuminated_cosine("orbit_fixed", None, 0.3, half, 1.0),
+        ),
+        (
+            sl.PowerError,
+            "needs a normal",
+            lambda: sl.mean_cosine("inertially_fixed", None, 0.3, half),
+        ),
+        (sl.PowerError, "umbra", lambda: sl.eclipse_half_angles(r, RE, au, 0.2, "umbra")),
+        (
+            sl.PowerError,
+            "conical",
+            lambda: sl.power_budget(
+                *orbit, "conical", "two_axis_tracking", None, *array, 25.0, *battery
+            ),
+        ),
+        (
+            sl.PowerError,
+            "needs a normal",
+            lambda: sl.power_budget(
+                *orbit, "cones", "nadir_body_fixed", None, *array, 25.0, *battery
+            ),
+        ),
+        (
+            sl.ThermalError,
+            "not 3",
+            lambda: sl.absorbed_flux(*exposure, "cylinder", *plate, 3, 0.85, 0.2, 0.0, 0.0),
+        ),
+        (
+            sl.ThermalError,
+            "not 0",
+            lambda: sl.mean_absorbed_flux(*exposure, "cylinder", *plate, 0, 0.85, 0.2, 0.0),
+        ),
+        (
+            sl.ThermalError,
+            "penumbra",
+            lambda: sl.radiator_area(
+                *exposure, "penumbra", *plate, 1, 0.85, 0.2, 0.0, 150.0, 293.15
+            ),
+        ),
+        (sl.ScreeningError, "past the 5 rules", lambda: sl.screen_lifetime(5, 1.0, 2.0)),
+        (
+            sl.DeltaVError,
+            "coast",
+            lambda: sl.delta_v_budget([("impulse", 1.0, 0.0, 0.1), ("coast", 1.0, 0.0, 0.1)]),
+        ),
+    ]
+    for error, message, call in refusals:
+        try:
+            call()
+        except ValueError as refused:
+            assert type(refused) is error, (message, type(refused), refused)
+            assert message in str(refused), (message, str(refused))
+        else:
+            raise AssertionError(f"not refused: {message}")
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_"):

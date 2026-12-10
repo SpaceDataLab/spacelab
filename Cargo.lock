@@ -2262,6 +2262,7 @@ dependencies = [
 name = "spacelab-scenario"
 version = "0.4.1"
 dependencies = [
+ "libm",
  "proptest",
  "spacelab",
  "spacelab-astro",
@@ -2270,6 +2271,7 @@ dependencies = [
  "spacelab-coverage",
  "spacelab-earth",
  "spacelab-elements",
+ "spacelab-estimation",
  "spacelab-fa",
  "spacelab-frames",
  "spacelab-ndm",

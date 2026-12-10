@@ -11,10 +11,11 @@
 use proptest::prelude::*;
 use spacelab_core::UtcDateTime;
 use spacelab_scenario::{
-    DeltaVItem, DeltaVKind, EarthOrientation, Faces, FieldOfView, ForceModel, GroundPoint,
-    OpticalDesign, Orbit, Output, PanelAttitude, PowerBudget, Request, Rule, SarDesign, Scenario,
-    ScenarioError, Section, Sensor, Shadow, ThermalBalance, ThermalCase, TimeSystem, WalkerPattern,
-    WalkerShell, Zone, ZoneAccess, format_real, parse_scenario, write_scenario,
+    CollisionRisk, DeltaVItem, DeltaVKind, EarthOrientation, Faces, FieldOfView, ForceModel,
+    GroundPoint, OpticalDesign, Orbit, Output, PanelAttitude, PowerBudget, Request, Rule,
+    SarDesign, Scenario, ScenarioError, Section, Sensor, Shadow, ThermalBalance, ThermalCase,
+    TimeSystem, WalkerPattern, WalkerShell, Zone, ZoneAccess, format_real, parse_scenario,
+    write_scenario,
 };
 
 const GOLDEN: [(&str, &str); 4] = [
@@ -538,6 +539,35 @@ fn sar_design() -> impl Strategy<Value = Request> {
         )
 }
 
+/// A probability strictly between 0 and 1.
+fn open_unit_interval() -> impl Strategy<Value = f64> {
+    (0.0_f64..1.0).prop_filter("positive", |x| *x > 0.0)
+}
+
+fn collision_risk() -> impl Strategy<Value = Request> {
+    (
+        positive(),
+        prop::collection::vec(non_negative(), 1..4),
+        positive(),
+        open_unit_interval(),
+        (positive(), positive(), positive(), open_unit_interval()),
+    )
+        .prop_map(
+            |(duration, fluxes, area, limit, (half_width, radius, sigma, threshold))| {
+                Request::CollisionRisk(CollisionRisk {
+                    segment_duration_s: duration,
+                    fluxes_per_m2_s: fluxes,
+                    cross_section_m2: area,
+                    probability_limit: limit,
+                    shell_half_width_km: half_width,
+                    hard_body_radius_m: radius,
+                    position_sigma_m: sigma,
+                    pc_threshold: threshold,
+                })
+            },
+        )
+}
+
 /// A request; `sensors` names the sensors a k-fold output may refer to.
 fn request(sensors: Vec<String>) -> impl Strategy<Value = Request> {
     let bare = prop::sample::select(vec![
@@ -546,11 +576,10 @@ fn request(sensors: Vec<String>) -> impl Strategy<Value = Request> {
         Request::MinimumSeparation,
         Request::ContactPlan,
         Request::Lifetime,
-        Request::CollisionRisk,
     ]);
     let delta_v = prop::option::of(non_negative())
         .prop_map(|capacity_m_s| Request::DeltaVBudget { capacity_m_s });
-    let design = prop_oneof![optical_design(), sar_design()];
+    let design = prop_oneof![optical_design(), sar_design(), collision_risk()];
     let access = positive().prop_map(|tolerance_s| Request::AccessWindows { tolerance_s });
     let zones = positive().prop_map(|tolerance_s| Request::ZoneAccess { tolerance_s });
     let track = positive().prop_map(|step_s| Request::GroundTrack { step_s });
@@ -684,7 +713,7 @@ proptest! {
                 Just("DELTA_V_STOP".to_owned()),
                 Just("OUTPUT_START".to_owned()),
                 Just("OUTPUT_STOP".to_owned()),
-                "(NAME|EPOCH|TIME_SYSTEM|DURATION|FORCE_MODEL|GM|J2|VERTEX|TYPE|SENSOR|STEP|TOLERANCE|PLANES|LATITUDE|SHADOW|ATTITUDE|PANEL_NORMAL|CAPACITY|RADIATOR_NORMAL|FACES|HOT_BETA|COLD_SUN_DISTANCE|ITEM|MARGIN|REVOLUTIONS|FROM_RADIUS|DELTA_V|LOOK_ANGLE|PIXEL_PITCH|PRF|LOSSES) = [ -~]{0,20}",
+                "(NAME|EPOCH|TIME_SYSTEM|DURATION|FORCE_MODEL|GM|J2|VERTEX|TYPE|SENSOR|STEP|TOLERANCE|PLANES|LATITUDE|SHADOW|ATTITUDE|PANEL_NORMAL|CAPACITY|RADIATOR_NORMAL|FACES|HOT_BETA|COLD_SUN_DISTANCE|ITEM|MARGIN|REVOLUTIONS|FROM_RADIUS|DELTA_V|LOOK_ANGLE|PIXEL_PITCH|PRF|LOSSES|FLUX) = [ -~]{0,20}",
                 "COMMENT[ -~]{0,10}",
                 "[ -~]{0,30}",
             ],
@@ -829,6 +858,21 @@ FAR_LOOK_ANGLE = 32 [deg]
 PULSE_LENGTH = 0.00003 [s]
 NADIR_LENGTH = 0.00001 [s]
 PRF = 1550 [Hz]
+OUTPUT_STOP
+";
+
+/// A collision exposure the reader takes, its lines 9 to 20 after `HEAD`.
+const COLLISION_OK: &str = "OUTPUT_START
+TYPE = COLLISION_RISK
+FLUX_SEGMENT_DURATION = 864000 [s]
+FLUX = 1e-12 [1/(m**2*s)]
+FLUX = 2e-12 [1/(m**2*s)]
+CROSS_SECTION = 4 [m**2]
+PROBABILITY_LIMIT = 0.0001
+SHELL_HALF_WIDTH = 50 [km]
+HARD_BODY_RADIUS = 10 [m]
+POSITION_SIGMA = 200 [m]
+PC_THRESHOLD = 0.0001
 OUTPUT_STOP
 ";
 
@@ -1612,6 +1656,119 @@ fn every_malformed_file_is_a_typed_error_at_its_line() {
                 rule: Rule::Domain,
             },
         ),
+        (
+            design_with(SAR_OK, "OUTPUT_STOP", "FLUX = 1 [1/(m**2*s)]\nOUTPUT_STOP"),
+            ScenarioError::Inapplicable {
+                line: 25,
+                keyword: "FLUX",
+            },
+        ),
+        (
+            design_with(
+                COLLISION_OK,
+                "OUTPUT_STOP",
+                "FREQUENCY = 1 [1/mm]\nOUTPUT_STOP",
+            ),
+            ScenarioError::Inapplicable {
+                line: 20,
+                keyword: "FREQUENCY",
+            },
+        ),
+        (
+            design_with(COLLISION_OK, "PC_THRESHOLD = 0.0001\n", ""),
+            ScenarioError::MissingKeyword {
+                line: 19,
+                keyword: "PC_THRESHOLD",
+            },
+        ),
+        (
+            design_with(
+                COLLISION_OK,
+                "FLUX = 1e-12 [1/(m**2*s)]\nFLUX = 2e-12 [1/(m**2*s)]\n",
+                "",
+            ),
+            ScenarioError::MissingKeyword {
+                line: 18,
+                keyword: "FLUX",
+            },
+        ),
+        (
+            design_with(
+                COLLISION_OK,
+                "CROSS_SECTION = 4 [m**2]",
+                "CROSS_SECTION = 4 [m**2]\nCROSS_SECTION = 4 [m**2]",
+            ),
+            ScenarioError::DuplicateKeyword {
+                line: 15,
+                keyword: "CROSS_SECTION",
+            },
+        ),
+        (
+            design_with(
+                COLLISION_OK,
+                "FLUX = 2e-12 [1/(m**2*s)]",
+                "FLUX = 2e-12 [1/m**2]",
+            ),
+            ScenarioError::WrongUnit {
+                line: 13,
+                keyword: "FLUX",
+            },
+        ),
+        (
+            design_with(
+                COLLISION_OK,
+                "SHELL_HALF_WIDTH = 50 [km]",
+                "SHELL_HALF_WIDTH = 50 [m]",
+            ),
+            ScenarioError::WrongUnit {
+                line: 16,
+                keyword: "SHELL_HALF_WIDTH",
+            },
+        ),
+        (
+            design_with(
+                COLLISION_OK,
+                "FLUX = 1e-12 [1/(m**2*s)]",
+                "FLUX = -1e-12 [1/(m**2*s)]",
+            ),
+            ScenarioError::Invalid {
+                line: 12,
+                keyword: "FLUX",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            design_with(
+                COLLISION_OK,
+                "PROBABILITY_LIMIT = 0.0001",
+                "PROBABILITY_LIMIT = 1",
+            ),
+            ScenarioError::Invalid {
+                line: 15,
+                keyword: "PROBABILITY_LIMIT",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            design_with(
+                COLLISION_OK,
+                "SHELL_HALF_WIDTH = 50 [km]",
+                "SHELL_HALF_WIDTH = 0 [km]",
+            ),
+            ScenarioError::Invalid {
+                line: 16,
+                keyword: "SHELL_HALF_WIDTH",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            design_with(COLLISION_OK, "PC_THRESHOLD = 0.0001", "PC_THRESHOLD = 0"),
+            ScenarioError::Invalid {
+                line: 19,
+                keyword: "PC_THRESHOLD",
+                rule: Rule::Domain,
+            },
+        ),
     ];
     // The section each power, thermal, Δv or design case breaks is itself taken.
     parse_scenario(&with(POWER_OK)).unwrap();
@@ -1619,6 +1776,7 @@ fn every_malformed_file_is_a_typed_error_at_its_line() {
     parse_scenario(&with(DELTA_V_OK)).unwrap();
     parse_scenario(&with(OPTICAL_OK)).unwrap();
     parse_scenario(&with(SAR_OK)).unwrap();
+    parse_scenario(&with(COLLISION_OK)).unwrap();
     for (text, want) in cases {
         let got = parse_scenario(&text).expect_err(&text);
         assert_eq!(got, want, "{text}");

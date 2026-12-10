@@ -19,7 +19,14 @@
 //! `crates/spacelab-astro/src/lowthrust.rs`; for the designs `derivations/optical_design.mac`,
 //! `derivations/sar_design.mac` and `derivations/sar_incidence.mac` with their `.gp` files and
 //! `crates/spacelab-sensors/tests/design_gates.rs`. The SAR pulse timing is the library's at 301
-//! PRFs, which meet a clear echo, a pulse inside the window and an earlier nadir echo.
+//! PRFs, which meet a clear echo, a pulse inside the window and an earlier nadir echo. The
+//! collision exposure of `spacelab_estimation::exposure` (Ф31.M) reads the catalogue
+//! `tests/golden/feasibility_catalogue.tle`, seven synthetic element sets written for this test
+//! (no tracked object's), its apsides rebuilt here from each set's eccentricity and Kozai mean
+//! motion; behind it `derivations/collision_exposure.mac` (35 identities),
+//! `derivations/collision_exposure.gp` at 60 digits and
+//! `crates/spacelab-estimation/tests/collision_exposure.rs`. S1: each shell holds the sum of each
+//! set's `radial_time_fraction` in it.
 //!
 //! **G2.** Every season edge inside the study is a sign change of `|β| − β*` within its stated
 //! error, β recomputed with `beta_at` at the edge's instant less and plus that error; the seasons
@@ -39,7 +46,10 @@
 //! swath edge past 90°, a pixel pitch that is zero in metres, a near look at the far one, a beam
 //! wider than π, an orbit below the surface), a look past the limb `BEYOND_LIMB` with the
 //! library's two angles, no signal and no noise `NO_SIGNAL`, and a figure the library lets
-//! overflow (`CUTOFF`, `SIGNAL`, `MTF_DETECTOR`) `DOMAIN` named by its results keyword.
+//! overflow (`CUTOFF`, `SIGNAL`, `MTF_DETECTOR`) `DOMAIN` named by its results keyword. A collision
+//! input the library refuses is `DOMAIN` with the library's name (`EDGES`, `ENCOUNTER`,
+//! `THRESHOLD`, `CROSS_SECTION`), an exposure that overflows `DOMAIN` named `EXPECTED_IMPACTS`; a
+//! catalogue that does not read is an input error at its line.
 //!
 //! **S2.** The pinned scenario's results text, HTML and LaTeX are byte-identical run to run,
 //! through a write and a re-read of the scenario, and to `tests/golden/feasibility_run.results`,
@@ -59,6 +69,10 @@ use core::f64::consts::TAU;
 use spacelab_core::time::tai_to_tt;
 use spacelab_core::{Angle, Epoch, Tai, UtcDateTime, Vec3};
 use spacelab_elements::KeplerianElements;
+use spacelab_estimation::exposure::{
+    Apsides, FluxSegment, cumulative_collision_probability, encounter_rate, expected_impacts,
+    isotropic_mean_relative_speed, pc_threshold_radii, radial_time_fraction, spatial_density,
+};
 use spacelab_fa::{tai_to_utc, utc_to_tai};
 use spacelab_propagation::delta_v::{
     self, DeltaV, DeltaVBudget, avoidance_allowance, deorbit, drag_makeup, hohmann,
@@ -74,12 +88,13 @@ use spacelab_propagation::launch::J2Field;
 use spacelab_propagation::power::{self, PowerInput, power_budget};
 use spacelab_propagation::thermal::{self, thermal_balance};
 use spacelab_scenario::{
-    BetaTrack, DeltaVBudgetResult, DeltaVDetail, DeltaVKind, Faces, ForceModel, Kind,
-    OpticalDesign, OpticalDesignResult, PanelAttitude, Payload, PowerBudget, Refusal, Request,
-    RevolutionPower, SarDesign, SarDesignResult, SarTiming, SatelliteEclipse, SatellitePower,
-    SatelliteThermal, Scenario, Shadow, Status, Study, ThermalBalance, ThermalCase,
-    ThermalCaseResult, Value, WalkerPattern, WindowValue, format_real, parse_scenario, run,
-    to_html, to_tex, write_results, write_scenario,
+    BetaTrack, CollisionRisk, CollisionRiskResult, DataFiles, DeltaVBudgetResult, DeltaVDetail,
+    DeltaVKind, Faces, ForceModel, InputError, InputRecord, Inputs, Kind, OpticalDesign,
+    OpticalDesignResult, PanelAttitude, Payload, PowerBudget, RecordMismatch, Refusal, Request,
+    RevolutionPower, RunError, SarDesign, SarDesignResult, SarTiming, SatelliteEclipse,
+    SatellitePower, SatelliteThermal, Scenario, Shadow, Status, Study, ThermalBalance, ThermalCase,
+    ThermalCaseResult, Value, WalkerPattern, WindowValue, format_real, parse_scenario,
+    run_with_data, sha256, to_html, to_tex, write_results, write_scenario,
 };
 use spacelab_sensors::design::DesignError;
 use spacelab_sensors::design::optical::{
@@ -95,11 +110,26 @@ const FEASIBILITY_RUN: &str = include_str!("golden/feasibility_run.scn");
 const FEASIBILITY_RESULTS: &str = include_str!("golden/feasibility_run.results");
 const FEASIBILITY_HTML: &str = include_str!("golden/feasibility_run.html");
 const FEASIBILITY_TEX: &str = include_str!("golden/feasibility_run.tex");
+/// The pinned scenario's catalogue: seven synthetic element sets, five with a name line.
+const CATALOGUE: &[u8] = include_bytes!("golden/feasibility_catalogue.tle");
 
 /// WGS 84's `a`, m: the body of every eclipse.
 const BODY: f64 = 6_378_137.0;
 
 // ── Helpers ─────────────────────────────────────────────────────────────────────────────────────
+
+/// `s` run on the pinned catalogue when an output reads one, and on no data file otherwise.
+fn run(s: &Scenario) -> Result<Study, RunError> {
+    let reads = s
+        .outputs
+        .iter()
+        .any(|o| matches!(o.request, Request::CollisionRisk(_)));
+    let data = DataFiles {
+        space_weather: None,
+        catalogue: reads.then_some(CATALOGUE),
+    };
+    run_with_data(s, &Inputs::default(), &data)
+}
 
 /// The satellites of a scenario by name as the eclipse module's circular orbits, rebuilt from the
 /// file by hand: the radius `a`, the node and the inclination, the secular node rate (0 under
@@ -551,7 +581,7 @@ fn an_eccentric_orbit_is_not_circular() {
     // The Δv budget's items state their own orbits: it reads no satellite.
     s.outputs
         .retain(|o| !matches!(o.request, Request::DeltaVBudget { .. }));
-    assert_eq!(refusals(&s), [Refusal::NotCircular { satellite: 0 }; 6]);
+    assert_eq!(refusals(&s), [Refusal::NotCircular { satellite: 0 }; 7]);
     let text = write_results(&run(&s).unwrap());
     assert!(text.contains("\nREASON = NOT_CIRCULAR\nSATELLITE_INDEX = 0\n"));
 }
@@ -1387,7 +1417,7 @@ fn every_feasibility_number_carries_its_kind_and_every_citation_exists() {
                 continue;
             }
             "TYPE" | "EVIDENCE" | "ASSUMPTION" | "STATUS" | "SATELLITE" | "ITEM" | "FITS"
-            | "TIMING" => {
+            | "TIMING" | "VERDICT" => {
                 continue;
             }
             _ => {}
@@ -1412,10 +1442,11 @@ fn every_feasibility_number_carries_its_kind_and_every_citation_exists() {
     // 14 details (a Hohmann transfer's 3, two drifts' 2 each, a phasing's 3, two rates, Edelbaum's
     // 2 speeds) and the total; 10 optical figures every satellite shares and 3 × 8 of each
     // satellite's; the slant-range resolution and 3 × 10 SAR figures, the clear satellite's
-    // pulses in flight and PRF band and the others' pulses back. The beta angle, the eclipse, the
-    // thermal balance, the Δv budget and the two designs cite one limitation each, the power
-    // budget two.
-    assert_eq!((numeric, cited), (335 + 37 + 34 + 36, 8));
+    // pulses in flight and PRF band and the others' pulses back; the collision exposure's 5 shared
+    // figures (the exposure, the probability, the miss distance, the catalogue's size) and 3 × 7
+    // of each satellite's. The beta angle, the eclipse, the thermal balance, the Δv budget, the two
+    // designs and the collision exposure cite one limitation each, the power budget two.
+    assert_eq!((numeric, cited), (335 + 37 + 34 + 36 + 4 + 21, 9));
 }
 
 // ── Sensor design ───────────────────────────────────────────────────────────────────────────────
@@ -1845,4 +1876,328 @@ fn a_design_input_the_library_refuses_is_a_typed_refusal() {
         format_real(look_angle),
         format_real(limb)
     )));
+}
+
+// ── Collision exposure ──────────────────────────────────────────────────────────────────────────
+
+/// The pinned scenario's collision request, its eighth output.
+fn collision_request(s: &Scenario) -> CollisionRisk {
+    let Request::CollisionRisk(c) = &s.outputs[7].request else {
+        panic!("the eighth output is the collision exposure");
+    };
+    c.clone()
+}
+
+fn collision_of(study: &Study) -> &CollisionRiskResult {
+    study
+        .outputs
+        .iter()
+        .find_map(|o| match &o.status {
+            Status::Done {
+                payload: Payload::CollisionRisk(c),
+                ..
+            } => Some(c),
+            _ => None,
+        })
+        .expect("a computed collision exposure")
+}
+
+/// The catalogue's apsides rebuilt by hand: each set's eccentricity as `from_tle` reads it, and
+/// `a = ∛(GM/n²)` from the Kozai mean motion in columns 53 to 63 of its second line, revolutions
+/// per day.
+fn catalogue_apsides(mu: f64) -> Vec<Apsides> {
+    let text = core::str::from_utf8(CATALOGUE).unwrap();
+    let sets: Vec<&str> = text
+        .lines()
+        .filter(|l| l.starts_with("1 ") || l.starts_with("2 "))
+        .collect();
+    sets.chunks(2)
+        .map(|pair| {
+            let e = spacelab::sgp4::Satellite::from_tle(pair[0], pair[1])
+                .unwrap()
+                .eccentricity();
+            let n = pair[1][52..63].trim().parse::<f64>().unwrap() * TAU / 86_400.0;
+            let a = libm::cbrt(mu / (n * n));
+            Apsides {
+                perigee: a * (1.0 - e),
+                apogee: a * (1.0 + e),
+            }
+        })
+        .collect()
+}
+
+/// `v` is an enclosure `[lower, upper]` whose value is its upper end, each to the bit.
+fn upper_end_is(v: Value, lower: f64, upper: f64) -> bool {
+    matches!(v.kind, Kind::Enclosure { lower: l, upper: u } if same(l, lower) && same(u, upper))
+        && same(v.value, upper)
+}
+
+/// Every collision figure is the library's at inputs rebuilt by hand, to the bit: the flux table's
+/// exposure and probability, the miss distances of `pc_threshold_radii`, and per satellite the
+/// shell's density from the catalogue's apsides, the isotropic speed and the encounter rates at
+/// `πR²`, `π·inner²` and `π·outer²`. S1: each shell holds the sum of each set's
+/// `radial_time_fraction` in it, a second route through Kepler's equation.
+#[test]
+fn every_collision_figure_is_the_library_s_bit_for_bit() {
+    use core::f64::consts::PI;
+    let s = parse_scenario(FEASIBILITY_RUN).unwrap();
+    let study = run(&s).unwrap();
+    let got = collision_of(&study);
+    let c = collision_request(&s);
+    let mu = s.force_model.gm_km3_s2() * 1e9;
+    let segments: Vec<FluxSegment> = c
+        .fluxes_per_m2_s
+        .iter()
+        .map(|&flux| FluxSegment {
+            flux,
+            duration: c.segment_duration_s,
+        })
+        .collect();
+    let p = cumulative_collision_probability(&segments, c.cross_section_m2).unwrap();
+    assert!(exact_is(
+        got.expected_impacts,
+        expected_impacts(&segments, c.cross_section_m2).unwrap()
+    ));
+    assert!(exact_is(got.probability, p));
+    assert!(got.below_limit && p < c.probability_limit);
+    let radii =
+        pc_threshold_radii(c.hard_body_radius_m, c.position_sigma_m, c.pc_threshold).unwrap();
+    assert!(0.0 < radii.inner && radii.inner < radii.outer);
+    assert!(upper_end_is(got.miss_distance_m, radii.inner, radii.outer));
+    let orbits = catalogue_apsides(mu);
+    assert_eq!((got.catalogue_objects, orbits.len()), (7, 7));
+    let w = c.shell_half_width_km * 1000.0;
+    let r_hb = c.hard_body_radius_m;
+    let orbits_of = circular_orbits(&s);
+    assert_eq!(got.satellites.len(), orbits_of.len());
+    for ((name, orbit), x) in orbits_of.iter().zip(&got.satellites) {
+        assert_eq!(&x.satellite, name);
+        let (inner, outer) = (orbit.radius - w, orbit.radius + w);
+        let mut density = [0.0];
+        let held = spatial_density(&orbits, &[inner, outer], &mut density).unwrap();
+        let speed = isotropic_mean_relative_speed(orbit.radius, mu).unwrap();
+        let rate = |area| encounter_rate(density[0], area, speed).unwrap();
+        assert!(exact_is(x.shell_inner_m, inner) && exact_is(x.shell_outer_m, outer));
+        assert!(exact_is(x.objects_in_shell, held));
+        assert!(exact_is(x.spatial_density_per_m3, density[0]));
+        assert!(exact_is(x.relative_speed_m_s, speed));
+        assert!(exact_is(x.collision_rate_per_s, rate(PI * r_hb * r_hb)));
+        assert!(upper_end_is(
+            x.manoeuvre_rate_per_s,
+            rate(PI * radii.inner * radii.inner),
+            rate(PI * radii.outer * radii.outer)
+        ));
+        let fractions = orbits
+            .iter()
+            .map(|&o| radial_time_fraction(o, inner, outer).unwrap())
+            .fold(0.0, |sum, f| sum + f);
+        assert!(same(held, fractions), "{name}: {held} {fractions}");
+        // One or two sets sit wholly in each shell and the eccentric ones cross it for part of
+        // their period, so the shell holds a fraction of an object beyond a whole number.
+        assert!(
+            held > 1.0 && held < 4.0 && held.fract() != 0.0,
+            "{name}: {held}"
+        );
+    }
+}
+
+/// The verdict is the probability against the limit: `NOT_BELOW` at the probability itself and
+/// `BELOW` at the next double up.
+#[test]
+fn the_collision_verdict_is_the_probability_against_the_limit() {
+    let mut s = parse_scenario(FEASIBILITY_RUN).unwrap();
+    s.outputs = vec![s.outputs[7].clone()];
+    let p = collision_of(&run(&s).unwrap()).probability.value;
+    for (limit, below, line) in [
+        (p, false, "\nVERDICT = NOT_BELOW\n"),
+        (p.next_up(), true, "\nVERDICT = BELOW\n"),
+    ] {
+        let Request::CollisionRisk(c) = &mut s.outputs[0].request else {
+            unreachable!()
+        };
+        c.probability_limit = limit;
+        let study = run(&s).unwrap();
+        assert_eq!(collision_of(&study).below_limit, below);
+        assert!(write_results(&study).contains(line), "{limit}");
+    }
+}
+
+/// What the exposure library refuses refuses the output with its name: a shell wider than the
+/// orbit's radius (`EDGES`), a hard body too small against the error (`ENCOUNTER`), a threshold so
+/// small its ratio overflows (`THRESHOLD`), a hard body whose area overflows (`CROSS_SECTION`); an
+/// exposure that overflows is not written but refused by its name.
+#[test]
+fn a_collision_input_the_library_refuses_is_a_typed_refusal() {
+    let collision = |change: fn(&mut CollisionRisk)| {
+        design_refusal(7, |r| {
+            let Request::CollisionRisk(c) = r else {
+                unreachable!()
+            };
+            change(c);
+        })
+    };
+    let domain = |index, quantity| Refusal::Domain { index, quantity };
+    assert_eq!(
+        collision(|c| c.shell_half_width_km = 8000.0),
+        domain(0, "EDGES")
+    );
+    assert_eq!(
+        collision(|c| {
+            c.hard_body_radius_m = 1e-200;
+            c.position_sigma_m = 1e200;
+        }),
+        domain(0, "ENCOUNTER")
+    );
+    assert_eq!(
+        collision(|c| {
+            c.hard_body_radius_m = 1e3;
+            c.position_sigma_m = 1e-3;
+            c.pc_threshold = 1e-300;
+        }),
+        domain(0, "THRESHOLD")
+    );
+    assert_eq!(
+        collision(|c| {
+            c.hard_body_radius_m = 1e200;
+            c.position_sigma_m = 1e200;
+            c.pc_threshold = 0.1;
+        }),
+        domain(0, "CROSS_SECTION")
+    );
+    assert_eq!(
+        collision(|c| c.fluxes_per_m2_s = vec![1e305; 3]),
+        domain(0, "EXPECTED_IMPACTS")
+    );
+}
+
+/// The catalogue is a data file of the run: missing, not text, empty or malformed, it is an input
+/// error naming its line; read, it is one record entry with its digest and the days of its earliest
+/// and latest set, and the record's check names it. Names, blank lines and line ends do not move a
+/// number.
+#[test]
+fn a_catalogue_that_does_not_read_is_an_input_error_at_its_line() {
+    let mut s = parse_scenario(FEASIBILITY_RUN).unwrap();
+    s.outputs = vec![s.outputs[7].clone()];
+    let with = |bytes: Option<&[u8]>| {
+        let data = DataFiles {
+            space_weather: None,
+            catalogue: bytes,
+        };
+        run_with_data(&s, &Inputs::default(), &data)
+    };
+    let error = |bytes: &[u8]| with(Some(bytes)).unwrap_err();
+    let unreadable = |line| {
+        RunError::Input(InputError::Unreadable {
+            role: "CATALOGUE",
+            line,
+        })
+    };
+    assert_eq!(
+        with(None).unwrap_err(),
+        RunError::Input(InputError::Missing("CATALOGUE"))
+    );
+    assert_eq!(
+        error(&[0xff, 0xfe]),
+        RunError::Input(InputError::NotText("CATALOGUE"))
+    );
+    assert_eq!(error(b""), unreadable(None));
+    assert_eq!(error(b"\n  \n"), unreadable(None));
+    let text = core::str::from_utf8(CATALOGUE).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 19);
+    let edited = |k: usize, line: &str| {
+        let mut l = lines.clone();
+        l[k] = line;
+        l.join("\n")
+    };
+    // The second set's first line with its checksum digit changed: line 4.
+    let wrong = format!(
+        "{}{}",
+        &lines[3][..68],
+        (lines[3].as_bytes()[68] - b'0' + 1) % 10
+    );
+    assert_eq!(error(edited(3, &wrong).as_bytes()), unreadable(Some(4)));
+    // A letter for a zero of the eccentricity: the checksum still holds, the field does not read.
+    let letter = lines[4].replacen(" 0012000 ", " 0x12000 ", 1);
+    assert_ne!(letter, lines[4]);
+    assert_eq!(error(edited(4, &letter).as_bytes()), unreadable(Some(4)));
+    // The last set's second line missing: its first line, line 18.
+    assert_eq!(
+        error(lines[..18].join("\n").as_bytes()),
+        unreadable(Some(18))
+    );
+    // A name with no set after it, a second line where a set opens, a name after a name.
+    assert_eq!(
+        error(format!("{text}LONELY\n").as_bytes()),
+        unreadable(Some(20))
+    );
+    assert_eq!(
+        error(format!("{}\n{text}", lines[2]).as_bytes()),
+        unreadable(Some(1))
+    );
+    assert_eq!(
+        error(format!("EXTRA\n{text}").as_bytes()),
+        unreadable(Some(2))
+    );
+
+    let study = with(Some(CATALOGUE)).unwrap();
+    let entry = InputRecord {
+        role: "CATALOGUE",
+        format: "TLE",
+        sha256: sha256(CATALOGUE),
+        first_day: (2026, 3, 16),
+        last_day: (2026, 3, 19),
+        last_observed_day: Some((2026, 3, 19)),
+    };
+    assert_eq!(study.record.inputs, [entry]);
+    let data = DataFiles {
+        space_weather: None,
+        catalogue: Some(CATALOGUE),
+    };
+    assert_eq!(
+        study.record.check_data(&s, &Inputs::default(), &data),
+        Ok(())
+    );
+    assert_eq!(
+        study.record.check(&s, &Inputs::default()),
+        Err(RecordMismatch::Input("CATALOGUE"))
+    );
+    let text_lines = write_results(&study);
+    assert!(text_lines.contains("\nINPUT_START\nROLE = CATALOGUE\nFORMAT = TLE\n"));
+
+    // The same sets without names, with blank lines and CRLF line ends: the same numbers.
+    let mut bare = String::new();
+    for l in lines
+        .iter()
+        .filter(|l| l.starts_with("1 ") || l.starts_with("2 "))
+    {
+        bare.push_str(l);
+        bare.push_str("\r\n\r\n");
+    }
+    let other = with(Some(bare.as_bytes())).unwrap();
+    assert_eq!(other.outputs, study.outputs);
+    assert_ne!(other.record.inputs[0].sha256, entry.sha256);
+}
+
+/// A threshold no conjunction reaches, `Pₜ ≥ R²/2σ²`: the miss distances are both 0, and so is the
+/// manoeuvre rate.
+#[test]
+fn a_threshold_no_conjunction_reaches_gives_no_manoeuvre() {
+    let mut s = parse_scenario(FEASIBILITY_RUN).unwrap();
+    s.outputs = vec![s.outputs[7].clone()];
+    let Request::CollisionRisk(c) = &mut s.outputs[0].request else {
+        unreachable!()
+    };
+    c.pc_threshold = 0.01;
+    assert!(c.pc_threshold >= c.hard_body_radius_m.powi(2) / (2.0 * c.position_sigma_m.powi(2)));
+    let study = run(&s).unwrap();
+    let got = collision_of(&study);
+    assert!(upper_end_is(got.miss_distance_m, 0.0, 0.0));
+    for x in &got.satellites {
+        assert!(
+            upper_end_is(x.manoeuvre_rate_per_s, 0.0, 0.0),
+            "{}",
+            x.satellite
+        );
+    }
 }

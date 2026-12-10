@@ -16,8 +16,8 @@ use core::fmt::Write as _;
 use spacelab_ndm::kvn;
 
 use crate::model::{
-    DeltaVItem, FORMAT_VERSION, FieldOfView, ForceModel, GroundPoint, PowerBudget, Request,
-    Scenario, Section, Sensor, ThermalBalance, ThermalCase, VERSION_KEYWORD,
+    CollisionRisk, DeltaVItem, FORMAT_VERSION, FieldOfView, ForceModel, GroundPoint, PowerBudget,
+    Request, Scenario, Section, Sensor, ThermalBalance, ThermalCase, VERSION_KEYWORD,
 };
 
 /// The shortest decimal that reads back to `x`, without an exponent where the magnitude is between
@@ -196,6 +196,7 @@ fn request(out: &mut Out, r: &Request) {
         } => out.real("CAPACITY", *c, crate::read::M_PER_S),
         Request::OpticalDesign(d) => design(out, "OPTICAL_DESIGN", &d.parameters()),
         Request::SarDesign(d) => design(out, "SAR_DESIGN", &d.parameters()),
+        Request::CollisionRisk(c) => collision_risk(out, c),
         _ => {}
     }
 }
@@ -254,6 +255,20 @@ fn design(out: &mut Out, kind: &str, parameters: &[(&'static str, f64)]) {
     for &(keyword, x) in parameters {
         out.real(keyword, x, crate::read::request_unit(kind, keyword));
     }
+}
+
+fn collision_risk(out: &mut Out, c: &CollisionRisk) {
+    use crate::read::{M, M2, PER_M2_S};
+    out.real("FLUX_SEGMENT_DURATION", c.segment_duration_s, S);
+    for &flux in &c.fluxes_per_m2_s {
+        out.real("FLUX", flux, PER_M2_S);
+    }
+    out.real("CROSS_SECTION", c.cross_section_m2, M2);
+    out.real("PROBABILITY_LIMIT", c.probability_limit, None);
+    out.real("SHELL_HALF_WIDTH", c.shell_half_width_km, KM);
+    out.real("HARD_BODY_RADIUS", c.hard_body_radius_m, M);
+    out.real("POSITION_SIGMA", c.position_sigma_m, M);
+    out.real("PC_THRESHOLD", c.pc_threshold, None);
 }
 
 fn delta_v_item(out: &mut Out, d: &DeltaVItem) {

@@ -27,7 +27,7 @@ figcaption{color:var(--muted);font-size:.9em}
 <p>A feasibility study run by <code>spacelab-scenario</code> <code>0.4.1</code>. Every number carries its kind: <code>EXACT</code> is a closed form or a finite exact procedure evaluated in binary64, <code>ENCLOSURE</code> an interval that holds the value, <code>SAMPLED</code> a root a scan located within the stated error. Times are seconds past the epoch on the naive UTC coordinate. Links are repository-relative: they resolve from the root of a checkout at the recorded revision.</p>
 <h2 id="record">Record</h2>
 <table class="fields">
-<tr><th>Scenario SHA-256</th><td><code>6004eef8bbe3ecaf1e7cd4fb844666b5657ce72df10d067414b67cfcc3dd009b</code></td></tr>
+<tr><th>Scenario SHA-256</th><td><code>b5a717ae2d3481ec3ff5e45fc315c8dc3cf499b7adb4c7cb4f29d70962f3f66c</code></td></tr>
 <tr><th>Library</th><td><code>spacelab-scenario</code> <code>0.4.1</code></td></tr>
 <tr><th>Library revision</th><td><code>*</code></td></tr>
 <tr><th>Library tree</th><td><code>*</code></td></tr>
@@ -36,7 +36,14 @@ figcaption{color:var(--muted);font-size:.9em}
 <tr><th>Earth orientation</th><td><code>NONE</code></td></tr>
 <tr><th>Integrator</th><td><code>NONE</code>: <span class="t">Each satellite moves by Kepler&#39;s equation at its epoch elements, advanced at the secular J2 rates when the force model has them, solved in closed form at each instant.</span></td></tr>
 </table>
-<p>The run read no data file.</p>
+<h3>Data file <code>CATALOGUE</code></h3>
+<table class="fields">
+<tr><th>Format</th><td><code>TLE</code></td></tr>
+<tr><th>SHA-256</th><td><code>592b4c5a3b15a2416c089c7a6a64feb9c9732dbff97530e9e3b6a003ea90dcdf</code></td></tr>
+<tr><th>First day</th><td><code>2026-03-16</code></td></tr>
+<tr><th>Last day</th><td><code>2026-03-19</code></td></tr>
+<tr><th>Last observed day</th><td><code>2026-03-19</code></td></tr>
+</table>
 <h2 id="scenario">Scenario</h2>
 <table class="fields">
 <tr><th>Name</th><td><span class="id">A morning sun-synchronous orbit and a Walker pair through thirty days of beta angle and eclipse</span></td></tr>
@@ -589,6 +596,59 @@ figcaption{color:var(--muted);font-size:.9em}
 <tr><th>Nadir echo onset</th><td><span class="n" data-kind="EXACT">0.0036692050471796725 s <em class="k">EXACT</em></span></td></tr>
 <tr><th>Timing</th><td><code>NADIR_IN_WINDOW</code></td></tr>
 <tr><th>Pulses back</th><td><span class="n" data-kind="EXACT">1 <em class="k">EXACT</em></span></td></tr>
+</table>
+<h2 id="output-8"><code>output/8</code> <code>COLLISION_RISK</code></h2>
+<table class="fields">
+<tr><th>Flux segment duration</th><td><span class="n" data-kind="EXACT">864000 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Fluxes</th><td><span class="n" data-kind="EXACT">1e-12 1/(m**2*s) <em class="k">EXACT</em></span><br><span class="n" data-kind="EXACT">2e-12 1/(m**2*s) <em class="k">EXACT</em></span><br><span class="n" data-kind="EXACT">1.5e-12 1/(m**2*s) <em class="k">EXACT</em></span></td></tr>
+<tr><th>Cross-section</th><td><span class="n" data-kind="EXACT">4 m**2 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Probability limit</th><td><span class="n" data-kind="EXACT">0.0001 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Shell half-width</th><td><span class="n" data-kind="EXACT">50 km <em class="k">EXACT</em></span></td></tr>
+<tr><th>Hard-body radius</th><td><span class="n" data-kind="EXACT">10 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Position standard deviation</th><td><span class="n" data-kind="EXACT">200 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Manoeuvre threshold</th><td><span class="n" data-kind="EXACT">0.0001 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Status</th><td><code>DONE</code></td></tr>
+<tr><th>Evidence class</th><td><code>MATHEMATICAL_GATE</code></td></tr>
+<tr><th>Gates</th><td><a href="derivations/collision_exposure.mac"><code>derivations/collision_exposure.mac</code></a><br><a href="derivations/collision_exposure.gp"><code>derivations/collision_exposure.gp</code></a><br><a href="crates/spacelab-estimation/tests/collision_exposure.rs"><code>crates/spacelab-estimation/tests/collision_exposure.rs</code></a><br><a href="crates/spacelab-scenario/tests/feasibility.rs"><code>crates/spacelab-scenario/tests/feasibility.rs</code></a></td></tr>
+<tr><th>Assumptions</th><td><span class="t">The flux table is the request&#39;s: FLUX_SEGMENT_DURATION seconds at each FLUX through CROSS_SECTION, impacts a Poisson process, PROBABILITY = 1 - exp(-EXPECTED_IMPACTS); no debris population model is shipped.</span><br><span class="t">EXPECTED_IMPACTS rounds every product and sum upward and PROBABILITY widens 1 - exp(-lambda) upward by 2**-49 relative, so both err high; VERDICT = BELOW only when PROBABILITY is below PROBABILITY_LIMIT.</span><br><span class="t">The catalogue is read as mean elements at each set&#39;s own epoch: apsides a(1 -/+ e) with a = (GM/n**2)**(1/3) from the Kozai mean motion n the set prints and the scenario&#39;s GM; no SGP4 propagation, no decay.</span><br><span class="t">Each satellite is a circular orbit of radius a; its shell is [a - SHELL_HALF_WIDTH, a + SHELL_HALF_WIDTH], SPATIAL_DENSITY the catalogue&#39;s time-averaged number density there, averaged over latitude and longitude.</span><br><span class="t">RELATIVE_SPEED is (4/pi) sqrt(GM/a), the mean between circular orbits whose normals are uniform on the sphere; COLLISION_RATE is SPATIAL_DENSITY times pi HARD_BODY_RADIUS**2 times RELATIVE_SPEED, a kinetic gas, rounded upward.</span><br><span class="t">MISS_DISTANCE encloses the boundary of the miss distances at which an isotropic Gaussian error of POSITION_SIGMA in the encounter plane gives PC_THRESHOLD on the hard-body disc; MANOEUVRE_RATE&#39;s ends are the encounter rates at pi times its ends squared, and each value is its upper end.</span><br><span class="t">SHELL_INNER and SHELL_OUTER are rounded to nearest; RELATIVE_SPEED and SPATIAL_DENSITY (under H-libm) are the library&#39;s floating-point forms, not enclosures; the rates are rounded upward and MISS_DISTANCE outward, but MANOEUVRE_RATE&#39;s lower end is not rounded downward.</span></td></tr>
+<tr><th>Limitations</th><td><a href="docs/limitations.md#lim-collision-exposure"><code>docs/limitations.md#lim-collision-exposure</code></a></td></tr>
+</table>
+<table class="fields">
+<tr><th>Expected impacts</th><td><span class="n" data-kind="EXACT">0.000015552000000000003 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Cumulative probability</th><td><span class="n" data-kind="EXACT">0.000015551879068274944 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Against the limit</th><td><code>BELOW</code></td></tr>
+<tr><th>Miss distance at the manoeuvre threshold</th><td><span class="n" data-kind="ENCLOSURE">459.5089448994993 m <em class="k">ENCLOSURE [439.50894489949786, 459.5089448994993] m</em></span></td></tr>
+<tr><th>Catalogue element sets</th><td><span class="n" data-kind="EXACT">7 <em class="k">EXACT</em></span></td></tr>
+</table>
+<h3><span class="id">SSO-MORNING</span></h3>
+<table class="fields">
+<tr><th>Shell&#39;s inner radius</th><td><span class="n" data-kind="EXACT">7028137 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Shell&#39;s outer radius</th><td><span class="n" data-kind="EXACT">7128137 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Objects in the shell</th><td><span class="n" data-kind="EXACT">1.8818415980144416 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Spatial density</th><td><span class="n" data-kind="EXACT">2.9890146798214864e-20 1/m**3 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Mean relative speed</th><td><span class="n" data-kind="EXACT">9554.754314620766 m/s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Collision rate</th><td><span class="n" data-kind="EXACT">8.972168992576985e-14 1/s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Manoeuvre rate</th><td><span class="n" data-kind="ENCLOSURE">1.8944597593356117e-10 1/s <em class="k">ENCLOSURE [1.7331369506430695e-10, 1.8944597593356117e-10] 1/s</em></span></td></tr>
+</table>
+<h3><span class="id">W-1-1</span></h3>
+<table class="fields">
+<tr><th>Shell&#39;s inner radius</th><td><span class="n" data-kind="EXACT">6878137 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Shell&#39;s outer radius</th><td><span class="n" data-kind="EXACT">6978137 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Objects in the shell</th><td><span class="n" data-kind="EXACT">2.141760024737017 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Spatial density</th><td><span class="n" data-kind="EXACT">3.550753063015317e-20 1/m**3 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Mean relative speed</th><td><span class="n" data-kind="EXACT">9657.634673281445 m/s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Collision rate</th><td><span class="n" data-kind="EXACT">1.0773110539782938e-13 1/s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Manoeuvre rate</th><td><span class="n" data-kind="ENCLOSURE">2.27472581238477e-10 1/s <em class="k">ENCLOSURE [2.0810214303038168e-10, 2.27472581238477e-10] 1/s</em></span></td></tr>
+</table>
+<h3><span class="id">W-2-1</span></h3>
+<table class="fields">
+<tr><th>Shell&#39;s inner radius</th><td><span class="n" data-kind="EXACT">6878137 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Shell&#39;s outer radius</th><td><span class="n" data-kind="EXACT">6978137 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Objects in the shell</th><td><span class="n" data-kind="EXACT">2.141760024737017 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Spatial density</th><td><span class="n" data-kind="EXACT">3.550753063015317e-20 1/m**3 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Mean relative speed</th><td><span class="n" data-kind="EXACT">9657.634673281445 m/s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Collision rate</th><td><span class="n" data-kind="EXACT">1.0773110539782938e-13 1/s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Manoeuvre rate</th><td><span class="n" data-kind="ENCLOSURE">2.27472581238477e-10 1/s <em class="k">ENCLOSURE [2.0810214303038168e-10, 2.27472581238477e-10] 1/s</em></span></td></tr>
 </table>
 </main>
 </body>

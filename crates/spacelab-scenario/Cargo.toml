@@ -17,6 +17,8 @@ exclude.workspace = true
 all-features = true
 
 [dependencies]
+# The catalogue's semi-major axes are cube roots, and the runner calls no platform `libm`.
+libm = "0.2"
 spacelab = { path = "../spacelab", version = "0.4.1" }
 spacelab-astro = { path = "../spacelab-astro", version = "0.4.1" }
 spacelab-constellation = { path = "../spacelab-constellation", version = "0.4.1", features = ["std"] }
@@ -24,6 +26,7 @@ spacelab-core = { path = "../spacelab-core", version = "0.4.1" }
 spacelab-coverage = { path = "../spacelab-coverage", version = "0.4.1" }
 spacelab-earth = { path = "../spacelab-earth", version = "0.4.1" }
 spacelab-elements = { path = "../spacelab-elements", version = "0.4.1" }
+spacelab-estimation = { path = "../spacelab-estimation", version = "0.4.1" }
 spacelab-fa = { path = "../spacelab-fa", version = "0.4.1" }
 spacelab-frames = { path = "../spacelab-frames", version = "0.4.1" }
 spacelab-ndm = { path = "../spacelab-ndm", version = "0.4.1" }

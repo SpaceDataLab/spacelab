@@ -27,8 +27,8 @@
 )]
 
 use spacelab_scenario::{
-    ExportError, Refusal, Status, parse_scenario, run, to_html, to_tex, write_results,
-    write_scenario,
+    DataFiles, ExportError, Inputs, Refusal, Status, parse_scenario, run, run_with_data, to_html,
+    to_tex, write_results, write_scenario,
 };
 
 const REPORT_RUN: &str = include_str!("golden/report_run.scn");
@@ -37,6 +37,8 @@ const REPORT_HTML: &str = include_str!("golden/report_run.html");
 const REPORT_TEX: &str = include_str!("golden/report_run.tex");
 /// The feasibility outputs' scenario, whose bytes `tests/feasibility.rs` pins.
 const FEASIBILITY_RUN: &str = include_str!("golden/feasibility_run.scn");
+/// The catalogue its collision exposure reads.
+const FEASIBILITY_CATALOGUE: &[u8] = include_bytes!("golden/feasibility_catalogue.tle");
 
 // ── Helpers ─────────────────────────────────────────────────────────────────────────────────────
 
@@ -525,7 +527,11 @@ fn every_output_is_shown_with_its_status() {
 #[test]
 fn the_feasibility_report_carries_every_kind() {
     let s = parse_scenario(FEASIBILITY_RUN).unwrap();
-    let study = run(&s).unwrap();
+    let data = DataFiles {
+        space_weather: None,
+        catalogue: Some(FEASIBILITY_CATALOGUE),
+    };
+    let study = run_with_data(&s, &Inputs::default(), &data).unwrap();
     let check = |study: &spacelab_scenario::Study| {
         let html = to_html(&s, study).unwrap();
         let tex = to_tex(&s, study).unwrap();
@@ -538,15 +544,15 @@ fn the_feasibility_report_carries_every_kind() {
         assert_eq!(tex_markup_problems(&tex), Vec::<String>::new());
         (html, html_count)
     };
-    // The results text's 442 number lines; the duration; the 2 request parameters of the beta
+    // The results text's 467 number lines; the duration; the 2 request parameters of the beta
     // angle and the eclipse, the power budget's 14 (three normal components and 11 numbers), the
     // thermal balance's 17 (three normal components, 6 numbers and 4 per case), the Δv budget's
-    // capacity and the optical and SAR designs' 16 and 14; the Δv items' 44 inputs (33
-    // parameters and 11 margins); the map caption's graticule (no window was computed, so there
-    // is no timeline).
+    // capacity, the optical and SAR designs' 16 and 14 and the collision exposure's 10 (7 numbers
+    // and 3 fluxes); the Δv items' 44 inputs (33 parameters and 11 margins); the map caption's
+    // graticule (no window was computed, so there is no timeline).
     assert_eq!(
         check(&study).1,
-        442 + 1 + 2 + 14 + 17 + 1 + 16 + 14 + 44 + 1
+        467 + 1 + 2 + 14 + 17 + 1 + 16 + 14 + 10 + 44 + 1
     );
     let Status::Done { evidence, .. } = study.outputs[0].status else {
         panic!("{:?}", study.outputs[0].status);

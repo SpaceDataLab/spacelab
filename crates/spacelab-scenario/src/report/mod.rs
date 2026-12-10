@@ -53,12 +53,12 @@ mod tex;
 
 use crate::export::geometry::{self, LonLat, Polygon};
 use crate::export::{ExportError, FOOTPRINT_VERTICES, origin, output_id, zone_boundary};
-use crate::model::{GroundPoint, Request, Scenario};
+use crate::model::{CollisionRisk, GroundPoint, Request, Scenario};
 use crate::results::{
-    BetaTrack, DeltaVBudgetResult, DeltaVDetail, Evidence, Integrator, KfoldCoverage, Kind,
-    OpticalDesignResult, Payload, Refusal, Revision, RevolutionPower, SarDesignResult, SarTiming,
-    SatelliteEclipse, SatellitePower, SatelliteThermal, Status, Study, ThermalCaseResult, Value,
-    WindowValue,
+    BetaTrack, CollisionRiskResult, DeltaVBudgetResult, DeltaVDetail, Evidence, Integrator,
+    KfoldCoverage, Kind, OpticalDesignResult, Payload, Refusal, Revision, RevolutionPower,
+    SarDesignResult, SarTiming, SatelliteEclipse, SatellitePower, SatelliteThermal, Status, Study,
+    ThermalCaseResult, Value, WindowValue,
 };
 use figure::{Figure, Layer, Map, Row};
 use spacelab_core::Vec3;
@@ -507,6 +507,7 @@ fn request_fields(r: &Request) -> Result<Vec<(&'static str, Vec<Inline>)>, Expor
         } => vec![("Capacity", vec![exact(*c, Some("m/s"))?])],
         Request::OpticalDesign(d) => design_fields("OPTICAL_DESIGN", &d.parameters())?,
         Request::SarDesign(d) => design_fields("SAR_DESIGN", &d.parameters())?,
+        Request::CollisionRisk(c) => collision_fields(c)?,
         Request::PowerBudget(p) => {
             let mut f = vec![
                 ("Shadow", vec![Code(p.shadow.keyword().into())]),
@@ -591,6 +592,42 @@ fn request_fields(r: &Request) -> Result<Vec<(&'static str, Vec<Inline>)>, Expor
         }
         _ => Vec::new(),
     })
+}
+
+/// A collision request's numbers, each flux on its own line.
+fn collision_fields(c: &CollisionRisk) -> Result<Vec<(&'static str, Vec<Inline>)>, ExportError> {
+    Ok(vec![
+        (
+            "Flux segment duration",
+            vec![exact(c.segment_duration_s, Some("s"))?],
+        ),
+        (
+            "Fluxes",
+            c.fluxes_per_m2_s
+                .iter()
+                .map(|&f| exact(f, Some("1/(m**2*s)")))
+                .collect::<Result<Vec<_>, _>>()
+                .map(lines)?,
+        ),
+        (
+            "Cross-section",
+            vec![exact(c.cross_section_m2, Some("m**2"))?],
+        ),
+        ("Probability limit", vec![exact(c.probability_limit, None)?]),
+        (
+            "Shell half-width",
+            vec![exact(c.shell_half_width_km, Some("km"))?],
+        ),
+        (
+            "Hard-body radius",
+            vec![exact(c.hard_body_radius_m, Some("m"))?],
+        ),
+        (
+            "Position standard deviation",
+            vec![exact(c.position_sigma_m, Some("m"))?],
+        ),
+        ("Manoeuvre threshold", vec![exact(c.pc_threshold, None)?]),
+    ])
 }
 
 /// A design request's numbers, each under its label with the unit its `TYPE`'s table gives it.
@@ -874,6 +911,7 @@ fn payload_blocks(b: &mut Vec<Block>, payload: &Payload) -> Result<(), ExportErr
         Payload::DeltaVBudget(budget) => delta_v_blocks(b, budget)?,
         Payload::OpticalDesign(d) => optical_blocks(b, d)?,
         Payload::SarDesign(d) => sar_blocks(b, d)?,
+        Payload::CollisionRisk(c) => collision_blocks(b, c)?,
     }
     Ok(())
 }
@@ -1012,6 +1050,55 @@ fn delta_v_blocks(b: &mut Vec<Block>, budget: &DeltaVBudgetResult) -> Result<(),
         ));
     }
     b.push(Block::Fields(fields));
+    Ok(())
+}
+
+fn collision_blocks(b: &mut Vec<Block>, c: &CollisionRiskResult) -> Result<(), ExportError> {
+    b.push(Block::Fields(vec![
+        ("Expected impacts", vec![num(c.expected_impacts, None)?]),
+        ("Cumulative probability", vec![num(c.probability, None)?]),
+        (
+            "Against the limit",
+            vec![Code(
+                if c.below_limit { "BELOW" } else { "NOT_BELOW" }.into(),
+            )],
+        ),
+        (
+            "Miss distance at the manoeuvre threshold",
+            vec![num(c.miss_distance_m, Some("m"))?],
+        ),
+        ("Catalogue element sets", vec![count(c.catalogue_objects)?]),
+    ]));
+    for x in &c.satellites {
+        b.push(heading(3, None, vec![Name(x.satellite.clone())]));
+        b.push(Block::Fields(vec![
+            (
+                "Shell's inner radius",
+                vec![num(x.shell_inner_m, Some("m"))?],
+            ),
+            (
+                "Shell's outer radius",
+                vec![num(x.shell_outer_m, Some("m"))?],
+            ),
+            ("Objects in the shell", vec![num(x.objects_in_shell, None)?]),
+            (
+                "Spatial density",
+                vec![num(x.spatial_density_per_m3, Some("1/m**3"))?],
+            ),
+            (
+                "Mean relative speed",
+                vec![num(x.relative_speed_m_s, Some("m/s"))?],
+            ),
+            (
+                "Collision rate",
+                vec![num(x.collision_rate_per_s, Some("1/s"))?],
+            ),
+            (
+                "Manoeuvre rate",
+                vec![num(x.manoeuvre_rate_per_s, Some("1/s"))?],
+            ),
+        ]));
+    }
     Ok(())
 }
 

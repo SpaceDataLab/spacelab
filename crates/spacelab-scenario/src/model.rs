@@ -337,9 +337,9 @@ pub struct Output {
 ///
 /// The runner computes orbits, access windows, k-fold coverage, zone access, ground tracks, the
 /// minimum separation inside each Walker shell, the beta angle, the eclipse statistics, the power
-/// budget, the thermal balance, the Δv budget and the optical and SAR design figures. The others are
-/// read, written and reported as not yet supported; each takes its parameters when its own ticket
-/// defines them.
+/// budget, the thermal balance, the Δv budget, the optical and SAR design figures and the collision
+/// exposure. The others are read, written and reported as not yet supported; each takes its
+/// parameters when its own ticket defines them.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum Request {
@@ -400,8 +400,9 @@ pub enum Request {
         /// The Δv the budget must fit in, m/s, at least 0; absent asks for no verdict.
         capacity_m_s: Option<f64>,
     },
-    /// Collision-risk exposure.
-    CollisionRisk,
+    /// The cumulative collision probability of a flux table, and each satellite's conjunction and
+    /// manoeuvre workload from the catalogue (`spacelab_estimation::exposure`).
+    CollisionRisk(CollisionRisk),
     /// Each satellite's one-node thermal balance over one revolution in a hot and a cold case
     /// (`spacelab_propagation::thermal::thermal_balance`).
     ThermalBalance(ThermalBalance),
@@ -431,7 +432,7 @@ impl Request {
             Self::Lifetime => "LIFETIME",
             Self::PowerBudget(_) => "POWER_BUDGET",
             Self::DeltaVBudget { .. } => "DELTA_V_BUDGET",
-            Self::CollisionRisk => "COLLISION_RISK",
+            Self::CollisionRisk(_) => "COLLISION_RISK",
             Self::ThermalBalance(_) => "THERMAL_BALANCE",
             Self::OpticalDesign(_) => "OPTICAL_DESIGN",
             Self::SarDesign(_) => "SAR_DESIGN",
@@ -446,7 +447,6 @@ impl Request {
             Self::MinimumSeparation,
             Self::ContactPlan,
             Self::Lifetime,
-            Self::CollisionRisk,
         ]
         .into_iter()
         .find(|r| r.keyword() == text)
@@ -875,6 +875,60 @@ impl SarDesign {
             "SYSTEM_TEMPERATURE" | "SIGMA0" | "NADIR_LENGTH" => x.is_finite() && x >= 0.0,
             _ => x.is_finite() && x > 0.0,
         })
+    }
+}
+
+/// What a `COLLISION_RISK` output asks for, in the file's units (`spacelab_estimation::exposure`):
+/// a flux table and the cross-section it falls on, the probability the exposure is held below, and
+/// each satellite's shell, hard body and position error for its workload from the catalogue.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CollisionRisk {
+    /// How long each segment of the flux table lasts, s, positive.
+    pub segment_duration_s: f64,
+    /// Each segment's flux through a cross-section, per m² per s, at least 0; one or more, in the
+    /// file's order.
+    pub fluxes_per_m2_s: Vec<f64>,
+    /// The cross-section the flux falls on, m², positive.
+    pub cross_section_m2: f64,
+    /// The probability the cumulative collision probability is compared with, in `(0, 1)`.
+    pub probability_limit: f64,
+    /// The half-width of the shell about each satellite's radius, km, positive.
+    pub shell_half_width_km: f64,
+    /// The combined hard-body radius, m, positive.
+    pub hard_body_radius_m: f64,
+    /// The position error's standard deviation in the encounter plane, m, positive.
+    pub position_sigma_m: f64,
+    /// The conjunction probability that calls for a manoeuvre, in `(0, 1)`.
+    pub pc_threshold: f64,
+}
+
+impl CollisionRisk {
+    /// The first keyword, in the file's order, whose value is outside its own domain: a flux at
+    /// least 0 and at least one of them, the two probabilities in `(0, 1)`, every other number
+    /// positive. A domain that joins two keywords (a shell wider than the orbit's radius, a hard
+    /// body so small against the error that `R²/2σ²` underflows) is the library's, refused at run
+    /// time.
+    fn breach(&self) -> Option<&'static str> {
+        let positive = |x: f64| x.is_finite() && x > 0.0;
+        let probability = |x: f64| x > 0.0 && x < 1.0;
+        let fluxes = !self.fluxes_per_m2_s.is_empty()
+            && self
+                .fluxes_per_m2_s
+                .iter()
+                .all(|&f| f.is_finite() && f >= 0.0);
+        [
+            (positive(self.segment_duration_s), "FLUX_SEGMENT_DURATION"),
+            (fluxes, "FLUX"),
+            (positive(self.cross_section_m2), "CROSS_SECTION"),
+            (probability(self.probability_limit), "PROBABILITY_LIMIT"),
+            (positive(self.shell_half_width_km), "SHELL_HALF_WIDTH"),
+            (positive(self.hard_body_radius_m), "HARD_BODY_RADIUS"),
+            (positive(self.position_sigma_m), "POSITION_SIGMA"),
+            (probability(self.pc_threshold), "PC_THRESHOLD"),
+        ]
+        .into_iter()
+        .find(|(ok, _)| !ok)
+        .map(|(_, keyword)| keyword)
     }
 }
 
@@ -1531,6 +1585,11 @@ impl Scenario {
                 }
                 Request::SarDesign(d) => {
                     if let Some(keyword) = d.breach() {
+                        return breach(s, k, keyword, Rule::Domain);
+                    }
+                }
+                Request::CollisionRisk(c) => {
+                    if let Some(keyword) = c.breach() {
                         return breach(s, k, keyword, Rule::Domain);
                     }
                 }

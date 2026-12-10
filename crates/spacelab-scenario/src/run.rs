@@ -132,6 +132,19 @@
 //! every satellite shares is refused at index 0. A figure that overflows binary64 is not written:
 //! it refuses the output as a domain, named by its results keyword.
 //!
+//! **Collision exposure** (Ф31.M, `spacelab_estimation::exposure`). The request's flux table, one
+//! segment of `FLUX_SEGMENT_DURATION` per `FLUX`, falls on its cross-section: `expected_impacts`
+//! and `cumulative_collision_probability`, both erring high, and the verdict `BELOW` only when that
+//! probability is below the request's limit. The workload reads the catalogue (role `CATALOGUE`,
+//! two- or three-line element sets): each set through `spacelab::sgp4::Satellite::from_tle`, which
+//! checks its checksums and its fields, then its apsides `a(1 ∓ e)` from the Kozai mean motion the
+//! set prints, `a = ∛(GM/n²)` on the scenario's `GM`; a set that does not read is
+//! [`InputError::Unreadable`] at its first line. Each satellite, circular, takes the catalogue's
+//! `spatial_density` in the shell `[a − w, a + w]`, the `isotropic_mean_relative_speed` at `a`, the
+//! `encounter_rate` at its hard body's `πR²`, and the rates at `π·inner²` and `π·outer²` of
+//! `pc_threshold_radii` as the enclosure of its manoeuvre rate. An input the library refuses is
+//! [`Refusal::Domain`] with its name; one every satellite shares is refused at index 0.
+//!
 //! Nothing here iterates a hash map or a thread pool: the order of every result is the scenario's,
 //! and the same scenario gives the same [`crate::write_results`] bytes on every run.
 
@@ -140,6 +153,7 @@ use core::fmt;
 
 use spacelab::access::{Station, ZoneConstraint, elevation_mask};
 use spacelab::eop::{EopError, EopQuality, EopSeries};
+use spacelab::sgp4::Satellite as ElementSet;
 use spacelab::zone::Zone;
 use spacelab::{EarthOrientationError, EopSource, earth_orientation_at};
 use spacelab_astro::lowthrust::{EdelbaumError, edelbaum_delta_v};
@@ -151,6 +165,10 @@ use spacelab_core::time::{tai_to_tt, tt_to_tai};
 use spacelab_core::{Angle, Epoch, Tai, Tt, UtcDateTime, Vec3};
 use spacelab_earth::{SurfacePoint, itrf_to_geodetic};
 use spacelab_elements::KeplerianElements;
+use spacelab_estimation::exposure::{
+    Apsides, ExposureError, FluxSegment, cumulative_collision_probability, encounter_rate,
+    expected_impacts, isotropic_mean_relative_speed, pc_threshold_radii, spatial_density,
+};
 use spacelab_fa::{LeapError, leap_table_status, tai_to_utc, utc_to_tai};
 use spacelab_frames::{EARTH_ROTATION_RATE, Gcrf, Itrf, Position, gcrf_to_itrf};
 use spacelab_propagation::delta_v::{
@@ -182,17 +200,19 @@ use spacelab_sensors::design::sar::{
 use spacelab_sensors::{And, Cone, Constraint, CullBody, ElevationMask, OrbitBound, Reach};
 
 use crate::model::{
-    Breach, DeltaVItem, DeltaVKind, EarthOrientation, Faces, FieldOfView, ForceModel, GroundPoint,
-    OpticalDesign, PanelAttitude, PowerBudget, Request, SarDesign, Scenario, Sensor, Shadow,
-    ThermalBalance, ThermalCase, TimeSystem, WalkerPattern, WalkerShell, ZoneAccess,
+    Breach, CollisionRisk, DeltaVItem, DeltaVKind, EarthOrientation, Faces, FieldOfView,
+    ForceModel, GroundPoint, OpticalDesign, PanelAttitude, PowerBudget, Request, SarDesign,
+    Scenario, Sensor, Shadow, ThermalBalance, ThermalCase, TimeSystem, WalkerPattern, WalkerShell,
+    ZoneAccess,
 };
 use crate::results::{
-    BetaSample, BetaTrack, DeltaVBudgetResult, DeltaVDetail, DeltaVItemResult, Evidence,
-    EvidenceClass, Footprint, GroundRole, GroundTrack, InputRecord, Integrator, KfoldCoverage,
-    Kind, OpticalDesignResult, OutputResult, PairWindows, Payload, Record, Refusal, Revision,
-    RevolutionPower, SarDesignResult, SarTiming, SatelliteEclipse, SatelliteElements,
-    SatelliteOptical, SatellitePower, SatelliteSar, SatelliteThermal, ShellSeparation, Status,
-    Study, ThermalCaseResult, TrackSample, Value, WindowValue, ZoneWindows,
+    BetaSample, BetaTrack, CollisionRiskResult, DeltaVBudgetResult, DeltaVDetail, DeltaVItemResult,
+    Evidence, EvidenceClass, Footprint, GroundRole, GroundTrack, InputRecord, Integrator,
+    KfoldCoverage, Kind, OpticalDesignResult, OutputResult, PairWindows, Payload, Record, Refusal,
+    Revision, RevolutionPower, SarDesignResult, SarTiming, SatelliteCollision, SatelliteEclipse,
+    SatelliteElements, SatelliteOptical, SatellitePower, SatelliteSar, SatelliteThermal,
+    ShellSeparation, Status, Study, ThermalCaseResult, TrackSample, Value, WindowValue,
+    ZoneWindows,
 };
 
 /// The factor on an access scan's rate bound: ten per cent over the rotation the bound states,
@@ -256,13 +276,15 @@ pub struct Inputs<'a> {
     pub eop: Option<&'a [u8]>,
 }
 
-/// The data files beyond the Earth orientation series, as bytes ([`run_with_data`]). No output
-/// reads one yet: a file supplied here is refused as unused until the output that reads it lands.
+/// The data files beyond the Earth orientation series, as bytes ([`run_with_data`]). A file no
+/// output of the scenario reads is refused as unused; no output reads the space-weather history
+/// yet.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct DataFiles<'a> {
     /// The space-weather history, for an output whose atmosphere reads observed indices.
     pub space_weather: Option<&'a [u8]>,
-    /// The tracked-object catalogue, for an output that counts the objects about an orbit.
+    /// The tracked-object catalogue, two- or three-line element sets, for an output that counts the
+    /// objects about an orbit ([`Request::CollisionRisk`]).
     pub catalogue: Option<&'a [u8]>,
 }
 
@@ -274,6 +296,12 @@ const SPACE_WEATHER_ROLE: &str = "SPACE_WEATHER";
 
 /// The role [`InputRecord::role`] gives the tracked-object catalogue.
 const CATALOGUE_ROLE: &str = "CATALOGUE";
+
+/// The format [`InputRecord::format`] gives the catalogue.
+const CATALOGUE_FORMAT: &str = "TLE";
+
+/// Seconds in a day: a TLE's mean motion is revolutions per day.
+const SECONDS_PER_DAY: f64 = 86_400.0;
 
 /// MJD of 1970-01-01, the origin of `spacelab_core::calendar`'s day count.
 const MJD_OF_1970: i64 = 40_587;
@@ -597,12 +625,11 @@ pub fn run_with_data(
     let tai0 = utc_to_tai(epoch).map_err(RunError::Epoch)?;
     let eop =
         earth_orientation_input(scenario.earth_orientation, inputs).map_err(RunError::Input)?;
-    for (role, bytes) in [
-        (SPACE_WEATHER_ROLE, data.space_weather),
-        (CATALOGUE_ROLE, data.catalogue),
-    ] {
-        data_file(scenario, role, bytes).map_err(RunError::Input)?;
-    }
+    data_file(scenario, SPACE_WEATHER_ROLE, data.space_weather).map_err(RunError::Input)?;
+    let mu = scenario.force_model.gm_km3_s2() * M3_PER_KM3;
+    let catalogue = data_file(scenario, CATALOGUE_ROLE, data.catalogue)
+        .and_then(|bytes| bytes.map(|b| catalogue_input(b, mu)).transpose())
+        .map_err(RunError::Input)?;
     #[expect(
         clippy::cast_precision_loss,
         reason = "TT ns past J2000 within the calendar; the quotient keeps 53 bits of it"
@@ -628,13 +655,18 @@ pub fn run_with_data(
         leap_seconds: (leap.list_updated, leap.list_expires),
         earth_orientation: scenario.earth_orientation,
         integrator: INTEGRATOR,
-        inputs: eop.iter().map(|(_, r)| *r).collect(),
+        inputs: eop
+            .iter()
+            .map(|(_, r)| *r)
+            .chain(catalogue.iter().map(|(_, r)| *r))
+            .collect(),
     };
     let sats = satellites(scenario);
+    let orbits = catalogue.as_ref().map_or(&[][..], |(o, _)| o.as_slice());
     let outputs = scenario
         .outputs
         .iter()
-        .map(|o| output(scenario, &clock, &sats, &o.request))
+        .map(|o| output(scenario, &clock, &sats, orbits, &o.request))
         .collect();
     Ok(Study { record, outputs })
 }
@@ -652,10 +684,12 @@ fn mjd_day(mjd: f64) -> Option<(i32, u8, u8)> {
     civil_from_days(day - MJD_OF_1970)
 }
 
-/// The role of the data file `request` reads besides the Earth orientation series, if any. None
-/// reads one yet: the outputs that read the space weather and the catalogue name their role here.
-const fn reads(_request: &Request) -> Option<&'static str> {
-    None
+/// The role of the data file `request` reads besides the Earth orientation series, if any.
+const fn reads(request: &Request) -> Option<&'static str> {
+    match request {
+        Request::CollisionRisk(_) => Some(CATALOGUE_ROLE),
+        _ => None,
+    }
 }
 
 /// The bytes of the data file of `role` for a reader, if an output of `scenario` reads one; a file
@@ -718,6 +752,73 @@ fn earth_orientation_input(
         last_observed_day: day(observed),
     };
     Ok(Some((series, record)))
+}
+
+/// The catalogue's orbits by their apsides on the gravitational parameter `mu` (m³/s²), with its
+/// record entry: the days of its earliest and latest element set, every one of which is fitted to
+/// observations, so the last is also the last observed. A line that is not a set's first or second
+/// is a three-line set's name, unless it opens with `2 `; blank lines are skipped.
+fn catalogue_input(bytes: &[u8], mu: f64) -> Result<(Vec<Apsides>, InputRecord), InputError> {
+    let unreadable = |line| InputError::Unreadable {
+        role: CATALOGUE_ROLE,
+        line,
+    };
+    let text = core::str::from_utf8(bytes).map_err(|_| InputError::NotText(CATALOGUE_ROLE))?;
+    let lines: Vec<(usize, &str)> = text
+        .lines()
+        .enumerate()
+        .filter(|(_, l)| !l.trim().is_empty())
+        .map(|(k, l)| (k + 1, l))
+        .collect();
+    let mut orbits = Vec::new();
+    let mut epochs = Vec::new();
+    let mut k = 0;
+    while let Some(&(at, first)) = lines.get(k) {
+        if first.starts_with("2 ") {
+            return Err(unreadable(Some(at)));
+        }
+        let name = !first.starts_with("1 ");
+        k += usize::from(name);
+        let (Some(&(at1, one)), Some(&(at2, two))) = (lines.get(k), lines.get(k + 1)) else {
+            return Err(unreadable(Some(lines.get(k).map_or(at, |l| l.0))));
+        };
+        if !one.starts_with("1 ") {
+            return Err(unreadable(Some(at1)));
+        }
+        let set = ElementSet::from_tle(one, two).map_err(|_| unreadable(Some(at1)))?;
+        // `from_tle` has read the Kozai mean motion, revolutions per day, from these columns.
+        let revolutions_per_day: f64 = two
+            .get(52..63)
+            .and_then(|f| f.trim().parse().ok())
+            .ok_or_else(|| unreadable(Some(at2)))?;
+        let n = revolutions_per_day * core::f64::consts::TAU / SECONDS_PER_DAY;
+        let a = libm::cbrt(mu / (n * n));
+        if !(a.is_finite() && a > 0.0) {
+            return Err(unreadable(Some(at2)));
+        }
+        let e = set.eccentricity();
+        orbits.push(Apsides {
+            perigee: a * (1.0 - e),
+            apogee: a * (1.0 + e),
+        });
+        epochs.push(set.epoch());
+        k += 2;
+    }
+    let ns = |d: &&UtcDateTime| d.naive_ns_since_j2000();
+    let (Some(&first), Some(&last)) = (epochs.iter().min_by_key(ns), epochs.iter().max_by_key(ns))
+    else {
+        return Err(unreadable(None));
+    };
+    let day = |d: UtcDateTime| (d.year(), d.month(), d.day());
+    let record = InputRecord {
+        role: CATALOGUE_ROLE,
+        format: CATALOGUE_FORMAT,
+        sha256: crate::digest::sha256(bytes),
+        first_day: day(first),
+        last_day: day(last),
+        last_observed_day: Some(day(last)),
+    };
+    Ok((orbits, record))
 }
 
 impl Record {
@@ -1062,6 +1163,26 @@ const DELTA_V_EVIDENCE: Evidence = Evidence {
     limitations: &["docs/limitations.md#lim-delta-v-budget"],
 };
 
+const COLLISION_EVIDENCE: Evidence = Evidence {
+    class: EvidenceClass::MathematicalGate,
+    gates: &[
+        "derivations/collision_exposure.mac",
+        "derivations/collision_exposure.gp",
+        "crates/spacelab-estimation/tests/collision_exposure.rs",
+        "crates/spacelab-scenario/tests/feasibility.rs",
+    ],
+    assumptions: &[
+        "The flux table is the request's: FLUX_SEGMENT_DURATION seconds at each FLUX through CROSS_SECTION, impacts a Poisson process, PROBABILITY = 1 - exp(-EXPECTED_IMPACTS); no debris population model is shipped.",
+        "EXPECTED_IMPACTS rounds every product and sum upward and PROBABILITY widens 1 - exp(-lambda) upward by 2**-49 relative, so both err high; VERDICT = BELOW only when PROBABILITY is below PROBABILITY_LIMIT.",
+        "The catalogue is read as mean elements at each set's own epoch: apsides a(1 -/+ e) with a = (GM/n**2)**(1/3) from the Kozai mean motion n the set prints and the scenario's GM; no SGP4 propagation, no decay.",
+        "Each satellite is a circular orbit of radius a; its shell is [a - SHELL_HALF_WIDTH, a + SHELL_HALF_WIDTH], SPATIAL_DENSITY the catalogue's time-averaged number density there, averaged over latitude and longitude.",
+        "RELATIVE_SPEED is (4/pi) sqrt(GM/a), the mean between circular orbits whose normals are uniform on the sphere; COLLISION_RATE is SPATIAL_DENSITY times pi HARD_BODY_RADIUS**2 times RELATIVE_SPEED, a kinetic gas, rounded upward.",
+        "MISS_DISTANCE encloses the boundary of the miss distances at which an isotropic Gaussian error of POSITION_SIGMA in the encounter plane gives PC_THRESHOLD on the hard-body disc; MANOEUVRE_RATE's ends are the encounter rates at pi times its ends squared, and each value is its upper end.",
+        "SHELL_INNER and SHELL_OUTER are rounded to nearest; RELATIVE_SPEED and SPATIAL_DENSITY (under H-libm) are the library's floating-point forms, not enclosures; the rates are rounded upward and MISS_DISTANCE outward, but MANOEUVRE_RATE's lower end is not rounded downward.",
+    ],
+    limitations: &["docs/limitations.md#lim-collision-exposure"],
+};
+
 const OPTICAL_EVIDENCE: Evidence = Evidence {
     class: EvidenceClass::MathematicalGate,
     gates: &[
@@ -1125,6 +1246,7 @@ fn output(
     scenario: &Scenario,
     clock: &Clock<'_>,
     sats: &[Satellite],
+    catalogue: &[Apsides],
     request: &Request,
 ) -> OutputResult {
     let status = match request {
@@ -1168,6 +1290,11 @@ fn output(
             Err(r) => Outcome::Refused(r),
         }
         .with(SAR_EVIDENCE),
+        Request::CollisionRisk(c) => match collision(sats, catalogue, c) {
+            Ok(r) => Outcome::Done(Payload::CollisionRisk(r)),
+            Err(r) => Outcome::Refused(r),
+        }
+        .with(COLLISION_EVIDENCE),
         Request::KfoldCoverage { sensor } => {
             // `validate` has checked that the sensor exists.
             match scenario.sensors.iter().find(|s| &s.name == sensor) {
@@ -2025,6 +2152,104 @@ fn sar_design(sats: &[Satellite], d: &SarDesign) -> Result<SarDesignResult, Refu
         slant_range_resolution_m: slant,
         satellites,
     })
+}
+
+/// The name a collision refusal gives: the library error's in upper case.
+const fn exposure_quantity(e: ExposureError) -> &'static str {
+    match e {
+        ExposureError::Flux { .. } => "FLUX",
+        ExposureError::Duration { .. } => "DURATION",
+        ExposureError::Exposure(_) => "EXPOSURE",
+        ExposureError::CrossSection(_) => "CROSS_SECTION",
+        ExposureError::Density(_) => "DENSITY",
+        ExposureError::RelativeSpeed(_) => "RELATIVE_SPEED",
+        ExposureError::Orbit { .. } => "ORBIT",
+        ExposureError::Shell { .. } => "SHELL",
+        ExposureError::Apsides { .. } => "APSIDES",
+        ExposureError::Edges => "EDGES",
+        ExposureError::Output { .. } => "OUTPUT",
+        ExposureError::Encounter { .. } => "ENCOUNTER",
+        ExposureError::Threshold(_) => "THRESHOLD",
+        // `ExposureError` is non-exhaustive: a refusal it learns later is still a domain refusal.
+        _ => "COLLISION",
+    }
+}
+
+/// `[lower, upper]` as an enclosure of satellite `index` whose value is its upper end, or the
+/// refusal of an upper end that overflowed, named by its results keyword.
+fn upper_end(
+    index: usize,
+    keyword: &'static str,
+    lower: f64,
+    upper: f64,
+) -> Result<Value, Refusal> {
+    figure(index, keyword, upper)?;
+    Ok(Value {
+        value: upper,
+        kind: Kind::Enclosure { lower, upper },
+    })
+}
+
+fn collision(
+    sats: &[Satellite],
+    catalogue: &[Apsides],
+    c: &CollisionRisk,
+) -> Result<CollisionRiskResult, Refusal> {
+    use core::f64::consts::PI;
+    let shared = |e| Refusal::Domain {
+        index: 0,
+        quantity: exposure_quantity(e),
+    };
+    let segments: Vec<FluxSegment> = c
+        .fluxes_per_m2_s
+        .iter()
+        .map(|&flux| FluxSegment {
+            flux,
+            duration: c.segment_duration_s,
+        })
+        .collect();
+    let expected = expected_impacts(&segments, c.cross_section_m2).map_err(shared)?;
+    let probability =
+        cumulative_collision_probability(&segments, c.cross_section_m2).map_err(shared)?;
+    let radii = pc_threshold_radii(c.hard_body_radius_m, c.position_sigma_m, c.pc_threshold)
+        .map_err(shared)?;
+    let mut result = CollisionRiskResult {
+        expected_impacts: figure(0, "EXPECTED_IMPACTS", expected)?,
+        probability: figure(0, "PROBABILITY", probability)?,
+        below_limit: probability < c.probability_limit,
+        miss_distance_m: upper_end(0, "MISS_DISTANCE", radii.inner, radii.outer)?,
+        catalogue_objects: catalogue.len(),
+        satellites: Vec::with_capacity(sats.len()),
+    };
+    let hard_body = PI * c.hard_body_radius_m * c.hard_body_radius_m;
+    let (near, far) = (
+        PI * radii.inner * radii.inner,
+        PI * radii.outer * radii.outer,
+    );
+    let w = c.shell_half_width_km * M_PER_KM;
+    for (i, sat) in sats.iter().enumerate() {
+        let r = circular(i, sat)?.radius;
+        let refused = |e| Refusal::Domain {
+            index: i,
+            quantity: exposure_quantity(e),
+        };
+        let (inner, outer) = (r - w, r + w);
+        let mut density = [0.0];
+        let held = spatial_density(catalogue, &[inner, outer], &mut density).map_err(refused)?;
+        let speed = isotropic_mean_relative_speed(r, sat.elements.mu).map_err(refused)?;
+        let rate = |area| encounter_rate(density[0], area, speed).map_err(refused);
+        result.satellites.push(SatelliteCollision {
+            satellite: sat.name.clone(),
+            shell_inner_m: figure(i, "SHELL_INNER", inner)?,
+            shell_outer_m: figure(i, "SHELL_OUTER", outer)?,
+            objects_in_shell: figure(i, "OBJECTS_IN_SHELL", held)?,
+            spatial_density_per_m3: figure(i, "SPATIAL_DENSITY", density[0])?,
+            relative_speed_m_s: figure(i, "RELATIVE_SPEED", speed)?,
+            collision_rate_per_s: figure(i, "COLLISION_RATE", rate(hard_body)?)?,
+            manoeuvre_rate_per_s: upper_end(i, "MANOEUVRE_RATE", rate(near)?, rate(far)?)?,
+        });
+    }
+    Ok(result)
 }
 
 /// The name a Δv item's refusal gives: the library error's in upper case.

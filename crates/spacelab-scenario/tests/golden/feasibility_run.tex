@@ -38,7 +38,7 @@
 A feasibility study run by \sltt{spacelab-{}scenario} \sltt{0.4.1}. Every number carries its kind: \sltt{EXACT} is a closed form or a finite exact procedure evaluated in binary64, \sltt{ENCLOSURE} an interval that holds the value, \sltt{SAMPLED} a root a scan located within the stated error. Times are seconds past the epoch on the naive UTC coordinate. Links are repository-{}relative: they resolve from the root of a checkout at the recorded revision.\par
 \hypertarget{record}{}\section*{Record}
 {\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
-\textbf{Scenario SHA-{}256} & \sltt{6004eef8bbe3ecaf1e7cd4fb844666b5657ce72df10d067414b67cfcc3dd009b}\\
+\textbf{Scenario SHA-{}256} & \sltt{b5a717ae2d3481ec3ff5e45fc315c8dc3cf499b7adb4c7cb4f29d70962f3f66c}\\
 \textbf{Library} & \sltt{spacelab-{}scenario} \sltt{0.4.1}\\
 \textbf{Library revision} & \sltt{*}\\
 \textbf{Library tree} & \sltt{*}\\
@@ -47,7 +47,14 @@ A feasibility study run by \sltt{spacelab-{}scenario} \sltt{0.4.1}. Every number
 \textbf{Earth orientation} & \sltt{NONE}\\
 \textbf{Integrator} & \sltt{NONE}: \slquote{Each satellite moves by Kepler\textquotesingle{}s equation at its epoch elements, advanced at the secular J2 rates when the force model has them, solved in closed form at each instant.}\\
 \end{longtable}}
-The run read no data file.\par
+\subsection*{Data file \sltt{CATALOGUE}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Format} & \sltt{TLE}\\
+\textbf{SHA-{}256} & \sltt{592b4c5a3b15a2416c089c7a6a64feb9c9732dbff97530e9e3b6a003ea90dcdf}\\
+\textbf{First day} & \sltt{2026-{}03-{}16}\\
+\textbf{Last day} & \sltt{2026-{}03-{}19}\\
+\textbf{Last observed day} & \sltt{2026-{}03-{}19}\\
+\end{longtable}}
 \hypertarget{scenario}{}\section*{Scenario}
 {\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
 \textbf{Name} & \slname{A morning sun-{}synchronous orbit and a Walker pair through thirty days of beta angle and eclipse}\\
@@ -627,5 +634,58 @@ Shooting iterations & \slnum{EXACT}{3}{}{} & \slnum{EXACT}{3}{}{}\\
 \textbf{Nadir echo onset} & \slnum{EXACT}{0.0036692050471796725}{\,s}{}\\
 \textbf{Timing} & \sltt{NADIR\_IN\_WINDOW}\\
 \textbf{Pulses back} & \slnum{EXACT}{1}{}{}\\
+\end{longtable}}
+\hypertarget{output-{}8}{}\section*{\sltt{output/8} \sltt{COLLISION\_RISK}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Flux segment duration} & \slnum{EXACT}{864000}{\,s}{}\\
+\textbf{Fluxes} & \slnum{EXACT}{1e-12}{\,1/(m**2*s)}{}\newline \slnum{EXACT}{2e-12}{\,1/(m**2*s)}{}\newline \slnum{EXACT}{1.5e-12}{\,1/(m**2*s)}{}\\
+\textbf{Cross-{}section} & \slnum{EXACT}{4}{\,m**2}{}\\
+\textbf{Probability limit} & \slnum{EXACT}{0.0001}{}{}\\
+\textbf{Shell half-{}width} & \slnum{EXACT}{50}{\,km}{}\\
+\textbf{Hard-{}body radius} & \slnum{EXACT}{10}{\,m}{}\\
+\textbf{Position standard deviation} & \slnum{EXACT}{200}{\,m}{}\\
+\textbf{Manoeuvre threshold} & \slnum{EXACT}{0.0001}{}{}\\
+\textbf{Status} & \sltt{DONE}\\
+\textbf{Evidence class} & \sltt{MATHEMATICAL\_GATE}\\
+\textbf{Gates} & \href{derivations/collision_exposure.mac}{\sltt{derivations/collision\_exposure.mac}}\newline \href{derivations/collision_exposure.gp}{\sltt{derivations/collision\_exposure.gp}}\newline \href{crates/spacelab-estimation/tests/collision_exposure.rs}{\sltt{crates/spacelab-{}estimation/tests/collision\_exposure.rs}}\newline \href{crates/spacelab-scenario/tests/feasibility.rs}{\sltt{crates/spacelab-{}scenario/tests/feasibility.rs}}\\
+\textbf{Assumptions} & \slquote{The flux table is the request\textquotesingle{}s: FLUX\_SEGMENT\_DURATION seconds at each FLUX through CROSS\_SECTION, impacts a Poisson process, PROBABILITY = 1 -{} exp(-{}EXPECTED\_IMPACTS); no debris population model is shipped.}\newline \slquote{EXPECTED\_IMPACTS rounds every product and sum upward and PROBABILITY widens 1 -{} exp(-{}lambda) upward by 2**-{}49 relative, so both err high; VERDICT = BELOW only when PROBABILITY is below PROBABILITY\_LIMIT.}\newline \slquote{The catalogue is read as mean elements at each set\textquotesingle{}s own epoch: apsides a(1 -{}/+ e) with a = (GM/n**2)**(1/3) from the Kozai mean motion n the set prints and the scenario\textquotesingle{}s GM; no SGP4 propagation, no decay.}\newline \slquote{Each satellite is a circular orbit of radius a; its shell is [a -{} SHELL\_HALF\_WIDTH, a + SHELL\_HALF\_WIDTH], SPATIAL\_DENSITY the catalogue\textquotesingle{}s time-{}averaged number density there, averaged over latitude and longitude.}\newline \slquote{RELATIVE\_SPEED is (4/pi) sqrt(GM/a), the mean between circular orbits whose normals are uniform on the sphere; COLLISION\_RATE is SPATIAL\_DENSITY times pi HARD\_BODY\_RADIUS**2 times RELATIVE\_SPEED, a kinetic gas, rounded upward.}\newline \slquote{MISS\_DISTANCE encloses the boundary of the miss distances at which an isotropic Gaussian error of POSITION\_SIGMA in the encounter plane gives PC\_THRESHOLD on the hard-{}body disc; MANOEUVRE\_RATE\textquotesingle{}s ends are the encounter rates at pi times its ends squared, and each value is its upper end.}\newline \slquote{SHELL\_INNER and SHELL\_OUTER are rounded to nearest; RELATIVE\_SPEED and SPATIAL\_DENSITY (under H-{}libm) are the library\textquotesingle{}s floating-{}point forms, not enclosures; the rates are rounded upward and MISS\_DISTANCE outward, but MANOEUVRE\_RATE\textquotesingle{}s lower end is not rounded downward.}\\
+\textbf{Limitations} & \href{docs/limitations.md\#lim-collision-exposure}{\sltt{docs/limitations.md\#lim-{}collision-{}exposure}}\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Expected impacts} & \slnum{EXACT}{0.000015552000000000003}{}{}\\
+\textbf{Cumulative probability} & \slnum{EXACT}{0.000015551879068274944}{}{}\\
+\textbf{Against the limit} & \sltt{BELOW}\\
+\textbf{Miss distance at the manoeuvre threshold} & \slnum{ENCLOSURE}{459.5089448994993}{\,m}{ [\texttt{439.50894489949786}, \texttt{459.5089448994993}]\,m}\\
+\textbf{Catalogue element sets} & \slnum{EXACT}{7}{}{}\\
+\end{longtable}}
+\subsection*{\slname{SSO-{}MORNING}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Shell\textquotesingle{}s inner radius} & \slnum{EXACT}{7028137}{\,m}{}\\
+\textbf{Shell\textquotesingle{}s outer radius} & \slnum{EXACT}{7128137}{\,m}{}\\
+\textbf{Objects in the shell} & \slnum{EXACT}{1.8818415980144416}{}{}\\
+\textbf{Spatial density} & \slnum{EXACT}{2.9890146798214864e-20}{\,1/m**3}{}\\
+\textbf{Mean relative speed} & \slnum{EXACT}{9554.754314620766}{\,m/s}{}\\
+\textbf{Collision rate} & \slnum{EXACT}{8.972168992576985e-14}{\,1/s}{}\\
+\textbf{Manoeuvre rate} & \slnum{ENCLOSURE}{1.8944597593356117e-10}{\,1/s}{ [\texttt{1.7331369506430695e-10}, \texttt{1.8944597593356117e-10}]\,1/s}\\
+\end{longtable}}
+\subsection*{\slname{W-{}1-{}1}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Shell\textquotesingle{}s inner radius} & \slnum{EXACT}{6878137}{\,m}{}\\
+\textbf{Shell\textquotesingle{}s outer radius} & \slnum{EXACT}{6978137}{\,m}{}\\
+\textbf{Objects in the shell} & \slnum{EXACT}{2.141760024737017}{}{}\\
+\textbf{Spatial density} & \slnum{EXACT}{3.550753063015317e-20}{\,1/m**3}{}\\
+\textbf{Mean relative speed} & \slnum{EXACT}{9657.634673281445}{\,m/s}{}\\
+\textbf{Collision rate} & \slnum{EXACT}{1.0773110539782938e-13}{\,1/s}{}\\
+\textbf{Manoeuvre rate} & \slnum{ENCLOSURE}{2.27472581238477e-10}{\,1/s}{ [\texttt{2.0810214303038168e-10}, \texttt{2.27472581238477e-10}]\,1/s}\\
+\end{longtable}}
+\subsection*{\slname{W-{}2-{}1}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Shell\textquotesingle{}s inner radius} & \slnum{EXACT}{6878137}{\,m}{}\\
+\textbf{Shell\textquotesingle{}s outer radius} & \slnum{EXACT}{6978137}{\,m}{}\\
+\textbf{Objects in the shell} & \slnum{EXACT}{2.141760024737017}{}{}\\
+\textbf{Spatial density} & \slnum{EXACT}{3.550753063015317e-20}{\,1/m**3}{}\\
+\textbf{Mean relative speed} & \slnum{EXACT}{9657.634673281445}{\,m/s}{}\\
+\textbf{Collision rate} & \slnum{EXACT}{1.0773110539782938e-13}{\,1/s}{}\\
+\textbf{Manoeuvre rate} & \slnum{ENCLOSURE}{2.27472581238477e-10}{\,1/s}{ [\texttt{2.0810214303038168e-10}, \texttt{2.27472581238477e-10}]\,1/s}\\
 \end{longtable}}
 \end{document}

@@ -671,6 +671,48 @@ pub enum SarTiming {
     },
 }
 
+/// A collision exposure (`spacelab_estimation::exposure`): the flux table's cumulative probability
+/// and its verdict, the miss distance that reaches the manoeuvre threshold, and each satellite's
+/// workload from the catalogue.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CollisionRiskResult {
+    /// The expected number of impacts `Σ F·A·Δt`, every product and sum rounded upward.
+    pub expected_impacts: Value,
+    /// `1 − e^{−λ}` of that exposure, widened upward: it errs high.
+    pub probability: Value,
+    /// Whether the probability is below the request's limit.
+    pub below_limit: bool,
+    /// Where the boundary of the miss distances whose conjunction probability reaches the
+    /// threshold lies, m: an enclosure whose value is its upper end.
+    pub miss_distance_m: Value,
+    /// The element sets the catalogue holds.
+    pub catalogue_objects: usize,
+    /// One entry per satellite, in satellite order.
+    pub satellites: Vec<SatelliteCollision>,
+}
+
+/// One satellite's shell of the catalogue and its workload there.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SatelliteCollision {
+    /// The satellite's name.
+    pub satellite: String,
+    /// The shell's inner radius `a − w`, m.
+    pub shell_inner_m: Value,
+    /// Its outer radius `a + w`, m.
+    pub shell_outer_m: Value,
+    /// The catalogue's objects the shell holds on average.
+    pub objects_in_shell: Value,
+    /// Their time-averaged number density in the shell, per m³.
+    pub spatial_density_per_m3: Value,
+    /// The isotropic mean relative speed `(4/π)√(GM/a)`, m/s.
+    pub relative_speed_m_s: Value,
+    /// The encounter rate at the hard body's cross-section `πR²`, per s, rounded upward.
+    pub collision_rate_per_s: Value,
+    /// The rate of conjunctions that reach the manoeuvre threshold, per s: an enclosure of the
+    /// encounter rates at the miss distance's two ends, whose value is its upper end.
+    pub manoeuvre_rate_per_s: Value,
+}
+
 /// An output's numbers.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -701,6 +743,8 @@ pub enum Payload {
     OpticalDesign(Box<OpticalDesignResult>),
     /// [`Request::SarDesign`].
     SarDesign(SarDesignResult),
+    /// [`Request::CollisionRisk`].
+    CollisionRisk(CollisionRiskResult),
 }
 
 /// Why an output was refused at run time. A refused output has no numbers.
@@ -1143,6 +1187,7 @@ fn payload_lines(out: &mut Out, payload: &Payload) {
         Payload::DeltaVBudget(b) => delta_v_lines(out, b),
         Payload::OpticalDesign(d) => optical_lines(out, d),
         Payload::SarDesign(d) => sar_lines(out, d),
+        Payload::CollisionRisk(c) => collision_lines(out, c),
         Payload::KfoldCoverage(k) => {
             out.line("SENSOR", &k.sensor);
             for f in &k.footprints {
@@ -1295,6 +1340,35 @@ fn delta_v_lines(out: &mut Out, b: &DeltaVBudgetResult) {
     out.value("TOTAL", "", b.total_m_s, Some("m/s"));
     if let Some(fits) = b.fits {
         out.line("FITS", if fits { "YES" } else { "NO" });
+    }
+}
+
+/// A collision exposure's lines: the flux table's exposure, probability and verdict, the miss
+/// distance, the catalogue's size, then each satellite's shell and rates.
+fn collision_lines(out: &mut Out, c: &CollisionRiskResult) {
+    out.value("EXPECTED_IMPACTS", "", c.expected_impacts, None);
+    out.value("PROBABILITY", "", c.probability, None);
+    out.line("VERDICT", if c.below_limit { "BELOW" } else { "NOT_BELOW" });
+    out.value("MISS_DISTANCE", "", c.miss_distance_m, Some("m"));
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a catalogue's size is far below 2^53"
+    )]
+    let count = c.catalogue_objects as f64;
+    out.value("CATALOGUE_OBJECTS", "", Value::exact(count), None);
+    for x in &c.satellites {
+        out.line("SATELLITE", &x.satellite);
+        for (keyword, v, unit) in [
+            ("SHELL_INNER", x.shell_inner_m, Some("m")),
+            ("SHELL_OUTER", x.shell_outer_m, Some("m")),
+            ("OBJECTS_IN_SHELL", x.objects_in_shell, None),
+            ("SPATIAL_DENSITY", x.spatial_density_per_m3, Some("1/m**3")),
+            ("RELATIVE_SPEED", x.relative_speed_m_s, Some("m/s")),
+            ("COLLISION_RATE", x.collision_rate_per_s, Some("1/s")),
+            ("MANOEUVRE_RATE", x.manoeuvre_rate_per_s, Some("1/s")),
+        ] {
+            out.value(keyword, "", v, unit);
+        }
     }
 }
 

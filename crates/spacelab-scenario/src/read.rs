@@ -19,9 +19,9 @@ use spacelab_ndm::kvn::{self, Item};
 
 use crate::error::ScenarioError;
 use crate::model::{
-    Breach, DeltaVItem, DeltaVKind, EarthOrientation, FORMAT_VERSION, Faces, FieldOfView,
-    ForceModel, GroundPoint, OpticalDesign, Orbit, Output, PanelAttitude, PowerBudget, Request,
-    SarDesign, Scenario, Section, Sensor, Shadow, ThermalBalance, ThermalCase, TimeSystem,
+    Breach, CollisionRisk, DeltaVItem, DeltaVKind, EarthOrientation, FORMAT_VERSION, Faces,
+    FieldOfView, ForceModel, GroundPoint, OpticalDesign, Orbit, Output, PanelAttitude, PowerBudget,
+    Request, SarDesign, Scenario, Section, Sensor, Shadow, ThermalBalance, ThermalCase, TimeSystem,
     VERSION_KEYWORD, WalkerPattern, WalkerShell, Zone, ZoneAccess,
 };
 
@@ -58,6 +58,7 @@ pub(crate) const PER_MM: Option<&str> = Some("1/mm");
 pub(crate) const PER_S: Option<&str> = Some("1/s");
 pub(crate) const HZ: Option<&str> = Some("Hz");
 pub(crate) const W_PER_M2_SR: Option<&str> = Some("W/m**2/sr");
+pub(crate) const PER_M2_S: Option<&str> = Some("1/(m**2*s)");
 
 pub(crate) const HEADER: &[Field] = &[
     field("NAME", None),
@@ -267,7 +268,19 @@ pub(crate) const REQUESTS: &[(&str, &[Field])] = &[
         ],
     ),
     ("DELTA_V_BUDGET", &[field("CAPACITY", M_PER_S)]),
-    ("COLLISION_RISK", &[]),
+    (
+        "COLLISION_RISK",
+        &[
+            field("FLUX_SEGMENT_DURATION", S),
+            field("FLUX", PER_M2_S),
+            field("CROSS_SECTION", M2),
+            field("PROBABILITY_LIMIT", None),
+            field("SHELL_HALF_WIDTH", KM),
+            field("HARD_BODY_RADIUS", M),
+            field("POSITION_SIGMA", M),
+            field("PC_THRESHOLD", None),
+        ],
+    ),
     (
         "OPTICAL_DESIGN",
         &[
@@ -320,7 +333,7 @@ pub(crate) fn request_unit(kind: &str, keyword: &str) -> Option<&'static str> {
 }
 
 /// The keywords a section may repeat, each line one more value.
-pub(crate) const REPEATABLE: &[&str] = &["VERTEX"];
+pub(crate) const REPEATABLE: &[&str] = &["VERTEX", "FLUX"];
 
 /// The keyword `key` names in `section`, with its unit; for an output section, any `TYPE`'s
 /// keyword, whose unit `request` checks once the `TYPE` is known.
@@ -922,6 +935,7 @@ fn request(raw: &Raw<'_>) -> Result<Request, ScenarioError> {
         "THERMAL_BALANCE" => Request::ThermalBalance(thermal_balance(raw)?),
         "OPTICAL_DESIGN" => Request::OpticalDesign(optical_design(raw)?),
         "SAR_DESIGN" => Request::SarDesign(sar_design(raw)?),
+        "COLLISION_RISK" => Request::CollisionRisk(collision_risk(raw)?),
         "DELTA_V_BUDGET" => Request::DeltaVBudget {
             capacity_m_s: match raw.get("CAPACITY") {
                 Some((line, text)) => Some(real(line, "CAPACITY", text)?),
@@ -1024,6 +1038,29 @@ fn sar_design(raw: &Raw<'_>) -> Result<SarDesign, ScenarioError> {
         pulse_length_s: r("PULSE_LENGTH")?,
         nadir_length_s: r("NADIR_LENGTH")?,
         prf_hz: r("PRF")?,
+    })
+}
+
+/// A `COLLISION_RISK` request: every keyword required, `FLUX` once per segment of the table, in
+/// the file's order.
+fn collision_risk(raw: &Raw<'_>) -> Result<CollisionRisk, ScenarioError> {
+    raw.require("FLUX")?;
+    let mut fluxes_per_m2_s = Vec::new();
+    for &(keyword, line, text, _) in &raw.entries {
+        if keyword == "FLUX" {
+            fluxes_per_m2_s.push(real(line, keyword, text)?);
+        }
+    }
+    let r = |keyword| raw.real(keyword);
+    Ok(CollisionRisk {
+        segment_duration_s: r("FLUX_SEGMENT_DURATION")?,
+        fluxes_per_m2_s,
+        cross_section_m2: r("CROSS_SECTION")?,
+        probability_limit: r("PROBABILITY_LIMIT")?,
+        shell_half_width_km: r("SHELL_HALF_WIDTH")?,
+        hard_body_radius_m: r("HARD_BODY_RADIUS")?,
+        position_sigma_m: r("POSITION_SIGMA")?,
+        pc_threshold: r("PC_THRESHOLD")?,
     })
 }
 

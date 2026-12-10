@@ -544,7 +544,7 @@ fn the_feasibility_report_carries_every_kind() {
         assert_eq!(tex_markup_problems(&tex), Vec::<String>::new());
         (html, html_count)
     };
-    // The results text's 486 number lines; the duration; the 2 request parameters of the beta
+    // The results text's 492 number lines; the duration; the 2 request parameters of the beta
     // angle and the eclipse, the power budget's 14 (three normal components and 11 numbers), the
     // thermal balance's 17 (three normal components, 6 numbers and 4 per case), the Δv budget's
     // capacity, the optical and SAR designs' 16 and 14, the collision exposure's 10 (7 numbers and
@@ -553,7 +553,7 @@ fn the_feasibility_report_carries_every_kind() {
     // margins); the map caption's graticule (no window was computed, so there is no timeline).
     assert_eq!(
         check(&study).1,
-        486 + 1 + 2 + 14 + 17 + 1 + 16 + 14 + 10 + 18 + 44 + 1
+        492 + 1 + 2 + 14 + 17 + 1 + 16 + 14 + 10 + 18 + 44 + 1
     );
     let Status::Done { evidence, .. } = study.outputs[0].status else {
         panic!("{:?}", study.outputs[0].status);

@@ -1,0 +1,189 @@
+/* The floor of the power budget's margin over a box of beta and Sun's distance: `margin_floor` in
+   `crates/spacelab-propagation/src/power.rs` (plan 18 Ф31.K).
+
+   One revolution at beta b and Sun's distance D: the array gives P(u) = k(D) c(u) in sunlight and 0
+   in the shadow |u - pi| < e(b, D), c = max(0, g), g = R(b) cos(u - phi) + C(b) the incidence
+   cosine of power_budget.mac, k(D) = S0 (au/D)^2 A_eff. The margin's lower end takes the penumbra
+   as a sharp shadow (the cylinder's half-angle under CYLINDER). Claim: for |b_t - b_s| <= h and
+   |D_t - D_s| <= dl < D_s,
+
+     |m_s - m_t| <= T/(2 pi eta_d) [ (k+ - k_s) 2 pi mu_s + k+ (Lam h + 2 de (ch + h)) ]
+
+   k+ = k(D_s - dl), mu_s the orbit-average cosine at the sample (its lower end),
+   Lam = min(4 rR + l_s rC, l_s), l_s = 2 (pi - e_s) the lit arc, rR and rC Lipschitz constants of
+   R and C in b, de the largest change of e over the box (from its four corners, e being monotone
+   in |b| and in D separately), ch = max(0, R_s cos(max(0, |w| - E)) + C_s) the largest clipped
+   cosine at the sample within E of the anti-Sun point, E the largest e over the box,
+   w = pi - phi wrapped to [-pi, pi], whose modulus is pi - |phi| for phi in [-pi, pi].
+
+   The steps (sections 1 to 3 hold steps 1 to 3; step 4 is a set difference and needs no identity;
+   sections 4 to 8 hold steps 5 to 9):
+   1. m = T/(2 pi) Int psi(P) du, psi(x) = eta_c max(0, x - L) - max(0, L - x)/eta_d, and psi is
+      1/eta_d-Lipschitz: so |m_s - m_t| <= T/(2 pi eta_d) Int |P_s - P_t| du.
+   2. P_s - P_t = (k_s - k_t) c_s 1_s + k_t (c_s - c_t) 1_s + k_t c_t (1_s - 1_t).
+   3. At fixed u the Sun in RSW (or in (p, q, h)) moves at unit speed in b, so |g_s - g_t| <= |b_s - b_t|
+      for every law; and |R_s - R_t| <= rR h, |C_s - C_t| <= rC h, Int |cos(u - phi)| <= 4.
+   4. 1_s and 1_t differ on two arcs of total length 2 |e_s - e_t| <= 2 de, inside |u - pi| <= E,
+      where c_t <= c_s + h <= ch + h by step 3.
+   5. e is monotone in |b| (decreasing while cos(phi) > 0) and increasing in the onset phi, which
+      falls with D: its extremes over the box are at its corners.
+   6. k+ - k_s >= k_s - k-: the nearer distance bounds |k_s - k_t|.
+   7. The Sun's distance moves no faster than SUN_DISTANCE_RATE = 510 m/s.
+   8. The largest cosine on [w - E, w + E], |w| <= pi, 0 <= E <= pi, is cos(max(0, |w| - E)): cos
+      is even, 2 pi-periodic and falls on [0, pi], and the arc comes no nearer to +-2 pi than to 0.
+   9. The bound against the margin, by the kernel at 30 digits, on boxes about beta = 0, the cones'
+      onset, beta* and +-pi/2, for five laws.
+
+   Every identity prints `<name>: 0`.
+   Run: timeout --kill-after=10 300 maxima --very-quiet -Q -b derivations/power_margin_floor.mac </dev/null */
+
+display2d: false$
+fpprec: 30$
+chk(name, e) := printf(true, "~a: ~a~%", name, e)$
+simp0(e) := ratsimp(radcan(trigsimp(e)))$
+holds(b) := if b then 0 else 1$
+pos(x) := (x + abs(x))/2$
+
+/* ---- 1. The margin as one integral, and psi's slope ---- */
+/* (L - x)+ = L - x + (x - L)+, so D = L T - E_a + S is T/(2 pi) Int (L - P)+ */
+chk("the_deficit_integrand_is_load_less_array_plus_surplus",
+    ratsimp(pos(L - x) - (L - x + pos(x - L))))$
+psi_hi(x) := etac*(x - L)$
+psi_lo(x) := (x - L)/etad$
+chk("psi_is_continuous_at_the_load", ratsimp(psi_hi(L) - psi_lo(L)))$
+chk("psi_slope_above_the_load_is_eta_c", ratsimp(diff(psi_hi(x), x) - etac))$
+chk("psi_slope_below_the_load_is_one_over_eta_d", ratsimp(diff(psi_lo(x), x) - 1/etad))$
+/* eta_c, eta_d in (0, 1]: 1/eta_d - eta_c = (1 - eta_c eta_d)/eta_d >= 0, so 1/eta_d is the slope */
+chk("one_over_eta_d_exceeds_eta_c_by_a_nonnegative_term",
+    ratsimp(1/etad - etac - (1 - etac*etad)/etad))$
+
+/* ---- 2. The split of P_s - P_t ---- */
+chk("the_three_terms_sum_to_the_difference",
+    ratsimp((ks - kt)*cs*is + kt*(cs - ct)*is + kt*ct*(is - it) - (ks*cs*is - kt*ct*it)))$
+
+/* ---- 3. The incidence cosine moves no faster than beta ---- */
+dot3(a, b) := a[1]*b[1] + a[2]*b[2] + a[3]*b[3]$
+cross3(a, b) := [a[2]*b[3] - a[3]*b[2], a[3]*b[1] - a[1]*b[3], a[1]*b[2] - a[2]*b[1]]$
+s(b) := [cos(b), 0, sin(b)]$
+rh(u) := [cos(u), sin(u), 0]$
+th(u) := cross3([0, 0, 1], rh(u))$
+srsw(u, b) := [dot3(rh(u), s(b)), dot3(th(u), s(b)), sin(b)]$
+chk("the_sun_in_rsw", simp0(dot3(srsw(u, b) - [cos(b)*cos(u), -cos(b)*sin(u), sin(b)],
+                               srsw(u, b) - [cos(b)*cos(u), -cos(b)*sin(u), sin(b)])))$
+chk("the_sun_in_rsw_moves_at_unit_speed_in_beta",
+    simp0(dot3(diff(srsw(u, b), b), diff(srsw(u, b), b)) - 1))$
+chk("the_sun_in_pqh_moves_at_unit_speed_in_beta", simp0(dot3(diff(s(b), b), diff(s(b), b)) - 1))$
+/* at fixed u the chord is 2 sin(|b1 - b2|/2) <= |b1 - b2|; |n . ds| <= |ds| for a unit n */
+chk("the_chord_at_fixed_u_is_two_sine_half_the_beta_step",
+    ratsimp(trigsimp(trigexpand(trigreduce(trigsimp(trigexpand(
+        dot3(srsw(u, b1) - srsw(u, b2), srsw(u, b1) - srsw(u, b2)) - 4*sin((b1 - b2)/2)^2)))))))$
+chk("two_sine_half_x_has_slope_cos_half_x_at_most_one", ratsimp(diff(2*sin(x/2), x) - cos(x/2)))$
+/* the harmonic form's R and C and their slopes in beta */
+chk("orbit_fixed_R_slope", ratsimp(diff(rho*cos(b), b) + rho*sin(b)))$
+chk("orbit_fixed_C_slope", ratsimp(diff(nw*sin(b), b) - nw*cos(b)))$
+chk("one_axis_C_slope", ratsimp(diff(cos(b), b) + sin(b)))$
+/* inertial: C' = -np sin b + nh cos b, and C^2 + C'^2 = np^2 + nh^2, so |C'| <= sqrt(np^2 + nh^2) */
+ci: np*cos(b) + nh*sin(b)$
+chk("inertial_C_and_its_slope_are_on_a_circle", simp0(ci^2 + diff(ci, b)^2 - (np^2 + nh^2)))$
+/* Int over a period of |cos(u - phi)| is 2 Int_{-pi/2}^{pi/2} cos */
+chk("the_absolute_cosine_over_a_period_is_four",
+    ratsimp(2*integrate(cos(x), x, -%pi/2, %pi/2) - 4))$
+
+/* ---- 4. The half-angle's monotonicity ---- */
+/* cos e = cos(phi)/cos(b): falls with phi, so e rises with the onset phi */
+chk("cos_e_falls_with_the_onset", ratsimp(diff(cos(phi)/cos(b), phi) + sin(phi)/cos(b)))$
+/* in s = sin|b|: the slope has the sign of cos(phi), so e falls with |b| while cos(phi) > 0 */
+chk("cos_e_in_sin_beta_has_the_sign_of_cos_phi",
+    ratsimp(diff(cos(phi)/sqrt(1 - s1^2), s1) - cos(phi)*s1/(1 - s1^2)^(3/2)))$
+/* the penumbra's onset beta* + asin((R_S + R)/D) falls with D */
+assume(Dd > qq, qq > 0)$
+chk("the_penumbra_onset_falls_with_the_distance",
+    ratsimp(diff(asin(qq/Dd), Dd) + qq/(Dd^2*sqrt(1 - qq^2/Dd^2))))$
+
+/* ---- 5. The nearer distance gives the larger change of k ---- */
+assume(dd > dl, dl > 0)$
+chk("k_plus_less_k_exceeds_k_less_k_minus_by_a_nonnegative_term",
+    ratsimp((dd/(dd - dl))^2 - 1 - (1 - (dd/(dd + dl))^2) - 2*dl^2*(3*dd^2 - dl^2)/(dd^2 - dl^2)^2))$
+
+/* ---- 6. The Sun's distance rate ---- */
+/* AnalyticSun: r = au (1.00014 - 0.01671 cos M - 0.00014 cos 2M), M = M0 + n t */
+rsun(t) := au*(100014/100000 - 1671/100000*cos(M0 + n*t) - 14/100000*cos(2*(M0 + n*t)))$
+chk("the_distance_rate_of_the_series",
+    ratsimp(diff(rsun(t), t) - au*n*(1671/100000*sin(M0 + n*t) + 28/100000*sin(2*(M0 + n*t)))))$
+au0: 149597870700$
+n0: 35999050/1000*%pi/180/(36525*86400)$
+bound0: bfloat(au0*n0*(1671 + 28)/100000)$
+printf(true, "the series' distance rate is at most ~a m/s~%", bound0)$
+chk("the_distance_rate_bound_is_506_04_below_510", holds(is(abs(bound0 - 506.04b0) < 0.005b0 and bound0 < 510)))$
+/* and the bound is close: the largest rate, on a grid of 36000 mean anomalies */
+peak: lmax(makelist(float(1671/100000*sin(j*%pi/18000) + 28/100000*sin(2*j*%pi/18000)), j, 0, 36000))$
+printf(true, "the series' largest distance rate is ~a m/s~%", float(au0*n0)*peak)$
+chk("the_distance_rate_bound_is_within_two_percent", holds(is(float(au0*n0)*peak > 0.98*bound0)))$
+
+/* ---- 7. The largest cosine on [w - E, w + E], |w| <= pi, 0 <= E <= pi ---- */
+maxcos(w, E) := cos(max(0, abs(w) - E))$
+brute(w, E) := lmax(makelist(cos(w - E + 2*E*j/4000), j, 0, 4000))$
+worst8: lmax(flatten(makelist(makelist(abs(float(maxcos(w, E) - brute(w, E))),
+                                       w, [-3.14, -2.5, -1, -0.2, 0, 0.7, 1.9, 3.1]),
+                              E, [0, 0.1, 0.6, 1.5, 2.8, 3.14])))$
+chk("the_largest_cosine_on_an_arc", holds(is(worst8 < 1e-6)))$
+
+/* ---- 8. The bound against the margin at 30 digits ---- */
+Re: 6378137$ r0: 7078137$ Rs: 695700000$ Dsun: 152100000000$
+T: 5940$ Lw: 120$ etac1: 95/100$ etad1: 9/10$
+Aeff: 2*3/10*(1 - 275/10000)^5*(1 + (-22/10000)*40)$
+kof(D) := bfloat(1361*(au0/D)^2*Aeff)$
+bst: asin(Re/r0)$
+onset(D) := bst + asin((Rs + Re)/D)$
+eps(b, D) := block([p: bfloat(onset(D))], if abs(b) >= p then 0 else acos(cos(p)/cos(b)))$
+atn2(y, x) := if x > 0 then atan(y/x) else if x < 0 then
+    (if y >= 0 then atan(y/x) + %pi else atan(y/x) - %pi) else (if y > 0 then %pi/2 else if y < 0 then -%pi/2 else 0)$
+/* Int_{|u| <= a} max(0, R cos(u - ph) + C) du: the kernel of power_budget.mac */
+lit(R, ph, C, a) := block([ga, tot: 0, c, lo, hi],
+    if C >= R then return(2*R*cos(ph)*sin(a) + 2*a*C),
+    if C <= -R then return(0),
+    ga: acos(-C/R),
+    for kk: -1 thru 1 do (
+        c: ph + 2*%pi*kk, lo: max(c - ga, -a), hi: min(c + ga, a),
+        if hi > lo then tot: tot + 2*R*cos((lo + hi)/2 - c)*sin((hi - lo)/2) + C*(hi - lo)),
+    tot)$
+/* a law: [R(b), phi, C(b), rR, rC] */
+law(j, b) := bfloat(block([m],
+    if j = 1 then (m: [1, 0, 1]/sqrt(2), [cos(b)*sqrt(m[1]^2 + m[2]^2), atn2(-m[2], m[1]), m[3]*sin(b), sqrt(m[1]^2 + m[2]^2), abs(m[3])])
+    else if j = 2 then (m: [3, -8, 5]/sqrt(98), [cos(b)*sqrt(m[1]^2 + m[2]^2), atn2(-m[2], m[1]), m[3]*sin(b), sqrt(m[1]^2 + m[2]^2), abs(m[3])])
+    else if j = 3 then [0, 0, cos(b), 0, 1]
+    else if j = 4 then [0, 0, 1, 0, 0]
+    else (m: [6, 1, -4]/sqrt(53), [0, 0, m[1]*cos(b) + m[3]*sin(b), 0, sqrt(m[1]^2 + m[3]^2)])))$
+margin(j, b, D) := block([H: law(j, b), e, a, k, S, Ea, Dt],
+    e: eps(b, D), a: %pi - e, k: kof(D),
+    Ea: k*T*lit(H[1], H[2], H[3], a)/(2*%pi),
+    S: k*T*lit(H[1], H[2], H[3] - Lw/k, a)/(2*%pi),
+    Dt: Lw*T - Ea + S,
+    etac1*S - Dt/etad1)$
+wrap(x) := x - 2*%pi*floor((x + %pi)/(2*%pi))$
+omega(j, b, D, h, dl) := block([H: law(j, b), es, bn, bf, cs, E, de, kp, k, mu, l, Lam, ch],
+    es: eps(b, D), bn: max(0, abs(b) - h), bf: min(%pi/2, abs(b) + h),
+    cs: [eps(bn, D - dl), eps(bf, D - dl), eps(bn, D + dl), eps(bf, D + dl)],
+    E: lmax(cs), de: max(E - es, es - lmin(cs)),
+    k: kof(D), kp: kof(D - dl),
+    mu: lit(H[1], H[2], H[3], %pi - es)/(2*%pi),
+    l: 2*(%pi - es), Lam: min(4*H[4] + l*H[5], l),
+    ch: max(0, H[1]*cos(max(0, abs(wrap(%pi - H[2])) - E)) + H[3]),
+    T/(2*%pi*etad1)*((kp - k)*2*%pi*mu + kp*(Lam*h + 2*de*(ch + h))))$
+/* boxes: beta = 0, just inside the penumbra's onset, beta*, a crossing of beta*, 1.2, +-pi/2 */
+php: bfloat(onset(Dsun))$
+centres: bfloat([0, php - 1/10000, bst, bst + 1/200, 12/10, %pi/2, -%pi/2, -3/10])$
+fails: 0$ checked: 0$ tight: 0$
+for j: 1 thru 5 do
+  for b0 in centres do
+    for h in bfloat([1/100, 1/10000]) do block([w, ms, dl: bfloat(2*10^9)],
+      ms: bfloat(margin(j, b0, Dsun)), w: bfloat(omega(j, b0, Dsun, h, dl)),
+      for i: 0 thru 16 do
+        for D in [Dsun - dl, Dsun, Dsun + dl] do block([bt: bfloat(max(-%pi/2, min(%pi/2, b0 - h + 2*h*i/16))), mt],
+          mt: bfloat(margin(j, bt, D)),
+          checked: checked + 1,
+          tight: max(tight, abs(ms - mt)/w),
+          if abs(ms - mt) > w then (fails: fails + 1, print("fails", j, b0, h, bt, D, ms - mt, w))))$
+printf(true, "the bound checked at ~a points of ~a boxes, the largest change ~a of the bound~%",
+       checked, 5*length(centres)*2, float(tight))$
+chk("the_margin_moves_no_more_than_the_bound_over_each_box", fails)$

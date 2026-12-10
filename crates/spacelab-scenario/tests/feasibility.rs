@@ -88,7 +88,9 @@ use spacelab_propagation::eclipse::{
 };
 use spacelab_propagation::ephemeris::{AnalyticSun, Ephemeris};
 use spacelab_propagation::launch::J2Field;
-use spacelab_propagation::power::{self, PowerInput, power_budget};
+use spacelab_propagation::power::{
+    self, PowerInput, SUN_DISTANCE_RATE, margin_floor, power_budget,
+};
 use spacelab_propagation::thermal::{self, thermal_balance};
 use spacelab_scenario::{
     BetaTrack, CollisionRisk, CollisionRiskResult, DataFiles, DeltaVBudgetResult, DeltaVDetail,
@@ -806,8 +808,9 @@ fn same_revolution(r: &RevolutionPower, b: &power::PowerBudget) -> bool {
 /// hand, to the bit, under the secular `J2` rates and under two-body motion: β by `beta_at`, the
 /// Sun's distance by `AnalyticSun`, the capacity in joules. The worst sample is found here by its
 /// definition, the least lower end of the margin over a ground track's instants, the first of
-/// equals; its time, β and Sun's distance are exact, and the β-net radius is
-/// `(|Ω̇| + SUN_DIRECTION_RATE)·g/2` with `g` the longest TAI gap between samples.
+/// equals; its time, β and Sun's distance are exact, the β-net radius is
+/// `(|Ω̇| + SUN_DIRECTION_RATE)·g/2` with `g` the longest TAI gap between samples, the distance net
+/// `SUN_DISTANCE_RATE·g/2`, and the study's floor the least `margin_floor` of the samples on them.
 #[test]
 fn every_power_figure_is_the_library_s_bit_for_bit() {
     let mut compared = 0;
@@ -851,14 +854,23 @@ fn every_power_figure_is_the_library_s_bit_for_bit() {
                 .map(|w| w[1].1.0 - w[0].1.0)
                 .fold(0.0, f64::max);
             let (t_w, (_, beta_w, d_w, b_w)) = worst;
+            let rho = (orbit.node_rate.abs() + SUN_DIRECTION_RATE) * gap / 2.0;
+            let net = SUN_DISTANCE_RATE * gap / 2.0;
+            let floor = all
+                .iter()
+                .map(|(_, (_, beta, d, _))| {
+                    margin_floor(&power_input(&p, orbit, *beta, *d), rho, net)
+                        .unwrap()
+                        .floor
+                })
+                .fold(f64::INFINITY, f64::min);
             for (v, want) in [
                 (g.period_s, orbit.period),
                 (g.beta_rad, *beta0),
                 (g.sun_distance_m, *d0),
-                (
-                    g.beta_net_radius_rad,
-                    (orbit.node_rate.abs() + SUN_DIRECTION_RATE) * gap / 2.0,
-                ),
+                (g.beta_net_radius_rad, rho),
+                (g.sun_distance_net_radius_m, net),
+                (g.study_margin_floor_j, floor),
                 (g.worst_t_s, *t_w),
                 (g.worst_beta_rad, *beta_w),
                 (g.worst_sun_distance_m, *d_w),
@@ -902,6 +914,47 @@ fn every_beta_of_the_study_is_within_the_net_radius_of_a_sample() {
     }
     assert_eq!(checked, 3 * 721);
     assert!(caught > 0);
+}
+
+/// S1: the lower end of the margin at every hour of the study is at or above the study's floor.
+/// Held to its nearest sample's margin instead, with no bound between samples, some hour falls
+/// below it (rule 16).
+#[test]
+fn every_margin_of_the_study_is_at_or_above_its_floor() {
+    let scenario = parse_scenario(FEASIBILITY_RUN).unwrap();
+    let study = run(&scenario).unwrap();
+    let p = power_request(&scenario);
+    let sun = sun(&scenario);
+    let step = p.step_s;
+    let (mut checked, mut unbounded) = (0, 0);
+    for (budget, (name, orbit)) in power_budgets(&study).iter().zip(circular_orbits(&scenario)) {
+        let floor = budget.study_margin_floor_j.value;
+        let margin = |t: f64| {
+            let dt = tai_seconds(&scenario, t);
+            let beta = beta_at(&orbit, sun, dt).unwrap();
+            power_budget(&power_input(&p, &orbit, beta, sun_distance(sun, dt)))
+                .unwrap()
+                .margin
+                .lower
+        };
+        let mut least = f64::INFINITY;
+        for hour in 0..=720_u32 {
+            let t = f64::from(hour) * 3600.0;
+            let m = margin(t);
+            assert!(m >= floor, "{name} at hour {hour}: {m} below {floor}");
+            least = least.min(m);
+            if m < margin((t / step).round() * step) {
+                unbounded += 1;
+            }
+            checked += 1;
+        }
+        eprintln!(
+            "{name}: worst sample {} J, least hourly {least} J, floor {floor} J",
+            budget.worst.margin_j.value
+        );
+    }
+    assert_eq!(checked, 3 * 721);
+    assert!(unbounded > 0);
 }
 
 // ── Thermal balance ─────────────────────────────────────────────────────────────────────────────
@@ -1446,9 +1499,10 @@ fn every_feasibility_number_carries_its_kind_and_every_citation_exists() {
         }
     }
     // 3 × (1 + 2 × 31) lines of β: a count, then each sample's time and β; 3 × 9 eclipse values,
-    // 6 interval counts and 8 interval edges; 3 × 22 power lines: the period, β and the Sun's
-    // distance at the epoch, seven figures, the sample count and the β-net radius, the worst
-    // sample's time, β and Sun's distance and its seven figures; 3 × 13 thermal lines: the period,
+    // 6 interval counts and 8 interval edges; 3 × 24 power lines: the period, β and the Sun's
+    // distance at the epoch, seven figures, the sample count, the β-net and distance-net radii and
+    // the study's margin floor, the worst sample's time, β and Sun's distance and its seven
+    // figures; 3 × 13 thermal lines: the period,
     // then per case five figures and the iterations; 11 × 2 Δv lines, each item's Δv and margin,
     // 14 details (a Hohmann transfer's 3, two drifts' 2 each, a phasing's 3, two rates, Edelbaum's
     // 2 speeds) and the total; 10 optical figures every satellite shares and 3 × 8 of each
@@ -1459,7 +1513,7 @@ fn every_feasibility_number_carries_its_kind_and_every_citation_exists() {
     // survivors and the unresolved members, and 5 × 2 per rule, its percentile and its window. The
     // beta angle, the eclipse, the thermal balance, the Δv budget, the two designs, the collision
     // exposure and the lifetime screening cite one limitation each, the power budget two.
-    assert_eq!((numeric, cited), (335 + 37 + 34 + 36 + 4 + 21 + 19, 10));
+    assert_eq!((numeric, cited), (341 + 37 + 34 + 36 + 4 + 21 + 19, 10));
 }
 
 // ── Sensor design ───────────────────────────────────────────────────────────────────────────────

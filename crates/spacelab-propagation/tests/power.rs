@@ -11,6 +11,12 @@
 //! 2 two-axis, 3 nadir body-fixed, 4 inertial; shadow 0 the cylinder, 1 the cones.
 //! `derivations/power_budget.gp`, which `derivations/verify.sh` runs, checks that every row here is
 //! what it prints.
+//!
+//! The floor of the margin over a box of β and the Sun's distance (`margin_floor`): its two terms
+//! against `derivations/power_margin_floor.gp`'s 60-digit values, rows `(law, n₁, n₂, n₃, β, shadow,
+//! β radius, distance radius, β change, distance change)` at a load of 120 W, which that file checks
+//! are here verbatim (G3); and the floor against the margin at 10⁴ instants of studies whose β
+//! crosses 0 and the penumbra's onset, with a net a quarter as wide failing them (rule 16).
 
 #![expect(
     clippy::expect_used,
@@ -19,10 +25,12 @@
 
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 
-use spacelab_propagation::eclipse::EclipseError;
+use spacelab_propagation::eclipse::{CircularOrbit, EclipseError, SUN_DIRECTION_RATE, beta_at};
+use spacelab_propagation::ephemeris::{AnalyticSun, Ephemeris};
 use spacelab_propagation::power::{
-    Battery, PanelAttitude, PowerBudget, PowerError, PowerInput, SOLAR_IRRADIANCE_1AU, Shadow,
-    SolarArray, illuminated_cosine, mean_cosine, power_budget, solar_irradiance,
+    Battery, PanelAttitude, PowerBudget, PowerError, PowerInput, SOLAR_IRRADIANCE_1AU,
+    SUN_DISTANCE_RATE, Shadow, SolarArray, illuminated_cosine, margin_floor, mean_cosine,
+    power_budget, solar_irradiance,
 };
 use spacelab_propagation::shadow::lighting_ratio;
 
@@ -886,4 +894,454 @@ fn out_of_domain_input_is_refused() {
         }),
         Err(PowerError::Eclipse(EclipseError::BadSunDistance))
     );
+}
+
+// ── The floor over a box ────────────────────────────────────────────────────────────────────────
+
+type FloorRow = (i32, f64, f64, f64, f64, i32, f64, f64, f64, f64);
+
+#[expect(
+    clippy::unreadable_literal,
+    clippy::approx_constant,
+    reason = "printed by the script and checked verbatim; the double nearest pi/2 is a sample"
+)]
+#[rustfmt::skip]
+static FLOOR: [FloorRow; 168] = [
+    (0, 1e0, 0.0, 0.0, 0.0, 0, 1e-2, 2e9, 2.703777730622838e4, 3.5318462867034905e4),
+    (0, 1e0, 0.0, 0.0, 0.0, 0, 1e-4, 3e7, 2.63414728993996e2, 5.195044396315991e2),
+    (0, 1e0, 0.0, 0.0, 0.0, 1, 1e-2, 2e9, 2.7038583407710095e4, 3.5318462867034905e4),
+    (0, 1e0, 0.0, 0.0, 0.0, 1, 1e-4, 3e7, 2.634148488787015e2, 5.195044396315991e2),
+    (0, 1e0, 0.0, 0.0, 2.5e-1, 0, 1e-2, 2e9, 2.7055115797551083e4, 3.422049738759627e4),
+    (0, 1e0, 0.0, 0.0, 2.5e-1, 0, 1e-4, 3e7, 2.6341641199423754e2, 5.0335430469288417e2),
+    (0, 1e0, 0.0, 0.0, 2.5e-1, 1, 1e-2, 2e9, 2.7055749152458364e4, 3.422049738759627e4),
+    (0, 1e0, 0.0, 0.0, 2.5e-1, 1, 1e-4, 3e7, 2.634165165142641e2, 5.0335430469288417e2),
+    (0, 1e0, 0.0, 0.0, -1.2e0, 0, 1e-2, 2e9, 2.7037452036259463e4, 1.2797918896066547e4),
+    (0, 1e0, 0.0, 0.0, -1.2e0, 0, 1e-4, 3e7, 2.6341472867711394e2, 1.882464621855689e2),
+    (0, 1e0, 0.0, 0.0, -1.2e0, 1, 1e-2, 2e9, 2.7037452036259463e4, 1.2797918896066547e4),
+    (0, 1e0, 0.0, 0.0, -1.2e0, 1, 1e-4, 3e7, 2.6341472867711394e2, 1.882464621855689e2),
+    (0, 1e0, 0.0, 0.0, 1.1223077412526181e0, 0, 1e-2, 2e9, 2.973930032941258e4, 1.5314229918059693e4),
+    (0, 1e0, 0.0, 0.0, 1.1223077412526181e0, 0, 1e-4, 3e7, 2.6584447473591257e2, 2.252592493031956e2),
+    (0, 1e0, 0.0, 0.0, 1.1223077412526181e0, 1, 1e-2, 2e9, 2.89126878547527e4, 1.5314229918059693e4),
+    (0, 1e0, 0.0, 0.0, 1.1223077412526181e0, 1, 1e-4, 3e7, 2.636137099678593e2, 2.252592493031956e2),
+    (0, 1e0, 0.0, 0.0, 1.126624655980849e0, 0, 1e-2, 2e9, 2.910378464851059e4, 1.5176699290529765e4),
+    (0, 1e0, 0.0, 0.0, 1.126624655980849e0, 0, 1e-4, 3e7, 2.6341472867711394e2, 2.2323629117344626e2),
+    (0, 1e0, 0.0, 0.0, 1.126624655980849e0, 1, 1e-2, 2e9, 2.935106713002969e4, 1.5176699290529765e4),
+    (0, 1e0, 0.0, 0.0, 1.126624655980849e0, 1, 1e-4, 3e7, 2.6428130583623135e2, 2.2323629117344626e2),
+    (0, 1e0, 0.0, 0.0, 1.5707963267948966e0, 0, 1e-2, 2e9, 2.7037452036259463e4, 2.162632125045947e-12),
+    (0, 1e0, 0.0, 0.0, 1.5707963267948966e0, 0, 1e-4, 3e7, 2.6341472867711394e2, 3.181047245688386e-14),
+    (0, 1e0, 0.0, 0.0, 1.5707963267948966e0, 1, 1e-2, 2e9, 2.7037452036259463e4, 2.162632125045947e-12),
+    (0, 1e0, 0.0, 0.0, 1.5707963267948966e0, 1, 1e-4, 3e7, 2.6341472867711394e2, 3.181047245688386e-14),
+    (0, 1e0, 0.0, 1e0, 0.0, 0, 1e-2, 2e9, 2.729847123367228e4, 2.4973924594365653e4),
+    (0, 1e0, 0.0, 1e0, 0.0, 0, 1e-4, 3e7, 2.6595456226206113e2, 3.6734511212002116e2),
+    (0, 1e0, 0.0, 1e0, 0.0, 1, 1e-2, 2e9, 2.7236876048619994e4, 2.4973924594365653e4),
+    (0, 1e0, 0.0, 1e0, 0.0, 1, 1e-4, 3e7, 2.6534673218389975e2, 3.6734511212002116e2),
+    (0, 1e0, 0.0, 1e0, 2.5e-1, 0, 1e-2, 2e9, 2.752531525036746e4, 3.469614929334863e4),
+    (0, 1e0, 0.0, 1e0, 2.5e-1, 0, 1e-4, 3e7, 2.679973710698801e2, 5.103507381924921e2),
+    (0, 1e0, 0.0, 1e0, 2.5e-1, 1, 1e-2, 2e9, 2.7461059303697977e4, 3.469614929334863e4),
+    (0, 1e0, 0.0, 1e0, 2.5e-1, 1, 1e-4, 3e7, 2.6736528592403255e2, 5.103507381924921e2),
+    (0, 1e0, 0.0, 1e0, -1.2e0, 0, 1e-2, 2e9, 4.247033034444956e4, 0.0),
+    (0, 1e0, 0.0, 1e0, -1.2e0, 0, 1e-4, 3e7, 4.1377088822968494e2, 0.0),
+    (0, 1e0, 0.0, 1e0, -1.2e0, 1, 1e-2, 2e9, 4.247033034444956e4, 0.0),
+    (0, 1e0, 0.0, 1e0, -1.2e0, 1, 1e-4, 3e7, 4.1377088822968494e2, 0.0),
+    (0, 1e0, 0.0, 1e0, 1.1223077412526181e0, 0, 1e-2, 2e9, 1.3614282709084803e5, 7.0674882916673e4),
+    (0, 1e0, 0.0, 1e0, 1.1223077412526181e0, 0, 1e-4, 3e7, 8.449555422009731e3, 1.0395671970176402e3),
+    (0, 1e0, 0.0, 1e0, 1.1223077412526181e0, 1, 1e-2, 2e9, 1.0617639168440195e5, 6.907434679292698e4),
+    (0, 1e0, 0.0, 1e0, 1.1223077412526181e0, 1, 1e-4, 3e7, 1.0594634300038447e3, 1.0160246769140009e3),
+    (0, 1e0, 0.0, 1e0, 1.126624655980849e0, 0, 1e-2, 2e9, 1.1441706764940647e5, 7.084488626764077e4),
+    (0, 1e0, 0.0, 1e0, 1.126624655980849e0, 0, 1e-4, 3e7, 4.1377088822968494e2, 1.0420678011892458e3),
+    (0, 1e0, 0.0, 1e0, 1.126624655980849e0, 1, 1e-2, 2e9, 1.2322316253368997e5, 7.042509958658558e4),
+    (0, 1e0, 0.0, 1e0, 1.126624655980849e0, 1, 1e-4, 3e7, 3.312119174988911e3, 1.035893097456317e3),
+    (0, 1e0, 0.0, 1e0, 1.5707963267948966e0, 0, 1e-2, 2e9, 4.247033034444956e4, 7.845789803696459e4),
+    (0, 1e0, 0.0, 1e0, 1.5707963267948966e0, 0, 1e-4, 3e7, 4.1377088822968494e2, 1.1540487055683773e3),
+    (0, 1e0, 0.0, 1e0, 1.5707963267948966e0, 1, 1e-2, 2e9, 4.247033034444956e4, 7.845789803696459e4),
+    (0, 1e0, 0.0, 1e0, 1.5707963267948966e0, 1, 1e-4, 3e7, 4.1377088822968494e2, 1.1540487055683773e3),
+    (0, 3e-1, -8e-1, 5e-1, 0.0, 0, 1e-2, 2e9, 2.731788335600193e4, 2.625141399339554e4),
+    (0, 3e-1, -8e-1, 5e-1, 0.0, 0, 1e-4, 3e7, 2.6595645341522663e2, 3.861358906676847e2),
+    (0, 3e-1, -8e-1, 5e-1, 0.0, 1, 1e-2, 2e9, 2.7304725533129422e4, 2.6202649584066166e4),
+    (0, 3e-1, -8e-1, 5e-1, 0.0, 1, 1e-4, 3e7, 2.660675479924248e2, 3.8541860783354787e2),
+    (0, 3e-1, -8e-1, 5e-1, 2.5e-1, 0, 1e-2, 2e9, 2.8752133083931e4, 3.103921632419332e4),
+    (0, 3e-1, -8e-1, 5e-1, 2.5e-1, 0, 1e-4, 3e7, 2.796759210339943e2, 4.5656037590907135e2),
+    (0, 3e-1, -8e-1, 5e-1, 2.5e-1, 1, 1e-2, 2e9, 2.87372858729759e4, 3.0980285054947064e4),
+    (0, 3e-1, -8e-1, 5e-1, 2.5e-1, 1, 1e-4, 3e7, 2.79821471270658e2, 4.5569354724436386e2),
+    (0, 3e-1, -8e-1, 5e-1, -1.2e0, 0, 1e-2, 2e9, 4.247033034444956e4, 0.0),
+    (0, 3e-1, -8e-1, 5e-1, -1.2e0, 0, 1e-4, 3e7, 4.1377088822968494e2, 0.0),
+    (0, 3e-1, -8e-1, 5e-1, -1.2e0, 1, 1e-2, 2e9, 4.247033034444956e4, 0.0),
+    (0, 3e-1, -8e-1, 5e-1, -1.2e0, 1, 1e-4, 3e7, 4.1377088822968494e2, 0.0),
+    (0, 3e-1, -8e-1, 5e-1, 1.1223077412526181e0, 0, 1e-2, 2e9, 1.5231606187864064e5, 5.047575157606818e4),
+    (0, 3e-1, -8e-1, 5e-1, 1.1223077412526181e0, 0, 1e-4, 3e7, 8.45668709460722e3, 7.424552177208202e2),
+    (0, 3e-1, -8e-1, 5e-1, 1.1223077412526181e0, 1, 1e-2, 2e9, 1.1984549147673904e5, 4.8911021285982475e4),
+    (0, 3e-1, -8e-1, 5e-1, 1.1223077412526181e0, 1, 1e-4, 3e7, 1.139855012495319e3, 7.19439370865144e2),
+    (0, 3e-1, -8e-1, 5e-1, 1.126624655980849e0, 0, 1e-2, 2e9, 1.2310595008676674e5, 5.060349019117198e4),
+    (0, 3e-1, -8e-1, 5e-1, 1.126624655980849e0, 0, 1e-4, 3e7, 4.1377088822968494e2, 7.443341437066041e2),
+    (0, 3e-1, -8e-1, 5e-1, 1.126624655980849e0, 1, 1e-2, 2e9, 1.3681797312884737e5, 5.019478337147261e4),
+    (0, 3e-1, -8e-1, 5e-1, 1.126624655980849e0, 1, 1e-4, 3e7, 3.3580989191714975e3, 7.383224152760413e2),
+    (0, 3e-1, -8e-1, 5e-1, 1.5707963267948966e0, 0, 1e-2, 2e9, 4.247033034444956e4, 5.604135574068899e4),
+    (0, 3e-1, -8e-1, 5e-1, 1.5707963267948966e0, 0, 1e-4, 3e7, 4.1377088822968494e2, 8.243205039774123e2),
+    (0, 3e-1, -8e-1, 5e-1, 1.5707963267948966e0, 1, 1e-2, 2e9, 4.247033034444956e4, 5.604135574068899e4),
+    (0, 3e-1, -8e-1, 5e-1, 1.5707963267948966e0, 1, 1e-4, 3e7, 4.1377088822968494e2, 8.243205039774123e2),
+    (1, 0.0, 0.0, 0.0, 0.0, 0, 1e-2, 2e9, 2.733099823056413e4, 7.131800387588148e4),
+    (1, 0.0, 0.0, 0.0, 0.0, 0, 1e-4, 3e7, 2.659577310826616e2, 1.049026957335827e3),
+    (1, 0.0, 0.0, 0.0, 0.0, 1, 1e-2, 2e9, 2.7350013193683342e4, 7.115497686295505e4),
+    (1, 0.0, 0.0, 0.0, 0.0, 1, 1e-4, 3e7, 2.665487480590282e2, 1.0466289691415504e3),
+    (1, 0.0, 0.0, 0.0, 2.5e-1, 0, 1e-2, 2e9, 2.923677902332593e4, 6.963122964829918e4),
+    (1, 0.0, 0.0, 0.0, 2.5e-1, 0, 1e-4, 3e7, 2.84307239777081e2, 1.0242159483407822e3),
+    (1, 0.0, 0.0, 0.0, 2.5e-1, 1, 1e-2, 2e9, 2.923388962035795e4, 6.946697273739554e4),
+    (1, 0.0, 0.0, 0.0, 2.5e-1, 1, 1e-4, 3e7, 2.846878621519583e2, 1.0217998693971468e3),
+    (1, 0.0, 0.0, 0.0, -1.2e0, 0, 1e-2, 2e9, 4.247033034444956e4, 4.0205847985120665e4),
+    (1, 0.0, 0.0, 0.0, -1.2e0, 0, 1e-4, 3e7, 4.1377088822968494e2, 5.913937026664521e2),
+    (1, 0.0, 0.0, 0.0, -1.2e0, 1, 1e-2, 2e9, 4.247033034444956e4, 4.0205847985120665e4),
+    (1, 0.0, 0.0, 0.0, -1.2e0, 1, 1e-4, 3e7, 4.1377088822968494e2, 5.913937026664521e2),
+    (1, 0.0, 0.0, 0.0, 1.1223077412526181e0, 0, 1e-2, 2e9, 1.6229786464523876e5, 4.807985090908745e4),
+    (1, 0.0, 0.0, 0.0, 1.1223077412526181e0, 0, 1e-4, 3e7, 1.0951410385417712e4, 7.072135641387064e2),
+    (1, 0.0, 0.0, 0.0, 1.1223077412526181e0, 1, 1e-2, 2e9, 1.2378132222736809e5, 4.5986774958093956e4),
+    (1, 0.0, 0.0, 0.0, 1.1223077412526181e0, 1, 1e-4, 3e7, 1.25849123452977e3, 6.764262036264187e2),
+    (1, 0.0, 0.0, 0.0, 1.126624655980849e0, 0, 1e-2, 2e9, 1.333290569190685e5, 4.7679006996869735e4),
+    (1, 0.0, 0.0, 0.0, 1.126624655980849e0, 0, 1e-4, 3e7, 4.1377088822968494e2, 7.013174923651308e2),
+    (1, 0.0, 0.0, 0.0, 1.126624655980849e0, 1, 1e-2, 2e9, 1.437222541576978e5, 4.714006823271781e4),
+    (1, 0.0, 0.0, 0.0, 1.126624655980849e0, 1, 1e-4, 3e7, 4.133729765200284e3, 6.933901632024616e2),
+    (1, 0.0, 0.0, 0.0, 1.5707963267948966e0, 0, 1e-2, 2e9, 4.247033034444956e4, 6.79410919646163e-12),
+    (1, 0.0, 0.0, 0.0, 1.5707963267948966e0, 0, 1e-4, 3e7, 4.1377088822968494e2, 9.99355465777668e-14),
+    (1, 0.0, 0.0, 0.0, 1.5707963267948966e0, 1, 1e-2, 2e9, 4.247033034444956e4, 6.79410919646163e-12),
+    (1, 0.0, 0.0, 0.0, 1.5707963267948966e0, 1, 1e-4, 3e7, 4.1377088822968494e2, 9.99355465777668e-14),
+    (2, 0.0, 0.0, 0.0, 0.0, 0, 1e-2, 2e9, 3.285226686077007e1, 7.131800387588148e4),
+    (2, 0.0, 0.0, 0.0, 0.0, 0, 1e-4, 3e7, 3.1691374825269544e-3, 1.049026957335827e3),
+    (2, 0.0, 0.0, 0.0, 0.0, 1, 1e-2, 2e9, 1.1426851651398155e2, 7.115497686295505e4),
+    (2, 0.0, 0.0, 0.0, 0.0, 1, 1e-4, 3e7, 1.202136076715951e0, 1.0466289691415504e3),
+    (2, 0.0, 0.0, 0.0, 2.5e-1, 0, 1e-2, 2e9, 1.7840398904538688e3, 7.186534932162712e4),
+    (2, 0.0, 0.0, 0.0, 2.5e-1, 0, 1e-4, 3e7, 1.6834854552977205e1, 1.0570779416084865e3),
+    (2, 0.0, 0.0, 0.0, 2.5e-1, 1, 1e-2, 2e9, 1.848008736089154e3, 7.169582222379754e4),
+    (2, 0.0, 0.0, 0.0, 2.5e-1, 1, 1e-4, 3e7, 1.7880159338820228e1, 1.0545843427139964e3),
+    (2, 0.0, 0.0, 0.0, -1.2e0, 0, 1e-2, 2e9, 0.0, 1.1095622347916075e5),
+    (2, 0.0, 0.0, 0.0, -1.2e0, 0, 1e-4, 3e7, 0.0, 1.632071331053914e3),
+    (2, 0.0, 0.0, 0.0, -1.2e0, 1, 1e-2, 2e9, 0.0, 1.1095622347916075e5),
+    (2, 0.0, 0.0, 0.0, -1.2e0, 1, 1e-4, 3e7, 0.0, 1.632071331053914e3),
+    (2, 0.0, 0.0, 0.0, 1.1223077412526181e0, 0, 1e-2, 2e9, 2.7288667760846525e5, 1.1088421932222947e5),
+    (2, 0.0, 0.0, 0.0, 1.1223077412526181e0, 0, 1e-4, 3e7, 2.4299890334044867e4, 1.631012211370859e3),
+    (2, 0.0, 0.0, 0.0, 1.1223077412526181e0, 1, 1e-2, 2e9, 1.8939881766781732e5, 1.0605706016054872e5),
+    (2, 0.0, 0.0, 0.0, 1.1223077412526181e0, 1, 1e-4, 3e7, 1.990011888743775e3, 1.5600088207436258e3),
+    (2, 0.0, 0.0, 0.0, 1.126624655980849e0, 0, 1e-2, 2e9, 2.0869959383736397e5, 1.1095622347916075e5),
+    (2, 0.0, 0.0, 0.0, 1.126624655980849e0, 0, 1e-4, 3e7, 0.0, 1.632071331053914e3),
+    (2, 0.0, 0.0, 0.0, 1.126624655980849e0, 1, 1e-2, 2e9, 2.3367512447079289e5, 1.0970203188157253e5),
+    (2, 0.0, 0.0, 0.0, 1.126624655980849e0, 1, 1e-4, 3e7, 8.66663816833297e3, 1.6136232432775948e3),
+    (2, 0.0, 0.0, 0.0, 1.5707963267948966e0, 0, 1e-2, 2e9, 0.0, 1.1095622347916075e5),
+    (2, 0.0, 0.0, 0.0, 1.5707963267948966e0, 0, 1e-4, 3e7, 0.0, 1.632071331053914e3),
+    (2, 0.0, 0.0, 0.0, 1.5707963267948966e0, 1, 1e-2, 2e9, 0.0, 1.1095622347916075e5),
+    (2, 0.0, 0.0, 0.0, 1.5707963267948966e0, 1, 1e-4, 3e7, 0.0, 1.632071331053914e3),
+    (3, 0.0, 1e0, 0.0, 0.0, 0, 1e-2, 2e9, 2.729847123367228e4, 0.0),
+    (3, 0.0, 1e0, 0.0, 0.0, 0, 1e-4, 3e7, 2.6595456226206113e2, 0.0),
+    (3, 0.0, 1e0, 0.0, 0.0, 1, 1e-2, 2e9, 2.7236876048619994e4, 0.0),
+    (3, 0.0, 1e0, 0.0, 0.0, 1, 1e-4, 3e7, 2.6534673218389975e2, 0.0),
+    (3, 0.0, 1e0, 0.0, 2.5e-1, 0, 1e-2, 2e9, 2.752531525036746e4, 0.0),
+    (3, 0.0, 1e0, 0.0, 2.5e-1, 0, 1e-4, 3e7, 2.679973710698801e2, 0.0),
+    (3, 0.0, 1e0, 0.0, 2.5e-1, 1, 1e-2, 2e9, 2.7461059303697977e4, 0.0),
+    (3, 0.0, 1e0, 0.0, 2.5e-1, 1, 1e-4, 3e7, 2.6736528592403255e2, 0.0),
+    (3, 0.0, 1e0, 0.0, -1.2e0, 0, 1e-2, 2e9, 4.247033034444956e4, 1.034155371138923e5),
+    (3, 0.0, 1e0, 0.0, -1.2e0, 0, 1e-4, 3e7, 4.1377088822968494e2, 1.5211542716288045e3),
+    (3, 0.0, 1e0, 0.0, -1.2e0, 1, 1e-2, 2e9, 4.247033034444956e4, 1.034155371138923e5),
+    (3, 0.0, 1e0, 0.0, -1.2e0, 1, 1e-4, 3e7, 4.1377088822968494e2, 1.5211542716288045e3),
+    (3, 0.0, 1e0, 0.0, 1.1223077412526181e0, 0, 1e-2, 2e9, 4.514461785520439e4, 0.0),
+    (3, 0.0, 1e0, 0.0, 1.1223077412526181e0, 0, 1e-4, 3e7, 4.159321209682255e2, 0.0),
+    (3, 0.0, 1e0, 0.0, 1.1223077412526181e0, 1, 1e-2, 2e9, 4.247033034444956e4, 0.0),
+    (3, 0.0, 1e0, 0.0, 1.1223077412526181e0, 1, 1e-4, 3e7, 3.95700221416328e2, 0.0),
+    (3, 0.0, 1e0, 0.0, 1.126624655980849e0, 0, 1e-2, 2e9, 4.453666295670069e4, 0.0),
+    (3, 0.0, 1e0, 0.0, 1.126624655980849e0, 0, 1e-4, 3e7, 4.1377088822968494e2, 0.0),
+    (3, 0.0, 1e0, 0.0, 1.126624655980849e0, 1, 1e-2, 2e9, 4.430388285322374e4, 0.0),
+    (3, 0.0, 1e0, 0.0, 1.126624655980849e0, 1, 1e-4, 3e7, 4.0996041388982303e2, 0.0),
+    (3, 0.0, 1e0, 0.0, 1.5707963267948966e0, 0, 1e-2, 2e9, 4.247033034444956e4, 0.0),
+    (3, 0.0, 1e0, 0.0, 1.5707963267948966e0, 0, 1e-4, 3e7, 4.1377088822968494e2, 0.0),
+    (3, 0.0, 1e0, 0.0, 1.5707963267948966e0, 1, 1e-2, 2e9, 4.247033034444956e4, 0.0),
+    (3, 0.0, 1e0, 0.0, 1.5707963267948966e0, 1, 1e-4, 3e7, 4.1377088822968494e2, 0.0),
+    (4, 6e-1, 1e-1, -4e-1, 0.0, 0, 1e-2, 2e9, 2.7066522754975613e4, 5.877768739251521e4),
+    (4, 6e-1, 1e-1, -4e-1, 0.0, 0, 1e-4, 3e7, 2.6343622067137375e2, 8.645696067421594e2),
+    (4, 6e-1, 1e-1, -4e-1, 0.0, 1, 1e-2, 2e9, 2.707195499713853e4, 5.864332649790855e4),
+    (4, 6e-1, 1e-1, -4e-1, 0.0, 1, 1e-4, 3e7, 2.638221991271481e2, 8.625932726779104e2),
+    (4, 6e-1, 1e-1, -4e-1, 2.5e-1, 0, 1e-2, 2e9, 2.84349881994478e4, 4.761855182690603e4),
+    (4, 6e-1, 1e-1, -4e-1, 2.5e-1, 0, 1e-4, 3e7, 2.766108633458035e2, 7.004282484217274e2),
+    (4, 6e-1, 1e-1, -4e-1, 2.5e-1, 1, 1e-2, 2e9, 2.8413313930835826e4, 4.750622182405675e4),
+    (4, 6e-1, 1e-1, -4e-1, 2.5e-1, 1, 1e-4, 3e7, 2.7667732866031446e2, 6.987759699688478e2),
+    (4, 6e-1, 1e-1, -4e-1, -1.2e0, 0, 1e-2, 2e9, 4.206775888596939e4, 8.995705371571193e4),
+    (4, 6e-1, 1e-1, -4e-1, -1.2e0, 0, 1e-4, 3e7, 4.098488007723871e2, 1.3231914694993625e3),
+    (4, 6e-1, 1e-1, -4e-1, -1.2e0, 1, 1e-2, 2e9, 4.206775888596939e4, 8.995705371571193e4),
+    (4, 6e-1, 1e-1, -4e-1, -1.2e0, 1, 1e-4, 3e7, 4.098488007723871e2, 1.3231914694993625e3),
+    (4, 6e-1, 1e-1, -4e-1, 1.1223077412526181e0, 0, 1e-2, 2e9, 4.4742307642263804e4, 0.0),
+    (4, 6e-1, 1e-1, -4e-1, 1.1223077412526181e0, 0, 1e-4, 3e7, 4.1201257871832496e2, 0.0),
+    (4, 6e-1, 1e-1, -4e-1, 1.1223077412526181e0, 1, 1e-2, 2e9, 4.208553403422754e4, 0.0),
+    (4, 6e-1, 1e-1, -4e-1, 1.1223077412526181e0, 1, 1e-4, 3e7, 3.919513098873439e2, 0.0),
+    (4, 6e-1, 1e-1, -4e-1, 1.126624655980849e0, 0, 1e-2, 2e9, 4.413409149822052e4, 0.0),
+    (4, 6e-1, 1e-1, -4e-1, 1.126624655980849e0, 0, 1e-4, 3e7, 4.098488007723871e2, 0.0),
+    (4, 6e-1, 1e-1, -4e-1, 1.126624655980849e0, 1, 1e-2, 2e9, 4.390586185369777e4, 0.0),
+    (4, 6e-1, 1e-1, -4e-1, 1.126624655980849e0, 1, 1e-4, 3e7, 4.06082659674769e2, 0.0),
+    (4, 6e-1, 1e-1, -4e-1, 1.5707963267948966e0, 0, 1e-2, 2e9, 4.206775888596939e4, 0.0),
+    (4, 6e-1, 1e-1, -4e-1, 1.5707963267948966e0, 0, 1e-4, 3e7, 4.098488007723871e2, 0.0),
+    (4, 6e-1, 1e-1, -4e-1, 1.5707963267948966e0, 1, 1e-2, 2e9, 4.206775888596939e4, 0.0),
+    (4, 6e-1, 1e-1, -4e-1, 1.5707963267948966e0, 1, 1e-4, 3e7, 4.098488007723871e2, 0.0),
+];
+
+/// G3: the floor's two terms hold the 60-digit bound of `derivations/power_margin_floor.gp` at the
+/// same binary64 inputs, to `1e-9` of each term plus what `16u·π` of the half-angles' difference
+/// moves the β term, `(T/2πη_d)·k⁺·2·(ĉ + h)` per radian with `ĉ + h ≤ 2`: at `β = 0` that
+/// difference cancels to `1e-9` rad. The floor is the centre's margin less their sum, the sum rounded
+/// upward and the difference downward.
+#[test]
+fn the_floor_holds_the_60_digit_bound() {
+    let k_near = solar_irradiance(SUN - 2e9).expect("in domain")
+        * ARRAY.effective_area().expect("in domain");
+    let edge = PERIOD / (TAU * BATTERY.discharge_efficiency) * k_near * 4.0 * 16.0 * U * PI;
+    let mut worst = 0.0_f64;
+    for &(law, n1, n2, n3, beta, shadow, h, dl, beta_change, distance_change) in &FLOOR {
+        let shadow = if shadow == 0 {
+            Shadow::Cylinder
+        } else {
+            Shadow::Cones
+        };
+        let f =
+            margin_floor(&input(law, [n1, n2, n3], beta, shadow, 120.0), h, dl).expect("in domain");
+        for (got, want) in [
+            (f.beta_change, beta_change),
+            (f.distance_change, distance_change),
+        ] {
+            let miss = (got - want).abs() / (1e-9 * want.abs() + edge);
+            worst = worst.max(miss);
+            assert!(
+                miss <= 1.0,
+                "{law} {beta} {shadow:?} {h}: {got} against {want}"
+            );
+        }
+        let sum = (f.beta_change + f.distance_change).next_up();
+        assert_eq!(f.floor, (f.budget.margin.lower - sum).next_down());
+    }
+    eprintln!(
+        "floor: {} rows, worst miss {worst:.3} of its allowance",
+        FLOOR.len()
+    );
+}
+
+/// S1: `AnalyticSun`'s distance, by central differences an hour wide on every day of a century
+/// either side of J2000, moves no faster than `SUN_DISTANCE_RATE` and reaches 97 % of it.
+#[test]
+fn the_sun_s_distance_moves_no_faster_than_its_bound() {
+    let sun = AnalyticSun {
+        epoch_j2000_seconds: 0.0,
+    };
+    let distance = |t: f64| {
+        let [x, y, z] = sun.position(t);
+        (x * x + y * y + z * z).sqrt()
+    };
+    let (day, h) = (86_400.0, 1800.0);
+    let mut fastest = 0.0_f64;
+    for k in -36_524..=36_524 {
+        let t = f64::from(k) * day;
+        fastest = fastest.max(((distance(t + h) - distance(t - h)) / (2.0 * h)).abs());
+    }
+    eprintln!("fastest {fastest} m/s, bound {SUN_DISTANCE_RATE} m/s");
+    assert!((0.97 * SUN_DISTANCE_RATE..=SUN_DISTANCE_RATE).contains(&fastest));
+}
+
+/// A study: a circular orbit at 700 km, `AnalyticSun` from 2025-05-09, 60 days.
+struct Study {
+    orbit: CircularOrbit,
+    sun: AnalyticSun,
+}
+
+const DAY: f64 = 86_400.0;
+const SPAN: f64 = 60.0 * DAY;
+
+impl Study {
+    /// The orbit of inclination `inc` and node rate `rate` whose node, on a 1° grid, first makes
+    /// β cross `level` within the span (or the grid's start when `level` is `None`).
+    fn new(inc: f64, rate: f64, level: Option<f64>) -> Self {
+        let sun = AnalyticSun {
+            epoch_j2000_seconds: 800_000_000.0,
+        };
+        let orbit = |raan: f64| CircularOrbit {
+            radius: R0,
+            inclination: inc,
+            raan,
+            node_rate: rate,
+            period: 5926.0,
+        };
+        let raan = (0..360)
+            .map(|d| f64::from(d).to_radians())
+            .find(|&raan| {
+                level.is_none_or(|level| {
+                    let side = |t: f64| beta_at(&orbit(raan), sun, t).expect("in span") > level;
+                    let first = side(0.0);
+                    (1..=60).any(|d| side(f64::from(d) * DAY) != first)
+                })
+            })
+            .expect("a node that crosses");
+        Self {
+            orbit: orbit(raan),
+            sun,
+        }
+    }
+
+    fn input(&self, t: f64, attitude: PanelAttitude, shadow: Shadow) -> PowerInput {
+        let [x, y, z] = self.sun.position(t);
+        PowerInput {
+            sun_distance: (x * x + y * y + z * z).sqrt(),
+            beta: beta_at(&self.orbit, self.sun, t).expect("in span"),
+            period: self.orbit.period,
+            shadow,
+            attitude,
+            load: 120.0,
+            ..input(0, [1.0, 0.0, 0.0], 0.0, shadow, 120.0)
+        }
+    }
+}
+
+/// How the floor of a study fares against its dense instants.
+struct Fit {
+    /// Dense instants below their sample's floor.
+    below: usize,
+    /// The largest fall of the margin over a box, as a fraction of that box's bound.
+    tightest: f64,
+    /// The least margin over the samples, over the dense instants, and the floor of the study.
+    sampled: f64,
+    dense: f64,
+    floor: f64,
+}
+
+/// The floor at each daily sample on the net `(|Ω̇| + SUN_DIRECTION_RATE)·g/2` in β and
+/// `SUN_DISTANCE_RATE·g/2` in distance, times `scale`, against 10⁴ instants of the span, each held
+/// to its nearest sample's floor.
+fn fit(study: &Study, attitude: PanelAttitude, shadow: Shadow, scale: f64) -> Fit {
+    let rho = scale * (study.orbit.node_rate.abs() + SUN_DIRECTION_RATE) * DAY / 2.0;
+    let delta = scale * SUN_DISTANCE_RATE * DAY / 2.0;
+    let floors: Vec<_> = (0..=60)
+        .map(|d| {
+            margin_floor(
+                &study.input(f64::from(d) * DAY, attitude, shadow),
+                rho,
+                delta,
+            )
+            .expect("in domain")
+        })
+        .collect();
+    let mut fall = vec![0.0_f64; floors.len()];
+    let (mut below, mut dense) = (0, f64::INFINITY);
+    for j in 0..=10_000_u32 {
+        let t = SPAN * f64::from(j) / 10_000.0;
+        let m = power_budget(&study.input(t, attitude, shadow))
+            .expect("in domain")
+            .margin
+            .lower;
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "the nearest day of the 60"
+        )]
+        let k = (t / DAY).round() as usize;
+        if m < floors[k].floor {
+            below += 1;
+        }
+        fall[k] = fall[k].max(floors[k].budget.margin.lower - m);
+        dense = dense.min(m);
+    }
+    let tightest = floors
+        .iter()
+        .zip(&fall)
+        .map(|(f, x)| x / (f.beta_change + f.distance_change))
+        .fold(0.0, f64::max);
+    Fit {
+        below,
+        tightest,
+        sampled: floors
+            .iter()
+            .map(|f| f.budget.margin.lower)
+            .fold(f64::INFINITY, f64::min),
+        dense,
+        floor: floors.iter().map(|f| f.floor).fold(f64::INFINITY, f64::min),
+    }
+}
+
+/// S1 against G2's bound: over 60 days, on three orbits (an SSO and a 51.6° orbit whose β crosses
+/// the penumbra's onset, a 30° orbit whose β crosses 0), four attitude laws and both shadows, no
+/// instant of 10⁴ falls below its daily sample's floor; with a net a quarter as wide some do
+/// (rule 16). Prints, per case, the least margin of the samples, of the instants and the floor.
+#[test]
+fn the_floor_holds_between_the_samples_of_a_study() {
+    let onset = (RE / R0).asin() + (6.957e8 + RE) / SUN;
+    let studies = [
+        (
+            "SSO across the onset",
+            Study::new(98.19_f64.to_radians(), 1.991e-7, Some(onset)),
+        ),
+        (
+            "51.6 deg across the onset",
+            Study::new(51.6_f64.to_radians(), -5.0e-7, Some(onset)),
+        ),
+        (
+            "30 deg across 0",
+            Study::new(30.0_f64.to_radians(), -1.0e-6, Some(0.0)),
+        ),
+    ];
+    let laws = [
+        PanelAttitude::OrbitFixed {
+            normal: [1.0, 0.0, 1.0],
+        },
+        PanelAttitude::NadirBodyFixed {
+            normal: [0.2, -0.6, -0.7],
+        },
+        PanelAttitude::SingleAxisTracking,
+        PanelAttitude::InertiallyFixed {
+            normal: [0.6, 0.1, -0.4],
+        },
+    ];
+    let (mut tightest, mut caught, mut cases) = (0.0_f64, 0, 0);
+    for (name, study) in &studies {
+        for attitude in laws {
+            for shadow in [Shadow::Cylinder, Shadow::Cones] {
+                let f = fit(study, attitude, shadow, 1.0);
+                assert_eq!(f.below, 0, "{name} {attitude:?} {shadow:?}");
+                assert!(f.floor <= f.dense);
+                tightest = tightest.max(f.tightest);
+                eprintln!(
+                    "{name}, {attitude:?}, {shadow:?}: samples {:.1} J, instants {:.1} J, \
+                     floor {:.1} J; the largest fall {:.3} of its bound",
+                    f.sampled, f.dense, f.floor, f.tightest
+                );
+                if fit(study, attitude, shadow, 0.25).below > 0 {
+                    caught += 1;
+                }
+                cases += 1;
+            }
+        }
+    }
+    assert_eq!(cases, 24);
+    assert!(caught > 0, "a quarter net fails no case");
+    assert!(tightest > 0.25, "the bound is loose everywhere: {tightest}");
+}
+
+/// Rule 23: a radius that is not finite and non-negative is refused, and so is a box whose nearer
+/// distance the irradiance or the cones refuse.
+#[test]
+fn a_bad_box_is_refused() {
+    let good = input(0, [1.0, 0.0, 1.0], 0.3, Shadow::Cones, 120.0);
+    for (h, dl) in [
+        (f64::NAN, 0.0),
+        (-1e-3, 0.0),
+        (f64::INFINITY, 0.0),
+        (0.0, f64::NAN),
+        (0.0, -1.0),
+        (0.0, f64::INFINITY),
+    ] {
+        assert_eq!(
+            margin_floor(&good, h, dl),
+            Err(PowerError::BadNet),
+            "{h} {dl}"
+        );
+    }
+    assert_eq!(
+        margin_floor(&good, 0.0, SUN),
+        Err(PowerError::BadSunDistance)
+    );
+    assert_eq!(
+        margin_floor(&good, 0.0, SUN - 1.0e9),
+        Err(PowerError::Eclipse(EclipseError::BadSunDistance))
+    );
+    let zero = margin_floor(&good, 0.0, 0.0).expect("in domain");
+    assert_eq!(zero.beta_change, 0.0);
+    assert_eq!(zero.distance_change, 0.0);
+    assert_eq!(zero.budget, power_budget(&good).expect("in domain"));
 }

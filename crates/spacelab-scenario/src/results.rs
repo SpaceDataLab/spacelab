@@ -425,7 +425,8 @@ pub struct RevolutionPower {
     pub depth_of_discharge: Value,
 }
 
-/// One satellite's power budget: at the epoch, and at the worst instant of the β scan.
+/// One satellite's power budget: at the epoch, a floor of its margin over the study, and at the worst
+/// instant of the β scan.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SatellitePower {
     /// The satellite's name.
@@ -443,6 +444,12 @@ pub struct SatellitePower {
     /// Every β of the study is within this of a sampled β, rad: the rate bound of β times half
     /// the longest gap between samples.
     pub beta_net_radius_rad: Value,
+    /// Every Sun's distance of the study is within this of the same sample's, m: the rate bound of
+    /// the distance times that half gap.
+    pub sun_distance_net_radius_m: Value,
+    /// At or below the margin's lower end at every instant of the study, J: the least over the
+    /// samples of `spacelab_propagation::power::margin_floor` on the two nets.
+    pub study_margin_floor_j: Value,
     /// The worst sample's time, seconds past the epoch on the naive UTC coordinate: the least
     /// lower end of the margin, the first of equals.
     pub worst_t_s: Value,
@@ -1371,8 +1378,8 @@ fn eclipse_lines(out: &mut Out, e: &SatelliteEclipse) {
     out.value("LONGEST_ECLIPSE", "", e.longest_eclipse_s, Some("s"));
 }
 
-/// One satellite's power lines: the revolution, the budget at the epoch, then the β scan and the
-/// budget at its worst sample.
+/// One satellite's power lines: the revolution, the budget at the epoch, then the β scan, the floor
+/// of the margin over the study and the budget at the scan's worst sample.
 fn power_lines(out: &mut Out, p: &SatellitePower) {
     out.line("SATELLITE", &p.satellite);
     out.value("PERIOD", "", p.period_s, Some("s"));
@@ -1386,6 +1393,13 @@ fn power_lines(out: &mut Out, p: &SatellitePower) {
     let count = p.samples as f64;
     out.value("SAMPLE_COUNT", "", Value::exact(count), None);
     out.value("BETA_NET_RADIUS", "", p.beta_net_radius_rad, Some("rad"));
+    out.value(
+        "SUN_DISTANCE_NET_RADIUS",
+        "",
+        p.sun_distance_net_radius_m,
+        Some("m"),
+    );
+    out.value("STUDY_MARGIN_FLOOR", "", p.study_margin_floor_j, Some("J"));
     out.value("WORST_TIME", "", p.worst_t_s, Some("s"));
     out.value("WORST_BETA", "", p.worst_beta_rad, Some("rad"));
     out.value("WORST_SUN_DISTANCE", "", p.worst_sun_distance_m, Some("m"));

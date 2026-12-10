@@ -1010,6 +1010,14 @@ fn power_blocks(b: &mut Vec<Block>, satellites: &[SatellitePower]) -> Result<(),
                 "Every beta angle within",
                 vec![num(p.beta_net_radius_rad, Some("rad"))?],
             ),
+            (
+                "Every Sun's distance within",
+                vec![num(p.sun_distance_net_radius_m, Some("m"))?],
+            ),
+            (
+                "Margin at every instant at least",
+                vec![num(p.study_margin_floor_j, Some("J"))?],
+            ),
         ]));
         let pair = |head: &'static str, at_epoch: Value, at_worst: Value, unit| {
             Ok(vec![

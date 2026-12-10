@@ -60,6 +60,32 @@
 //! upper bound on the drawdown between any two instants of a periodic revolution, and the eclipse's
 //! `P_L T_e/(η_d C)` when no deficit falls in sunlight. Above 1 the battery cannot carry the load.
 //!
+//! **The floor over a box** ([`margin_floor`]). Between two instants of a study β and the Sun's
+//! distance `d` move, and the margin's lower end `m` with them. With `x = max(0, x) − max(0, −x)` the
+//! margin is `(T/2π) ∫ ψ(P(u)) du` over the revolution, `ψ(x) = η_c max(0, x − P_L) −
+//! max(0, P_L − x)/η_d`, whose slope is at most `1/η_d`, so `|m_s − m_t| ≤ (T/2πη_d) ∫ |P_s − P_t|`.
+//! Split `P = k(d)·c(u)·1_lit` three ways, `k = S(d)·A_eff`. At fixed `u` the Sun's direction in RSW,
+//! or in (`p̂`, `q̂`, `ĥ`), moves at unit speed in β, so `|c_s − c_t| ≤ |β_s − β_t|` for every law;
+//! and `R` and `C` move no faster than `ρ_R` and `ρ_C` times it (orbit-fixed `√(n_r² + n_s²)` and
+//! `|n_w|`, one-axis 0 and 1, two-axis 0 and 0, inertial 0 and `√(n_p² + n_h²)`). The two shadows
+//! differ on two arcs of total length `2|ε_s − ε_t|`, within `E` of the anti-Sun point, `E` the
+//! widest half-angle of the box. Over the box `|β_t − β_s| ≤ h`, `|d_t − d_s| ≤ δ`:
+//!
+//! `|m_s − m_t| ≤ (T/2πη_d)·[(k⁺ − k_s)·2π μ_s + k⁺·(Λ h + 2Δε·(ĉ + h))]`,
+//!
+//! `k⁺ = k(d_s − δ)`, `μ_s` the mean cosine's lower end, `Λ = min(4ρ_R + ℓρ_C, ℓ)` with
+//! `ℓ = 2(π − ε_s)` the lit arc, `Δε` the most `ε` moves from `ε_s` over the box, and
+//! `ĉ = max(0, R cos(max(0, π − |φ| − E)) + C)` the largest clipped cosine at the centre within `E`
+//! of the anti-Sun point. The first term is `ω_d`, the second `ω_β`. `ε = acos(cos φ_o/cos β)` is
+//! monotone in `|β|` and increasing in its onset `φ_o`, which falls with `d` (the penumbra's
+//! `β* + asin((R☉ + R)/d)`), so `Δε` and `E` come from the box's four corners exactly, and the
+//! eclipse's square-root onset enters as it is: `Δε ≈ √(2 tan φ_o·h)` there, Hölder-½, not
+//! Lipschitz. A fixed panel's average need not be monotone in β; the bound does not ask it to be.
+//! [`SUN_DISTANCE_RATE`] bounds how fast `d` moves. Derived in `derivations/power_margin_floor.mac`
+//! (25 identities, and the bound against the margin on 80 boxes at 30 digits) and checked at 60
+//! digits in `derivations/power_margin_floor.gp` on 224 boxes, where the floor rows of
+//! `tests/power.rs` come from; it is sharp: a one-axis panel at `β = π/2` moves by `sin h/h` of it.
+//!
 //! What the numbers rest on: a circular orbit, one flat panel, no shadowing of the panel by the body,
 //! no albedo or Earth infrared on the panel, the Sun and the plane fixed over the revolution, a
 //! spherical body, a constant load. Every value is **under H-libm, not outward-rounded**
@@ -93,7 +119,7 @@
 
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 
-use libm::{atan2, cos, exp, log1p, sin, sqrt};
+use libm::{atan2, cos, exp, fabs, log1p, sin, sqrt};
 
 use crate::eclipse::{EclipseError, Enclosure, conical_eclipse, eclipse_fraction};
 use crate::ephemeris::ASTRONOMICAL_UNIT;
@@ -127,6 +153,9 @@ pub enum PowerError {
     BadPeriod,
     /// The Sun's distance is not finite and positive.
     BadSunDistance,
+    /// A radius of [`margin_floor`]'s box, in β or in the Sun's distance, is not finite and
+    /// non-negative.
+    BadNet,
     /// The eclipse geometry refused its input.
     Eclipse(EclipseError),
 }
@@ -145,6 +174,7 @@ impl core::fmt::Display for PowerError {
             Self::BadBattery => f.write_str("a battery parameter is outside its domain"),
             Self::BadPeriod => f.write_str("the period is not finite and positive"),
             Self::BadSunDistance => f.write_str("the Sun's distance is not finite and positive"),
+            Self::BadNet => f.write_str("a radius of the box is not finite and non-negative"),
             Self::Eclipse(e) => write!(f, "eclipse: {e}"),
         }
     }
@@ -533,6 +563,131 @@ pub fn power_budget(input: &PowerInput) -> Result<PowerBudget, PowerError> {
         array_energy: span(dark.array_energy, light.array_energy),
         margin: span(dark.margin, light.margin),
         depth_of_discharge: span(light.depth_of_discharge, dark.depth_of_discharge),
+    })
+}
+
+/// A bound on how fast [`crate::ephemeris::AnalyticSun`]'s distance changes: 510 m/s. Its series
+/// `(1.00014 − 0.01671 cos M − 0.00014 cos 2M)` au moves at most `(0.01671 + 0.00028)·Ṁ` au,
+/// 506.04 m/s, `Ṁ` its 35 999.050° per Julian century; the largest rate of the series is 497.98 m/s
+/// (`derivations/power_margin_floor.mac` §6).
+pub const SUN_DISTANCE_RATE: f64 = 510.0;
+
+/// What [`margin_floor`] returns: the budget at the centre of a box of β and the Sun's distance, and
+/// how far the lower end of its margin can move anywhere in the box (module docs).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MarginFloor {
+    /// The budget at the box's centre, [`power_budget`] of the input.
+    pub budget: PowerBudget,
+    /// The most the box's β can move the margin's lower end, joules (`ω_β`).
+    pub beta_change: f64,
+    /// The most the box's Sun's distance can move it besides, joules (`ω_d`).
+    pub distance_change: f64,
+    /// `budget.margin.lower − beta_change − distance_change`, the sum rounded upward and the
+    /// difference downward: at or below the margin's lower end at every point of the box.
+    pub floor: f64,
+}
+
+/// The Lipschitz constants in β of the harmonic form's `R` and `C`.
+struct Slopes {
+    amplitude: f64,
+    offset: f64,
+}
+
+fn slopes(attitude: PanelAttitude) -> Result<Slopes, PowerError> {
+    Ok(match attitude {
+        PanelAttitude::OrbitFixed { normal } => {
+            let [nr, ns, nw] = unit(normal)?;
+            Slopes {
+                amplitude: sqrt(nr * nr + ns * ns),
+                offset: fabs(nw),
+            }
+        }
+        PanelAttitude::NadirBodyFixed { normal } => {
+            let [x, y, z] = unit(normal)?;
+            Slopes {
+                amplitude: sqrt(z * z + x * x),
+                offset: fabs(y),
+            }
+        }
+        PanelAttitude::SingleAxisTracking => Slopes {
+            amplitude: 0.0,
+            offset: 1.0,
+        },
+        PanelAttitude::TwoAxisTracking => Slopes {
+            amplitude: 0.0,
+            offset: 0.0,
+        },
+        PanelAttitude::InertiallyFixed { normal } => {
+            let [np, _, nh] = unit(normal)?;
+            Slopes {
+                amplitude: 0.0,
+                offset: sqrt(np * np + nh * nh),
+            }
+        }
+    })
+}
+
+/// The [`MarginFloor`] of the box of every β within `beta_radius` of `input.beta` (clipped to
+/// `[−π/2, π/2]`) and every Sun's distance within `distance_radius` of `input.sun_distance`, the
+/// other inputs held (module docs).
+///
+/// # Errors
+/// [`PowerError::BadNet`] for a radius that is not finite and non-negative, and every refusal of
+/// [`power_budget`] at the centre or of [`eclipse_half_angles`] and [`solar_irradiance`] at the
+/// box's corners: the nearer distance must be one they take.
+pub fn margin_floor(
+    input: &PowerInput,
+    beta_radius: f64,
+    distance_radius: f64,
+) -> Result<MarginFloor, PowerError> {
+    let net = |r: f64| r.is_finite() && r >= 0.0;
+    if !(net(beta_radius) && net(distance_radius)) {
+        return Err(PowerError::BadNet);
+    }
+    let budget = power_budget(input)?;
+    let h = Harmonic::new(input.attitude, input.beta)?;
+    let slopes = slopes(input.attitude)?;
+    let area = input.array.effective_area()?;
+    let (near_d, far_d) = (
+        input.sun_distance - distance_radius,
+        input.sun_distance + distance_radius,
+    );
+    let k = solar_irradiance(input.sun_distance)? * area;
+    let k_near = solar_irradiance(near_d)? * area;
+    let half = |beta: f64, d: f64| {
+        eclipse_half_angles(input.orbit_radius, input.body_radius, d, beta, input.shadow)
+            .map(|e| e.upper)
+    };
+    // The half-angle is monotone in |β| and in the distance separately: its extremes over the box
+    // are at the corners.
+    let (low, high) = (
+        (fabs(input.beta) - beta_radius).max(0.0),
+        (fabs(input.beta) + beta_radius).min(FRAC_PI_2),
+    );
+    let corners = [
+        half(low, near_d)?,
+        half(high, near_d)?,
+        half(low, far_d)?,
+        half(high, far_d)?,
+    ];
+    let widest = corners.iter().copied().fold(0.0, f64::max);
+    let narrowest = corners.iter().copied().fold(PI, f64::min);
+    let centre = budget.eclipse_half_angle.upper;
+    let edge = (widest - centre).max(centre - narrowest);
+    let lit = TAU - 2.0 * centre;
+    let lipschitz = (4.0 * slopes.amplitude + lit * slopes.offset).min(lit);
+    // The cosine's peak is `π − |φ|` from the anti-Sun point.
+    let peak = (h.r * cos((PI - fabs(h.phi) - widest).max(0.0)) + h.c).max(0.0);
+    let scale = input.period / (TAU * input.battery.discharge_efficiency);
+    let beta_change =
+        scale * k_near * (lipschitz * beta_radius + 2.0 * edge * (peak + beta_radius));
+    let distance_change = scale * (k_near - k) * TAU * budget.mean_cosine.lower;
+    let floor = (budget.margin.lower - (beta_change + distance_change).next_up()).next_down();
+    Ok(MarginFloor {
+        budget,
+        beta_change,
+        distance_change,
+        floor,
     })
 }
 

@@ -89,14 +89,18 @@
 //! step, β and the Sun's distance there, and `power_budget` of one revolution at them, each of its
 //! seven figures an enclosure of the umbra and the penumbra taken as sharp shadows. The results
 //! give the budget at the epoch and at the worst sample, the one whose margin has the least lower
-//! end, with its time and β [`Kind::Exact`]. The worst is the samples' worst, not the study's: the
-//! library bounds no change of the budget with β (the eclipse's onset is a square root of
-//! `β* − |β|`, and a fixed panel's average is not monotone in β), so no enclosure of the study's
-//! minimum and no sampled error in joules can be stated. What can be stated is the β net: every β
-//! of the study is within `(|Ω̇| + SUN_DIRECTION_RATE)·g/2` of a sampled one, `g` the longest TAI
-//! gap between samples, since β moves no faster than the plane's normal and the Sun's direction
-//! together. A drawn-off fraction, a temperature term or a battery the library refuses refuses the
-//! output ([`Refusal::Domain`]).
+//! end, with its time and β [`Kind::Exact`]. The worst sample need not be the study's worst, so the
+//! results also bound the study's. Every instant is within `g/2` of a sample, `g` the longest TAI
+//! gap between samples; there its β is within `(|Ω̇| + SUN_DIRECTION_RATE)·g/2` of the sample's,
+//! since β moves no faster than the plane's normal and the Sun's direction together, and its Sun's
+//! distance within `SUN_DISTANCE_RATE·g/2`. `spacelab_propagation::power::margin_floor` bounds how
+//! far the margin's lower end can fall over that box of β and distance — the eclipse's square-root
+//! onset taken at the box's corners, no monotonicity in β assumed — and the least of the samples'
+//! floors is the study's floor, at or below the margin's lower end at every instant: the study's
+//! least margin lies between it and the worst sample's. It is [`Kind::Exact`] as a number, a closed
+//! form at the samples' inputs, the sum of the two changes rounded upward and the difference
+//! downward; as a bound it holds under H-libm and is not outward-rounded. A drawn-off fraction, a
+//! temperature term or a battery the library refuses refuses the output ([`Refusal::Domain`]).
 //!
 //! **Thermal balance** (Ф34.E, `spacelab_propagation::thermal`). Each satellite as the same circular
 //! orbit, its radius and revolution the satellite's; the β angle, the Sun's distance, the albedo and
@@ -230,7 +234,7 @@ use spacelab_propagation::lifetime_screening::{
     solar_cycle_sweep,
 };
 use spacelab_propagation::power::{
-    self, Battery, PowerError, PowerInput, SolarArray, power_budget,
+    self, Battery, PowerError, PowerInput, SUN_DISTANCE_RATE, SolarArray, margin_floor,
 };
 use spacelab_propagation::sdtm::coefficients::{ENVELOPE, FIELD, HARMONICS, HISTORY};
 use spacelab_propagation::sdtm::{Envelope, Thermosphere};
@@ -1315,6 +1319,8 @@ const POWER_EVIDENCE: Evidence = Evidence {
     gates: &[
         "derivations/power_budget.mac",
         "derivations/power_budget.gp",
+        "derivations/power_margin_floor.mac",
+        "derivations/power_margin_floor.gp",
         "derivations/eclipse_beta.mac",
         "derivations/eclipse_beta.gp",
         "derivations/analytic_ephemeris.mac",
@@ -1331,8 +1337,9 @@ const POWER_EVIDENCE: Evidence = Evidence {
         "Over each revolution the orbit plane, the Sun and the load are fixed; one flat panel, unshadowed by the body, with no albedo or Earth infrared on it.",
         "The Earth is a sphere of radius 6378137 m; under CONES each figure is the enclosure of the umbra and the penumbra taken as sharp shadows, under CYLINDER its ends coincide.",
         "Each value is its enclosure's safe end: the lower end of MEAN_COSINE, MEAN_ARRAY_POWER, ARRAY_ENERGY and MARGIN, the upper end of ECLIPSE_HALF_ANGLE, ECLIPSE_DURATION and DEPTH_OF_DISCHARGE.",
-        "The worst case is the worst of the samples, the least lower end of MARGIN and the first of equals; the budget between samples is not bounded, so the study's worst may be lower.",
-        "Every beta of the study is within BETA_NET_RADIUS of a sampled beta: (|Omegadot| + 37300 deg per Julian century) times half the longest TAI gap between samples; no bound of the budget in beta is known, the eclipse onset being a square root and a fixed panel's average not monotone.",
+        "The worst sample is the least lower end of MARGIN over the samples and the first of equals; the study's worst may lie between samples, and is bounded below by STUDY_MARGIN_FLOOR.",
+        "Every instant of the study is within half the longest TAI gap between samples of one sample: its beta is within BETA_NET_RADIUS of that sample's, (|Omegadot| + 37300 deg per Julian century) times the half gap, and its Sun's distance within SUN_DISTANCE_NET_RADIUS, 510 m/s times the half gap, the rate of AnalyticSun's distance series bounded by its coefficients.",
+        "STUDY_MARGIN_FLOOR is at or below the lower end of MARGIN at every instant of the study: the least over the samples of that lower end less the library's bound of its change over the two nets, T/(2 pi eta_d) [(k+ - k) 2 pi mu + k+ (Lambda h + 2 de (c + h))], the sum rounded upward and the difference downward; the eclipse onset's square root enters through de, the half-angle's change taken at the net's corners, and no monotonicity in beta is assumed. The study's least lower end of MARGIN lies between STUDY_MARGIN_FLOOR and WORST_MARGIN.",
         "CAPACITY is taken at 3600 J per W*h.",
         "Every value is under H-libm, not outward-rounded.",
     ],
@@ -2053,6 +2060,7 @@ const fn power_refusal(e: PowerError, index: usize, at_s: f64) -> Refusal {
         PowerError::BadBattery => "BAD_BATTERY",
         PowerError::BadPeriod => "BAD_PERIOD",
         PowerError::BadSunDistance => "BAD_SUN_DISTANCE",
+        PowerError::BadNet => "BAD_NET",
         // `PowerError` is non-exhaustive: a refusal it learns later is still a domain refusal.
         _ => "POWER",
     };
@@ -2090,12 +2098,13 @@ const fn revolution(b: &power::PowerBudget) -> RevolutionPower {
     }
 }
 
-/// One sample of the β scan: β, the Sun's distance and the budget there.
+/// One sample of the β scan: β, the Sun's distance, the budget there and the floor of its box.
 struct PowerSample {
     t: f64,
     beta: f64,
     sun_distance: f64,
     budget: power::PowerBudget,
+    floor: f64,
 }
 
 fn power(scenario: &Scenario, clock: &Clock<'_>, sats: &[Satellite], p: &PowerBudget) -> Outcome {
@@ -2126,42 +2135,49 @@ fn power(scenario: &Scenario, clock: &Clock<'_>, sats: &[Satellite], p: &PowerBu
             Ok(o) => o,
             Err(r) => return Outcome::Refused(r),
         };
-        let sample = |t: f64| -> Result<(f64, PowerSample), Refusal> {
-            let (_, dt) = clock.at(t).map_err(|f| refused(f, t))?;
-            let beta = beta_at(&orbit, clock.sun, dt).map_err(|e| eclipse_refusal(e, i, t))?;
-            let [x, y, z] = clock.sun.position(dt);
-            let sun_distance = Vec3::new(x, y, z).norm();
-            let budget = power_budget(&PowerInput {
-                orbit_radius: orbit.radius,
-                body_radius: spacelab_earth::EQUATORIAL_RADIUS,
-                sun_distance,
-                beta,
-                period: orbit.period,
-                shadow: shadow(p.shadow),
-                attitude,
-                array,
-                load: p.load_w,
-                battery,
-            })
-            .map_err(|e| power_refusal(e, i, t))?;
-            Ok((
-                dt,
-                PowerSample {
+        let one = || -> Result<SatellitePower, Refusal> {
+            let dts = times
+                .iter()
+                .map(|&t| clock.at(t).map(|(_, dt)| dt).map_err(|f| refused(f, t)))
+                .collect::<Result<Vec<_>, _>>()?;
+            let gap = dts.windows(2).map(|w| w[1] - w[0]).fold(0.0_f64, f64::max);
+            let beta_net = (orbit.node_rate.abs() + SUN_DIRECTION_RATE) * gap / 2.0;
+            let distance_net = SUN_DISTANCE_RATE * gap / 2.0;
+            let sample = |t: f64, dt: f64| -> Result<PowerSample, Refusal> {
+                let beta = beta_at(&orbit, clock.sun, dt).map_err(|e| eclipse_refusal(e, i, t))?;
+                let [x, y, z] = clock.sun.position(dt);
+                let sun_distance = Vec3::new(x, y, z).norm();
+                let floor = margin_floor(
+                    &PowerInput {
+                        orbit_radius: orbit.radius,
+                        body_radius: spacelab_earth::EQUATORIAL_RADIUS,
+                        sun_distance,
+                        beta,
+                        period: orbit.period,
+                        shadow: shadow(p.shadow),
+                        attitude,
+                        array,
+                        load: p.load_w,
+                        battery,
+                    },
+                    beta_net,
+                    distance_net,
+                )
+                .map_err(|e| power_refusal(e, i, t))?;
+                Ok(PowerSample {
                     t,
                     beta,
                     sun_distance,
-                    budget,
-                },
-            ))
-        };
-        let one = || -> Result<SatellitePower, Refusal> {
+                    budget: floor.budget,
+                    floor: floor.floor,
+                })
+            };
             // `track_times` starts at 0, so the first sample is the epoch.
-            let (mut last_dt, first) = sample(0.0)?;
-            let (mut gap, mut worst) = (0.0_f64, None::<PowerSample>);
-            for &t in &times[1..] {
-                let (dt, s) = sample(t)?;
-                gap = gap.max(dt - last_dt);
-                last_dt = dt;
+            let first = sample(0.0, dts[0])?;
+            let (mut least, mut worst) = (first.floor, None::<PowerSample>);
+            for (&t, &dt) in times.iter().zip(&dts).skip(1) {
+                let s = sample(t, dt)?;
+                least = least.min(s.floor);
                 if s.budget.margin.lower
                     < worst
                         .as_ref()
@@ -2178,9 +2194,9 @@ fn power(scenario: &Scenario, clock: &Clock<'_>, sats: &[Satellite], p: &PowerBu
                 sun_distance_m: Value::exact(first.sun_distance),
                 epoch: revolution(&first.budget),
                 samples: times.len(),
-                beta_net_radius_rad: Value::exact(
-                    (orbit.node_rate.abs() + SUN_DIRECTION_RATE) * gap / 2.0,
-                ),
+                beta_net_radius_rad: Value::exact(beta_net),
+                sun_distance_net_radius_m: Value::exact(distance_net),
+                study_margin_floor_j: Value::exact(least),
                 worst_t_s: Value::exact(worst.t),
                 worst_beta_rad: Value::exact(worst.beta),
                 worst_sun_distance_m: Value::exact(worst.sun_distance),

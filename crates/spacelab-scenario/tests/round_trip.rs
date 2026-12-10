@@ -230,12 +230,13 @@ fn request(sensors: Vec<String>) -> impl Strategy<Value = Request> {
     ]);
     let access = positive().prop_map(|tolerance_s| Request::AccessWindows { tolerance_s });
     let zones = positive().prop_map(|tolerance_s| Request::ZoneAccess { tolerance_s });
+    let track = positive().prop_map(|step_s| Request::GroundTrack { step_s });
     if sensors.is_empty() {
-        prop_oneof![bare, access, zones].boxed()
+        prop_oneof![bare, access, zones, track].boxed()
     } else {
         let kfold =
             prop::sample::select(sensors).prop_map(|sensor| Request::KfoldCoverage { sensor });
-        prop_oneof![bare, access, zones, kfold].boxed()
+        prop_oneof![bare, access, zones, track, kfold].boxed()
     }
 }
 
@@ -292,6 +293,17 @@ fn scenario() -> impl Strategy<Value = Scenario> {
                 outputs,
             },
         )
+        // A track's step is raised to the study's length, so that no track asks for more samples
+        // than `MAX_TRACK_SAMPLES` allows; the step's bits are still any double at least that.
+        .prop_map(|mut s| {
+            let span = s.duration_s;
+            for o in &mut s.outputs {
+                if let Request::GroundTrack { step_s } = &mut o.request {
+                    *step_s = step_s.max(span);
+                }
+            }
+            s
+        })
         // Random names can repeat; a repeat is the reader's refusal, tested on its own below.
         .prop_filter("valid", |s| s.validate().is_ok())
 }

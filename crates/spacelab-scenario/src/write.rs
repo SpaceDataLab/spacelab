@@ -168,6 +168,7 @@ pub fn write_scenario(scenario: &Scenario) -> String {
                 out.real("TOLERANCE", *tolerance_s, S);
             }
             Request::KfoldCoverage { sensor } => out.line("SENSOR", sensor, None),
+            Request::GroundTrack { step_s } => out.real("STEP", *step_s, S),
             _ => {}
         }
         out.close(Section::Output);

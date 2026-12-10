@@ -309,15 +309,49 @@ pub struct ShellSeparation {
     pub plane_offset: u32,
 }
 
+/// One satellite's footprint at the epoch: a cap on the sphere of radius WGS 84's `a`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Footprint {
+    /// The satellite's name.
+    pub satellite: String,
+    /// The cap's Earth-central half-angle, rad.
+    pub half_angle_rad: Value,
+    /// The satellite's ITRF position at the epoch, `[x, y, z]` in m. The cap's centre is its
+    /// direction; the k-fold areas do not depend on the frame, a rotation of the sphere.
+    pub position_itrf_m: [Value; 3],
+}
+
 /// The k-fold coverage of the sphere by the footprints at the epoch.
 #[derive(Debug, Clone, PartialEq)]
 pub struct KfoldCoverage {
     /// The sensor whose footprints these are.
     pub sensor: String,
-    /// Each satellite's footprint, the Earth-central half-angle in rad, in satellite order.
-    pub footprints_rad: Vec<(String, Value)>,
+    /// Each satellite's footprint, in satellite order.
+    pub footprints: Vec<Footprint>,
     /// `at_least[k − 1]`: the area covered by at least `k` footprints, sr, for `k = 1 … n`.
     pub at_least_sr: Vec<Value>,
+}
+
+/// One sample of a ground track: geodetic coordinates on WGS 84.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TrackSample {
+    /// Seconds past the epoch on the naive UTC coordinate.
+    pub t_s: Value,
+    /// Geodetic latitude, rad, in `[−π/2, π/2]`.
+    pub latitude_rad: Value,
+    /// Longitude, rad, in `[−π, π]`.
+    pub longitude_rad: Value,
+    /// Height above the ellipsoid, m.
+    pub height_m: Value,
+}
+
+/// One satellite's ground track.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GroundTrack {
+    /// The satellite's name.
+    pub satellite: String,
+    /// The samples, in time order.
+    pub samples: Vec<TrackSample>,
 }
 
 /// An output's numbers.
@@ -334,6 +368,8 @@ pub enum Payload {
     ZoneAccess(Vec<ZoneWindows>),
     /// [`Request::MinimumSeparation`]: one entry per Walker shell, in the scenario's order.
     MinimumSeparation(Vec<ShellSeparation>),
+    /// [`Request::GroundTrack`]: one track per satellite, in satellite order.
+    GroundTrack(Vec<GroundTrack>),
 }
 
 /// Why an output was refused at run time. A refused output has no numbers.
@@ -368,7 +404,8 @@ pub enum Refusal {
         zone: usize,
     },
     /// At an instant of a zone scan the satellite is not above the ellipsoid, where a zone's
-    /// elevation has more than its two extremes.
+    /// elevation has more than its two extremes; or, on a ground track, it is so near the
+    /// geocentre that it has no geodetic coordinates.
     BelowSurface {
         /// Seconds past the epoch on the naive UTC coordinate.
         at_s: f64,
@@ -660,10 +697,33 @@ fn payload_lines(out: &mut Out, payload: &Payload) {
                 );
             }
         }
+        Payload::GroundTrack(tracks) => {
+            for track in tracks {
+                out.line("SATELLITE", &track.satellite);
+                #[allow(
+                    clippy::cast_precision_loss,
+                    reason = "a sample count is far below 2^53"
+                )]
+                let count = track.samples.len() as f64;
+                out.value("SAMPLE_COUNT", "", Value::exact(count), None);
+                for s in &track.samples {
+                    out.value("TIME", "", s.t_s, Some("s"));
+                    out.value("LATITUDE", "", s.latitude_rad, Some("rad"));
+                    out.value("LONGITUDE", "", s.longitude_rad, Some("rad"));
+                    out.value("HEIGHT", "", s.height_m, Some("m"));
+                }
+            }
+        }
         Payload::KfoldCoverage(k) => {
             out.line("SENSOR", &k.sensor);
-            for (name, v) in &k.footprints_rad {
-                out.value("FOOTPRINT", name, *v, Some("rad"));
+            for f in &k.footprints {
+                out.value("FOOTPRINT", &f.satellite, f.half_angle_rad, Some("rad"));
+                for (keyword, v) in ["POSITION_X", "POSITION_Y", "POSITION_Z"]
+                    .into_iter()
+                    .zip(f.position_itrf_m)
+                {
+                    out.value(keyword, &f.satellite, v, Some("m"));
+                }
             }
             for (i, v) in k.at_least_sr.iter().enumerate() {
                 out.value("AREA_AT_LEAST", &(i + 1).to_string(), *v, Some("sr"));

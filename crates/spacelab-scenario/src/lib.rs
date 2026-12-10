@@ -16,6 +16,11 @@
 //! no platform number formatting is on that path (`tests/run.rs`). Outputs the format admits and
 //! the runner does not compute yet come back as [`Status::NotYetSupported`], not as a panic.
 //!
+//! [`to_geojson`] and [`to_czml`] export a study for maps and globes (Ф31.P): zones, ground points,
+//! ground tracks and footprints as RFC 7946 features, access and zone windows as CZML availability,
+//! every number with its kind and every instant an ISO 8601 UTC label that reads back to its bits
+//! (`tests/exports.rs`). OEM stays the ephemeris format.
+//!
 //! # Example
 //!
 //! ```
@@ -72,6 +77,7 @@
 
 mod digest;
 mod error;
+mod export;
 mod model;
 mod read;
 mod results;
@@ -80,17 +86,18 @@ mod write;
 
 pub use digest::{hex, sha256};
 pub use error::ScenarioError;
+pub use export::{ExportError, FOOTPRINT_VERTICES, ZONE_EDGE_SPACING_M, to_czml, to_geojson};
 pub use model::{
     Breach, EarthOrientation, FORMAT_VERSION, FieldOfView, ForceModel, GroundPoint, MAX_SATELLITES,
-    Orbit, Output, Request, Rule, Scenario, Section, Sensor, TimeSystem, VERSION_KEYWORD,
-    WalkerPattern, WalkerShell, Zone, ZoneAccess,
+    MAX_TRACK_SAMPLES, Orbit, Output, Request, Rule, Scenario, Section, Sensor, TimeSystem,
+    VERSION_KEYWORD, WalkerPattern, WalkerShell, Zone, ZoneAccess,
 };
 pub use read::parse_scenario;
 pub use results::{
-    Evidence, EvidenceClass, GroundRole, InputRecord, Integrator, KfoldCoverage, Kind,
-    OutputResult, PairWindows, Payload, RESULTS_VERSION_KEYWORD, Record, Refusal, Revision,
-    SatelliteElements, ShellSeparation, Status, Study, Value, WindowValue, ZoneWindows,
-    write_results,
+    Evidence, EvidenceClass, Footprint, GroundRole, GroundTrack, InputRecord, Integrator,
+    KfoldCoverage, Kind, OutputResult, PairWindows, Payload, RESULTS_VERSION_KEYWORD, Record,
+    Refusal, Revision, SatelliteElements, ShellSeparation, Status, Study, TrackSample, Value,
+    WindowValue, ZoneWindows, write_results,
 };
 pub use run::{InputError, Inputs, RATE_MARGIN, RecordMismatch, RunError, run, run_with};
 pub use write::{format_real, write_scenario};

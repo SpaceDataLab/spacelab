@@ -27,6 +27,14 @@ pub const FORMAT_VERSION: &str = "1.0";
 /// being a design-time computation.
 pub const MAX_SATELLITES: usize = 10_000;
 
+/// The most ground-track samples a scenario may ask for, over all satellites and all
+/// `GROUND_TRACK` outputs together.
+///
+/// A bound for the same reason as [`MAX_SATELLITES`]: a step of a microsecond over a day is a few
+/// bytes of file and `10¹¹` samples of memory. A million samples is ten thousand satellites at a
+/// hundred points each, or one satellite sampled every second for eleven days.
+pub const MAX_TRACK_SAMPLES: usize = 1_000_000;
+
 /// A mission-feasibility study: what is flown, what looks at what, and what is asked for.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Scenario {
@@ -324,8 +332,8 @@ pub struct Output {
 
 /// What an output section asks for.
 ///
-/// The runner computes orbits, access windows, k-fold coverage, zone access and the minimum
-/// separation inside each Walker shell. The others are read, written and reported as not yet
+/// The runner computes orbits, access windows, k-fold coverage, zone access, ground tracks and the
+/// minimum separation inside each Walker shell. The others are read, written and reported as not yet
 /// supported; each takes its parameters when its own ticket defines them.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -348,6 +356,12 @@ pub enum Request {
     ZoneAccess {
         /// The edge tolerance, seconds, positive.
         tolerance_s: f64,
+    },
+    /// Each satellite's geodetic latitude, longitude and height on WGS 84 at `0, step, 2·step, …`
+    /// seconds past the epoch, and at the end of the study.
+    GroundTrack {
+        /// The sampling step, seconds, positive.
+        step_s: f64,
     },
     /// Long-run coverage statistics of a ground point (`spacelab_constellation::long_run_coverage`).
     LongRunCoverage,
@@ -379,6 +393,7 @@ impl Request {
             Self::AccessWindows { .. } => "ACCESS_WINDOWS",
             Self::KfoldCoverage { .. } => "KFOLD_COVERAGE",
             Self::ZoneAccess { .. } => "ZONE_ACCESS",
+            Self::GroundTrack { .. } => "GROUND_TRACK",
             Self::LongRunCoverage => "LONG_RUN_COVERAGE",
             Self::BetaAngle => "BETA_ANGLE",
             Self::Eclipse => "ECLIPSE",
@@ -745,7 +760,25 @@ impl Scenario {
                 {
                     return breach(s, k, "SENSOR", Rule::UnknownReference);
                 }
+                Request::GroundTrack { step_s } if !(step_s.is_finite() && *step_s > 0.0) => {
+                    return breach(s, k, "STEP", Rule::Domain);
+                }
                 _ => {}
+            }
+        }
+        // Counted in f64: the product of two large counts must not wrap before it is compared.
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "a count past 2^53 is far past the bound either way, and the bound is exact"
+        )]
+        let (satellites, bound) = (satellites as f64, MAX_TRACK_SAMPLES as f64);
+        let mut samples = 0.0;
+        for (k, out) in self.outputs.iter().enumerate() {
+            if let Request::GroundTrack { step_s } = out.request {
+                samples += satellites * ((self.duration_s / step_s).floor() + 2.0);
+                if samples > bound {
+                    return breach(Section::Output, k, "STEP", Rule::Domain);
+                }
             }
         }
 

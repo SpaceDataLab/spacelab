@@ -1387,6 +1387,7 @@ if have maxima; then
     mac_zeros observability_diurnal_arc.mac 15 "the diurnal arc solves the altitude equation; its culminations bound the polar branches; air-mass values; refraction monotone"
     mac_zeros elevation_footprint.mac 8 "the elevation footprint edge from its defining vectors"
     mac_zeros cone_footprint.mac 15 "the cone footprint edge, its tangency with the horizon, the limb, 1 - e^2 = (1 - f)^2"
+    mac_zeros footprint_ngon_sag.mac 7 "the drawn footprint N-gon dips inside its cap by theta - atan(cos(pi/N) tan(theta)), at most atan((1 - c)/(2 sqrt c))"
     mac_zeros comms_link_budget.mac 7 "slant range, free-space loss and the dB link budget"
     mac_zeros sar_incidence.mac 7 "SAR incidence, band edges and look side"
     mac_zeros scan_catalogue.mac 12 "scan-angle catalogue end points, antisymmetry and VIIRS extent"
@@ -1656,7 +1657,7 @@ if have maxima; then
 fi
 if have gp; then
     for f in access_horizon_crossing root_reference_roots event_geometry box_wing_momentum brouwer_m2_phipps h3_definition photometry_closed_forms observability_diurnal_arc \
-        elevation_footprint cone_footprint comms_link_budget sar_incidence scan_catalogue \
+        elevation_footprint cone_footprint footprint_ngon_sag comms_link_budget sar_incidence scan_catalogue \
         wgs84_geodesy keplerian_elements design_orbit kepler_universal lifetime_exponential_decay split_conformal_coverage cluster_design_effect group_sequential_obf group_sequential_skew tle_kozai_recovery harris_priester_law \
         soc_street_geometry flower_phasing draim_tetrahedral shell_surveillance analysis_alpha_closed_form analysis_alpha_exact kfold_coverage_area walker_min_separation outward_rounding repeat_track_gaps long_run_coverage \
         rk4_order rkn1210_order gauss_jackson8_generating symplectic_composition taylor_jet_recurrences \

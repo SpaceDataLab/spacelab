@@ -651,7 +651,8 @@ fn every_number_in_the_results_carries_its_kind_and_class() {
         )
         .unwrap(),
     );
-    for (text, count) in [(&small, 49), (&eop, 12)] {
+    // 49 before the footprints carried their ITRF positions, three numbers for each of three.
+    for (text, count) in [(&small, 58), (&eop, 12)] {
         let (bad, numeric) = numbers_without_kind_or_class(text);
         assert!(bad.is_empty(), "{bad:?}");
         assert_eq!(numeric, count);
@@ -748,7 +749,7 @@ fn one_satellite(half_angle_deg: f64, min_elevation_deg: Option<f64>) -> (f64, V
     };
     assert_eq!(k.at_least_sr.len(), 1);
     let r = flown(&s)[0].1.to_state().0.norm();
-    (k.footprints_rad[0].1.value, k.at_least_sr[0], r)
+    (k.footprints[0].half_angle_rad.value, k.at_least_sr[0], r)
 }
 
 /// One cap: the area is `2π(1 − cos λ)` inside its enclosure (G3), and the footprint's edge sees the

@@ -206,6 +206,21 @@ less than a micrometre at the satellite's height can be lost.
   screened; the closed form holds only while every node and argument of latitude of the shell turns at
   common rates (two-body or secular `J2` motion of a circular shell), not under drag or tesseral terms.
 
+- <a id="lim-export-drawing"></a>**An export draws; the study computes.** The GeoJSON and CZML exports
+  of a study (`spacelab_scenario::to_geojson`, `to_czml`, Ф31.P) carry every computed number to the
+  bit with its kind, and draw the geometry from them. A drawing is straight between its points in
+  longitude and latitude (RFC 7946 §3.1.1), so it departs from the true curve between them, by an
+  amount not bounded here: a ground track is its samples joined straight, `STEP` apart; a zone is
+  its geodesic edges sampled at most 50 km apart; a footprint is the 360-gon inscribed in its cap,
+  each vertex on the cap's boundary to rounding. Joined by great circles instead, that polygon dips
+  inside the cap by `θ − atan(cos(π/360) tan θ)`, at most `atan((1 − c)/(2√c))` with
+  `c = cos(π/360)`: **1.903 883·10⁻⁵ rad, 121.43 m** on a sphere of radius `a`, whatever the cap's
+  size (`derivations/footprint_ngon_sag.mac`, PARI/GP second engine). Near a pole a straight segment
+  in longitude and latitude departs from the great circle by more. Each footprint vertex is the
+  point of WGS 84 on the ray through the cap's boundary direction, since the cap lies on the sphere
+  of `lim-two-nadirs`. A zone holding both poles whose complement crosses the antimeridian has no
+  drawing in this version: the export refuses it, typed (`ExportError::Zone`).
+
 - <a id="lim-two-nadirs"></a>**Two nadirs, now both expressible.** Cell zeniths use the geodetic normal, while `Cone` and
   `AgileOptical` measure off-nadir from the *geocentric* one. The deflection is
   `atan(e²/(2√(1−e²)))` = **0.192 424 3°** at the surface — at geodetic latitude **45.096 2°**, not

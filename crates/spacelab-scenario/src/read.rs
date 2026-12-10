@@ -97,6 +97,7 @@ pub(crate) const OUTPUT: &[Field] = &[
     field("TYPE", None),
     field("TOLERANCE", S),
     field("SENSOR", None),
+    field("STEP", S),
 ];
 
 /// The only keyword a section may repeat.
@@ -558,6 +559,9 @@ fn request(raw: &Raw<'_>) -> Result<Request, ScenarioError> {
         "KFOLD_COVERAGE" => Request::KfoldCoverage {
             sensor: raw.text("SENSOR")?,
         },
+        "GROUND_TRACK" => Request::GroundTrack {
+            step_s: raw.real("STEP")?,
+        },
         other => Request::bare(other).ok_or(ScenarioError::MalformedValue {
             line,
             keyword: "TYPE",
@@ -571,6 +575,9 @@ fn request(raw: &Raw<'_>) -> Result<Request, ScenarioError> {
     }
     if !matches!(request, Request::KfoldCoverage { .. }) {
         raw.forbid("SENSOR")?;
+    }
+    if !matches!(request, Request::GroundTrack { .. }) {
+        raw.forbid("STEP")?;
     }
     Ok(request)
 }

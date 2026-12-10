@@ -41,7 +41,10 @@
 //! `derivations/cone_footprint.mac`), and `spacelab_constellation::kfold_areas` gives the area
 //! covered at least `k` times as an enclosure, outward-rounded under H-libm
 //! (`derivations/kfold_coverage_area.mac`, `derivations/outward_rounding.mac`). The footprints are
-//! the sphere's, not the ellipsoid's: the enclosure holds the area of those caps.
+//! the sphere's, not the ellipsoid's: the enclosure holds the area of those caps. The areas are
+//! taken on the GCRF caps; each footprint also carries its satellite's ITRF position at the epoch,
+//! so that a map can place it. A rotation of the sphere moves no area, so the two agree; an instant
+//! the frame chain refuses at the epoch refuses the output.
 //!
 //! **Zone access.** `spacelab::access::ZoneConstraint::g` of each zone (Ф31.C), its edges the
 //! shortest geodesics on WGS 84 (Ф20.U), scanned by `spacelab_coverage::windows` on the clock and the
@@ -51,6 +54,13 @@
 //! `ZoneConstraint::rate_factor`. Each edge is [`Kind::Sampled`] with the station scan's error. A
 //! zone the geometry refuses (an edge whose geodesic is not unique, or edges that cross) refuses the
 //! output, as does an instant at which the satellite is not above the ellipsoid.
+//!
+//! **Ground tracks.** At `0, step, 2·step, …` seconds past the epoch and at the study's end, each
+//! satellite's ITRF position on the clock and Earth orientation of the access scans, and its geodetic
+//! latitude, longitude and height on WGS 84 by Vermeille's closed form
+//! (`spacelab_earth::itrf_to_geodetic`, `derivations/wgs84_geodesy.mac`). Every number is
+//! [`Kind::Exact`]: a closed form at a given instant, nothing sampled toward a root. The track is
+//! its samples; how a drawing joins them is the export's business (`crate::export`).
 //!
 //! **Minimum separation.** `spacelab_constellation::walker_min_separation` of each Walker shell
 //! (Ф27.J): the least distance between two of its satellites over all time, in closed form. It
@@ -75,10 +85,10 @@ use spacelab_constellation::{
 use spacelab_core::calendar::civil_from_days;
 use spacelab_core::time::tt_to_tai;
 use spacelab_core::{Angle, Epoch, Tai, Tt, UtcDateTime, Vec3};
-use spacelab_earth::SurfacePoint;
+use spacelab_earth::{SurfacePoint, itrf_to_geodetic};
 use spacelab_elements::KeplerianElements;
 use spacelab_fa::{LeapError, leap_table_status, tai_to_utc, utc_to_tai};
-use spacelab_frames::{EARTH_ROTATION_RATE, Gcrf, Position, gcrf_to_itrf};
+use spacelab_frames::{EARTH_ROTATION_RATE, Gcrf, Itrf, Position, gcrf_to_itrf};
 use spacelab_sensors::{And, Cone, Constraint, CullBody, ElevationMask, OrbitBound, Reach};
 
 use crate::model::{
@@ -86,9 +96,10 @@ use crate::model::{
     TimeSystem, WalkerPattern, WalkerShell, ZoneAccess,
 };
 use crate::results::{
-    Evidence, EvidenceClass, GroundRole, InputRecord, Integrator, KfoldCoverage, Kind,
-    OutputResult, PairWindows, Payload, Record, Refusal, Revision, SatelliteElements,
-    ShellSeparation, Status, Study, Value, WindowValue, ZoneWindows,
+    Evidence, EvidenceClass, Footprint, GroundRole, GroundTrack, InputRecord, Integrator,
+    KfoldCoverage, Kind, OutputResult, PairWindows, Payload, Record, Refusal, Revision,
+    SatelliteElements, ShellSeparation, Status, Study, TrackSample, Value, WindowValue,
+    ZoneWindows,
 };
 
 /// The factor on an access scan's rate bound: ten per cent over the rotation the bound states,
@@ -264,6 +275,7 @@ struct Clock<'a> {
 }
 
 /// Where an instant of the study could not be taken.
+#[derive(Clone, Copy)]
 enum Fault {
     Time,
     Frame,
@@ -631,6 +643,7 @@ const KFOLD_EVIDENCE: Evidence = Evidence {
     assumptions: &[
         "Footprints are caps on a sphere of radius 6378137 m, not on the ellipsoid.",
         "The footprint half-angles are under H-libm, not outward-rounded; the enclosure holds the area of those caps.",
+        "Each footprint's position is its satellite's ITRF position at the epoch, under the run's Earth orientation; the areas do not depend on it.",
     ],
     limitations: &["docs/limitations.md#lim-two-nadirs"],
 };
@@ -677,6 +690,35 @@ const ZONE_EOP_EVIDENCE: Evidence = Evidence {
         "docs/limitations.md#lim-scan-floor",
         "docs/limitations.md#lim-zone-boundary",
     ],
+};
+
+const TRACK_GATES: &[&str] = &[
+    "derivations/keplerian_elements.mac",
+    "derivations/gcrf_itrf_chain.mac",
+    "derivations/wgs84_geodesy.mac",
+    "crates/spacelab-scenario/tests/exports.rs",
+];
+
+const TRACK_EVIDENCE: Evidence = Evidence {
+    class: EvidenceClass::MathematicalGate,
+    gates: TRACK_GATES,
+    assumptions: &[
+        "Times are seconds past the epoch on the naive UTC coordinate.",
+        "No Earth orientation data: UT1 = UTC, xp = yp = 0.",
+        "Latitude and height are geodetic on WGS 84.",
+    ],
+    limitations: &["docs/limitations.md#lim-eop-zeroed"],
+};
+
+const TRACK_EOP_EVIDENCE: Evidence = Evidence {
+    class: EvidenceClass::MathematicalGate,
+    gates: TRACK_GATES,
+    assumptions: &[
+        "Times are seconds past the epoch on the naive UTC coordinate.",
+        "UT1 - UTC, the pole and LOD are interpolated from the supplied IERS series; the celestial-pole offsets dX, dY are not applied.",
+        "Latitude and height are geodetic on WGS 84.",
+    ],
+    limitations: &[],
 };
 
 const SEPARATION_EVIDENCE: Evidence = Evidence {
@@ -729,10 +771,16 @@ fn output(
                 EarthOrientation::IersFinals2000A => ZONE_EOP_EVIDENCE,
             }),
         Request::MinimumSeparation => separation(scenario).with(SEPARATION_EVIDENCE),
+        Request::GroundTrack { step_s } => {
+            ground_track(scenario, clock, sats, *step_s).with(match scenario.earth_orientation {
+                EarthOrientation::None => TRACK_EVIDENCE,
+                EarthOrientation::IersFinals2000A => TRACK_EOP_EVIDENCE,
+            })
+        }
         Request::KfoldCoverage { sensor } => {
             // `validate` has checked that the sensor exists.
             match scenario.sensors.iter().find(|s| &s.name == sensor) {
-                Some(s) => kfold(s, sats).with(KFOLD_EVIDENCE),
+                Some(s) => kfold(s, clock, sats).with(KFOLD_EVIDENCE),
                 None => Status::NotYetSupported {
                     reason: "no such sensor",
                 },
@@ -828,12 +876,17 @@ fn access(scenario: &Scenario, clock: &Clock<'_>, sats: &[Satellite], tol: f64) 
 
 /// The refusal for the first fault of a scan, if there was one.
 fn refusal(fault: Option<(Fault, f64)>) -> Option<Refusal> {
-    fault.map(|(f, at_s)| match f {
+    fault.map(|(f, at_s)| refused(f, at_s))
+}
+
+/// The refusal for a fault at `at_s`.
+const fn refused(f: Fault, at_s: f64) -> Refusal {
+    match f {
         Fault::Time => Refusal::Time { at_s },
         Fault::Frame => Refusal::Frame { at_s },
         Fault::EarthOrientation => Refusal::EarthOrientation { at_s },
         Fault::BelowSurface => Refusal::BelowSurface { at_s },
-    })
+    }
 }
 
 fn zone_access(scenario: &Scenario, clock: &Clock<'_>, sats: &[Satellite], tol: f64) -> Outcome {
@@ -938,7 +991,54 @@ fn separation(scenario: &Scenario) -> Outcome {
     Outcome::Done(Payload::MinimumSeparation(shells))
 }
 
-fn kfold(sensor: &Sensor, sats: &[Satellite]) -> Outcome {
+/// The instants of a ground track: `k·step` for every `k` that stays inside the study, then the
+/// study's end if the last of them falls short of it.
+fn track_times(span: f64, step: f64) -> Vec<f64> {
+    let mut times = Vec::new();
+    let mut k = 0.0;
+    loop {
+        let t = k * step;
+        if t > span {
+            break;
+        }
+        times.push(t);
+        k += 1.0;
+    }
+    if times.last() != Some(&span) {
+        times.push(span);
+    }
+    times
+}
+
+fn ground_track(scenario: &Scenario, clock: &Clock<'_>, sats: &[Satellite], step: f64) -> Outcome {
+    let times = track_times(scenario.duration_s, step);
+    let mut tracks = Vec::with_capacity(sats.len());
+    for sat in sats {
+        let mut samples = Vec::with_capacity(times.len());
+        for &t in &times {
+            let r = match clock.itrf(sat, t) {
+                Ok(r) => r,
+                Err(f) => return Outcome::Refused(refused(f, t)),
+            };
+            let Ok(g) = itrf_to_geodetic(Position::<Itrf>::new(r)) else {
+                return Outcome::Refused(Refusal::BelowSurface { at_s: t });
+            };
+            samples.push(TrackSample {
+                t_s: Value::exact(t),
+                latitude_rad: Value::exact(g.latitude.radians()),
+                longitude_rad: Value::exact(g.longitude.radians()),
+                height_m: Value::exact(g.height.metres()),
+            });
+        }
+        tracks.push(GroundTrack {
+            satellite: sat.name.clone(),
+            samples,
+        });
+    }
+    Outcome::Done(Payload::GroundTrack(tracks))
+}
+
+fn kfold(sensor: &Sensor, clock: &Clock<'_>, sats: &[Satellite]) -> Outcome {
     let FieldOfView::Cone { half_angle_deg } = sensor.fov else {
         return Outcome::NotYetSupported("a rectangular field of view has no cap footprint");
     };
@@ -966,7 +1066,15 @@ fn kfold(sensor: &Sensor, sats: &[Satellite]) -> Outcome {
             centre: r,
             half_angle,
         });
-        footprints.push((sat.name.clone(), Value::exact(half_angle)));
+        let fixed = match clock.itrf(sat, 0.0) {
+            Ok(p) => p,
+            Err(f) => return Outcome::Refused(refused(f, 0.0)),
+        };
+        footprints.push(Footprint {
+            satellite: sat.name.clone(),
+            half_angle_rad: Value::exact(half_angle),
+            position_itrf_m: [fixed.x, fixed.y, fixed.z].map(Value::exact),
+        });
     }
     // Every centre and half-angle was checked above against the domain `kfold_areas` refuses, so
     // this refusal cannot happen; it is kept typed rather than unwrapped.
@@ -984,7 +1092,7 @@ fn kfold(sensor: &Sensor, sats: &[Satellite]) -> Outcome {
         .collect();
     Outcome::Done(Payload::KfoldCoverage(KfoldCoverage {
         sensor: sensor.name.clone(),
-        footprints_rad: footprints,
+        footprints,
         at_least_sr,
     }))
 }

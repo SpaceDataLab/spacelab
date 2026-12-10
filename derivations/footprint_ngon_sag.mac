@@ -1,0 +1,59 @@
+/* How far the N-gon a footprint is drawn as dips inside its cap (crates/spacelab-scenario/src/export,
+   FOOTPRINT_VERTICES, plans/18 Ф31.P).
+
+   The cap has angular radius theta about the centre C = (0, 0, 1); its boundary vertices are at
+   azimuths 2 pi k / N. Two neighbours, V1 and V2, at azimuths -phi and +phi with phi = pi/N:
+   V = (st cos(+-phi), st sin(+-phi), ct), st = sin(theta), ct = cos(theta). Every point of the
+   great-circle chord between them is the direction of P(s) = (1 - s) V1 + s V2, 0 <= s <= 1.
+
+   (1) P(s) has z = ct for every s, so cos(angle(C, P)) = ct / |P(s)|; |P(s)|^2 is a parabola in s,
+       stationary at the midpoint s = 1/2 (1a) and convex, its second derivative 4 (1 - V1 . V2) = 2 |V1 - V2|^2 (1b): the chord's point nearest C, the
+       deepest inside the cap, is the midpoint M = V1 + V2.
+   (2) The midpoint's angle d from C: tan(d) = |M_xy| / M_z = tan(theta) cos(phi).
+       So the dip is  sag(theta) = theta - atan(c tan(theta)),  c = cos(phi), for 0 < theta < pi/2.
+   (3) d sag / d theta, in t = tan(theta), is (1 - c)(1 - c t^2)/(1 + c^2 t^2): positive below
+       t^2 = 1/c and negative above, so the sag is greatest at tan(theta) = 1/sqrt(c), whatever the
+       cap's size (3a: the form; 3b: it vanishes there).
+   (4) There it is atan(1/sqrt(c)) - atan(sqrt(c)) = atan((1 - c)/(2 sqrt(c))) (the tangent of a
+       difference with a b = 1).
+   (5) 1 - c = 2 sin(phi/2)^2, so the maximum is atan(sin(pi/(2N))^2 / sqrt(cos(pi/N))) <=
+       sin(pi/(2N))^2 / sqrt(cos(pi/N)), since atan(x) <= x for x >= 0.
+
+   Then the numbers at N = 360, in 40 digits: the maximum in radians, in metres on WGS 84's
+   a = 6378137 m, and the bound of (5) (not identities; footprint_ngon_sag.gp recomputes them).
+   Every residual prints as `<name>: 0`, 7 of them.                                                 */
+
+display2d : false$
+fpprec : 40$
+
+V1 : [st*cp, -st*sp, ct]$
+V2 : [st*cp, st*sp, ct]$
+P : (1 - s)*V1 + s*V2$
+on_circle(e) := ratsimp(ratsubst(1 - st^2, ct^2, ratsubst(1 - sp^2, cp^2, ratsimp(e))))$
+norm2 : P . P$
+
+print("chord_z_is_constant:", ratsimp(P[3] - ct))$
+print("chord_norm_stationary_at_midpoint:", on_circle(subst(s = 1/2, diff(norm2, s))))$
+print("chord_norm_convex:", on_circle(diff(norm2, s, 2) - 4*(1 - V1 . V2)))$
+
+M : V1 + V2$
+/* Squared: both sides are positive for 0 < theta < pi/2 and 0 < phi < pi/2. */
+print("midpoint_tangent:", ratsimp((M[1]^2 + M[2]^2)/M[3]^2 - (st/ct)^2*cp^2))$
+
+sag(th) := th - atan(c*tan(th))$
+/* d/dtheta tan = sec^2 = 1 + tan^2. */
+dsag_t : ratsimp(subst(tan(th) = t, subst(sec(th)^2 = 1 + tan(th)^2, diff(sag(th), th))))$
+print("sag_derivative_form:", ratsimp(dsag_t - (1 - c)*(1 - c*t^2)/(1 + c^2*t^2)))$
+print("sag_stationary:", ratsimp(subst(t^2 = 1/c, (1 - c)*(1 - c*t^2)/(1 + c^2*t^2))))$
+
+/* tan(A - B) = (a - b)/(1 + a b) with a = 1/sqrt(c), b = sqrt(c), a b = 1. */
+a : 1/sqrt(c)$ b : sqrt(c)$
+print("sag_maximum_form:", ratsimp((a - b)/(1 + a*b) - (1 - c)/(2*sqrt(c))))$
+
+N : 360$
+cN : bfloat(cos(%pi/N))$
+sag_max : bfloat(atan((1 - cN)/(2*sqrt(cN))))$
+bound : bfloat(sin(%pi/(2*N))^2/sqrt(cN))$
+print("sag_max_rad_at_360 =", sag_max)$
+print("sag_max_m_at_360 =", bfloat(6378137*sag_max))$
+print("sag_bound_rad_at_360 =", bound, " holds:", is(sag_max <= bound))$

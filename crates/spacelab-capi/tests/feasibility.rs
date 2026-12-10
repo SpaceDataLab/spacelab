@@ -861,7 +861,7 @@ fn every_row_is_the_c_abi_s_answer_to_the_bit() {
         .collect();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
     let refused = rows.iter().filter(|r| r.result.is_err()).count();
-    assert_eq!((rows.len(), refused), (265, 111), "every row is counted");
+    assert_eq!((rows.len(), refused), (266, 111), "every row is counted");
 }
 
 /// Rule 16: the row check sees a flipped bit, a refusal answered, and a wrong status.

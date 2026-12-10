@@ -101,17 +101,22 @@ static ALBEDO: [(f64, f64, f64, f64); 14] = [
     (1.5707963267948966e0, 2e6, 0.0, 6.48419244018171e-1),
 ];
 
-// The orbit-normal plate's periodic extremes, each arc solved exactly.
+// The orbit-normal plate's periodic extremes, each arc solved exactly; at a capacity of 1 mJ/K
+// or 1 nJ/K the cycle is each arc's equilibrium to 60 digits.
 #[expect(
     clippy::unreadable_literal,
     reason = "printed by the script and checked verbatim"
 )]
 #[rustfmt::skip]
-static CYCLE: [(f64, f64, f64, f64); 4] = [
+static CYCLE: [(f64, f64, f64, f64); 8] = [
     (3e-1, 2e3, 2.4867965499252693e2, 2.720950371463805e2),
     (3e-1, 2e5, 2.637721257381306e2, 2.6457515699126867e2),
     (6e-1, 2e3, 2.4889581698056028e2, 2.8926318977478155e2),
     (6e-1, 2e5, 2.7647829064823003e2, 2.779684855988692e2),
+    (3e-1, 1e-9, 2.484844338874116e2, 2.7209570485531003e2),
+    (3e-1, 1e-3, 2.484844338874116e2, 2.7209570485531003e2),
+    (6e-1, 1e-9, 2.484844338874116e2, 2.892632837008641e2),
+    (6e-1, 1e-3, 2.484844338874116e2, 2.892632837008641e2),
 ];
 
 // R1 (plan 20 §2.3): the areas a..e for 1 kW at 320 K, and c over d.
@@ -292,7 +297,8 @@ fn r1_radiator_areas() {
 /// G2: the orbit-periodic extremes of a one-faced plate facing the orbit normal, without albedo,
 /// whose heat is constant on the sunlit arc and on the shadow's, against each arc's exact
 /// solution matched at 60 digits (`derivations/thermal_balance.gp` (e)): the shooting, the
-/// variational slope and the time scale `P/(2π C)` all enter.
+/// variational slope and the time scale `P/(2π C)` all enter, and on the rows whose node relaxes
+/// in under a millisecond the quasi-static enclosure.
 #[test]
 fn the_periodic_extremes_hold_the_exact_cycle() {
     let mut worst = 0.0_f64;
@@ -489,6 +495,58 @@ fn the_balance_is_ordered_and_a_heavier_node_swings_less() {
             );
         }
     }
+}
+
+fn quick_node(
+    beta: f64,
+    capacity: f64,
+    internal_heat: f64,
+    earth_infrared: f64,
+) -> Result<ThermalBalance, ThermalError> {
+    let mut e = exposure([0.0, 0.0, 1.0], Faces::One, beta, 7_078_137.0 - RE);
+    e.shadow = Shadow::Cones;
+    e.sun_distance = 1.471e11;
+    e.albedo = 0.35;
+    e.earth_infrared = earth_infrared;
+    thermal_balance(
+        &e,
+        &Node {
+            area: 0.5,
+            capacity,
+            internal_heat,
+            period: 5933.0,
+        },
+    )
+}
+
+/// A node that relaxes in well under a second on a 99-minute orbit is answered, quickly, and its
+/// answer is the quasi-static limit: 1 mJ/K and 1 nJ/K agree to far below a kelvin.
+#[test]
+fn a_node_far_quicker_than_its_orbit_is_answered() {
+    let milli = quick_node(1.309, 1e-3, 60.0, 260.0).expect("in domain");
+    let nano = quick_node(1.309, 1e-9, 60.0, 260.0).expect("in domain");
+    for b in [&milli, &nano] {
+        assert!(ordered(b), "{b:?}");
+        assert!(b.minimum.lower <= b.equilibrium.lower);
+        assert!(b.equilibrium.upper <= b.maximum.upper);
+    }
+    for (m, n) in [(milli.minimum, nano.minimum), (milli.maximum, nano.maximum)] {
+        assert!(
+            (m.lower - n.lower).abs() < 1e-3 && (m.upper - n.upper).abs() < 1e-3,
+            "{m:?} {n:?}"
+        );
+    }
+}
+
+/// A node with nothing to hold it above 0 K in the shadow, too quick for the shooting to follow,
+/// is refused by type within a bounded amount of work, not left to run.
+#[test]
+fn a_node_the_shooting_cannot_afford_is_refused_by_type() {
+    let refused = quick_node(0.3, 1e-3, 0.0, 0.0);
+    assert!(
+        matches!(refused, Err(ThermalError::Integration(_))),
+        "{refused:?}"
+    );
 }
 
 /// The areas: the orbit average needs less than the instant over the sub-solar point, the

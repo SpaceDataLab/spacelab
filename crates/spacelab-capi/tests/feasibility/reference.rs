@@ -784,6 +784,7 @@ pub fn rows() -> Vec<Row> {
         ("nadir-plate", base, [0.5, 20_000.0, 150.0, 5_740.0]),
         ("two-faces-light", two, [0.3, 3_000.0, 40.0, 5_740.0]),
         ("no-capacity", base, [0.5, 0.0, 150.0, 5_740.0]),
+        ("quasi-static", base, [0.5, 1e-3, 150.0, 5_740.0]),
     ] {
         let mut args = exposure_args(e);
         args.extend(fl(&node));

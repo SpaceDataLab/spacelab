@@ -174,6 +174,23 @@ chk("the_newton_step_zeroes_the_linear_model", ratsimp((TP + M*(newton - T0)) - 
 /* energy over one period: C (T(P) - T(0)) = Int_0^P C dT/dt dt = Int_0^P (Q - k T^4) dt */
 assume(P > 0)$
 chk("the_energy_over_a_period", ratsimp(integrate(diff(C*Tf(tt), tt), tt, 0, P) - C*(Tf(P) - Tf(0))))$
+/* the quasi-static enclosure, for a node far quicker than its orbit (P/tau_floor >= 2^12). On a window
+   where the heat is at least Q_lo = k z^4 and T < z, d(z - T)/dt <= -k (z^4 - T^4)/C, and
+   z^4 - T^4 >= 4 T^3 (z - T) >= 4 floor^3 (z - T) for T >= floor; so z - T decays at least as fast as
+   exp(-t/tau_floor), tau_floor = C/(4 k floor^3). Mirrored for the heat at most k a^4 and T > a. */
+chk("the_tangent_gap_of_the_fourth_power", ratsimp(z^4 - T^4 - 4*T^3*(z - T) - (z - T)^2*(z^2 + 2*z*T + 3*T^2)))$
+chk("the_tangent_gap_factor_is_a_sum_of_squares", ratsimp((z^2 + 2*z*T + 3*T^2) - ((z + T)^2 + 2*T^2)))$
+chk("the_cube_grows_from_the_floor", ratsimp(T^3 - fl^3 - (T - fl)*(T^2 + T*fl + fl^2)))$
+assume(tauf > 0)$
+chk("the_comparison_solution_decays_at_the_floor_rate", ratsimp(diff(e0*exp(-t/tauf), t) + e0*exp(-t/tauf)/tauf))$
+/* the window: Delta t = tau_floor log((ceiling - floor)/(eps ceiling)) leaves eps ceiling of the spread */
+assume(ce > fl, eps > 0)$
+chk("the_window_leaves_eps_of_the_ceiling",
+    radcan((ce - fl)*exp(-tauf*log((ce - fl)/(eps*ce))/tauf) - eps*ce))$
+/* the flux is Lipschitz in u with sum (sun r + albedo): the Sun's term R cos(u - phi) + C moves at most R,
+   and the albedo weight, Lipschitz 1 in psi, moves at most |dpsi/du| <= 1, because with
+   cos psi = cos b cos u, sin^2 psi - cos^2 b sin^2 u = sin^2 b >= 0 */
+chk("the_zenith_moves_no_faster_than_u", trigsimp((1 - (cos(b)*cos(u))^2) - cos(b)^2*sin(u)^2 - sin(b)^2))$
 
 /* ---- 6. R1's radiator, and the shipped constant ---- */
 kB: 1380649/10^29$ hP: 662607015/10^42$ c0: 299792458$

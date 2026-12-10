@@ -721,8 +721,10 @@ fn thermal_refusal(s: &Scenario, t: ThermalBalance, lines: &str) -> Refusal {
 /// The drawn-off fraction is at most the absorptance, a domain that joins two keywords: the file
 /// admits `DRAWN_OFF = 0.3` over `ABSORPTANCE = 0.2` and the library refuses it, `BAD_RADIATOR`. A
 /// black plate (`α = 0`) with no internal heat under no Earth infrared receives no heat: its
-/// equilibrium would be 0 K, `NO_HEAT`. A node of `10⁻⁹` J/K relaxes in `10⁻¹³` of a revolution, too
-/// stiff for `DOP853`'s step limit: the integrator gives up, `NO_CONVERGENCE`.
+/// equilibrium would be 0 K, `NO_HEAT`. A zenith-facing plate of 1 mJ/K with no internal heat
+/// under no Earth infrared relaxes in milliseconds in the Sun but has nothing to hold it above 0 K
+/// while the Sun is behind it, so the quasi-static enclosure cannot answer and the shooting passes
+/// its step budget: `NO_CONVERGENCE`.
 #[test]
 fn a_radiator_or_a_node_the_library_refuses_is_a_thermal_refusal() {
     let s = parse_scenario(FEASIBILITY_RUN).unwrap();
@@ -759,7 +761,11 @@ fn a_radiator_or_a_node_the_library_refuses_is_a_thermal_refusal() {
         ),
         (
             ThermalBalance {
-                heat_capacity_j_k: 1e-9,
+                radiator_normal: [1.0, 0.0, 0.0],
+                heat_capacity_j_k: 1e-3,
+                internal_heat_w: 0.0,
+                hot: dark(base.hot),
+                cold: dark(base.cold),
                 ..base
             },
             "\nREASON = NO_CONVERGENCE\nINDEX = 0\n",

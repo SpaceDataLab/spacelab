@@ -68,7 +68,22 @@
 //! `T(2π) − T(0)` with the variational equation's `∂T(2π)/∂T(0) = exp(−∫ 4 f ε σ A T³/C dt) < 1`,
 //! kept inside the bracket the comparison principle gives (the equilibria of the least and the
 //! greatest flux). Convergence is checked: `|T(2π) − T(0)| ≤ 10⁻¹²` of the bracket's top, or
-//! [`ThermalError::NoConvergence`].
+//! [`ThermalError::NoConvergence`]. The shooting's work is bounded: past 2²¹ integrator steps over
+//! both ends it is refused with [`IntegrationError::StepLimit`].
+//!
+//! **A node far quicker than its orbit.** An explicit integrator needs about `P/(6τ)` steps per
+//! revolution, so a node of a few joules per kelvin would take millions. Where the floor's time
+//! constant `τ_floor = C/(4 f ε σ A T_floor³)` (the slowest relaxation the periodic solution
+//! can have, `T_floor` the equilibrium of `q`'s least value) is below `P/2¹²`, the periodic
+//! solution follows the equilibrium of the heat it receives and is enclosed without integrating:
+//! `q` on a grid of `2¹⁶` points per revolution with its Lipschitz constant `Σ (sun R + albedo)`
+//! (the albedo weight moves no faster than `u`, `sin²ψ − cos²β sin²u = sin²β`) bounds the extremes
+//! from outside by the equilibria of `q`'s least and greatest values, and from inside by
+//! comparison: on a window of `τ_floor ln((T⁺ − T⁻)/(ε T⁺))` whose heat is at least `k z⁴`, a node at
+//! or above `T_floor` closes on `z` at least as fast as `exp(−t/τ_floor)`, because
+//! `z⁴ − T⁴ − 4T³(z − T) = (z − T)²((z + T)² + 2T²) ≥ 0`. Each extreme is then an interval and the
+//! enclosure takes its outer ends: about 0.01 K wide at the switch, the grid's Lipschitz margin
+//! deeper in.
 //!
 //! **The radiator area** ([`radiator_area`]). The area at which the orbit-average equilibrium is the
 //! required `T`, `A = Q_int/(f ε σ T⁴ − q̄)`, is the least a node of any capacity can do with:
@@ -82,13 +97,15 @@
 //! plate fixed in RSW with grey, diffuse optics and no view to the body. Inertially fixed and
 //! Sun-tracking radiators, whose nadir angle changes over the revolution, are not covered.
 //!
-//! Derived in `derivations/thermal_balance.mac` (49 identities: the cap's projection, the two
+//! Derived in `derivations/thermal_balance.mac` (55 identities: the cap's projection, the two
 //! segment areas for either sign of `cos γ`, the `atan2` forms, the limits, the boundaries and the
 //! slope, front less back, the albedo bounds' branch points, the node's equilibrium, time constant,
-//! area and Newton step, R1's five areas at 40 digits, and [`STEFAN_BOLTZMANN`] certified as the
-//! nearest double), and in `derivations/thermal_balance.gp` by quadrature over the cap at 60 digits
-//! against the closed form to 30 digits, which writes the rows `tests/thermal.rs` holds the code to
-//! (G2, G3, G5). The energy balance over one period closes in this module's tests (G4).
+//! area and Newton step, the quasi-static enclosure's comparison bound, window and Lipschitz
+//! constant, R1's five areas at 40 digits, and [`STEFAN_BOLTZMANN`] certified as the nearest
+//! double), and in `derivations/thermal_balance.gp` by quadrature over the cap at 60 digits against
+//! the closed form to 30 digits, which writes the rows `tests/thermal.rs` holds the code to (G2, G3,
+//! G5), the quick node's cycle among them. The energy balance over one period closes in this
+//! module's tests (G4); the shooting lies inside the quasi-static enclosure at the switch.
 //!
 //! # Example
 //!
@@ -690,7 +707,8 @@ pub struct ThermalBalance {
     pub minimum: Enclosure,
     /// The greatest temperature of the orbit-periodic solution, K.
     pub maximum: Enclosure,
-    /// The shooting's iterations, the greater of the two ends'.
+    /// The shooting's iterations, the greater of the two ends'; 0 at an end the quasi-static
+    /// enclosure answered.
     pub iterations: u32,
 }
 
@@ -711,6 +729,16 @@ const MAX_ITERATIONS: u32 = 64;
 /// estimate lets the step grow to a fifth of a revolution, where its truncation, not its rounding,
 /// sets the energy balance.
 const LONGEST_PIECE: f64 = TAU / 128.0;
+/// The quasi-static enclosure's grid, points per revolution.
+const QUASI_STATIC_GRID: f64 = 65_536.0;
+/// The least `P/τ_floor` at which the quasi-static enclosure answers. Measured on a tilted plate in
+/// `Cones`: the enclosure is 0.013 K wide at `2¹²` and 0.16 K at `2¹⁰`, where `DOP853`, an explicit
+/// method, takes about `P/(6τ)` steps per revolution and 38 revolutions to the shooting's tolerance
+/// (its rounding noise is above it): 0.86 M steps over both ends at `2¹²`, 5.7 M at `2¹⁶`.
+const QUASI_STATIC_SWITCH: f64 = 4_096.0;
+/// The most steps, accepted and rejected, the shooting may take over both ends of one balance:
+/// 2.4 times the cost of the measured node at the switch.
+const STEP_BUDGET: u32 = 1 << 21;
 
 /// The node's ODE in `u`, with its variational equation: `y = [T, ∂T/∂T(−π)]`.
 #[derive(Clone, Copy)]
@@ -771,25 +799,46 @@ struct Periodic {
     pieces: Vec<Piece>,
 }
 
+/// One revolution from `start`, its steps charged to `spent`: past [`STEP_BUDGET`] the revolution
+/// is refused with [`IntegrationError::StepLimit`] counting the whole balance's steps.
 fn one_revolution(
     ode: &NodeOde<'_>,
     cuts: &[f64],
     start: f64,
     controls: Controls,
+    spent: &mut u32,
 ) -> Result<Vec<Piece>, ThermalError> {
     let mut y = [start, 1.0];
     let mut pieces = Vec::with_capacity(cuts.len());
     for pair in cuts.windows(2) {
         let guess = 0.125 * (pair[1] - pair[0]);
         let on_piece = ode.on(pair[0], pair[1]);
-        let piece = integrate_dop853(&on_piece, pair[0], &y, pair[1], guess, controls)?;
+        let left = STEP_BUDGET - *spent;
+        let limited = controls.with_max_steps(controls.max_steps.min(left));
+        let piece = integrate_dop853(&on_piece, pair[0], &y, pair[1], guess, limited).map_err(
+            |e| match e {
+                IntegrationError::StepLimit { steps } if left <= controls.max_steps => {
+                    IntegrationError::StepLimit {
+                        steps: f64::from(*spent) + steps,
+                    }
+                }
+                other => other,
+            },
+        )?;
+        let (accepted, rejected) = piece.step_counts();
+        *spent += accepted + rejected;
         y = piece.final_state();
         pieces.push(piece);
     }
     Ok(pieces)
 }
 
-fn periodic(ode: &NodeOde<'_>, lowest: f64, highest: f64) -> Result<Periodic, ThermalError> {
+fn periodic(
+    ode: &NodeOde<'_>,
+    lowest: f64,
+    highest: f64,
+    spent: &mut u32,
+) -> Result<Periodic, ThermalError> {
     let mut cuts = Vec::new();
     for pair in ode.loads.breakpoints(ode.end).windows(2) {
         let (a, b) = (pair[0], pair[1]);
@@ -807,7 +856,7 @@ fn periodic(ode: &NodeOde<'_>, lowest: f64, highest: f64) -> Result<Periodic, Th
     let heat = ode.internal_heat + ode.area * ode.loads.mean_flux(ode.end)?;
     let mut t0 = sqrt(sqrt(heat / ode.k)).clamp(lo, hi);
     for iteration in 1..=MAX_ITERATIONS {
-        let pieces = one_revolution(ode, &cuts, t0, controls)?;
+        let pieces = one_revolution(ode, &cuts, t0, controls, spent)?;
         let [end, slope] = pieces.last().map_or([t0, 1.0], Trajectory::final_state);
         let gap = end - t0;
         if gap.abs() <= PERIODIC_TOLERANCE * highest {
@@ -868,11 +917,95 @@ fn extremes(ode: &NodeOde<'_>, solution: &Periodic) -> (f64, f64) {
     (least, greatest)
 }
 
+/// The orbit-periodic solution's extremes at `end` from the equilibria it follows, for a node far
+/// quicker than its orbit (module docs): `[outer minimum, inner minimum, inner maximum, outer
+/// maximum]`, the least temperature between the first two and the greatest between the last two.
+/// `None` where the node is not quick enough, `P/τ_floor < 2¹²`, or nothing holds it above 0 K.
+///
+/// `q` is sampled on a grid of step `h ≤ 2π/2¹⁶` on every piece between two breakpoints, where it
+/// is Lipschitz in `u` with `L = Σ (sun R + albedo)`, so `q` lies within `L h/2` of the grid's
+/// extremes on a piece. The outer bounds are the equilibria of `q`'s least and greatest values: the
+/// periodic solution lies between them (comparison). The inner bounds: on a window of `Δt =
+/// τ_floor ln((T⁺ − T⁻)/(ε T⁺))` before a grid point whose heat is at least `k z⁴`, a node at or
+/// above `T⁻` climbs towards `z` at least as fast as `exp(−t/τ_floor)` (`z⁴ − T⁴ ≥ 4T³(z − T)`), so it
+/// ends within `(z − T⁻) ε T⁺/(T⁺ − T⁻)` of `z`; mirrored for the minimum.
+fn quasi_static(loads: &Loads, end: End, node: &Node, k: f64, ceiling: f64) -> Option<[f64; 4]> {
+    let quick = |t: f64| node.period * 4.0 * k * t * t * t / node.capacity >= QUASI_STATIC_SWITCH;
+    if !quick(ceiling) {
+        return None;
+    }
+    let equilibrium = |q: f64| {
+        let q = q.clamp(loads.least_flux(), loads.greatest_flux());
+        sqrt(sqrt((node.internal_heat + node.area * q) / k))
+    };
+    let lipschitz: f64 = loads
+        .faces
+        .iter()
+        .map(|f| f.sun * f.harmonic.r + f.albedo)
+        .sum();
+    let mut grids = Vec::new();
+    let (mut least, mut greatest) = (f64::INFINITY, f64::NEG_INFINITY);
+    for pair in loads.breakpoints(end).windows(2) {
+        let (from, to) = (pair[0], pair[1]);
+        if to <= from {
+            continue;
+        }
+        let lit = loads.is_lit(0.5 * (from + to), end);
+        let steps = libm::ceil((to - from) * QUASI_STATIC_GRID / TAU).max(1.0);
+        let step = (to - from) / steps;
+        let mut flux = Vec::new();
+        let mut done = 0.0;
+        while done <= steps {
+            flux.push(loads.flux_lit(from + (to - from) * done / steps, end, lit));
+            done += 1.0;
+        }
+        let margin = 0.5 * lipschitz * step;
+        for &x in &flux {
+            least = least.min(x - margin);
+            greatest = greatest.max(x + margin);
+        }
+        grids.push((flux, step, margin));
+    }
+    let (floor, top) = (equilibrium(least), equilibrium(greatest));
+    if !(floor > 0.0 && quick(floor)) {
+        return None;
+    }
+    let tau = node.capacity / (4.0 * k * floor * floor * floor);
+    let residue = f64::EPSILON * top;
+    let (window, decay) = if top - floor > residue {
+        let c = libm::log((top - floor) / residue);
+        (c * tau * TAU / node.period, residue / (top - floor))
+    } else {
+        (0.0, 1.0)
+    };
+    let (mut low, mut high) = (top, floor);
+    for (flux, step, margin) in &grids {
+        let (mut reach, mut covered) = (0, 0.0);
+        while covered < window && reach < flux.len() {
+            covered += step;
+            reach += 1;
+        }
+        for index in reach..flux.len() {
+            let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+            for &x in &flux[index - reach..=index] {
+                lo = lo.min(x);
+                hi = hi.max(x);
+            }
+            let z = equilibrium(lo - margin);
+            high = high.max(z - (z - floor) * decay);
+            let a = equilibrium(hi + margin);
+            low = low.min(a + (top - a) * decay);
+        }
+    }
+    Some([floor, low, high, top])
+}
+
 /// The node's [`ThermalBalance`] (module docs).
 ///
 /// # Errors
 /// [`ThermalError::BadNode`], [`ThermalError::NoHeat`], [`ThermalError::NoConvergence`],
-/// [`ThermalError::Integration`] and every refusal of the exposure.
+/// [`ThermalError::Integration`] (with [`IntegrationError::StepLimit`] once the shooting passes
+/// its budget of 2²¹ steps) and every refusal of the exposure.
 pub fn thermal_balance(exposure: &Exposure, node: &Node) -> Result<ThermalBalance, ThermalError> {
     let loads = Loads::new(exposure)?;
     let Node {
@@ -906,13 +1039,19 @@ pub fn thermal_balance(exposure: &Exposure, node: &Node) -> Result<ThermalBalanc
         fourth_root(internal_heat + area * mean.upper),
     );
     let tau = |t: f64| capacity / (4.0 * k * t * t * t);
-    let mut ends = [(0.0, 0.0); 2];
+    let mut ends = [[0.0; 4]; 2];
     let mut iterations = 0;
+    let mut spent = 0;
     for (slot, end) in ends.iter_mut().zip([End::Lower, End::Upper]) {
-        let ode = NodeOde::new(&loads, end, node);
-        let solution = periodic(&ode, floor, ceiling)?;
-        iterations = iterations.max(solution.iterations);
-        *slot = extremes(&ode, &solution);
+        *slot = if let Some(bounds) = quasi_static(&loads, end, node, k, ceiling) {
+            bounds
+        } else {
+            let ode = NodeOde::new(&loads, end, node);
+            let solution = periodic(&ode, floor, ceiling, &mut spent)?;
+            iterations = iterations.max(solution.iterations);
+            let (least, greatest) = extremes(&ode, &solution);
+            [least, least, greatest, greatest]
+        };
     }
     Ok(ThermalBalance {
         mean_absorbed_flux: mean,
@@ -925,12 +1064,12 @@ pub fn thermal_balance(exposure: &Exposure, node: &Node) -> Result<ThermalBalanc
             upper: tau(cold),
         },
         minimum: Enclosure {
-            lower: ends[0].0,
-            upper: ends[1].0,
+            lower: ends[0][0],
+            upper: ends[1][1],
         },
         maximum: Enclosure {
-            lower: ends[0].1,
-            upper: ends[1].1,
+            lower: ends[0][2],
+            upper: ends[1][3],
         },
         iterations,
     })
@@ -1034,7 +1173,7 @@ mod tests {
         let ode = NodeOde::new(loads, end, node);
         let root = |q: f64| sqrt(sqrt((node.internal_heat + node.area * q) / ode.k));
         let (floor, ceiling) = (root(loads.least_flux()), root(loads.greatest_flux()));
-        let solution = periodic(&ode, floor, ceiling).expect("converges");
+        let solution = periodic(&ode, floor, ceiling, &mut 0).expect("converges");
         (ode, solution)
     }
 
@@ -1077,6 +1216,60 @@ mod tests {
         assert_eq!(caught, all.len());
     }
 
+    /// The quasi-static enclosure holds the shooting's extremes on a node just quick enough for it,
+    /// on a tilted plate whose flux has slope and a penumbra; the other end's enclosure does not
+    /// (rule 16: the check sees a wrong enclosure).
+    #[test]
+    fn the_shooting_lies_inside_the_quasi_static_enclosure() {
+        let e = exposure([0.4, -0.5, 0.7], Faces::One, 0.45, Shadow::Cones);
+        let loads = Loads::new(&e).expect("in domain");
+        let quick = Node {
+            area: 1.3,
+            capacity: 1e-6,
+            internal_heat: 250.0,
+            period: 5739.0,
+        };
+        let k = loads.emission() * quick.area;
+        let ceiling = sqrt(sqrt(
+            (quick.internal_heat + quick.area * loads.greatest_flux()) / k,
+        ));
+        let inside = |b: [f64; 4], (least, greatest): (f64, f64)| {
+            let slack = 1e-9;
+            b[0] <= least + slack
+                && least <= b[1] + slack
+                && b[2] <= greatest + slack
+                && greatest <= b[3] + slack
+        };
+        let mut caught = 0;
+        for (end, other) in [(End::Lower, End::Upper), (End::Upper, End::Lower)] {
+            let floor = quasi_static(&loads, end, &quick, k, ceiling).expect("quick")[0];
+            let node = Node {
+                capacity: quick.period * 4.0 * k * floor * floor * floor
+                    / (QUASI_STATIC_SWITCH * 1.01),
+                ..quick
+            };
+            let bounds = quasi_static(&loads, end, &node, k, ceiling).expect("just quick enough");
+            let (ode, solution) = solve(&node, end, &loads);
+            let extremes = extremes(&ode, &solution);
+            assert!(
+                inside(bounds, extremes),
+                "{end:?}: {bounds:?} against {extremes:?}"
+            );
+            std::eprintln!(
+                "{end:?}: minimum in [{}, {}], maximum in [{}, {}], shooting {extremes:?}",
+                bounds[0],
+                bounds[1],
+                bounds[2],
+                bounds[3]
+            );
+            let wrong = quasi_static(&loads, other, &node, k, ceiling).expect("quick");
+            if !inside(wrong, extremes) {
+                caught += 1;
+            }
+        }
+        assert_eq!(caught, 2);
+    }
+
     /// The shooting's fixed point is the one plain iteration of the revolution map reaches.
     #[test]
     fn newton_agrees_with_the_plain_iteration() {
@@ -1093,7 +1286,7 @@ mod tests {
         let controls = Controls::new(Tolerance::new(1e-11, 1e-13), 1e-14);
         let mut t = 250.0;
         for _ in 0..40 {
-            let pieces = one_revolution(&ode, &cuts, t, controls).expect("integrates");
+            let pieces = one_revolution(&ode, &cuts, t, controls, &mut 0).expect("integrates");
             t = pieces.last().expect("a revolution").final_state()[0];
         }
         assert!(

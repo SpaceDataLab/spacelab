@@ -16,6 +16,10 @@
 \\     is constant in sunlight and constant in the cylinder's shadow: each arc solved exactly,
 \\     C dT/(Q - k T^4) = dt integrated as (C/k)(log|(a + T)/(a - T)| + 2 atan(T/a))/(4 a^3),
 \\     a = (Q/k)^(1/4), and the two arcs' ends matched by solve().
+\\     With a capacity so small that the node relaxes in well under a millisecond the cycle is each
+\\     arc's equilibrium: a node at or above the lower equilibrium a0 relaxes at least at the rate
+\\     4 k a0^3/C, so the ends lie within (a1 - a0) exp(-4 k a0^3 min(ts, td)/C) of a0 and a1, checked
+\\     below 10^-40 (the quasi-static rows).
 \\ (f) The rows `tests/thermal.rs` holds the f64 code to, on exact binary64 inputs, and the check
 \\     that each is in that file verbatim.
 \\ Prints `<name>: 0` when a check holds and `<name>: FAIL ...` when it does not.
@@ -160,6 +164,22 @@ crows = List();
   foreach([f64(3/10), f64(6/10)], b,
     foreach([2000, 200000], C,
       my(c = cycle(b, C));
+      listput(crows, Strprintf("    (%s, %s, %s, %s),", lit(b), lit(C), lit(f64(c[1])), lit(f64(c[2]))))));
+}
+
+limit(b, C) = {
+  my(r = Re + 550000, A = 3/2, Qi = 200, P = 5739, em = 85/100, k = em * sgm * A, rho = asin(Re / r),
+     qi = em * 230 * (rho - sin(rho) * cos(rho)) / Pi, qs = 2/10 * 1361 * sin(b),
+     a1 = ((Qi + A * (qs + qi)) / k)^(1/4), a0 = ((Qi + A * qi) / k)^(1/4),
+     eh = acos(sqrt(r^2 - Re^2) / (r * cos(b))), ts = P * (Pi - eh) / Pi, td = P * eh / Pi);
+  chk(Strprintf("the_quasi_static_cycle_is_the_equilibria_beta_%s_C_%s", lit(b), lit(C)),
+      (a1 - a0) * exp(-4 * k * a0^3 * min(ts, td) / C), 1e-40);
+  [a0, a1];
+}
+{
+  foreach([f64(3/10), f64(6/10)], b,
+    foreach([f64(10^-9), f64(1/1000)], C,
+      my(c = limit(b, C));
       listput(crows, Strprintf("    (%s, %s, %s, %s),", lit(b), lit(C), lit(f64(c[1])), lit(f64(c[2]))))));
 }
 

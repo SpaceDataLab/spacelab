@@ -103,7 +103,7 @@ pub fn to_czml(scenario: &Scenario, study: &Study) -> Result<String, ExportError
             }
             Status::Refused { evidence, refusal } => {
                 properties.push("status", string("REFUSED"));
-                properties.push("reason", string(format!("{refusal:?}")));
+                properties.push("reason", string(refusal.keyword()));
                 evidence_properties(&mut properties, evidence);
             }
             Status::NotYetSupported { reason } => {

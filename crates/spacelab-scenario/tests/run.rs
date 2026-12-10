@@ -30,7 +30,8 @@ use spacelab_frames::{Gcrf, Position, gcrf_to_itrf};
 use spacelab_scenario::{
     DataFiles, EarthOrientation, FieldOfView, GroundPoint, InputError, Inputs, Kind, Output,
     Payload, RecordMismatch, Refusal, Request, Revision, RunError, Scenario, Status, Study, Value,
-    hex, parse_scenario, run, run_with, run_with_data, sha256, write_results, write_scenario,
+    hex, parse_scenario, run, run_with, run_with_data, sha256, to_czml, write_results,
+    write_scenario,
 };
 
 const SMALL: &str = include_str!("golden/small_run.scn");
@@ -713,7 +714,8 @@ fn every_number_in_the_results_carries_its_kind_and_class() {
 /// a label, a time carries its kind. The study's first output takes each refusal in turn.
 #[test]
 fn every_refusal_writes_its_keyword_and_no_kindless_number() {
-    let study = run(&parse_scenario(SMALL).unwrap()).unwrap();
+    let scenario = parse_scenario(SMALL).unwrap();
+    let study = run(&scenario).unwrap();
     let evidence = match study.outputs[0].status {
         Status::Done { evidence, .. } => evidence,
         ref other => panic!("{other:?}"),
@@ -755,6 +757,8 @@ fn every_refusal_writes_its_keyword_and_no_kindless_number() {
         assert!(text.contains(&format!("REASON = {word}\n")), "{word}");
         let (bad, _) = numbers_without_kind_or_class(&text);
         assert!(bad.is_empty(), "{word}: {bad:?}");
+        let czml = to_czml(&scenario, &refused).unwrap();
+        assert!(czml.contains(&format!("\"{word}\"")), "CZML: {word}");
     }
 }
 

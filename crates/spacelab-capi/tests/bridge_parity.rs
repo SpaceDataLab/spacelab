@@ -343,3 +343,138 @@ fn both_bridges_name_the_same_access_surface() {
         );
     }
 }
+
+/// The banner of the C header's feasibility section; the control banner closes it.
+const FEASIBILITY_HEADER: &str = "/* ---- Mission feasibility (Ф31.G, Ф31.J-N, Ф34.E) ---- */";
+/// The banner of the Python bridge's feasibility section; the access banner closes it.
+const FEASIBILITY_BRIDGE: &str = "// Mission feasibility (Ф31.G, Ф31.J–N, Ф34.E).";
+const ACCESS_BRIDGE: &str = "// Access on any ephemeris (Ф31.C).";
+/// The rules' table is one Python call returning records, and three C calls that read one field
+/// or one text at a time.
+const FEASIBILITY_C_ONLY: [&str; 3] =
+    ["lifetime_rule", "lifetime_rule_count", "lifetime_rule_text"];
+const FEASIBILITY_PYTHON_ONLY: [&str; 1] = ["lifetime_rules"];
+const FEASIBILITY_EXCEPTIONS: [&str; 7] = [
+    "EclipseError",
+    "PowerError",
+    "ThermalError",
+    "DeltaVError",
+    "ScreeningError",
+    "ExposureError",
+    "DesignError",
+];
+
+/// Every `sl_*` the header's feasibility section declares, the C-only rule readers left out.
+fn feasibility_c_names(header: &str) -> BTreeSet<String> {
+    let (_, section) = header
+        .split_once(FEASIBILITY_HEADER)
+        .expect("the header still has a feasibility banner");
+    let (section, _) = section
+        .split_once(HEADER_MARK)
+        .expect("the control banner still follows it");
+    section
+        .lines()
+        .filter_map(|line| {
+            let rest = line
+                .strip_prefix("sl_status sl_")
+                .or_else(|| line.strip_prefix("size_t sl_"))?;
+            Some(rest.split_once('(')?.0.to_owned())
+        })
+        .filter(|name| !FEASIBILITY_C_ONLY.contains(&name.as_str()))
+        .collect()
+}
+
+/// Every `#[pyfunction]` of the bridge's feasibility section, the Python-only rule table left out.
+fn feasibility_python_names(bridge: &str) -> BTreeSet<String> {
+    let (_, section) = bridge
+        .split_once(FEASIBILITY_BRIDGE)
+        .expect("the bridge still has a feasibility banner");
+    let (section, _) = section
+        .split_once(ACCESS_BRIDGE)
+        .expect("the access banner still follows it");
+    let mut functions = BTreeSet::new();
+    let mut pending = false;
+    for line in section.lines() {
+        if line.trim_start().starts_with("#[pyfunction") {
+            pending = true;
+        } else if let (true, Some(rest)) = (pending, line.strip_prefix("fn ")) {
+            functions.insert(
+                rest.split_once('(')
+                    .expect("a `fn` opens its arguments")
+                    .0
+                    .to_owned(),
+            );
+            pending = false;
+        }
+    }
+    functions.retain(|name| !FEASIBILITY_PYTHON_ONLY.contains(&name.as_str()));
+    functions
+}
+
+/// How the two surfaces differ, or `None` when they name the same capabilities and both clear the
+/// floor and the Python bridge registers every function and exception.
+fn feasibility_mismatch(header: &str, bridge: &str) -> Option<String> {
+    let (c, python) = (
+        feasibility_c_names(header),
+        feasibility_python_names(bridge),
+    );
+    if c.len() < FLOOR || python.len() < FLOOR {
+        return Some(format!(
+            "an extraction fell under the floor: C {}, Python {}",
+            c.len(),
+            python.len()
+        ));
+    }
+    if c != python {
+        return Some(format!(
+            "C only: {:?}; Python only: {:?}",
+            c.difference(&python).collect::<Vec<_>>(),
+            python.difference(&c).collect::<Vec<_>>()
+        ));
+    }
+    let registrations: String = bridge.split_whitespace().collect();
+    let unregistered: Vec<String> = python
+        .iter()
+        .chain(FEASIBILITY_PYTHON_ONLY.map(str::to_owned).iter())
+        .map(|name| format!("wrap_pyfunction!({name},"))
+        .chain(FEASIBILITY_EXCEPTIONS.map(|e| format!("m.add(\"{e}\",m.py().get_type::<{e}>())")))
+        .filter(|r| !registrations.contains(r.as_str()))
+        .collect();
+    (!unregistered.is_empty()).then(|| format!("never registered: {unregistered:?}"))
+}
+
+/// The feasibility layer, capability for capability, on both bridges (Ф31.G, Ф31.J–N, Ф34.E).
+/// Both sections are read whole, so a function added to one bridge and not the other fails here.
+#[test]
+fn both_bridges_name_the_same_feasibility_surface() {
+    let (header, bridge) = (
+        read("include/spacelab.h"),
+        read("../spacelab-python/src/lib.rs"),
+    );
+    assert_eq!(feasibility_mismatch(&header, &bridge), None);
+    assert_eq!(feasibility_c_names(&header).len(), 65);
+}
+
+/// Rule 16: the comparison sees a function dropped from either side, and an exception that is
+/// never registered.
+#[test]
+fn the_feasibility_comparison_sees_a_planted_defect() {
+    let (header, bridge) = (
+        read("include/spacelab.h"),
+        read("../spacelab-python/src/lib.rs"),
+    );
+    let declaration = "sl_status sl_box_mtf(";
+    assert!(header.contains(declaration));
+    let dropped_c = header.replace(declaration, "sl_status sl_box_mtf_renamed(");
+    assert!(feasibility_mismatch(&dropped_c, &bridge).is_some());
+
+    let function = "\nfn box_mtf(";
+    assert!(bridge.contains(function));
+    let dropped_python = bridge.replace(function, "\nfn box_mtf_renamed(");
+    assert!(feasibility_mismatch(&header, &dropped_python).is_some());
+
+    let registration = "m.add(\"DesignError\", m.py().get_type::<DesignError>())?;";
+    assert!(bridge.contains(registration));
+    let unregistered = bridge.replace(registration, "");
+    assert!(feasibility_mismatch(&header, &unregistered).is_some());
+}

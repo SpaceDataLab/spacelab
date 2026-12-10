@@ -82,6 +82,8 @@ pub mod launch;
 pub mod lifetime;
 #[cfg(feature = "std")]
 pub mod lifetime_drivers;
+#[cfg(feature = "std")]
+pub mod lifetime_screening;
 pub mod lightcurve;
 pub mod linalg;
 pub mod lunar;

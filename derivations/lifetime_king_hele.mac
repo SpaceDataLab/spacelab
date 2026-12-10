@@ -1,0 +1,145 @@
+/* The orbit-averaged decay of an eccentric orbit through a static, spherically symmetric exponential
+ * atmosphere, in King-Hele's Bessel-function form to second order in e, with a certified bound on what
+ * the truncation leaves out -- the formulas crates/spacelab-propagation/src/lifetime_screening.rs ships
+ * as `king_hele_rates`. Nothing is taken from the book: each step is derived here from Gauss's
+ * equations, and the book's printed form is recovered at the end as a check of the bookkeeping.
+ *
+ * Drag is tangential, a_T = -(1/2) rho B v^2 with B = Cd S/m, the atmosphere does not rotate, and
+ *     rho(r) = rho_p exp(-(r - r_p)/H),   r_p = a(1 - e),
+ * so with c = a e/H and r = a(1 - e cos E) the density along the orbit is rho_p e^-c e^(c cos E).
+ * Averaged over the mean anomaly, dM = (1 - e cos E) dE, the rates are exactly
+ *     <da/dt> = -B sqrt(mu a) rho_p e^-c <e^(c cos E) g_a(e cos E)>,
+ *     <de/dt> = -B sqrt(mu/a) rho_p e^-c (1 - e^2) <e^(c cos E) cos E g_e(e cos E)>,
+ * with g_a(x) = (1+x)^(3/2)/(1-x)^(1/2) = (1+x)^2/sqrt(1-x^2) and g_e(x) = (1+x)/sqrt(1-x^2), and
+ * <e^(c cos E) cos(nE)> = I_n(c). Truncating g_a and g_e after x^2 gives
+ *     <da/dt> = -B sqrt(mu a) rho_p e^-c [I0 + 2e I1 + (3/4)e^2 (I0 + I2)],
+ *     <de/dt> = -B sqrt(mu/a) rho_p e^-c (1 - e^2) [I1 + (e/2)(I0 + I2) + (e^2/8)(3 I1 + I3)].
+ * Every Taylor coefficient of g_a and g_e is non-negative (each is (1+x)^m times the series of
+ * 1/sqrt(1-x^2), whose coefficients binomial(2k,k)/4^k are positive), so for |x| <= 1/5 the remainder
+ * after x^2 is at most K |x|^3 with K = (g(1/5) - its quadratic at 1/5) * 125:
+ *     K_a = 75 sqrt(6) - 365/2 = 1.21173...,   K_e = (125 sqrt(6) - 305)/2 = 0.59311...
+ * Every bracketed term is non-negative and <e^(c cos E)> = I0, so the relative error of <da/dt> is at
+ * most K_a e^3, and that of <de/dt> at most 2 K_e e^2 (its bracket is at least (e/2) I0).
+ *
+ * Each line prints `<name>: 0`:
+ *   1-2. Gauss's tangential equations from E = -mu/2a and e^2 = 1 - h^2/(mu a);
+ *   3-6. vis-viva, e + cos(nu), dM/dE and the density in the eccentric anomaly;
+ *   7-8. the averaged integrands are g_a and g_e, the drag factors taken out;
+ *   9-10. g_a and g_e in their closed forms;
+ *   11-12. their Taylor coefficients through x^2;
+ *   13-14. every coefficient through x^40 is >= 0 (the series argument above, checked);
+ *   15-18. <e^(c cos E) cos(nE)> is I_n(c), coefficient by coefficient through c^24, n = 0..3;
+ *   19-20. cos^2 and cos^3 reduce to the I_n combinations above;
+ *   21-22. the two averaged rates assemble to the forms above;
+ *   23. e = 0 is the circular rate -rho B sqrt(mu a), `circular_decay_rate`;
+ *   24-25. K_a and K_e in closed form;
+ *   26-27. the shipped constants 1.2118 and 0.5932 are above them;
+ *   28. the de/dt bracket times (1 - e^2) is the book's I1 + (e/2)(I0 + I2) - (e^2/8)(5 I1 - I3) + O(e^3);
+ *   29-30. planted defects: a 1/2 for the 3/4 and a lost (1 - e^2) do not reduce to zero.
+ * derivations/lifetime_king_hele.gp evaluates the rates at 60 digits beside the exact averages by
+ * quadrature, holds every error under its bound, and prints the fixtures the Rust tests read.
+ *
+ * Run: timeout --kill-after=10 300 maxima --very-quiet -Q -b derivations/lifetime_king_hele.mac </dev/null
+ */
+
+zero(name, expr) := block([d : expr],
+  printf(true, "~a: ~a~%", name, d),
+  if d # 0 then error("identity does not reduce to zero:", name))$
+caught(name, expr) := block([d : expr],
+  if d = 0 then error("planted defect reduces to zero:", name),
+  printf(true, "~a: 0~%", name))$
+
+assume(a > 0, mu > 0, H > 0, B > 0, rho_p > 0, e > 0, e < 1, r > 0, v > 0, h > 0)$
+assume(x > -1, x < 1)$
+
+/* 1-2. Gauss's equations for a tangential acceleration aT. dE/dt = v aT and dh/dt = (h/v) aT. */
+adot : 2*a^2*v*aT/mu$
+zero("gauss_da", ratsimp(diff(-mu/(2*a), a)*adot - v*aT))$
+/* v d(e^2)/dt from e^2 = 1 - h^2/(mu a), then h^2 = mu a (1 - e^2), v^2 = mu (2/r - 1/a),
+   r = a (1 - e^2)/(1 + e cos nu): it is 4 e aT (e + cos nu), i.e. de/dt = 2 aT (e + cos nu)/v. */
+ve2dot : v*(-2*h*(h/v)*aT/(mu*a) + h^2*adot/(mu*a^2))$
+ve2dot : subst([h^2 = mu*a*(1 - e^2)], expand(ve2dot))$
+ve2dot : subst([v^2 = mu*(2/r - 1/a)], expand(ve2dot))$
+ve2dot : subst([r = a*(1 - e^2)/(1 + e*cnu)], ve2dot)$
+zero("gauss_de", ratsimp(ve2dot - 4*e*aT*(e + cnu)))$
+
+/* 3-6. The eccentric anomaly: cnu = cos(nu) = (cos E - e)/(1 - e cos E), r = a (1 - e cos E). */
+cE : cos(EE)$
+zero("vis_viva_in_E", radcan(mu*(2/(a*(1 - e*cE)) - 1/a) - mu/a*(1 + e*cE)/(1 - e*cE)))$
+zero("e_plus_cos_nu_in_E", ratsimp(e + (cE - e)/(1 - e*cE) - (1 - e^2)*cE/(1 - e*cE)))$
+zero("dM_dE_from_kepler", ratsimp(diff(EE - e*sin(EE), EE) - (1 - e*cE)))$
+c : a*e/H$
+zero("density_in_E", radcan(rho_p*exp(-(a*(1 - e*cE) - a*(1 - e))/H)
+                            - rho_p*exp(-c)*exp(c*cE)))$
+
+/* 7-8. The integrands. With x = e cos E: v = sqrt(mu/a (1+x)/(1-x)). Drag gives
+   da/dt = -rho B a^2 v^3/mu and de/dt = -rho B v (e + cos nu); times dM/dE = 1 - x. */
+vE : sqrt(mu/a*(1 + x)/(1 - x))$
+ga : (1 + x)^(3/2)/(1 - x)^(1/2)$
+ge : (1 + x)^(1/2)/(1 - x)^(1/2)$
+zero("da_integrand_is_g_a", radcan(a^2*vE^3/mu*(1 - x)/sqrt(mu*a) - ga))$
+/* e + cos nu = (1 - e^2) cos E/(1 - x): the factor (1 - e^2) cos E comes out, sqrt(mu/a) with it. */
+zero("de_integrand_is_g_e", radcan(vE*(1 - e^2)*cosE/(1 - x)*(1 - x)/(sqrt(mu/a)*(1 - e^2)*cosE) - ge))$
+
+/* 9-10. Closed forms. */
+zero("g_a_closed_form", radcan(ga - (1 + x)^2/sqrt(1 - x^2)))$
+zero("g_e_closed_form", radcan(ge - (1 + x)/sqrt(1 - x^2)))$
+
+/* 11-12. Taylor coefficients through x^2. */
+zero("g_a_through_x2", ratsimp(taylor(ga, x, 0, 2) - (1 + 2*x + 3/2*x^2)))$
+zero("g_e_through_x2", ratsimp(taylor(ge, x, 0, 2) - (1 + x + x^2/2)))$
+
+/* 13-14. Non-negative coefficients (the series argument, checked through x^40). */
+negatives(g) := block([t : taylor(g, x, 0, 40)],
+  length(sublist(makelist(coeff(t, x, k), k, 0, 40), lambda([q], q < 0))))$
+zero("g_a_coefficients_nonnegative", negatives(ga))$
+zero("g_e_coefficients_nonnegative", negatives(ge))$
+
+/* 15-18. <e^(c cos E) cos(nE)> = I_n(c): the mean of cos^k E cos(nE) over a turn, exact, against the
+   series I_n(c) = sum_j (c/2)^(2j+n)/(j! (j+n)!), coefficient by coefficient through c^24. */
+avg(f) := integrate(f, EE, 0, 2*%pi)/(2*%pi)$
+bessel_coefficients_match(n) := block([N : 24, lhs, rhs],
+  lhs : sum(cc^k/k!*avg(cos(EE)^k*cos(n*EE)), k, 0, N),
+  rhs : sum((cc/2)^(2*j + n)/(j!*(j + n)!), j, 0, floor((N - n)/2)),
+  ratsimp(lhs - rhs))$
+for n : 0 thru 3 do zero(sconcat("mean_of_exp_c_cos_times_cos_", n, "E_is_I", n), bessel_coefficients_match(n))$
+
+/* 19-20. The powers of cos E as harmonics. */
+zero("cos2_as_harmonics", trigreduce(cos(EE)^2) - (1 + cos(2*EE))/2)$
+zero("cos3_as_harmonics", trigreduce(cos(EE)^3) - (3*cos(EE) + cos(3*EE))/4)$
+
+/* 21-22. Assemble: A_k stands for <e^(c cos E) cos^k E>, A0 = I0, A1 = I1, A2 = (I0 + I2)/2,
+   A3 = (3 I1 + I3)/4. */
+Asub : [A0 = I0, A1 = I1, A2 = (I0 + I2)/2, A3 = (3*I1 + I3)/4]$
+avg_of_series(poly, extra) := block([p : expand(extra*subst(x = e*cosE, poly))],
+  subst(Asub, sum(coeff(p, cosE, k)*concat(A, k), k, 0, 3)))$
+da_avg : -B*sqrt(mu*a)*rho_p*exp(-c)*avg_of_series(1 + 2*x + 3/2*x^2, 1)$
+de_avg : -B*sqrt(mu/a)*rho_p*exp(-c)*(1 - e^2)*avg_of_series(1 + x + x^2/2, cosE)$
+da_king_hele : -B*sqrt(mu*a)*rho_p*exp(-c)*(I0 + 2*e*I1 + 3/4*e^2*(I0 + I2))$
+de_king_hele : -B*sqrt(mu/a)*rho_p*exp(-c)*(1 - e^2)*(I1 + e/2*(I0 + I2) + e^2/8*(3*I1 + I3))$
+zero("da_dt_averaged_king_hele_form", ratsimp(da_avg - da_king_hele))$
+zero("de_dt_averaged_king_hele_form", ratsimp(de_avg - de_king_hele))$
+
+/* 23. The circular limit: c = 0, I0(0) = 1. */
+zero("circular_limit_is_circular_decay_rate",
+     ratsimp(subst([e = 0, I0 = 1, I1 = 0, I2 = 0, I3 = 0], da_king_hele)
+             - (-rho_p*B*sqrt(mu*a))))$
+
+/* 24-27. The remainder constants at |x| <= 1/5, and the shipped upper bounds. */
+Ka : (subst(x = 1/5, (1 + x)^2/sqrt(1 - x^2)) - (1 + 2/5 + 3/2/25))*125$
+Ke : (subst(x = 1/5, (1 + x)/sqrt(1 - x^2)) - (1 + 1/5 + 1/2/25))*125$
+zero("k_a_closed_form", radcan(Ka - (75*sqrt(6) - 365/2)))$
+zero("k_e_closed_form", radcan(Ke - (125*sqrt(6) - 305)/2))$
+zero("shipped_k_a_is_an_upper_bound", if is(12118/10000 > Ka) and is(12118/10000 - Ka < 1/10000) then 0 else 1)$
+zero("shipped_k_e_is_an_upper_bound", if is(5932/10000 > Ke) and is(5932/10000 - Ke < 1/10000) then 0 else 1)$
+
+/* 28. The book's form of the de/dt bracket, through e^2. */
+book_de : I1 + e/2*(I0 + I2) - e^2/8*(5*I1 - I3)$
+zero("de_bracket_is_the_book_form_through_e2",
+     ratsimp(taylor(expand((1 - e^2)*(I1 + e/2*(I0 + I2) + e^2/8*(3*I1 + I3))), e, 0, 2) - book_de))$
+
+/* 29-30. Planted defects. */
+caught("planted_half_for_three_quarters_caught",
+       ratsimp(da_avg + B*sqrt(mu*a)*rho_p*exp(-c)*(I0 + 2*e*I1 + 1/2*e^2*(I0 + I2))))$
+caught("planted_lost_one_minus_e2_caught",
+       ratsimp(de_avg + B*sqrt(mu/a)*rho_p*exp(-c)*(I1 + e/2*(I0 + I2) + e^2/8*(3*I1 + I3))))$

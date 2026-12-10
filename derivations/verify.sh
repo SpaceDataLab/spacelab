@@ -1403,6 +1403,7 @@ if have maxima; then
     mac_zeros design_orbit.mac 5 "repeat-ground-track and sun-synchronous conditions, critical inclination"
     mac_zeros kepler_universal.mac 9 "universal-variable Kepler equation and f gdot - fdot g = 1"
     mac_zeros lifetime_exponential_decay.mac 5 "the exact erfi decay epoch solves the circular decay ODE"
+    mac_zeros lifetime_king_hele.mac 30 "King-Hele's averaged decay of a and e from Gauss's equations, its Bessel form through e^2, the truncation bound K_a e^3 and 2 K_e e^2; two planted defects caught"
     mac_zeros split_conformal_coverage.mac 7 "split-conformal rank law, rounding bound, Beta and Beta-binomial laws"
     mac_zeros cluster_design_effect.mac 13 "the design effect, Fisher's variance of its rho, the enumerated cluster bootstrap, the AR(1) factor"
     mac_zeros group_sequential_obf.mac 15 "the blind test's three-look rule: canonical correlation, CR2 and Satterthwaite's nu, the O'Brien-Fleming constant and its level facts"
@@ -1661,7 +1662,7 @@ fi
 if have gp; then
     for f in access_horizon_crossing root_reference_roots event_geometry box_wing_momentum brouwer_m2_phipps h3_definition photometry_closed_forms observability_diurnal_arc \
         elevation_footprint cone_footprint footprint_ngon_sag comms_link_budget sar_incidence scan_catalogue \
-        wgs84_geodesy keplerian_elements design_orbit kepler_universal lifetime_exponential_decay split_conformal_coverage cluster_design_effect group_sequential_obf group_sequential_skew tle_kozai_recovery harris_priester_law \
+        wgs84_geodesy keplerian_elements design_orbit kepler_universal lifetime_exponential_decay lifetime_king_hele split_conformal_coverage cluster_design_effect group_sequential_obf group_sequential_skew tle_kozai_recovery harris_priester_law \
         soc_street_geometry flower_phasing draim_tetrahedral shell_surveillance analysis_alpha_closed_form analysis_alpha_exact kfold_coverage_area walker_min_separation outward_rounding repeat_track_gaps long_run_coverage \
         rk4_order rkn1210_order gauss_jackson8_generating symplectic_composition taylor_jet_recurrences \
         cr3bp cr3bp_variational cw lowthrust optimal_pmp lambert_universal lambert_izzo gpu_porkchop gpu_screen_bound iod_classical patched_conics \

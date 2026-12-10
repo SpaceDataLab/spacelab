@@ -94,6 +94,8 @@ pub mod ocean_tide_eot20;
 pub mod ocean_tide_fes2004;
 pub mod ocean_tide_fes2014;
 pub mod ocean_tide_got;
+#[cfg(feature = "std")]
+pub mod power;
 pub mod relativity;
 pub mod rk4;
 pub mod rkn1210;

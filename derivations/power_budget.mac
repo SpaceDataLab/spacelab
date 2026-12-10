@@ -1,0 +1,172 @@
+/* The orbit-average power of a flat solar panel on a circular orbit, and the battery's energy
+   balance over one revolution: `crates/spacelab-propagation/src/power.rs` (plan 18 Ф31.K).
+
+   The frame of one revolution: p the Sun's projection on the orbit plane, h the orbit normal,
+   q = h x p. The Sun is s = (cos b, 0, sin b), b the beta angle; the satellite is at
+   r(u) = (cos u, sin u, 0), u the argument of latitude from p ("orbit noon"), moving with
+   t(u) = h x r(u). The shadow is the arc |u - pi| < e about the anti-Sun point, so the lit arc is
+   |u| <= a, a = pi - e. A panel's incidence cosine is n . s; clipped at 0 (no back-side
+   generation), its orbit average is (1/(2 pi)) Int_{-a}^{a} max(0, n . s) du.
+
+   Every attitude law gives n . s = R cos(u - phi) + C with R >= 0:
+     (a) a normal fixed in RSW (r, t, h) with components (nr, ns, nw):
+         R = cos(b) sqrt(nr^2 + ns^2), phi = atan2(-ns, nr), C = nw sin(b);
+     (d) a body-fixed normal on a nadir-pointing body, in the body axes of `LofType::Lvlh`
+         (z = -r, y = -h, x = y x z = t): (bx, by, bz) is (a) with (nr, ns, nw) = (-bz, bx, -by);
+     (b) one-axis tracking about h: R = 0, C = cos(b);
+     (c) two-axis tracking: R = 0, C = 1;
+     (d) a normal fixed in (p, q, h), inertial over one revolution: R = 0, C = np cos(b) + nh sin(b).
+   The integral is the antiderivative R sin(u - phi) + C u over the arcs where R cos(u - phi) + C > 0,
+   |u - phi| < gamma, cos(gamma) = -C/R, intersected with the lit arc.
+
+   The battery: the array gives k max(0, g) for g = n . s, k the irradiance times the effective
+   area; the load P is constant. The surplus k max(0, g) - P is k (g - P/k) where positive, the same
+   kernel with C - P/k; the deficit D = P T - E_a + S follows from x = max(0, x) - max(0, -x). The
+   margin eta_c S - D/eta_d is the battery's net energy over one revolution.
+
+   Every identity prints `<name>: 0`.
+   Run: timeout --kill-after=10 300 maxima --very-quiet -Q -b derivations/power_budget.mac </dev/null */
+
+display2d: false$
+fpprec: 50$
+chk(name, e) := printf(true, "~a: ~a~%", name, e)$
+simp0(e) := ratsimp(radcan(trigsimp(e)))$
+/* products of sines and cosines of half-sums: to sums, then expanded */
+simpr(e) := ratsimp(trigsimp(trigexpand(trigreduce(e))))$
+dot3(a, b) := a[1]*b[1] + a[2]*b[2] + a[3]*b[3]$
+cross3(a, b) := [a[2]*b[3] - a[3]*b[2], a[3]*b[1] - a[1]*b[3], a[1]*b[2] - a[2]*b[1]]$
+nrm2(v) := dot3(v, v)$
+holds(b) := if b then 0 else 1$
+
+/* ---- 1. The frame of one revolution ---- */
+p: [1, 0, 0]$ q: [0, 1, 0]$ hh: [0, 0, 1]$
+s: [cos(b), 0, sin(b)]$
+rh(u) := [cos(u), sin(u), 0]$
+th(u) := cross3(hh, rh(u))$
+chk("the_sun_is_a_unit_vector", simp0(nrm2(s) - 1))$
+chk("sin_beta_is_h_dot_s", simp0(dot3(hh, s) - sin(b)))$
+chk("q_is_h_cross_p", simp0(nrm2(q - cross3(hh, p))))$
+chk("rsw_is_orthonormal",
+    simp0((nrm2(rh(u)) - 1)^2 + (nrm2(th(u)) - 1)^2 + dot3(rh(u), th(u))^2 + dot3(rh(u), hh)^2
+          + dot3(th(u), hh)^2))$
+chk("rsw_is_right_handed", simp0(nrm2(cross3(rh(u), th(u)) - hh)))$
+chk("the_satellite_moves_along_t", simp0(nrm2(diff(rh(u), u) - th(u))))$
+chk("incidence_of_an_rsw_normal",
+    simp0(dot3(nr*rh(u) + ns*th(u) + nw*hh, s) - (nr*cos(b)*cos(u) - ns*cos(b)*sin(u) + nw*sin(b))))$
+/* eclipse.rs measures v from the anti-Sun point: the angle there has cosine cos(b) cos(v) */
+chk("the_anti_sun_angle_is_eclipse_rs_v",
+    simp0(trigexpand(dot3(rh(%pi + v), -s) - cos(b)*cos(v))))$
+
+/* ---- 2. The nadir-pointing body: LofType::Lvlh's axes ---- */
+zb: -rh(u)$ yb: -hh$ xb: cross3(yb, zb)$
+chk("the_lvlh_body_x_is_the_along_track", simp0(nrm2(xb - th(u))))$
+chk("a_body_normal_is_the_rsw_normal_minus_bz_bx_minus_by",
+    simp0(nrm2(bx*xb + by*yb + bz*zb - ((-bz)*rh(u) + bx*th(u) + (-by)*hh))))$
+
+/* ---- 3. The harmonic form R cos(u - phi) + C ---- */
+assume(cos(b) >= 0)$
+rho: sqrt(nr^2 + ns^2)$
+cphi: nr/rho$ sphi: -ns/rho$
+Rr: cos(b)*rho$
+chk("cos_phi_squared_plus_sin_phi_squared_is_one", ratsimp(cphi^2 + sphi^2 - 1))$
+chk("R_cos_u_minus_phi_is_the_rsw_incidence_without_C",
+    ratsimp(expand(Rr*(cos(u)*cphi + sin(u)*sphi)) - (nr*cos(b)*cos(u) - ns*cos(b)*sin(u))))$
+
+/* ---- 4. The kernel ---- */
+g(u) := R*cos(u - phi) + C$
+chk("the_antiderivative_of_g", simp0(diff(R*sin(u - phi) + C*u, u) - g(u)))$
+chk("a_piece_in_midpoint_and_half_width_form",
+    simpr(R*(sin(hi - phi) - sin(lo - phi)) - 2*R*cos((hi + lo)/2 - phi)*sin((hi - lo)/2)))$
+/* gamma = atan2(sqrt((R - C)(R + C)), -C): the hypotenuse is R, so cos(gamma) = -C/R */
+chk("the_zero_arc_hypotenuse_is_R", ratsimp((-C)^2 + (R - C)*(R + C) - R^2))$
+chk("g_vanishes_at_phi_plus_and_minus_gamma",
+    ratsimp(subst(cos(gam) = -C/R, expand(trigexpand(g(phi + gam))))))$
+chk("g_about_its_centre_is_R_cos_x_plus_C", simp0(trigexpand(g(phi + x) - (R*cos(x) + C))))$
+chk("the_whole_positive_arc", simp0(integrate(g(u), u, phi - gam, phi + gam) - 2*(R*sin(gam) + C*gam)))$
+chk("the_all_positive_branch",
+    simp0(trigexpand(integrate(g(u), u, -a, a) - (2*R*cos(phi)*sin(a) + 2*a*C))))$
+
+/* ---- 5. The cylinder's half-angle: the edge, and e <= beta* < pi/2 ---- */
+assume(rr > 0, Re > 0, rr > Re)$
+cbs: sqrt(1 - (Re/rr)^2)$
+/* at u = pi + e with cos(e) = cos(beta*)/cos(b), the distance from the anti-Sun axis is Re */
+chk("the_shadow_edge_is_on_the_cylinder",
+    ratsimp(rr^2*(1 - (cos(b)*(cbs/cos(b)))^2) - Re^2))$
+/* cos(e) - cos(beta*) = cos(beta*)(1 - cos b)/cos b >= 0, so e <= beta* and a = pi - e > pi/2 */
+chk("cos_e_exceeds_cos_beta_star_by_a_nonnegative_term",
+    ratsimp(cs/cos(b) - cs - cs*(1 - cos(b))/cos(b)))$
+
+/* ---- 6. Closed forms on the lit arc |u| <= a = pi - e, 0 <= e < pi/2 (the cylinder) ---- */
+assume(e >= 0, e < %pi/2)$
+aa: %pi - e$
+kern(R0, phi0, C0, mid, half) := 2*R0*cos(mid - phi0)*sin(half) + 2*C0*half$
+/* zenith, n = r: R = cos b, phi = 0, C = 0, gamma = pi/2; the lit arc holds [-pi/2, pi/2] */
+zen: cos(b)/%pi$
+chk("zenith_panel_by_integration",
+    simp0(integrate(cos(b)*cos(u), u, -%pi/2, %pi/2)/(2*%pi) - zen))$
+chk("zenith_panel_by_the_kernel", simp0(kern(cos(b), 0, 0, 0, %pi/2)/(2*%pi) - zen))$
+/* nadir, n = -r: R = cos b, phi = pi; pieces [pi/2, a] (k = 0) and [-a, -pi/2] (k = -1) */
+nad: cos(b)*(1 - sin(e))/%pi$
+chk("nadir_panel_by_integration",
+    simp0(2*integrate(-cos(b)*cos(u), u, %pi/2, aa)/(2*%pi) - nad))$
+chk("nadir_panel_by_the_kernel",
+    simpr((kern(cos(b), %pi, 0, (%pi/2 + aa)/2, (aa - %pi/2)/2)
+           + kern(cos(b), -%pi, 0, (-aa - %pi/2)/2, (aa - %pi/2)/2))/(2*%pi) - nad))$
+/* orbit normal, n = h, b >= 0: constant sin(b) over the lit arc */
+chk("orbit_normal_panel",
+    simp0(integrate(sin(b), u, -aa, aa)/(2*%pi) - sin(b)*(%pi - e)/%pi))$
+/* along-track, n = t: g = -cos(b) sin(u), positive on (-pi, 0): phi = -pi/2, piece [-a, 0] */
+alg: cos(b)*(1 + cos(e))/(2*%pi)$
+chk("along_track_panel_by_integration",
+    simp0(integrate(-cos(b)*sin(u), u, -aa, 0)/(2*%pi) - alg))$
+chk("along_track_panel_by_the_kernel",
+    simpr(kern(cos(b), -%pi/2, 0, -aa/2, aa/2)/(2*%pi) - alg))$
+/* a panel tilted from zenith towards h by tau: n = (cos tau, 0, sin tau) in RSW */
+gt(u) := cos(tau)*cos(b)*cos(u) + sin(tau)*sin(b)$
+chk("tilted_panel_zero_at_cos_u0_minus_tan_tau_tan_b",
+    ratsimp(subst(cos(u0) = -sin(tau)*sin(b)/(cos(tau)*cos(b)), expand(gt(u0)))))$
+tilt_in(u0) := (cos(tau)*cos(b)*sin(u0) + sin(tau)*sin(b)*u0)/%pi$
+chk("tilted_panel_zero_inside_the_lit_arc",
+    simp0(integrate(gt(u), u, -u0, u0)/(2*%pi) - tilt_in(u0)))$
+chk("tilted_panel_zero_beyond_the_lit_arc",
+    simp0(integrate(gt(u), u, -aa, aa)/(2*%pi) - tilt_in(aa)))$
+chk("tilted_panel_by_the_kernel",
+    simp0(kern(cos(tau)*cos(b), 0, sin(tau)*sin(b), 0, u0)/(2*%pi) - tilt_in(u0)))$
+/* the branch changes where u0 = a, cos(e) = tan(tau) tan(b); with the cylinder's
+   cos(e) = cos(beta*)/cos(b) that is sin(b) = cos(beta*) cot(tau) */
+chk("tilted_panel_branch_beta",
+    ratsimp(subst(sin(b) = cs*cos(tau)/sin(tau),
+                  expand((sin(tau)/cos(tau))*(sin(b)/cos(b)) - cs/cos(b)))))$
+/* (b) one-axis tracking about h: a normal in the orbit plane, cos(th) p + sin(th) q */
+nb: cos(t1)*p + sin(t1)*q$
+chk("the_one_axis_normal_turns_about_h", simp0(dot3(nb, hh)))$
+chk("the_one_axis_incidence_is_cos_theta_cos_b", simp0(dot3(nb, s) - cos(t1)*cos(b)))$
+chk("the_one_axis_incidence_is_largest_at_theta_zero",
+    simp0(subst(t1 = 0, diff(cos(t1)*cos(b), t1))))$
+chk("one_axis_tracking", simp0(integrate(cos(b), u, -aa, aa)/(2*%pi) - cos(b)*(%pi - e)/%pi))$
+/* (c) two-axis tracking: n = s */
+chk("two_axis_tracking", simp0(integrate(dot3(s, s), u, -aa, aa)/(2*%pi) - (%pi - e)/%pi))$
+/* (d) inertial: the normal is fixed in (p, q, h) for the revolution */
+chk("inertial_incidence_is_np_cos_b_plus_nh_sin_b",
+    simp0(dot3([np, nq, nh], s) - (np*cos(b) + nh*sin(b))))$
+
+/* ---- 7. Energy over one revolution ---- */
+chk("the_surplus_is_k_times_g_minus_P_over_k", ratsimp(k*(gg - P/k) - (k*gg - P)))$
+/* x = max(0, x) - max(0, -x), with max(0, x) = (x + |x|)/2: so E_a - P T = S - D */
+chk("surplus_minus_deficit_is_array_minus_load", ratsimp((xx + abs(xx))/2 - (-xx + abs(xx))/2 - xx))$
+/* with no deficit in sunlight (D = P T_e) the margin is eta_c times the textbook balance */
+chk("the_margin_is_eta_c_times_the_textbook_balance",
+    ratsimp(etac*(Ea - P*Ts) - P*Te/etad - etac*(Ea - P*Ts - P*Te/(etac*etad))))$
+chk("degradation_by_exp_and_log1p", radcan(exp(L*log(1 - d)) - (1 - d)^L))$
+chk("irradiance_falls_as_the_inverse_square", ratsimp(S0*(au/(2*au))^2 - S0/4))$
+
+/* ---- 8. The numbers the module documentation quotes: 700 km, R = 6378137 m ---- */
+Re0: 6378137$ r700: Re0 + 700000$
+bstar: asin(Re0/r700)$
+chk("two_axis_mean_at_beta_zero_700_km_is_0_64276",
+    holds(is(abs(bfloat(1 - bstar/%pi) - 0.64276b0) < 0.000005b0)))$
+chk("zenith_mean_is_one_over_pi_0_31831", holds(is(abs(bfloat(1/%pi) - 0.31831b0) < 0.000005b0)))$
+chk("nadir_mean_at_beta_zero_700_km_is_0_03148",
+    holds(is(abs(bfloat((1 - Re0/r700)/%pi) - 0.03148b0) < 0.000005b0)))$
+chk("tilt_45_branch_beta_at_700_km_is_25_70_degrees",
+    holds(is(abs(bfloat(asin(cos(bstar))*180/%pi) - 25.70b0) < 0.005b0)))$

@@ -1476,6 +1476,7 @@ if have maxima; then
     mac_zeros attitude_law_frames.mac 75 "every attitude law is an orthonormal right-handed frame"
     mac_zeros analytic_ephemeris.mac 33 "the analytic Sun and Moon series and their precession to J2000"
     mac_zeros eclipse_beta.mac 55 "the beta angle and the eclipse fraction of a circular orbit: the shadow condition on the circle, the atan2 form, beta = 0 and the onset, the onset series and the Hoelder bound in beta, the cones from their tangent lines, the Sun's rate bound"
+    mac_zeros power_budget.mac 48 "the orbit-average power of a flat panel: the frame, the LVLH body axes, the harmonic form, the clipped-cosine kernel and its branches, each attitude law's closed form by integration and by the kernel, the tilted panel's branch beta, the battery's energy identities"
     mac_zeros node_local_time.mac 54 "the Sun's inclination drift of a Sun-synchronous node, (3 n_sun^2/16 n) sin i (1 + cos eps)^2 sin 2 psi, from the averaged quadrupole by two routes; the Sun's and the Moon's node rates and periodic terms, the Sun's eccentricity to first order; the (i, psi) pendulum, its energy, stable points and series to t^10; the Jacobi solution; the numbers at 700 km (0.046133 deg a year, 36.14 and 26.56 min in three years) by Maxima's own Jacobi functions"
     mac_zeros launch_injection.mac 53 "launch azimuth, node and local time: the site on the orbit and its direction of motion from the spherical triangle, Napier's rules, the velocity over the ground, GMST82's mean Sun and the tree's, the J2 node rate's partials and Hessian, the lifetime's derivatives"
     mac_zeros thermosphere_legendre_terms.mac 30 "Legendre and local-time terms of a thermosphere expansion"
@@ -1664,7 +1665,7 @@ if have gp; then
         cr3bp cr3bp_variational cw lowthrust optimal_pmp lambert_universal lambert_izzo gpu_porkchop gpu_screen_bound iod_classical patched_conics \
         targeting_hohmann powered_zem_zev edl_allen_eggers sdtm_uncertainty sdtm_no_cooling sdtm_flux_excess sdtm_storm_gain sdtm_solar_wind sdtm_ablation sdtm_no_step sdtm_column sdtm_composition sdtm_overcooling sdtm_nitric_flux sdtm_flux_memory sdtm_profile_identifiability sdtm_two_scale_excess sdtm_storm_kelvin sdtm_weimer_loss sdtm_sigma_flux sdtm_lyman_excess gaussian_scores drag_error_growth drag_weighted_drift central_difference \
         density_calibration_ridge \
-        wind_model_vsh attitude_law_frames analytic_ephemeris eclipse_beta node_local_time launch_injection thermosphere_legendre_terms nrlmsise00_flux_domain \
+        wind_model_vsh attitude_law_frames analytic_ephemeris eclipse_beta power_budget node_local_time launch_injection thermosphere_legendre_terms nrlmsise00_flux_domain \
         chi_square_quantiles robust_weights se3_exponential log1p_expm1_sites particle_resampling sampling_transforms \
         conjunction_pc screening_tca screening_set lincov_recursion measurement_modifiers exact_predicates \
         hull_delaunay spherical_triangle igrf_synthesis geomagnetic_dipole attitude_control gmst82 \

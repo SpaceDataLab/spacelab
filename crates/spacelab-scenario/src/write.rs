@@ -164,11 +164,15 @@ pub fn write_scenario(scenario: &Scenario) -> String {
         out.comments(&o.comments);
         out.line("TYPE", o.request.keyword(), None);
         match &o.request {
-            Request::AccessWindows { tolerance_s } | Request::ZoneAccess { tolerance_s } => {
+            Request::AccessWindows { tolerance_s }
+            | Request::ZoneAccess { tolerance_s }
+            | Request::Eclipse { tolerance_s } => {
                 out.real("TOLERANCE", *tolerance_s, S);
             }
             Request::KfoldCoverage { sensor } => out.line("SENSOR", sensor, None),
-            Request::GroundTrack { step_s } => out.real("STEP", *step_s, S),
+            Request::GroundTrack { step_s } | Request::BetaAngle { step_s } => {
+                out.real("STEP", *step_s, S);
+            }
             _ => {}
         }
         out.close(Section::Output);

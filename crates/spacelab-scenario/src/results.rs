@@ -263,12 +263,13 @@ impl GroundRole {
     }
 }
 
-/// One access window: seconds past the epoch on the naive UTC coordinate.
+/// One window, an access window or an eclipse season or full-sun interval: seconds past the epoch
+/// on the naive UTC coordinate.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct WindowValue {
-    /// When the satellite rises above the mask, or the start of the study.
+    /// When the satellite rises above the mask (the window opens), or the start of the study.
     pub rise_s: Value,
-    /// When it sets below the mask, or the end of the study.
+    /// When it sets below the mask (the window closes), or the end of the study.
     pub set_s: Value,
 }
 
@@ -354,6 +355,53 @@ pub struct GroundTrack {
     pub samples: Vec<TrackSample>,
 }
 
+/// One sample of a satellite's beta angle.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BetaSample {
+    /// Seconds past the epoch on the naive UTC coordinate.
+    pub t_s: Value,
+    /// β, rad, in `[−π/2, π/2]`: positive on the side of the orbit normal.
+    pub beta_rad: Value,
+}
+
+/// One satellite's beta angle over the study.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BetaTrack {
+    /// The satellite's name.
+    pub satellite: String,
+    /// The samples, in time order.
+    pub samples: Vec<BetaSample>,
+}
+
+/// One satellite's eclipse: at the epoch, and its seasons over the study.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SatelliteEclipse {
+    /// The satellite's name.
+    pub satellite: String,
+    /// `β* = asin(R/r)`, rad: at and above it the cylinder casts no shadow on the orbit.
+    pub critical_beta_rad: Value,
+    /// β at the epoch, rad.
+    pub beta_rad: Value,
+    /// The fraction of a revolution in the cylinder's shadow at the epoch's β.
+    pub fraction: Value,
+    /// That fraction of a revolution, s.
+    pub duration_s: Value,
+    /// The fraction of a revolution in the umbra, the whole Sun hidden.
+    pub umbra: Value,
+    /// The fraction in the penumbra, some of the Sun hidden, the umbra included.
+    pub penumbra: Value,
+    /// The orbit mean of the hidden part of the Sun's disc, between the umbra and the penumbra.
+    pub mean_shadow: Value,
+    /// The intervals with `|β| ≤ β*`, on which every revolution has an eclipse, in time order.
+    pub seasons: Vec<WindowValue>,
+    /// The intervals between them: full sun on every revolution.
+    pub full_sun: Vec<WindowValue>,
+    /// The least `|β|` over the study, rad.
+    pub least_beta_rad: Value,
+    /// The longest eclipse over the study, s: the cylinder's at the least `|β|`.
+    pub longest_eclipse_s: Value,
+}
+
 /// An output's numbers.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -370,6 +418,10 @@ pub enum Payload {
     MinimumSeparation(Vec<ShellSeparation>),
     /// [`Request::GroundTrack`]: one track per satellite, in satellite order.
     GroundTrack(Vec<GroundTrack>),
+    /// [`Request::BetaAngle`]: one series per satellite, in satellite order.
+    BetaAngle(Vec<BetaTrack>),
+    /// [`Request::Eclipse`]: one entry per satellite, in satellite order.
+    Eclipse(Vec<SatelliteEclipse>),
 }
 
 /// Why an output was refused at run time. A refused output has no numbers.
@@ -703,13 +755,13 @@ fn payload_lines(out: &mut Out, payload: &Payload) {
                     "PAIR",
                     &format!("{} {} {}", p.satellite, p.role.keyword(), p.ground),
                 );
-                window_lines(out, &p.windows);
+                window_lines(out, WINDOW_KEYS, &p.windows);
             }
         }
         Payload::ZoneAccess(pairs) => {
             for p in pairs {
                 out.line("PAIR", &format!("{} ZONE {}", p.satellite, p.zone));
-                window_lines(out, &p.windows);
+                window_lines(out, WINDOW_KEYS, &p.windows);
             }
         }
         Payload::MinimumSeparation(shells) => {
@@ -742,6 +794,26 @@ fn payload_lines(out: &mut Out, payload: &Payload) {
                 }
             }
         }
+        Payload::BetaAngle(tracks) => {
+            for track in tracks {
+                out.line("SATELLITE", &track.satellite);
+                #[allow(
+                    clippy::cast_precision_loss,
+                    reason = "a sample count is far below 2^53"
+                )]
+                let count = track.samples.len() as f64;
+                out.value("SAMPLE_COUNT", "", Value::exact(count), None);
+                for s in &track.samples {
+                    out.value("TIME", "", s.t_s, Some("s"));
+                    out.value("BETA", "", s.beta_rad, Some("rad"));
+                }
+            }
+        }
+        Payload::Eclipse(satellites) => {
+            for e in satellites {
+                eclipse_lines(out, e);
+            }
+        }
         Payload::KfoldCoverage(k) => {
             out.line("SENSOR", &k.sensor);
             for f in &k.footprints {
@@ -760,15 +832,44 @@ fn payload_lines(out: &mut Out, payload: &Payload) {
     }
 }
 
-fn window_lines(out: &mut Out, windows: &[WindowValue]) {
+/// One satellite's eclipse lines: the values at the epoch, then its seasons and full-sun intervals,
+/// then the least β and the longest eclipse over the study.
+fn eclipse_lines(out: &mut Out, e: &SatelliteEclipse) {
+    out.line("SATELLITE", &e.satellite);
+    out.value("CRITICAL_BETA", "", e.critical_beta_rad, Some("rad"));
+    out.value("BETA", "", e.beta_rad, Some("rad"));
+    out.value("FRACTION", "", e.fraction, None);
+    out.value("DURATION", "", e.duration_s, Some("s"));
+    out.value("UMBRA", "", e.umbra, None);
+    out.value("PENUMBRA", "", e.penumbra, None);
+    out.value("MEAN_SHADOW", "", e.mean_shadow, None);
+    window_lines(
+        out,
+        ["SEASON_COUNT", "SEASON_START", "SEASON_END"],
+        &e.seasons,
+    );
+    window_lines(
+        out,
+        ["FULL_SUN_COUNT", "FULL_SUN_START", "FULL_SUN_END"],
+        &e.full_sun,
+    );
+    out.value("LEAST_BETA", "", e.least_beta_rad, Some("rad"));
+    out.value("LONGEST_ECLIPSE", "", e.longest_eclipse_s, Some("s"));
+}
+
+/// The keywords of an access or zone pair's windows: the count, each rise, each set.
+const WINDOW_KEYS: [&str; 3] = ["WINDOW_COUNT", "RISE", "SET"];
+
+/// `windows` under `[count, start, end]` keywords.
+fn window_lines(out: &mut Out, [count_key, start, end]: [&str; 3], windows: &[WindowValue]) {
     #[allow(
         clippy::cast_precision_loss,
         reason = "a window count is far below 2^53"
     )]
     let count = windows.len() as f64;
-    out.value("WINDOW_COUNT", "", Value::exact(count), None);
+    out.value(count_key, "", Value::exact(count), None);
     for w in windows {
-        out.value("RISE", "", w.rise_s, Some("s"));
-        out.value("SET", "", w.set_s, Some("s"));
+        out.value(start, "", w.rise_s, Some("s"));
+        out.value(end, "", w.set_s, Some("s"));
     }
 }

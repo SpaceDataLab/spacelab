@@ -109,8 +109,8 @@ pub(crate) const REQUESTS: &[(&str, &[Field])] = &[
     ("ZONE_ACCESS", &[field("TOLERANCE", S)]),
     ("GROUND_TRACK", &[field("STEP", S)]),
     ("LONG_RUN_COVERAGE", &[]),
-    ("BETA_ANGLE", &[]),
-    ("ECLIPSE", &[]),
+    ("BETA_ANGLE", &[field("STEP", S)]),
+    ("ECLIPSE", &[field("TOLERANCE", S)]),
     ("MINIMUM_SEPARATION", &[]),
     ("CONTACT_PLAN", &[]),
     ("LIFETIME", &[]),
@@ -610,6 +610,12 @@ fn request(raw: &Raw<'_>) -> Result<Request, ScenarioError> {
         },
         "GROUND_TRACK" => Request::GroundTrack {
             step_s: raw.real("STEP")?,
+        },
+        "BETA_ANGLE" => Request::BetaAngle {
+            step_s: raw.real("STEP")?,
+        },
+        "ECLIPSE" => Request::Eclipse {
+            tolerance_s: raw.real("TOLERANCE")?,
         },
         other => Request::bare(other).ok_or(ScenarioError::MalformedValue {
             line,

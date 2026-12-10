@@ -28,7 +28,8 @@ pub const FORMAT_VERSION: &str = "1.0";
 pub const MAX_SATELLITES: usize = 10_000;
 
 /// The most ground-track samples a scenario may ask for, over all satellites and all
-/// `GROUND_TRACK` outputs together.
+/// `GROUND_TRACK` and `BETA_ANGLE` outputs together (a β series is sampled at a ground track's
+/// instants).
 ///
 /// A bound for the same reason as [`MAX_SATELLITES`]: a step of a microsecond over a day is a few
 /// bytes of file and `10¹¹` samples of memory. A million samples is ten thousand satellites at a
@@ -332,9 +333,10 @@ pub struct Output {
 
 /// What an output section asks for.
 ///
-/// The runner computes orbits, access windows, k-fold coverage, zone access, ground tracks and the
-/// minimum separation inside each Walker shell. The others are read, written and reported as not yet
-/// supported; each takes its parameters when its own ticket defines them.
+/// The runner computes orbits, access windows, k-fold coverage, zone access, ground tracks, the
+/// minimum separation inside each Walker shell, the beta angle and the eclipse statistics. The others
+/// are read, written and reported as not yet supported; each takes its parameters when its own ticket
+/// defines them.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum Request {
@@ -365,10 +367,19 @@ pub enum Request {
     },
     /// Long-run coverage statistics of a ground point (`spacelab_constellation::long_run_coverage`).
     LongRunCoverage,
-    /// The beta angle.
-    BetaAngle,
-    /// Eclipse statistics.
-    Eclipse,
+    /// Each satellite's beta angle, the Sun's elevation above its orbit plane
+    /// (`spacelab_propagation::eclipse::beta_at`), at the instants of a ground track of the same
+    /// step.
+    BetaAngle {
+        /// The sampling step, seconds, positive.
+        step_s: f64,
+    },
+    /// Each satellite's eclipse at the epoch, in the cylinder and in the two cones of the Earth and
+    /// the Sun, and its eclipse seasons over the study (`spacelab_propagation::eclipse`).
+    Eclipse {
+        /// The season-edge tolerance, seconds, positive.
+        tolerance_s: f64,
+    },
     /// The minimum distance over all time between two satellites of each Walker shell
     /// (`spacelab_constellation::walker_min_separation`).
     MinimumSeparation,
@@ -395,8 +406,8 @@ impl Request {
             Self::ZoneAccess { .. } => "ZONE_ACCESS",
             Self::GroundTrack { .. } => "GROUND_TRACK",
             Self::LongRunCoverage => "LONG_RUN_COVERAGE",
-            Self::BetaAngle => "BETA_ANGLE",
-            Self::Eclipse => "ECLIPSE",
+            Self::BetaAngle { .. } => "BETA_ANGLE",
+            Self::Eclipse { .. } => "ECLIPSE",
             Self::MinimumSeparation => "MINIMUM_SEPARATION",
             Self::ContactPlan => "CONTACT_PLAN",
             Self::Lifetime => "LIFETIME",
@@ -411,8 +422,6 @@ impl Request {
         [
             Self::Orbits,
             Self::LongRunCoverage,
-            Self::BetaAngle,
-            Self::Eclipse,
             Self::MinimumSeparation,
             Self::ContactPlan,
             Self::Lifetime,
@@ -750,7 +759,9 @@ impl Scenario {
             let s = Section::Output;
             comments(s, k, &out.comments)?;
             match &out.request {
-                Request::AccessWindows { tolerance_s } | Request::ZoneAccess { tolerance_s }
+                Request::AccessWindows { tolerance_s }
+                | Request::ZoneAccess { tolerance_s }
+                | Request::Eclipse { tolerance_s }
                     if !(tolerance_s.is_finite() && *tolerance_s > 0.0) =>
                 {
                     return breach(s, k, "TOLERANCE", Rule::Domain);
@@ -760,7 +771,9 @@ impl Scenario {
                 {
                     return breach(s, k, "SENSOR", Rule::UnknownReference);
                 }
-                Request::GroundTrack { step_s } if !(step_s.is_finite() && *step_s > 0.0) => {
+                Request::GroundTrack { step_s } | Request::BetaAngle { step_s }
+                    if !(step_s.is_finite() && *step_s > 0.0) =>
+                {
                     return breach(s, k, "STEP", Rule::Domain);
                 }
                 _ => {}
@@ -774,7 +787,7 @@ impl Scenario {
         let (satellites, bound) = (satellites as f64, MAX_TRACK_SAMPLES as f64);
         let mut samples = 0.0;
         for (k, out) in self.outputs.iter().enumerate() {
-            if let Request::GroundTrack { step_s } = out.request {
+            if let Request::GroundTrack { step_s } | Request::BetaAngle { step_s } = out.request {
                 samples += satellites * ((self.duration_s / step_s).floor() + 2.0);
                 if samples > bound {
                     return breach(Section::Output, k, "STEP", Rule::Domain);

@@ -26,6 +26,7 @@ spacelab-elements = { path = "../spacelab-elements", version = "0.4.1" }
 spacelab-fa = { path = "../spacelab-fa", version = "0.4.1" }
 spacelab-frames = { path = "../spacelab-frames", version = "0.4.1" }
 spacelab-ndm = { path = "../spacelab-ndm", version = "0.4.1" }
+spacelab-propagation = { path = "../spacelab-propagation", version = "0.4.1" }
 spacelab-sensors = { path = "../spacelab-sensors", version = "0.4.1" }
 
 [dev-dependencies]

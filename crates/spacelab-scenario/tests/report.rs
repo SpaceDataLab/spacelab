@@ -27,13 +27,16 @@
 )]
 
 use spacelab_scenario::{
-    ExportError, Status, parse_scenario, run, to_html, to_tex, write_results, write_scenario,
+    ExportError, Refusal, Status, parse_scenario, run, to_html, to_tex, write_results,
+    write_scenario,
 };
 
 const REPORT_RUN: &str = include_str!("golden/report_run.scn");
 const REPORT_RESULTS: &str = include_str!("golden/report_run.results");
 const REPORT_HTML: &str = include_str!("golden/report_run.html");
 const REPORT_TEX: &str = include_str!("golden/report_run.tex");
+/// The feasibility outputs' scenario, whose bytes `tests/feasibility.rs` pins.
+const FEASIBILITY_RUN: &str = include_str!("golden/feasibility_run.scn");
 
 // ── Helpers ─────────────────────────────────────────────────────────────────────────────────────
 
@@ -514,6 +517,55 @@ fn every_output_is_shown_with_its_status() {
         tex_numbers_without_kind(&to_tex(&one, &study).unwrap()).0,
         Vec::<String>::new()
     );
+}
+
+/// The feasibility outputs' report passes the same checkers: every number in a number element with
+/// its kind, the same count in both files, the markup clean; and so does each refusal those outputs
+/// add, planted in its first output.
+#[test]
+fn the_feasibility_report_carries_every_kind() {
+    let s = parse_scenario(FEASIBILITY_RUN).unwrap();
+    let study = run(&s).unwrap();
+    let check = |study: &spacelab_scenario::Study| {
+        let html = to_html(&s, study).unwrap();
+        let tex = to_tex(&s, study).unwrap();
+        let (bad, html_count) = html_numbers_without_kind(&html);
+        assert!(bad.is_empty(), "{bad:?}");
+        let (bad, tex_count) = tex_numbers_without_kind(&tex);
+        assert!(bad.is_empty(), "{bad:?}");
+        assert_eq!(html_count, tex_count);
+        assert_eq!(html_markup_problems(&html), Vec::<String>::new());
+        assert_eq!(tex_markup_problems(&tex), Vec::<String>::new());
+        (html, html_count)
+    };
+    // The results text's 230 number lines; the duration; the 2 request parameters; the map
+    // caption's graticule (no window was computed, so there is no timeline).
+    assert_eq!(check(&study).1, 230 + 1 + 2 + 1);
+    let Status::Done { evidence, .. } = study.outputs[0].status else {
+        panic!("{:?}", study.outputs[0].status);
+    };
+    for (refusal, shown) in [
+        (
+            Refusal::NotCircular { satellite: 1 },
+            "<code>NOT_CIRCULAR</code>, satellite index <span class=\"n\" data-kind=\"EXACT\">1 <em class=\"k\">EXACT</em></span>",
+        ),
+        (
+            Refusal::SunSpan { at_s: 1.5 },
+            "<code>SUN_SPAN</code> at <span class=\"n\" data-kind=\"EXACT\">1.5 s <em class=\"k\">EXACT</em></span>",
+        ),
+        (
+            Refusal::Domain {
+                index: 2,
+                quantity: "BAD_RADIUS",
+            },
+            "<code>DOMAIN</code>, index <span class=\"n\" data-kind=\"EXACT\">2 <em class=\"k\">EXACT</em></span>, quantity <code>BAD_RADIUS</code>",
+        ),
+    ] {
+        let mut refused = study.clone();
+        refused.outputs[0].status = Status::Refused { evidence, refusal };
+        let (html, _) = check(&refused);
+        assert!(html.contains(shown), "{refusal:?}");
+    }
 }
 
 /// A keyword as the LaTeX writes it: `_` escaped.

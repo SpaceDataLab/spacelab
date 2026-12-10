@@ -219,8 +219,6 @@ fn request(sensors: Vec<String>) -> impl Strategy<Value = Request> {
     let bare = prop::sample::select(vec![
         Request::Orbits,
         Request::LongRunCoverage,
-        Request::BetaAngle,
-        Request::Eclipse,
         Request::MinimumSeparation,
         Request::ContactPlan,
         Request::Lifetime,
@@ -231,12 +229,14 @@ fn request(sensors: Vec<String>) -> impl Strategy<Value = Request> {
     let access = positive().prop_map(|tolerance_s| Request::AccessWindows { tolerance_s });
     let zones = positive().prop_map(|tolerance_s| Request::ZoneAccess { tolerance_s });
     let track = positive().prop_map(|step_s| Request::GroundTrack { step_s });
+    let beta = positive().prop_map(|step_s| Request::BetaAngle { step_s });
+    let eclipse = positive().prop_map(|tolerance_s| Request::Eclipse { tolerance_s });
     if sensors.is_empty() {
-        prop_oneof![bare, access, zones, track].boxed()
+        prop_oneof![bare, access, zones, track, beta, eclipse].boxed()
     } else {
         let kfold =
             prop::sample::select(sensors).prop_map(|sensor| Request::KfoldCoverage { sensor });
-        prop_oneof![bare, access, zones, track, kfold].boxed()
+        prop_oneof![bare, access, zones, track, beta, eclipse, kfold].boxed()
     }
 }
 
@@ -293,12 +293,15 @@ fn scenario() -> impl Strategy<Value = Scenario> {
                 outputs,
             },
         )
-        // A track's step is raised to the study's length, so that no track asks for more samples
-        // than `MAX_TRACK_SAMPLES` allows; the step's bits are still any double at least that.
+        // A track's or a β series' step is raised to the study's length, so that no output asks for
+        // more samples than `MAX_TRACK_SAMPLES` allows; the step's bits are still any double at
+        // least that.
         .prop_map(|mut s| {
             let span = s.duration_s;
             for o in &mut s.outputs {
-                if let Request::GroundTrack { step_s } = &mut o.request {
+                if let Request::GroundTrack { step_s } | Request::BetaAngle { step_s } =
+                    &mut o.request
+                {
                     *step_s = step_s.max(span);
                 }
             }
@@ -343,7 +346,7 @@ proptest! {
                 Just("ZONE_STOP".to_owned()),
                 Just("OUTPUT_START".to_owned()),
                 Just("OUTPUT_STOP".to_owned()),
-                "(NAME|EPOCH|TIME_SYSTEM|DURATION|FORCE_MODEL|GM|J2|VERTEX|TYPE|SENSOR|PLANES|LATITUDE) = [ -~]{0,20}",
+                "(NAME|EPOCH|TIME_SYSTEM|DURATION|FORCE_MODEL|GM|J2|VERTEX|TYPE|SENSOR|STEP|TOLERANCE|PLANES|LATITUDE) = [ -~]{0,20}",
                 "COMMENT[ -~]{0,10}",
                 "[ -~]{0,30}",
             ],
@@ -714,6 +717,90 @@ fn every_malformed_file_is_a_typed_error_at_its_line() {
                 line: 11,
                 keyword: "TOLERANCE",
                 rule: Rule::Domain,
+            },
+        ),
+        (
+            with(
+                "OUTPUT_START\nTYPE = BETA_ANGLE\nSTEP = 60 [s]\nTOLERANCE = 1 [s]\nOUTPUT_STOP\n",
+            ),
+            ScenarioError::Inapplicable {
+                line: 12,
+                keyword: "TOLERANCE",
+            },
+        ),
+        (
+            with("OUTPUT_START\nTYPE = BETA_ANGLE\nOUTPUT_STOP\n"),
+            ScenarioError::MissingKeyword {
+                line: 11,
+                keyword: "STEP",
+            },
+        ),
+        (
+            with("OUTPUT_START\nTYPE = BETA_ANGLE\nSTEP = 0 [s]\nOUTPUT_STOP\n"),
+            ScenarioError::Invalid {
+                line: 11,
+                keyword: "STEP",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            with("OUTPUT_START\nTYPE = BETA_ANGLE\nSTEP = 1 [min]\nOUTPUT_STOP\n"),
+            ScenarioError::WrongUnit {
+                line: 11,
+                keyword: "STEP",
+            },
+        ),
+        (
+            with(&format!(
+                "{ORBIT_OK}OUTPUT_START\nTYPE = BETA_ANGLE\nSTEP = 1e-5 [s]\nOUTPUT_STOP\n"
+            )),
+            ScenarioError::Invalid {
+                line: 20,
+                keyword: "STEP",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            with("OUTPUT_START\nTYPE = ECLIPSE\nTOLERANCE = 1 [s]\nSTEP = 60 [s]\nOUTPUT_STOP\n"),
+            ScenarioError::Inapplicable {
+                line: 12,
+                keyword: "STEP",
+            },
+        ),
+        (
+            with("OUTPUT_START\nTYPE = ECLIPSE\nOUTPUT_STOP\n"),
+            ScenarioError::MissingKeyword {
+                line: 11,
+                keyword: "TOLERANCE",
+            },
+        ),
+        (
+            with("OUTPUT_START\nTYPE = ECLIPSE\nTOLERANCE = inf [s]\nOUTPUT_STOP\n"),
+            ScenarioError::MalformedValue {
+                line: 11,
+                keyword: "TOLERANCE",
+            },
+        ),
+        (
+            with("OUTPUT_START\nTYPE = ECLIPSE\nTOLERANCE = -0 [s]\nOUTPUT_STOP\n"),
+            ScenarioError::Invalid {
+                line: 11,
+                keyword: "TOLERANCE",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            with("OUTPUT_START\nTYPE = ECLIPSE\nTOLERANCE = 1 [ms]\nOUTPUT_STOP\n"),
+            ScenarioError::WrongUnit {
+                line: 11,
+                keyword: "TOLERANCE",
+            },
+        ),
+        (
+            with("OUTPUT_START\nTYPE = ECLIPSE [s]\nTOLERANCE = 1 [s]\nOUTPUT_STOP\n"),
+            ScenarioError::WrongUnit {
+                line: 10,
+                keyword: "TYPE",
             },
         ),
     ];

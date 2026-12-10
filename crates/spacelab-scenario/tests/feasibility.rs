@@ -1,0 +1,566 @@
+//! The feasibility outputs (plan 18 Ф31.A wiring): the beta angle and the eclipse statistics of
+//! `spacelab_propagation::eclipse` (Ф31.G), composed right.
+//!
+//! **Bit for bit.** Each number an output gives is the library function's own output at the same
+//! inputs, compared by `to_bits`: the inputs are rebuilt here from the scenario by hand (the
+//! circular orbit from the elements and the secular rates, the Sun's epoch on TT, each instant's
+//! TAI seconds through the leap-second table), not taken from the runner. The library's gates stand
+//! behind the numbers: `derivations/eclipse_beta.mac` (55 identities), `derivations/eclipse_beta.gp`
+//! at 60 digits, and `crates/spacelab-propagation/tests/eclipse.rs`.
+//!
+//! **G2.** Every season edge inside the study is a sign change of `|β| − β*` within its stated
+//! error, β recomputed with `beta_at` at the edge's instant less and plus that error; the seasons
+//! and the full-sun intervals tile the study.
+//!
+//! **Refusals.** An eccentric orbit is `NOT_CIRCULAR`, an epoch more than a Julian century from
+//! J2000 `SUN_SPAN` at the epoch and a study that ends past it `SUN_SPAN` at its end, and an orbit
+//! below the surface a `DOMAIN` refusal naming `BAD_RADIUS`.
+//!
+//! **S2.** The pinned scenario's results text, HTML and LaTeX are byte-identical run to run,
+//! through a write and a re-read of the scenario, and to `tests/golden/feasibility_run.results`,
+//! `.html` and `.tex`, the build's revision masked as `tests/report.rs` masks it.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::float_cmp,
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss
+)]
+
+use core::f64::consts::TAU;
+
+use spacelab_core::time::tai_to_tt;
+use spacelab_core::{Angle, Epoch, Tai, UtcDateTime};
+use spacelab_elements::KeplerianElements;
+use spacelab_fa::{tai_to_utc, utc_to_tai};
+use spacelab_propagation::eclipse::{
+    CircularOrbit, beta_at, conical_eclipse, critical_beta, eclipse_fraction, eclipse_seasons,
+};
+use spacelab_propagation::ephemeris::{AnalyticSun, Ephemeris};
+use spacelab_scenario::{
+    BetaTrack, ForceModel, Kind, Payload, Refusal, Request, SatelliteEclipse, Scenario, Status,
+    Study, Value, WalkerPattern, WindowValue, parse_scenario, run, to_html, to_tex, write_results,
+    write_scenario,
+};
+
+const FEASIBILITY_RUN: &str = include_str!("golden/feasibility_run.scn");
+const FEASIBILITY_RESULTS: &str = include_str!("golden/feasibility_run.results");
+const FEASIBILITY_HTML: &str = include_str!("golden/feasibility_run.html");
+const FEASIBILITY_TEX: &str = include_str!("golden/feasibility_run.tex");
+
+/// WGS 84's `a`, m: the body of every eclipse.
+const BODY: f64 = 6_378_137.0;
+
+// ── Helpers ─────────────────────────────────────────────────────────────────────────────────────
+
+/// The satellites of a scenario by name as the eclipse module's circular orbits, rebuilt from the
+/// file by hand: the radius `a`, the node and the inclination, the secular node rate (0 under
+/// two-body motion), and one turn of the argument of latitude.
+fn circular_orbits(s: &Scenario) -> Vec<(String, CircularOrbit)> {
+    let mu = s.force_model.gm_km3_s2() * 1e9;
+    let mut elements = Vec::new();
+    for o in &s.orbits {
+        elements.push(KeplerianElements {
+            semi_major_axis: o.semi_major_axis_km * 1000.0,
+            eccentricity: o.eccentricity,
+            inclination: Angle::from_degrees(o.inclination_deg),
+            raan: Angle::from_degrees(o.raan_deg),
+            arg_periapsis: Angle::from_degrees(o.arg_of_pericenter_deg),
+            true_anomaly: Angle::from_degrees(o.true_anomaly_deg),
+            mu,
+        });
+    }
+    for w in &s.walkers {
+        spacelab_constellation::Walker {
+            pattern: match w.pattern {
+                WalkerPattern::Delta => spacelab_constellation::WalkerPattern::Delta,
+                _ => spacelab_constellation::WalkerPattern::Star,
+            },
+            inclination: Angle::from_degrees(w.inclination_deg),
+            planes: w.planes,
+            per_plane: w.per_plane,
+            phasing: w.phasing,
+            semi_major_axis: w.semi_major_axis_km * 1000.0,
+            mu,
+        }
+        .generate(|e| elements.push(e));
+    }
+    let orbits = elements.iter().map(|e| {
+        let (node, period) = match s.force_model {
+            ForceModel::J2Secular {
+                j2,
+                reference_radius_km,
+                ..
+            } => {
+                let re = reference_radius_km * 1000.0;
+                let turn = e.anomalistic_mean_motion(re, j2) + e.apsidal_precession_rate(re, j2);
+                (e.nodal_regression_rate(re, j2), TAU / turn)
+            }
+            _ => (0.0, TAU / e.mean_motion()),
+        };
+        CircularOrbit {
+            radius: e.semi_major_axis,
+            inclination: e.inclination.radians(),
+            raan: e.raan.radians(),
+            node_rate: node,
+            period,
+        }
+    });
+    s.satellite_names().into_iter().zip(orbits).collect()
+}
+
+/// The analytic Sun on the epoch's TT seconds past J2000; the scenario's epoch is on UTC.
+fn sun(s: &Scenario) -> AnalyticSun {
+    let tt = tai_to_tt(utc_to_tai(s.epoch).unwrap());
+    AnalyticSun {
+        epoch_j2000_seconds: tt.ns_since_j2000() as f64 / 1e9,
+    }
+}
+
+/// The TAI seconds past the epoch of the instant `t` seconds past it on the naive UTC coordinate.
+fn tai_seconds(s: &Scenario, t: f64) -> f64 {
+    let ns = s.epoch.naive_ns_since_j2000() + (t * 1e9).round() as i128;
+    let label = UtcDateTime::from_naive_ns_since_j2000(ns, false).unwrap();
+    (utc_to_tai(label).unwrap().ns_since_j2000() - utc_to_tai(s.epoch).unwrap().ns_since_j2000())
+        as f64
+        / 1e9
+}
+
+/// The naive UTC seconds past the epoch of the instant `dt` TAI seconds past it, at the
+/// nanosecond.
+fn naive_seconds(s: &Scenario, dt: f64) -> f64 {
+    let tai0 = utc_to_tai(s.epoch).unwrap().ns_since_j2000();
+    let tai = Epoch::<Tai>::from_ns_since_j2000(tai0 + (dt * 1e9).round() as i128).unwrap();
+    (tai_to_utc(tai).unwrap().naive_ns_since_j2000() - s.epoch.naive_ns_since_j2000()) as f64 / 1e9
+}
+
+/// The pinned scenario, and the same under two-body motion, whose planes do not turn.
+fn scenarios() -> [Scenario; 2] {
+    let s = parse_scenario(FEASIBILITY_RUN).unwrap();
+    let mut two_body = s.clone();
+    two_body.force_model = ForceModel::TwoBody {
+        gm_km3_s2: s.force_model.gm_km3_s2(),
+    };
+    [s, two_body]
+}
+
+fn beta_tracks(study: &Study) -> &[BetaTrack] {
+    study
+        .outputs
+        .iter()
+        .find_map(|o| match &o.status {
+            Status::Done {
+                payload: Payload::BetaAngle(t),
+                ..
+            } => Some(t.as_slice()),
+            _ => None,
+        })
+        .expect("a computed beta angle")
+}
+
+fn eclipses(study: &Study) -> &[SatelliteEclipse] {
+    study
+        .outputs
+        .iter()
+        .find_map(|o| match &o.status {
+            Status::Done {
+                payload: Payload::Eclipse(e),
+                ..
+            } => Some(e.as_slice()),
+            _ => None,
+        })
+        .expect("a computed eclipse")
+}
+
+/// The refusal of every output of `s`'s run: each must be refused.
+fn refusals(s: &Scenario) -> Vec<Refusal> {
+    run(s)
+        .unwrap()
+        .outputs
+        .iter()
+        .map(|o| match o.status {
+            Status::Refused { refusal, .. } => refusal,
+            ref other => panic!("{:?}: {other:?}", o.request),
+        })
+        .collect()
+}
+
+/// The value of the build's revision and tree masked: in the results text the two lines; in the
+/// HTML and the LaTeX the content of the first identifier on the record's two rows.
+fn masked(text: &str) -> String {
+    let between = |line: &str, open: &str, close: &str| {
+        let start = line.find(open).unwrap() + open.len();
+        let end = start + line[start..].find(close).unwrap();
+        format!("{}*{}", &line[..start], &line[end..])
+    };
+    text.lines()
+        .map(|l| {
+            if l.starts_with("LIBRARY_REVISION = ") {
+                "LIBRARY_REVISION = *".to_owned()
+            } else if l.starts_with("LIBRARY_TREE = ") {
+                "LIBRARY_TREE = *".to_owned()
+            } else if l.starts_with("<tr><th>Library revision</th>")
+                || l.starts_with("<tr><th>Library tree</th>")
+            {
+                between(l, "<code>", "</code>")
+            } else if l.starts_with("\\textbf{Library revision} & ")
+                || l.starts_with("\\textbf{Library tree} & ")
+            {
+                between(l, "\\sltt{", "}")
+            } else {
+                l.to_owned()
+            }
+        })
+        .map(|l| l + "\n")
+        .collect()
+}
+
+/// `text`, masked, is `golden`; otherwise this run's bytes go to a file named after it and the
+/// test fails.
+fn assert_pinned(text: &str, golden: &str, name: &str) {
+    let text = masked(text);
+    if text != golden {
+        let path = format!("{}/{name}", env!("CARGO_TARGET_TMPDIR"));
+        std::fs::write(&path, &text).unwrap();
+        panic!("the output differs from tests/golden/{name}; this run's is in {path}");
+    }
+}
+
+/// `x` and `y` are the same double.
+fn same(x: f64, y: f64) -> bool {
+    x.to_bits() == y.to_bits()
+}
+
+// ── Bit for bit ─────────────────────────────────────────────────────────────────────────────────
+
+/// Every β sample is `beta_at` of the satellite's circular orbit at the instant's TAI seconds past
+/// the epoch, to the bit, under the secular `J2` rates and under two-body motion; the instants are a
+/// ground track's, `0, step, …` and the study's end.
+#[test]
+fn every_beta_is_the_library_s_bit_for_bit() {
+    let mut compared = 0;
+    for s in scenarios() {
+        let study = run(&s).unwrap();
+        let Request::BetaAngle { step_s } = s.outputs[0].request else {
+            panic!("the first output is the beta angle");
+        };
+        let orbits = circular_orbits(&s);
+        let tracks = beta_tracks(&study);
+        assert_eq!(tracks.len(), orbits.len());
+        let sun = sun(&s);
+        for (track, (name, orbit)) in tracks.iter().zip(&orbits) {
+            assert_eq!(&track.satellite, name);
+            assert_eq!(track.samples.len(), 31);
+            for (k, sample) in track.samples.iter().enumerate() {
+                let t = k as f64 * step_s;
+                assert!(same(sample.t_s.value, t), "{name} {k}");
+                assert_eq!(sample.t_s.kind, Kind::Exact);
+                assert_eq!(sample.beta_rad.kind, Kind::Exact);
+                let beta = beta_at(orbit, sun, tai_seconds(&s, t)).unwrap();
+                assert!(same(sample.beta_rad.value, beta), "{name} {k}");
+                compared += 1;
+            }
+        }
+    }
+    assert_eq!(compared, 2 * 93);
+}
+
+/// Every eclipse number is the library's at the same inputs, to the bit: `critical_beta`, β at the
+/// epoch, `eclipse_fraction` and the duration it gives, `conical_eclipse`'s fractions, and
+/// `eclipse_seasons`' windows (mapped to the naive UTC coordinate), least β and longest eclipse;
+/// under the secular `J2` rates and under two-body motion.
+#[test]
+fn every_eclipse_number_is_the_library_s_bit_for_bit() {
+    let (mut seasons, mut full_sun) = (0, 0);
+    for s in scenarios() {
+        let study = run(&s).unwrap();
+        let Request::Eclipse { tolerance_s } = s.outputs[1].request else {
+            panic!("the second output is the eclipse");
+        };
+        let sun = sun(&s);
+        let d = {
+            let [x, y, z] = sun.position(0.0);
+            (x * x + y * y + z * z).sqrt()
+        };
+        let span = s.duration_s;
+        let end = tai_seconds(&s, span);
+        let error = tolerance_s + 4.0 * f64::EPSILON * end + 1e-9;
+        let edge = |dt: f64| {
+            if dt == 0.0 {
+                0.0
+            } else if dt == end {
+                span
+            } else {
+                naive_seconds(&s, dt)
+            }
+        };
+        let orbits = circular_orbits(&s);
+        let got = eclipses(&study);
+        assert_eq!(got.len(), orbits.len());
+        for (e, (name, orbit)) in got.iter().zip(&orbits) {
+            assert_eq!(&e.satellite, name);
+            let r = orbit.radius;
+            let beta = beta_at(orbit, sun, 0.0).unwrap();
+            let fraction = eclipse_fraction(r, BODY, beta).unwrap();
+            let cones = conical_eclipse(r, BODY, d, beta).unwrap();
+            let exact = [
+                (e.critical_beta_rad, critical_beta(r, BODY).unwrap()),
+                (e.beta_rad, beta),
+                (e.fraction, fraction),
+                (e.duration_s, fraction * orbit.period),
+                (e.umbra, cones.umbra),
+                (e.penumbra, cones.penumbra),
+            ];
+            for (k, (v, want)) in exact.into_iter().enumerate() {
+                assert_eq!(v.kind, Kind::Exact, "{name} {k}");
+                assert!(same(v.value, want), "{name} {k}: {} {want}", v.value);
+            }
+            let enclosure = |v: Value, value: f64, lower: f64, upper: f64| {
+                let Kind::Enclosure {
+                    lower: lo,
+                    upper: hi,
+                } = v.kind
+                else {
+                    panic!("{name}: {v:?}");
+                };
+                assert!(
+                    same(v.value, value) && same(lo, lower) && same(hi, upper),
+                    "{name}: {v:?}"
+                );
+            };
+            enclosure(
+                e.mean_shadow,
+                cones.mean_shadow,
+                cones.umbra,
+                cones.penumbra,
+            );
+            let library = eclipse_seasons(orbit, BODY, sun, 0.0, end, tolerance_s).unwrap();
+            let (least, longest) = (library.least_beta, library.longest_eclipse);
+            enclosure(e.least_beta_rad, least.lower, least.lower, least.upper);
+            enclosure(
+                e.longest_eclipse_s,
+                longest.upper,
+                longest.lower,
+                longest.upper,
+            );
+            for (mine, theirs) in [
+                (&e.seasons, &library.seasons),
+                (&e.full_sun, &library.full_sun),
+            ] {
+                assert_eq!(mine.len(), theirs.len(), "{name}");
+                for (w, l) in mine.iter().zip(theirs) {
+                    for (v, dt) in [(w.rise_s, l.rise), (w.set_s, l.set)] {
+                        assert!(same(v.value, edge(dt)), "{name}: {v:?} {dt}");
+                        assert_eq!(v.kind, Kind::Sampled { error });
+                    }
+                }
+            }
+            seasons += e.seasons.len();
+            full_sun += e.full_sun.len();
+        }
+    }
+    // The two hold both kinds of interval, edges inside the study included.
+    assert!(seasons > 0 && full_sun > 0, "{seasons} {full_sun}");
+}
+
+// ── G2 and the tiling ───────────────────────────────────────────────────────────────────────────
+
+/// The seasons and the full-sun intervals tile the study in time order, and every edge inside it is
+/// a sign change of `|β| − β*` within its stated error: in a season on one side and out on the
+/// other. The mean shadow lies in its enclosure and the least β's and the longest eclipse's values
+/// in theirs.
+#[test]
+fn every_season_edge_is_a_root_and_the_intervals_tile_the_study() {
+    let s = parse_scenario(FEASIBILITY_RUN).unwrap();
+    let study = run(&s).unwrap();
+    let sun = sun(&s);
+    let span = s.duration_s;
+    let mut inner = 0;
+    for (e, (_, orbit)) in eclipses(&study).iter().zip(circular_orbits(&s)) {
+        let critical = critical_beta(orbit.radius, BODY).unwrap();
+        let in_season =
+            |t: f64| beta_at(&orbit, sun, tai_seconds(&s, t)).unwrap().abs() <= critical;
+        let mut all: Vec<(WindowValue, bool)> = e
+            .seasons
+            .iter()
+            .map(|w| (*w, true))
+            .chain(e.full_sun.iter().map(|w| (*w, false)))
+            .collect();
+        all.sort_by(|a, b| a.0.rise_s.value.total_cmp(&b.0.rise_s.value));
+        let all: Vec<(Value, Value, bool)> = all
+            .into_iter()
+            .map(|(w, s)| (w.rise_s, w.set_s, s))
+            .collect();
+        assert_eq!(all.first().unwrap().0.value, 0.0);
+        assert_eq!(all.last().unwrap().1.value, span);
+        for pair in all.windows(2) {
+            assert_eq!(pair[0].1, pair[1].0);
+            assert_ne!(pair[0].2, pair[1].2);
+        }
+        for &(rise, set, season) in &all {
+            assert!(rise.value < set.value);
+            for (v, opening) in [(rise, true), (set, false)] {
+                let edge = v.value;
+                if edge == 0.0 || edge == span {
+                    continue;
+                }
+                let Kind::Sampled { error } = v.kind else {
+                    panic!("a season edge is sampled: {v:?}");
+                };
+                let (before, after) = (in_season(edge - error), in_season(edge + error));
+                let inside = season == opening;
+                assert_eq!((before, after), (!inside, inside), "{edge}");
+                inner += 1;
+            }
+        }
+        for v in [e.mean_shadow, e.least_beta_rad, e.longest_eclipse_s] {
+            let Kind::Enclosure { lower, upper } = v.kind else {
+                panic!("{v:?}");
+            };
+            assert!(lower <= v.value && v.value <= upper, "{v:?}");
+        }
+    }
+    assert!(inner >= 2, "{inner}");
+}
+
+// ── Refusals ────────────────────────────────────────────────────────────────────────────────────
+
+/// An orbit with `e > 0`, however small, is refused by both outputs with its index; `e = 0` is
+/// circular.
+#[test]
+fn an_eccentric_orbit_is_not_circular() {
+    let mut s = parse_scenario(FEASIBILITY_RUN).unwrap();
+    s.orbits[0].eccentricity = f64::from_bits(1);
+    assert_eq!(refusals(&s), [Refusal::NotCircular { satellite: 0 }; 2]);
+    let text = write_results(&run(&s).unwrap());
+    assert!(text.contains("\nREASON = NOT_CIRCULAR\nSATELLITE_INDEX = 0\n"));
+}
+
+/// An epoch more than a Julian century from J2000 is refused at the epoch by both outputs, and a
+/// study that starts inside the century and ends past it is refused by the eclipse seasons at its
+/// end and by the beta angle at its first sample past the century.
+#[test]
+fn an_instant_past_the_sun_s_century_is_refused_where_it_is() {
+    let mut s = parse_scenario(FEASIBILITY_RUN).unwrap();
+    s.epoch = UtcDateTime::new(2101, 1, 1, 0, 0, 0.0).unwrap();
+    assert_eq!(refusals(&s), [Refusal::SunSpan { at_s: 0.0 }; 2]);
+    let text = write_results(&run(&s).unwrap());
+    assert!(text.contains("\nREASON = SUN_SPAN\nAT = 0 EXACT [s]\n"));
+
+    // 2100-01-01T12:00 TT is the century's end: 11:58:50.816 UTC with TAI − UTC at 37 s. Ten days
+    // before it, a thirty-day study crosses it on its eleventh daily sample.
+    s.epoch = UtcDateTime::new(2099, 12, 22, 12, 0, 0.0).unwrap();
+    assert_eq!(
+        refusals(&s),
+        [
+            Refusal::SunSpan {
+                at_s: 10.0 * 86_400.0
+            },
+            Refusal::SunSpan { at_s: s.duration_s }
+        ]
+    );
+}
+
+/// An orbit below the body's radius has no eclipse geometry: the eclipse output is a domain
+/// refusal naming the satellite and `BAD_RADIUS`; its β, a direction, is still computed.
+#[test]
+fn an_orbit_below_the_surface_is_a_domain_refusal() {
+    let mut s = parse_scenario(FEASIBILITY_RUN).unwrap();
+    s.walkers.clear();
+    s.orbits.push(s.orbits[0].clone());
+    s.orbits[1].name = "LOW".into();
+    s.orbits[1].semi_major_axis_km = 6000.0;
+    let study = run(&s).unwrap();
+    assert!(matches!(study.outputs[0].status, Status::Done { .. }));
+    let Status::Refused { refusal, .. } = study.outputs[1].status else {
+        panic!("{:?}", study.outputs[1].status);
+    };
+    assert_eq!(
+        refusal,
+        Refusal::Domain {
+            index: 1,
+            quantity: "BAD_RADIUS"
+        }
+    );
+    let text = write_results(&study);
+    assert!(text.contains("\nREASON = DOMAIN\nINDEX = 1\nQUANTITY = BAD_RADIUS\n"));
+}
+
+// ── S2 ──────────────────────────────────────────────────────────────────────────────────────────
+
+/// The pinned scenario gives the same results, HTML and LaTeX bytes on every run, through a write
+/// and a re-read of the scenario too, and they are the pinned files'.
+#[test]
+fn the_feasibility_scenario_gives_the_same_bytes() {
+    let s = parse_scenario(FEASIBILITY_RUN).unwrap();
+    assert_eq!(write_scenario(&s), FEASIBILITY_RUN);
+    let study = run(&s).unwrap();
+    let again = run(&parse_scenario(&write_scenario(&s)).unwrap()).unwrap();
+    let (results, html, tex) = (
+        write_results(&study),
+        to_html(&s, &study).unwrap(),
+        to_tex(&s, &study).unwrap(),
+    );
+    assert_eq!(results, write_results(&again));
+    assert_eq!(html, to_html(&s, &again).unwrap());
+    assert_eq!(tex, to_tex(&s, &again).unwrap());
+    assert_pinned(&results, FEASIBILITY_RESULTS, "feasibility_run.results");
+    assert_pinned(&html, FEASIBILITY_HTML, "feasibility_run.html");
+    assert_pinned(&tex, FEASIBILITY_TEX, "feasibility_run.tex");
+}
+
+/// Every number line of the pinned results carries exactly one kind, every season and full-sun edge
+/// is SAMPLED; every cited limitation is an anchor of `docs/limitations.md` and every gate a file.
+#[test]
+fn every_feasibility_number_carries_its_kind_and_every_citation_exists() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let doc = std::fs::read_to_string(root.join("docs/limitations.md")).unwrap();
+    let (mut numeric, mut cited, mut inside) = (0, 0, false);
+    for line in FEASIBILITY_RESULTS.lines() {
+        match line {
+            "OUTPUT_START" => inside = true,
+            "OUTPUT_STOP" => inside = false,
+            _ => {}
+        }
+        let Some((key, value)) = line.split_once(" = ") else {
+            continue;
+        };
+        if !inside {
+            continue;
+        }
+        match key {
+            "LIMITATION" => {
+                let (path, id) = value.split_once('#').unwrap();
+                assert_eq!(path, "docs/limitations.md");
+                assert_eq!(
+                    doc.matches(&format!("<a id=\"{id}\"></a>")).count(),
+                    1,
+                    "{id}"
+                );
+                cited += 1;
+                continue;
+            }
+            "GATE" => {
+                assert!(root.join(value).is_file(), "{value}");
+                continue;
+            }
+            "TYPE" | "EVIDENCE" | "ASSUMPTION" | "STATUS" | "SATELLITE" => continue,
+            _ => {}
+        }
+        let tokens: Vec<&str> = value.split_whitespace().collect();
+        assert!(tokens.iter().any(|t| t.parse::<f64>().is_ok()), "{line}");
+        numeric += 1;
+        let kinds: Vec<&&str> = tokens
+            .iter()
+            .filter(|t| ["EXACT", "ENCLOSURE", "SAMPLED"].contains(t))
+            .collect();
+        assert_eq!(kinds.len(), 1, "{line}");
+        if key.ends_with("_START") || key.ends_with("_END") {
+            assert_eq!(*kinds[0], "SAMPLED", "{line}");
+        }
+    }
+    // 3 × (1 + 2 × 31) lines of β: a count, then each sample's time and β; 3 × 9 eclipse values,
+    // 6 interval counts and 8 interval edges. Each output cites one limitation.
+    assert_eq!((numeric, cited), (230, 2));
+}

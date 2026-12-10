@@ -69,6 +69,21 @@
 //! latitude of a circular shell at common rates. The angle and the chord are enclosures with the
 //! library's first-order round-off allowance, not outward-rounded.
 //!
+//! **Beta angle and eclipse** (Ф31.G, `spacelab_propagation::eclipse`). Each satellite as a
+//! circular orbit: the radius `a`, the node and the inclination of the file read as J2000 mean
+//! equator and equinox values (the frame bias, under 0.03″, left out), the node rate 0 under
+//! two-body motion and the secular one under `J2`, and one revolution of the argument of latitude,
+//! `2π/n` under two-body motion and `2π/(Ṁ + ω̇)` under `J2`. A satellite with `e > 0` refuses the
+//! output ([`Refusal::NotCircular`]). The Sun is `AnalyticSun` on the epoch's TT seconds past
+//! J2000; an instant `t` of the study is the TAI seconds past the epoch of the access scans' clock,
+//! and the Sun and the plane are evaluated there. β is sampled at a ground track's instants, each
+//! [`Kind::Exact`]. The eclipse at the epoch (the cylinder's fraction and duration, the two cones'
+//! fractions) is exact at its inputs; the mean hidden part of the Sun's disc is the library's
+//! quadrature, given as the enclosure its umbra and penumbra fractions make. The seasons are the
+//! library's scan on TAI seconds, their edges mapped back to the naive UTC coordinate at the
+//! nanosecond, each [`Kind::Sampled`] within the tolerance, the scan's floor and that nanosecond.
+//! The body is WGS 84's `a`, the Sun's distance its distance at the epoch.
+//!
 //! Nothing here iterates a hash map or a thread pool: the order of every result is the scenario's,
 //! and the same scenario gives the same [`crate::write_results`] bytes on every run.
 
@@ -83,12 +98,17 @@ use spacelab_constellation::{
     SeparationError, SphericalCap, Walker, kfold_areas, walker_min_separation,
 };
 use spacelab_core::calendar::civil_from_days;
-use spacelab_core::time::tt_to_tai;
+use spacelab_core::time::{tai_to_tt, tt_to_tai};
 use spacelab_core::{Angle, Epoch, Tai, Tt, UtcDateTime, Vec3};
 use spacelab_earth::{SurfacePoint, itrf_to_geodetic};
 use spacelab_elements::KeplerianElements;
 use spacelab_fa::{LeapError, leap_table_status, tai_to_utc, utc_to_tai};
 use spacelab_frames::{EARTH_ROTATION_RATE, Gcrf, Itrf, Position, gcrf_to_itrf};
+use spacelab_propagation::eclipse::{
+    CircularOrbit, EclipseError, beta_at, conical_eclipse, critical_beta, eclipse_fraction,
+    eclipse_seasons,
+};
+use spacelab_propagation::ephemeris::{AnalyticSun, Ephemeris};
 use spacelab_sensors::{And, Cone, Constraint, CullBody, ElevationMask, OrbitBound, Reach};
 
 use crate::model::{
@@ -96,10 +116,10 @@ use crate::model::{
     TimeSystem, WalkerPattern, WalkerShell, ZoneAccess,
 };
 use crate::results::{
-    Evidence, EvidenceClass, Footprint, GroundRole, GroundTrack, InputRecord, Integrator,
-    KfoldCoverage, Kind, OutputResult, PairWindows, Payload, Record, Refusal, Revision,
-    SatelliteElements, ShellSeparation, Status, Study, TrackSample, Value, WindowValue,
-    ZoneWindows,
+    BetaSample, BetaTrack, Evidence, EvidenceClass, Footprint, GroundRole, GroundTrack,
+    InputRecord, Integrator, KfoldCoverage, Kind, OutputResult, PairWindows, Payload, Record,
+    Refusal, Revision, SatelliteEclipse, SatelliteElements, ShellSeparation, Status, Study,
+    TrackSample, Value, WindowValue, ZoneWindows,
 };
 
 /// The factor on an access scan's rate bound: ten per cent over the rotation the bound states,
@@ -114,6 +134,10 @@ const M_PER_KM: f64 = 1000.0;
 
 /// `km³/s²` to `m³/s²`.
 const M3_PER_KM3: f64 = 1e9;
+
+/// What mapping an instant from TAI seconds to the naive UTC coordinate can move it by, s: half a
+/// nanosecond of rounding to the clock's nanoseconds, and the two divisions' roundings below it.
+const NS_MAPPING: f64 = 1e-9;
 
 /// Why a scenario could not be run at all. An output that fails alone is a [`Refusal`] in its
 /// result instead.
@@ -283,11 +307,13 @@ impl Satellite {
     }
 }
 
-/// The naive UTC clock of the study, its TAI origin, and the Earth orientation source.
+/// The naive UTC clock of the study, its TAI origin, the Earth orientation source, and the Sun on
+/// the epoch's TT.
 struct Clock<'a> {
     start_naive_ns: i128,
     tai0_ns: i128,
     eop: EopSource<'a>,
+    sun: AnalyticSun,
 }
 
 /// Where an instant of the study could not be taken.
@@ -317,6 +343,23 @@ impl Clock<'_> {
         )]
         let dt = (tai.ns_since_j2000() - self.tai0_ns) as f64 / NS_PER_SECOND;
         Ok((label, dt))
+    }
+
+    /// The instant `dt` TAI seconds past the epoch on the naive UTC coordinate, at the nanosecond.
+    fn naive(&self, dt: f64) -> Result<f64, Fault> {
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a validated study keeps dt·1e9 far inside i128; the cast saturates otherwise"
+        )]
+        let ns = self.tai0_ns + (dt * NS_PER_SECOND).round() as i128;
+        let tai = Epoch::<Tai>::from_ns_since_j2000(ns).ok_or(Fault::Time)?;
+        let label = tai_to_utc(tai).map_err(|_| Fault::Time)?;
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "a study's span in ns is far below 2^63; the quotient keeps 53 bits of it"
+        )]
+        let t = (label.naive_ns_since_j2000() - self.start_naive_ns) as f64 / NS_PER_SECOND;
+        Ok(t)
     }
 
     /// The satellite's ITRF position `t` seconds past the epoch.
@@ -484,12 +527,20 @@ pub fn run_with_data(
     ] {
         data_file(scenario, role, bytes).map_err(RunError::Input)?;
     }
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "TT ns past J2000 within the calendar; the quotient keeps 53 bits of it"
+    )]
+    let tt0_s = tai_to_tt(tai0).ns_since_j2000() as f64 / NS_PER_SECOND;
     let clock = Clock {
         start_naive_ns: epoch.naive_ns_since_j2000(),
         tai0_ns: tai0.ns_since_j2000(),
         eop: eop
             .as_ref()
             .map_or(EopSource::NoEop, |(s, _)| EopSource::Series(s)),
+        sun: AnalyticSun {
+            epoch_j2000_seconds: tt0_s,
+        },
     };
     let leap = leap_table_status();
     let record = Record {
@@ -818,6 +869,45 @@ const SEPARATION_EVIDENCE: Evidence = Evidence {
     limitations: &["docs/limitations.md#lim-separation-scope"],
 };
 
+const ECLIPSE_GATES: &[&str] = &[
+    "derivations/eclipse_beta.mac",
+    "derivations/eclipse_beta.gp",
+    "derivations/analytic_ephemeris.mac",
+    "crates/spacelab-propagation/tests/eclipse.rs",
+    "crates/spacelab-scenario/tests/feasibility.rs",
+];
+
+const BETA_EVIDENCE: Evidence = Evidence {
+    class: EvidenceClass::MathematicalGate,
+    gates: ECLIPSE_GATES,
+    assumptions: &[
+        "Times are seconds past the epoch on the naive UTC coordinate; the Sun and the orbit plane are evaluated at the TAI seconds past the epoch.",
+        "Each orbit is circular; its plane turns about the pole of date at the epoch at the force model's secular node rate, zero under TWO_BODY.",
+        "The node and the inclination are read as J2000 mean equator and equinox values; the frame bias, under 0.03 arcsec, is left out.",
+        "The Sun is the analytic series AnalyticSun, good to 0.0132 deg, on TT seconds past J2000.",
+        "Every value is under H-libm, not outward-rounded.",
+    ],
+    limitations: &["docs/limitations.md#lim-eclipse-beta"],
+};
+
+const ECLIPSE_EVIDENCE: Evidence = Evidence {
+    class: EvidenceClass::MathematicalGate,
+    gates: ECLIPSE_GATES,
+    assumptions: &[
+        "Times are seconds past the epoch on the naive UTC coordinate; the Sun and the orbit plane are evaluated at the TAI seconds past the epoch.",
+        "Each orbit is circular; its plane turns about the pole of date at the epoch at the force model's secular node rate, zero under TWO_BODY.",
+        "A revolution is one turn of the argument of latitude: 2 pi/n under TWO_BODY, 2 pi/(Mdot + omegadot) under J2_SECULAR.",
+        "The node and the inclination are read as J2000 mean equator and equinox values; the frame bias, under 0.03 arcsec, is left out.",
+        "The Sun is the analytic series AnalyticSun, good to 0.0132 deg, on TT seconds past J2000; the cones take its distance at the epoch.",
+        "The Earth is a sphere of radius 6378137 m: a cylinder of that radius, and the umbra and penumbra cones of that sphere and the Sun.",
+        "MEAN_SHADOW is the library's 40-point quadrature, given as the enclosure of the umbra and penumbra fractions it lies between; it has no error bound of its own.",
+        "Season edges are scanned on TAI seconds past the epoch and mapped back to the naive UTC coordinate at the nanosecond; their error adds 1e-9 s for that mapping.",
+        "LEAST_BETA's value is its lower end and LONGEST_ECLIPSE's its upper end: the safe side for a battery.",
+        "Every value is under H-libm, not outward-rounded.",
+    ],
+    limitations: &["docs/limitations.md#lim-eclipse-beta"],
+};
+
 /// What a computation came to, before its evidence is attached.
 enum Outcome {
     Done(Payload),
@@ -860,6 +950,12 @@ fn output(
                 EarthOrientation::None => TRACK_EVIDENCE,
                 EarthOrientation::IersFinals2000A => TRACK_EOP_EVIDENCE,
             })
+        }
+        Request::BetaAngle { step_s } => {
+            beta_angle(scenario, clock, sats, *step_s).with(BETA_EVIDENCE)
+        }
+        Request::Eclipse { tolerance_s } => {
+            eclipse(scenario, clock, sats, *tolerance_s).with(ECLIPSE_EVIDENCE)
         }
         Request::KfoldCoverage { sensor } => {
             // `validate` has checked that the sensor exists.
@@ -1120,6 +1216,166 @@ fn ground_track(scenario: &Scenario, clock: &Clock<'_>, sats: &[Satellite], step
         });
     }
     Outcome::Done(Payload::GroundTrack(tracks))
+}
+
+/// Satellite `index` as the circular orbit of the eclipse module (module docs), or the refusal of
+/// an eccentric one.
+fn circular(index: usize, sat: &Satellite) -> Result<CircularOrbit, Refusal> {
+    let e = &sat.elements;
+    if e.eccentricity > 0.0 {
+        return Err(Refusal::NotCircular { satellite: index });
+    }
+    Ok(CircularOrbit {
+        radius: e.semi_major_axis,
+        inclination: e.inclination.radians(),
+        raan: e.raan.radians(),
+        node_rate: sat.rates.node,
+        period: core::f64::consts::TAU / (sat.rates.mean + sat.rates.perigee),
+    })
+}
+
+/// The refusal of an eclipse computation for satellite `index` at `at_s`: the Sun's span, or the
+/// input the library names as outside its domain.
+const fn eclipse_refusal(e: EclipseError, index: usize, at_s: f64) -> Refusal {
+    let quantity = match e {
+        EclipseError::OutsideSunSpan => return Refusal::SunSpan { at_s },
+        EclipseError::BadRadius => "BAD_RADIUS",
+        EclipseError::BadBeta => "BAD_BETA",
+        EclipseError::BadPlane => "BAD_PLANE",
+        EclipseError::BadSun => "BAD_SUN",
+        EclipseError::BadSunDistance => "BAD_SUN_DISTANCE",
+        EclipseError::BadRates => "BAD_RATES",
+        EclipseError::BadInterval => "BAD_INTERVAL",
+        EclipseError::BadTolerance => "BAD_TOLERANCE",
+        // `EclipseError` is non-exhaustive: a refusal it learns later is still a domain refusal.
+        _ => "ECLIPSE",
+    };
+    Refusal::Domain { index, quantity }
+}
+
+fn beta_angle(scenario: &Scenario, clock: &Clock<'_>, sats: &[Satellite], step: f64) -> Outcome {
+    let times = track_times(scenario.duration_s, step);
+    let mut tracks = Vec::with_capacity(sats.len());
+    for (i, sat) in sats.iter().enumerate() {
+        let orbit = match circular(i, sat) {
+            Ok(o) => o,
+            Err(r) => return Outcome::Refused(r),
+        };
+        let mut samples = Vec::with_capacity(times.len());
+        for &t in &times {
+            let dt = match clock.at(t) {
+                Ok((_, dt)) => dt,
+                Err(f) => return Outcome::Refused(refused(f, t)),
+            };
+            let beta = match beta_at(&orbit, clock.sun, dt) {
+                Ok(b) => b,
+                Err(e) => return Outcome::Refused(eclipse_refusal(e, i, t)),
+            };
+            samples.push(BetaSample {
+                t_s: Value::exact(t),
+                beta_rad: Value::exact(beta),
+            });
+        }
+        tracks.push(BetaTrack {
+            satellite: sat.name.clone(),
+            samples,
+        });
+    }
+    Outcome::Done(Payload::BetaAngle(tracks))
+}
+
+fn eclipse(scenario: &Scenario, clock: &Clock<'_>, sats: &[Satellite], tol: f64) -> Outcome {
+    let span = scenario.duration_s;
+    let end = match clock.at(span) {
+        Ok((_, dt)) => dt,
+        Err(f) => return Outcome::Refused(refused(f, span)),
+    };
+    let body = spacelab_earth::EQUATORIAL_RADIUS;
+    let [x, y, z] = clock.sun.position(0.0);
+    let sun_distance = Vec3::new(x, y, z).norm();
+    let error = tol + 4.0 * f64::EPSILON * end + NS_MAPPING;
+    // A window's ends on the naive coordinate: the study's own ends where the scan clamped to them.
+    #[expect(
+        clippy::float_cmp,
+        reason = "the scan clamps a window to the ends it was given, bit for bit"
+    )]
+    let edge = |dt: f64| -> Result<Value, Refusal> {
+        let t = if dt == 0.0 {
+            0.0
+        } else if dt == end {
+            span
+        } else {
+            clock.naive(dt).map_err(|f| refused(f, dt))?
+        };
+        Ok(Value {
+            value: t,
+            kind: Kind::Sampled { error },
+        })
+    };
+    let mapped = |windows: &[spacelab_coverage::Window]| -> Result<Vec<WindowValue>, Refusal> {
+        windows
+            .iter()
+            .map(|w| {
+                Ok(WindowValue {
+                    rise_s: edge(w.rise)?,
+                    set_s: edge(w.set)?,
+                })
+            })
+            .collect()
+    };
+    let mut out = Vec::with_capacity(sats.len());
+    for (i, sat) in sats.iter().enumerate() {
+        let one = || -> Result<SatelliteEclipse, Refusal> {
+            let orbit = circular(i, sat)?;
+            let r = orbit.radius;
+            let critical = critical_beta(r, body).map_err(|e| eclipse_refusal(e, i, 0.0))?;
+            let beta = beta_at(&orbit, clock.sun, 0.0).map_err(|e| eclipse_refusal(e, i, 0.0))?;
+            let fraction =
+                eclipse_fraction(r, body, beta).map_err(|e| eclipse_refusal(e, i, 0.0))?;
+            let cones = conical_eclipse(r, body, sun_distance, beta)
+                .map_err(|e| eclipse_refusal(e, i, 0.0))?;
+            // The epoch passed the Sun's span above, so a span refusal here is the study's end.
+            let seasons = eclipse_seasons(&orbit, body, clock.sun, 0.0, end, tol)
+                .map_err(|e| eclipse_refusal(e, i, span))?;
+            Ok(SatelliteEclipse {
+                satellite: sat.name.clone(),
+                critical_beta_rad: Value::exact(critical),
+                beta_rad: Value::exact(beta),
+                fraction: Value::exact(fraction),
+                duration_s: Value::exact(fraction * orbit.period),
+                umbra: Value::exact(cones.umbra),
+                penumbra: Value::exact(cones.penumbra),
+                mean_shadow: Value {
+                    value: cones.mean_shadow,
+                    kind: Kind::Enclosure {
+                        lower: cones.umbra,
+                        upper: cones.penumbra,
+                    },
+                },
+                seasons: mapped(&seasons.seasons)?,
+                full_sun: mapped(&seasons.full_sun)?,
+                least_beta_rad: Value {
+                    value: seasons.least_beta.lower,
+                    kind: Kind::Enclosure {
+                        lower: seasons.least_beta.lower,
+                        upper: seasons.least_beta.upper,
+                    },
+                },
+                longest_eclipse_s: Value {
+                    value: seasons.longest_eclipse.upper,
+                    kind: Kind::Enclosure {
+                        lower: seasons.longest_eclipse.lower,
+                        upper: seasons.longest_eclipse.upper,
+                    },
+                },
+            })
+        };
+        match one() {
+            Ok(e) => out.push(e),
+            Err(r) => return Outcome::Refused(r),
+        }
+    }
+    Outcome::Done(Payload::Eclipse(out))
 }
 
 fn kfold(sensor: &Sensor, clock: &Clock<'_>, sats: &[Satellite]) -> Outcome {

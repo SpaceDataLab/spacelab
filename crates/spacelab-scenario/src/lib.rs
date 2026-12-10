@@ -102,10 +102,10 @@ pub use model::{
 pub use read::parse_scenario;
 pub use report::{to_html, to_tex};
 pub use results::{
-    Evidence, EvidenceClass, Footprint, GroundRole, GroundTrack, InputRecord, Integrator,
-    KfoldCoverage, Kind, OutputResult, PairWindows, Payload, RESULTS_VERSION_KEYWORD, Record,
-    Refusal, Revision, SatelliteElements, ShellSeparation, Status, Study, TrackSample, Value,
-    WindowValue, ZoneWindows, write_results,
+    BetaSample, BetaTrack, Evidence, EvidenceClass, Footprint, GroundRole, GroundTrack,
+    InputRecord, Integrator, KfoldCoverage, Kind, OutputResult, PairWindows, Payload,
+    RESULTS_VERSION_KEYWORD, Record, Refusal, Revision, SatelliteEclipse, SatelliteElements,
+    ShellSeparation, Status, Study, TrackSample, Value, WindowValue, ZoneWindows, write_results,
 };
 pub use run::{
     DataFiles, InputError, Inputs, RATE_MARGIN, RecordMismatch, RunError, run, run_with,

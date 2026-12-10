@@ -2272,6 +2272,7 @@ dependencies = [
  "spacelab-fa",
  "spacelab-frames",
  "spacelab-ndm",
+ "spacelab-propagation",
  "spacelab-sensors",
  "spacelab-testkit",
 ]

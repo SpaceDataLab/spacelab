@@ -55,8 +55,8 @@ use crate::export::geometry::{self, LonLat, Polygon};
 use crate::export::{ExportError, FOOTPRINT_VERTICES, origin, output_id, zone_boundary};
 use crate::model::{GroundPoint, Request, Scenario};
 use crate::results::{
-    Evidence, Integrator, KfoldCoverage, Kind, Payload, Refusal, Revision, Status, Study, Value,
-    WindowValue,
+    BetaTrack, Evidence, Integrator, KfoldCoverage, Kind, Payload, Refusal, Revision,
+    SatelliteEclipse, Status, Study, Value, WindowValue,
 };
 use figure::{Figure, Layer, Map, Row};
 use spacelab_core::Vec3;
@@ -461,10 +461,14 @@ fn evidence(e: &Evidence) -> Vec<(&'static str, Vec<Inline>)> {
 
 fn request_fields(r: &Request) -> Result<Vec<(&'static str, Vec<Inline>)>, ExportError> {
     Ok(match r {
-        Request::AccessWindows { tolerance_s } | Request::ZoneAccess { tolerance_s } => {
+        Request::AccessWindows { tolerance_s }
+        | Request::ZoneAccess { tolerance_s }
+        | Request::Eclipse { tolerance_s } => {
             vec![("Edge tolerance", vec![exact(*tolerance_s, Some("s"))?])]
         }
-        Request::GroundTrack { step_s } => vec![("Step", vec![exact(*step_s, Some("s"))?])],
+        Request::GroundTrack { step_s } | Request::BetaAngle { step_s } => {
+            vec![("Step", vec![exact(*step_s, Some("s"))?])]
+        }
         Request::KfoldCoverage { sensor } => vec![("Sensor", vec![Name(sensor.clone())])],
         _ => Vec::new(),
     })
@@ -548,7 +552,7 @@ fn output(
     Ok(())
 }
 
-fn window_table(windows: &[WindowValue]) -> Result<Block, ExportError> {
+fn window_table(windows: &[WindowValue], head: [&'static str; 2]) -> Result<Block, ExportError> {
     let rows = windows
         .iter()
         .map(|w| {
@@ -559,7 +563,7 @@ fn window_table(windows: &[WindowValue]) -> Result<Block, ExportError> {
         })
         .collect::<Result<_, ExportError>>()?;
     Ok(Block::Table {
-        head: vec!["Rise", "Set"],
+        head: head.to_vec(),
         rows,
     })
 }
@@ -585,7 +589,7 @@ fn pair_blocks(
     ));
     b.push(Block::Para(vec![Prose("Windows: "), count(windows.len())?]));
     if !windows.is_empty() {
-        b.push(window_table(windows)?);
+        b.push(window_table(windows, ["Rise", "Set"])?);
     }
     Ok(())
 }
@@ -668,6 +672,78 @@ fn payload_blocks(b: &mut Vec<Block>, payload: &Payload) -> Result<(), ExportErr
             }
         }
         Payload::KfoldCoverage(c) => kfold_blocks(b, c)?,
+        Payload::BetaAngle(tracks) => beta_blocks(b, tracks)?,
+        Payload::Eclipse(satellites) => eclipse_blocks(b, satellites)?,
+    }
+    Ok(())
+}
+
+fn beta_blocks(b: &mut Vec<Block>, tracks: &[BetaTrack]) -> Result<(), ExportError> {
+    for t in tracks {
+        b.push(heading(3, None, vec![Name(t.satellite.clone())]));
+        b.push(Block::Para(vec![
+            Prose("Samples: "),
+            count(t.samples.len())?,
+        ]));
+        let rows = t
+            .samples
+            .iter()
+            .map(|x| {
+                Ok(vec![
+                    vec![num(x.t_s, Some("s"))?],
+                    vec![num(x.beta_rad, Some("rad"))?],
+                ])
+            })
+            .collect::<Result<_, ExportError>>()?;
+        b.push(Block::Table {
+            head: vec!["Time", "Beta angle"],
+            rows,
+        });
+    }
+    Ok(())
+}
+
+fn eclipse_blocks(b: &mut Vec<Block>, satellites: &[SatelliteEclipse]) -> Result<(), ExportError> {
+    for e in satellites {
+        b.push(heading(3, None, vec![Name(e.satellite.clone())]));
+        b.push(Block::Fields(vec![
+            (
+                "Critical beta angle",
+                vec![num(e.critical_beta_rad, Some("rad"))?],
+            ),
+            (
+                "Beta angle at the epoch",
+                vec![num(e.beta_rad, Some("rad"))?],
+            ),
+            (
+                "Fraction in the cylinder's shadow",
+                vec![num(e.fraction, None)?],
+            ),
+            ("Eclipse duration", vec![num(e.duration_s, Some("s"))?]),
+            ("Fraction in the umbra", vec![num(e.umbra, None)?]),
+            ("Fraction in the penumbra", vec![num(e.penumbra, None)?]),
+            (
+                "Mean hidden part of the Sun's disc",
+                vec![num(e.mean_shadow, None)?],
+            ),
+            (
+                "Least absolute beta angle",
+                vec![num(e.least_beta_rad, Some("rad"))?],
+            ),
+            (
+                "Longest eclipse in the study",
+                vec![num(e.longest_eclipse_s, Some("s"))?],
+            ),
+        ]));
+        for (title, windows) in [
+            ("Eclipse seasons: ", &e.seasons),
+            ("Full-sun intervals: ", &e.full_sun),
+        ] {
+            b.push(Block::Para(vec![Prose(title), count(windows.len())?]));
+            if !windows.is_empty() {
+                b.push(window_table(windows, ["Start", "End"])?);
+            }
+        }
     }
     Ok(())
 }

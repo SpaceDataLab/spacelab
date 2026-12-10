@@ -6505,6 +6505,103 @@ fn access_zone_tabulated(
 }
 
 // ---------------------------------------------------------------------------------------------
+// Scenarios (Ф31.A, Ф31.P, Ф31.Q). Each function takes the text of a scenario file and, when the
+// scenario declares `EARTH_ORIENTATION = IERS_FINALS2000A`, the text of the finals2000A file; it
+// reads, runs and writes in Rust (`spacelab_scenario`), so the text it returns is the bytes the
+// Rust API gives for the same scenario. An output the runner refuses or does not compute yet is in
+// the text, typed; what stops the whole study is a `ScenarioError`.
+// ---------------------------------------------------------------------------------------------
+
+pyo3::create_exception!(
+    spacedatalab,
+    ScenarioError,
+    PyValueError,
+    "A scenario the reader or the runner refuses, or a study an export or the report cannot draw. \
+     The message names the line of the scenario file, the section and keyword a rule refuses, the \
+     data file by its role, or the zone or footprint with no drawing; never the file's text."
+);
+
+/// The scenario read and run on its data files, each failure a `ScenarioError` that says where.
+fn scenario_study(
+    text: &str,
+    eop: Option<&str>,
+) -> PyResult<(spacelab_scenario::Scenario, spacelab_scenario::Study)> {
+    let scenario = spacelab_scenario::parse_scenario(text)
+        .map_err(|e| ScenarioError::new_err(format!("scenario: {e}")))?;
+    let inputs = spacelab_scenario::Inputs {
+        eop: eop.map(str::as_bytes),
+    };
+    let study = spacelab_scenario::run_with(&scenario, &inputs)
+        .map_err(|e| ScenarioError::new_err(format!("run: {e}")))?;
+    Ok((scenario, study))
+}
+
+/// Read and run the scenario `text`, and return its results text: the record, then each output
+/// with its status, evidence and numbers, every number with its kind (`spacelab_scenario::
+/// write_results`). `eop` is the text of the IERS finals2000A file the scenario declares; a file
+/// the scenario does not use is refused, not ignored. Raises `ScenarioError`, a `ValueError`.
+#[pyfunction]
+#[pyo3(signature = (text, eop=None))]
+fn scenario_run(py: Python<'_>, text: &str, eop: Option<&str>) -> PyResult<String> {
+    py.detach(|| {
+        let (_, study) = scenario_study(text, eop)?;
+        Ok(spacelab_scenario::write_results(&study))
+    })
+}
+
+/// The study of the scenario `text` as GeoJSON (RFC 7946): zones, ground points, ground tracks,
+/// footprints and the k-fold areas, every number with its kind (`spacelab_scenario::to_geojson`).
+/// `eop` as for `scenario_run`. Raises `ScenarioError`.
+#[pyfunction]
+#[pyo3(signature = (text, eop=None))]
+fn scenario_export_geojson(py: Python<'_>, text: &str, eop: Option<&str>) -> PyResult<String> {
+    py.detach(|| {
+        let (scenario, study) = scenario_study(text, eop)?;
+        spacelab_scenario::to_geojson(&scenario, &study)
+            .map_err(|e| ScenarioError::new_err(format!("export: {e}")))
+    })
+}
+
+/// The study of the scenario `text` as CZML: its clock and record, tracks, ground points, and the
+/// access and zone windows as availability (`spacelab_scenario::to_czml`). `eop` as for
+/// `scenario_run`. Raises `ScenarioError`.
+#[pyfunction]
+#[pyo3(signature = (text, eop=None))]
+fn scenario_export_czml(py: Python<'_>, text: &str, eop: Option<&str>) -> PyResult<String> {
+    py.detach(|| {
+        let (scenario, study) = scenario_study(text, eop)?;
+        spacelab_scenario::to_czml(&scenario, &study)
+            .map_err(|e| ScenarioError::new_err(format!("export: {e}")))
+    })
+}
+
+/// The report of the scenario `text` as one self-contained HTML file: the record, the scenario,
+/// a ground-track map and a window timeline as inline SVG, and every output with its status, its
+/// evidence, links to its gates and limitations, and its numbers each with its kind
+/// (`spacelab_scenario::to_html`). `eop` as for `scenario_run`. Raises `ScenarioError`.
+#[pyfunction]
+#[pyo3(signature = (text, eop=None))]
+fn scenario_report_html(py: Python<'_>, text: &str, eop: Option<&str>) -> PyResult<String> {
+    py.detach(|| {
+        let (scenario, study) = scenario_study(text, eop)?;
+        spacelab_scenario::to_html(&scenario, &study)
+            .map_err(|e| ScenarioError::new_err(format!("report: {e}")))
+    })
+}
+
+/// The same report as one LaTeX file for `pdflatex` or `lualatex`, its figures TikZ code
+/// (`spacelab_scenario::to_tex`). `eop` as for `scenario_run`. Raises `ScenarioError`.
+#[pyfunction]
+#[pyo3(signature = (text, eop=None))]
+fn scenario_report_tex(py: Python<'_>, text: &str, eop: Option<&str>) -> PyResult<String> {
+    py.detach(|| {
+        let (scenario, study) = scenario_study(text, eop)?;
+        spacelab_scenario::to_tex(&scenario, &study)
+            .map_err(|e| ScenarioError::new_err(format!("report: {e}")))
+    })
+}
+
+// ---------------------------------------------------------------------------------------------
 // Time scales and Earth orientation (Ф31.B). UTC crosses as the calendar label
 // `(year, month, day, hour, minute, second)`, because a leap second has a label and no count; an
 // epoch crosses as integer nanoseconds since J2000 on its own scale, the `epoch_*_ns` the
@@ -7631,6 +7728,12 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("BelowSurfaceError", m.py().get_type::<BelowSurfaceError>())?;
     m.add_function(wrap_pyfunction!(access_zone_sgp4, m)?)?;
     m.add_function(wrap_pyfunction!(access_zone_tabulated, m)?)?;
+    m.add("ScenarioError", m.py().get_type::<ScenarioError>())?;
+    m.add_function(wrap_pyfunction!(scenario_run, m)?)?;
+    m.add_function(wrap_pyfunction!(scenario_export_geojson, m)?)?;
+    m.add_function(wrap_pyfunction!(scenario_export_czml, m)?)?;
+    m.add_function(wrap_pyfunction!(scenario_report_html, m)?)?;
+    m.add_function(wrap_pyfunction!(scenario_report_tex, m)?)?;
     m.add_function(wrap_pyfunction!(utc_to_tai, m)?)?;
     m.add_function(wrap_pyfunction!(utc_to_tt, m)?)?;
     m.add_function(wrap_pyfunction!(utc_to_tdb, m)?)?;

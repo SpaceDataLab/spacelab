@@ -3163,6 +3163,82 @@ def test_the_cio_chain_refuses_tt_outside_its_series():
         else:
             raise AssertionError(f"{name} integrated an arc past J3000.0")
 
+SCENARIO_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "spacelab-scenario", "tests")
+
+
+def scenario_file(*parts):
+    with open(os.path.join(SCENARIO_DIR, *parts), encoding="utf-8") as handle:
+        return handle.read()
+
+
+def build_masked(text):
+    """`text` with the build's revision and tree masked, as `tests/report.rs` masks its goldens."""
+    out = []
+    for line in text.splitlines():
+        if line.startswith(("LIBRARY_REVISION = ", "LIBRARY_TREE = ")):
+            line = line.split(" = ")[0] + " = *"
+        elif line.startswith(("<tr><th>Library revision</th>", "<tr><th>Library tree</th>")):
+            head, rest = line.split("<code>", 1)
+            line = head + "<code>*" + rest[rest.index("</code>"):]
+        elif line.startswith(("\\textbf{Library revision} & ", "\\textbf{Library tree} & ")):
+            head, rest = line.split("\\sltt{", 1)
+            line = head + "\\sltt{*" + rest[rest.index("}"):]
+        out.append(line + "\n")
+    return "".join(out)
+
+
+def test_a_scenario_runs_exports_and_reports_through_the_bridge():
+    """The scenario functions return the Rust API's bytes for the pinned scenarios.
+
+    Each text is compared with the golden file the Rust suite pins for the same scenario
+    (`crates/spacelab-scenario/tests/golden`), the build's revision masked: the results, the HTML
+    and the LaTeX of `report_run.scn`, and the results of `eop_run.scn` run on its finals2000A
+    fixture -- so `text` and `eop` landed in their own slots. The exports name the same scenario
+    digest as the results. A file the scenario does not use, a missing one, a malformed line and a
+    report of an undrawable study are each a `ScenarioError` naming where, never a crash.
+    """
+    report = scenario_file("golden", "report_run.scn")
+    results = sl.scenario_run(report)
+    assert build_masked(results) == scenario_file("golden", "report_run.results")
+    assert sl.scenario_run(report) == results
+    html = sl.scenario_report_html(report)
+    assert build_masked(html) == scenario_file("golden", "report_run.html")
+    tex = sl.scenario_report_tex(report)
+    assert build_masked(tex) == scenario_file("golden", "report_run.tex")
+
+    digest = results.splitlines()[1].split(" = ")[1]
+    geojson = sl.scenario_export_geojson(report)
+    czml = sl.scenario_export_czml(report)
+    assert geojson.startswith('{"type":"FeatureCollection"')
+    assert czml.startswith("[")
+    for text in (geojson, czml, html, tex):
+        assert digest in text
+
+    eop_run = scenario_file("golden", "eop_run.scn")
+    finals = scenario_file("fixtures", "finals2000A_2026_07.txt")
+    assert build_masked(sl.scenario_run(eop_run, eop=finals)) == scenario_file(
+        "golden", "eop_run.results"
+    )
+
+    refusals = {
+        "run: a EARTH_ORIENTATION file was supplied and the scenario does not use one": lambda: sl.scenario_run(
+            report, eop=finals
+        ),
+        "run: no EARTH_ORIENTATION file was supplied": lambda: sl.scenario_report_html(eop_run),
+        "scenario: line 3 states a unit DURATION is not given in": lambda: sl.scenario_report_tex(
+            "SCENARIO_VERS = 1.0\nNAME = Typed by hand\nDURATION = 500 [m]\n"
+        ),
+    }
+    for message, call in refusals.items():
+        try:
+            call()
+        except sl.ScenarioError as refused:
+            assert isinstance(refused, ValueError)
+            assert message in str(refused), str(refused)
+        else:
+            raise AssertionError(f"not refused: {message}")
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_"):

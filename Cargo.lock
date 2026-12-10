@@ -2243,6 +2243,7 @@ dependencies = [
  "spacelab-gnss",
  "spacelab-ionosphere",
  "spacelab-propagation",
+ "spacelab-scenario",
  "spacelab-sensors",
  "spacelab-sgp4",
  "spacelab-signal",

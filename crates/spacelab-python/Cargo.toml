@@ -48,6 +48,7 @@ spacelab-eop = { path = "../spacelab-eop", version = "0.4.1" }
 # The umbrella crate for `utc_to_ut1`: the leap-second label and the EOP lookup composed once, there.
 spacelab = { path = "../spacelab", version = "0.4.1" }
 spacelab-sensors = { path = "../spacelab-sensors", version = "0.4.1" }
+spacelab-scenario = { path = "../spacelab-scenario", version = "0.4.1" }
 spacelab-coverage = { path = "../spacelab-coverage", version = "0.4.1", features = ["std"] }
 spacelab-geomagnetism = { path = "../spacelab-geomagnetism", version = "0.4.1", features = ["std"] }
 spacelab-gnss = { path = "../spacelab-gnss", version = "0.4.1", features = ["std"] }

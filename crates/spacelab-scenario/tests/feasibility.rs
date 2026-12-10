@@ -47,8 +47,9 @@
 //! total. A design input the library refuses is `DOMAIN` with the library's own name for it (a
 //! swath edge past 90°, a pixel pitch that is zero in metres, a near look at the far one, a beam
 //! wider than π, an orbit below the surface), a look past the limb `BEYOND_LIMB` with the
-//! library's two angles, no signal and no noise `NO_SIGNAL`, and a figure the library lets
-//! overflow (`CUTOFF`, `SIGNAL`, `MTF_DETECTOR`) `DOMAIN` named by its results keyword. A collision
+//! library's two angles, no signal and no noise `NO_SIGNAL`, and a figure past the largest double
+//! `DOMAIN` with the library's name for it (`diffraction_cutoff`, `signal_electrons`,
+//! `along_track`). A collision
 //! input the library refuses is `DOMAIN` with the library's name (`EDGES`, `ENCOUNTER`,
 //! `THRESHOLD`, `CROSS_SECTION`), an exposure that overflows `DOMAIN` named `EXPECTED_IMPACTS`; a
 //! catalogue that does not read is an input error at its line.
@@ -1782,10 +1783,24 @@ fn design_refusal(k: usize, change: impl Fn(&mut Request)) -> Refusal {
     refusals(&s)[0]
 }
 
+/// A detector MTF whose `πwf` is past the largest double is below `2⁻¹⁰²⁴`: the library answers
+/// 0, and the run writes it.
+#[test]
+fn a_detector_mtf_past_the_largest_double_is_zero() {
+    let mut far = parse_scenario(FEASIBILITY_RUN).unwrap();
+    far.outputs = vec![far.outputs[5].clone()];
+    let Request::OpticalDesign(d) = &mut far.outputs[0].request else {
+        unreachable!()
+    };
+    d.detector_width_um = 1e300;
+    d.frequency_per_mm = 1e300;
+    assert_eq!(optical_of(&run(&far).unwrap()).mtf_detector.value, 0.0);
+}
+
 /// What the design library refuses refuses the output: an input outside its domain is `DOMAIN`
 /// with the library's own name for it, at the satellite's index (0 for a figure every satellite
 /// shares); a look past the limb `BEYOND_LIMB` with the library's two angles; no signal and no
-/// noise `NO_SIGNAL`. A figure the library lets overflow is not written but refused by its name.
+/// noise `NO_SIGNAL`; a figure past the largest double `DOMAIN` with the library's name for it.
 #[test]
 fn a_design_input_the_library_refuses_is_a_typed_refusal() {
     let s = parse_scenario(FEASIBILITY_RUN).unwrap();
@@ -1836,19 +1851,22 @@ fn a_design_input_the_library_refuses_is_a_typed_refusal() {
         }),
         Refusal::NoSignal
     );
-    assert_eq!(optical(|d| d.radiance_w_m2_sr = 1e306), domain(0, "SIGNAL"));
     assert_eq!(
-        optical(|d| {
-            d.detector_width_um = 1e300;
-            d.frequency_per_mm = 1e300;
-        }),
-        domain(0, "MTF_DETECTOR")
+        optical(|d| d.radiance_w_m2_sr = 1e306),
+        domain(0, "signal_electrons")
+    );
+    assert_eq!(
+        optical(|d| d.focal_length_mm = 1e-306),
+        domain(0, "along_track")
     );
     assert_eq!(
         optical(|d| d.pixel_pitch_um = 1e-320),
         domain(0, "pixel_pitch")
     );
-    assert_eq!(optical(|d| d.f_number = 1e-320), domain(0, "CUTOFF"));
+    assert_eq!(
+        optical(|d| d.f_number = 1e-320),
+        domain(0, "diffraction_cutoff")
+    );
     assert_eq!(
         sar(|d| d.near_look_angle_deg = d.far_look_angle_deg),
         domain(0, "near_look")

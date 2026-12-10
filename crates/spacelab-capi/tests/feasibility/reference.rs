@@ -1429,7 +1429,11 @@ pub fn rows() -> Vec<Row> {
                 .map_err(|e| variant(&e)),
         );
     }
-    for (case, lambda, n) in [("red-f8", 0.65e-6, 8.0), ("no-wavelength", 0.0, 8.0)] {
+    for (case, lambda, n) in [
+        ("red-f8", 0.65e-6, 8.0),
+        ("no-wavelength", 0.0, 8.0),
+        ("past-the-largest-double", 0.65e-6, 1e-320),
+    ] {
         push(
             "diffraction_cutoff",
             case,
@@ -1455,6 +1459,7 @@ pub fn rows() -> Vec<Row> {
         ("detector", 1e5, 6.5e-6),
         ("zero-frequency", 0.0, 6.5e-6),
         ("negative-width", 1e5, -1.0),
+        ("argument-past-the-largest-double", 1e10, 1e300),
     ] {
         push("box_mtf", case, fl(&[f, w]), design(box_mtf(f, w)));
     }
@@ -1595,6 +1600,7 @@ pub fn rows() -> Vec<Row> {
         ("finite", 0.05, 0.01),
         ("noise-free", 0.05, 0.0),
         ("nothing", 0.0, 0.0),
+        ("past-the-largest-double", 1e300, 1e-300),
     ] {
         push(
             "distributed_target_snr",

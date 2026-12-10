@@ -128,9 +128,11 @@
 //! size is the pitch over the focal length, and a SAR's platform speed `√(GM/a)` and its beam
 //! `λ/L_a`. Every figure is the library's, `EXACT`. An input the library refuses is
 //! [`Refusal::Domain`] with the library's own name for it, a line of sight past the limb
-//! [`Refusal::BeyondLimb`], a ratio of no signal to no noise [`Refusal::NoSignal`]; a figure that
-//! every satellite shares is refused at index 0. A figure that overflows binary64 is not written:
-//! it refuses the output as a domain, named by its results keyword.
+//! [`Refusal::BeyondLimb`], a ratio of no signal to no noise [`Refusal::NoSignal`], a figure the
+//! library finds past the largest double [`Refusal::Domain`] with the library's name for that
+//! figure; a figure that every satellite shares is refused at index 0. The library answers every
+//! figure finite, so only the runner's own (the pixel's angular size, the altitude, the platform
+//! speed) are checked here.
 //!
 //! **Collision exposure** (Ф31.M, `spacelab_estimation::exposure`). The request's flux table, one
 //! segment of `FLUX_SEGMENT_DURATION` per `FLUX`, falls on its cross-section: `expected_impacts`
@@ -2215,7 +2217,9 @@ fn thermal(sats: &[Satellite], t: &ThermalBalance) -> Outcome {
 /// no signal and no noise.
 const fn design_refusal(e: DesignError, index: usize) -> Refusal {
     match e {
-        DesignError::OutOfDomain { quantity, .. } => Refusal::Domain { index, quantity },
+        DesignError::OutOfDomain { quantity, .. } | DesignError::Overflow { quantity } => {
+            Refusal::Domain { index, quantity }
+        }
         DesignError::BeyondLimb { look_angle, limb } => Refusal::BeyondLimb {
             satellite: index,
             look_angle_rad: look_angle,
@@ -2278,31 +2282,15 @@ fn optical_design(sats: &[Satellite], d: &OpticalDesign) -> Result<OpticalDesign
     .map_err(shared)?;
     let mut result = OpticalDesignResult {
         ifov_rad: figure(0, "IFOV", ifov)?,
-        cutoff_per_m: figure(0, "CUTOFF", cutoff)?,
-        mtf_diffraction: figure(
-            0,
-            "MTF_DIFFRACTION",
-            diffraction_mtf(frequency, cutoff).map_err(shared)?,
-        )?,
-        mtf_detector: figure(
-            0,
-            "MTF_DETECTOR",
-            box_mtf(frequency, chain.detector_width).map_err(shared)?,
-        )?,
-        mtf_smear: figure(
-            0,
-            "MTF_SMEAR",
-            box_mtf(frequency, chain.smear_length).map_err(shared)?,
-        )?,
-        mtf_jitter: figure(
-            0,
-            "MTF_JITTER",
-            jitter_mtf(frequency, chain.jitter_sigma).map_err(shared)?,
-        )?,
-        mtf: figure(0, "MTF", chain.mtf(frequency).map_err(shared)?)?,
-        signal_electrons: figure(0, "SIGNAL", snr.signal)?,
-        noise_electrons: figure(0, "NOISE", snr.noise)?,
-        snr: figure(0, "SNR", snr.snr)?,
+        cutoff_per_m: Value::exact(cutoff),
+        mtf_diffraction: Value::exact(diffraction_mtf(frequency, cutoff).map_err(shared)?),
+        mtf_detector: Value::exact(box_mtf(frequency, chain.detector_width).map_err(shared)?),
+        mtf_smear: Value::exact(box_mtf(frequency, chain.smear_length).map_err(shared)?),
+        mtf_jitter: Value::exact(jitter_mtf(frequency, chain.jitter_sigma).map_err(shared)?),
+        mtf: Value::exact(chain.mtf(frequency).map_err(shared)?),
+        signal_electrons: Value::exact(snr.signal),
+        noise_electrons: Value::exact(snr.noise),
+        snr: Value::exact(snr.snr),
         satellites: Vec::with_capacity(sats.len()),
     };
     let (look, half) = (radians(d.look_angle_deg), radians(d.half_field_of_view_deg));
@@ -2315,13 +2303,13 @@ fn optical_design(sats: &[Satellite], d: &OpticalDesign) -> Result<OpticalDesign
         result.satellites.push(SatelliteOptical {
             satellite: sat.name.clone(),
             altitude_m: figure(i, "ALTITUDE", altitude)?,
-            gsd_cross_track_m: figure(i, "GSD_CROSS_TRACK", g.cross_track)?,
-            gsd_along_track_m: figure(i, "GSD_ALONG_TRACK", g.along_track)?,
-            slant_range_m: figure(i, "SLANT_RANGE", g.slant_range)?,
-            incidence_rad: figure(i, "INCIDENCE", g.incidence)?,
-            swath_lower_edge_m: figure(i, "SWATH_LOWER_EDGE", w.lower_edge)?,
-            swath_upper_edge_m: figure(i, "SWATH_UPPER_EDGE", w.upper_edge)?,
-            swath_width_m: figure(i, "SWATH_WIDTH", w.width)?,
+            gsd_cross_track_m: Value::exact(g.cross_track),
+            gsd_along_track_m: Value::exact(g.along_track),
+            slant_range_m: Value::exact(g.slant_range),
+            incidence_rad: Value::exact(g.incidence),
+            swath_lower_edge_m: Value::exact(w.lower_edge),
+            swath_upper_edge_m: Value::exact(w.upper_edge),
+            swath_width_m: Value::exact(w.width),
         });
     }
     Ok(result)
@@ -2329,7 +2317,7 @@ fn optical_design(sats: &[Satellite], d: &OpticalDesign) -> Result<OpticalDesign
 
 fn sar_design(sats: &[Satellite], d: &SarDesign) -> Result<SarDesignResult, Refusal> {
     let slant = slant_range_resolution(d.bandwidth_hz).map_err(|e| design_refusal(e, 0))?;
-    let slant = figure(0, "SLANT_RANGE_RESOLUTION", slant)?;
+    let slant = Value::exact(slant);
     let r = spacelab_earth::EQUATORIAL_RADIUS;
     let look = radians(d.look_angle_deg);
     let mut satellites = Vec::with_capacity(sats.len());
@@ -2352,9 +2340,9 @@ fn sar_design(sats: &[Satellite], d: &SarDesign) -> Result<SarDesignResult, Refu
             losses: d.losses,
             platform_speed: speed,
         };
-        let noise = figure(i, "NESZ", nesz(&radar, r, altitude, look).map_err(refused)?)?;
+        let noise = Value::exact(nesz(&radar, r, altitude, look).map_err(refused)?);
         let target_snr = match distributed_target_snr(d.sigma0, noise.value).map_err(refused)? {
-            Snr::Finite(x) => Some(figure(i, "TARGET_SNR", x)?),
+            Snr::Finite(x) => Some(Value::exact(x)),
             Snr::NoiseFree => None,
         };
         let pulses = PulseTiming::new(
@@ -2370,13 +2358,9 @@ fn sar_design(sats: &[Satellite], d: &SarDesign) -> Result<SarDesignResult, Refu
         let timing = match pulses.timing(d.prf_hz).map_err(refused)? {
             Timing::Clear { pulses_in_flight } => SarTiming::Clear {
                 pulses_in_flight,
-                prf_band_hz: match pulses.echo_band(pulses_in_flight) {
-                    Some((low, high)) => Some((
-                        figure(i, "PRF_BAND_LOW", low)?,
-                        figure(i, "PRF_BAND_HIGH", high)?,
-                    )),
-                    None => None,
-                },
+                prf_band_hz: pulses
+                    .echo_band(pulses_in_flight)
+                    .map(|(low, high)| (Value::exact(low), Value::exact(high))),
             },
             Timing::NadirInWindow { pulses_back } => SarTiming::NadirInWindow { pulses_back },
             Timing::TransmitInWindow => SarTiming::TransmitInWindow,
@@ -2385,14 +2369,14 @@ fn sar_design(sats: &[Satellite], d: &SarDesign) -> Result<SarDesignResult, Refu
             satellite: sat.name.clone(),
             altitude_m: figure(i, "ALTITUDE", altitude)?,
             platform_speed_m_s: figure(i, "PLATFORM_SPEED", speed)?,
-            ground_range_resolution_m: figure(i, "GROUND_RANGE_RESOLUTION", ground)?,
-            azimuth_resolution_m: figure(i, "AZIMUTH_RESOLUTION", azimuth)?,
-            doppler_bandwidth_hz: figure(i, "DOPPLER_BANDWIDTH", doppler)?,
+            ground_range_resolution_m: Value::exact(ground),
+            azimuth_resolution_m: Value::exact(azimuth),
+            doppler_bandwidth_hz: Value::exact(doppler),
             nesz: noise,
             target_snr,
-            echo_onset_s: figure(i, "ECHO_ONSET", onset)?,
-            reception_close_s: figure(i, "RECEPTION_CLOSE", close)?,
-            nadir_onset_s: figure(i, "NADIR_ONSET", nadir)?,
+            echo_onset_s: Value::exact(onset),
+            reception_close_s: Value::exact(close),
+            nadir_onset_s: Value::exact(nadir),
             timing,
         });
     }

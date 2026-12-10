@@ -19,6 +19,16 @@
 //! the local radius of curvature in the plane of the look; an exact ellipsoid enters through
 //! [`optical::ground_displacement`]. `spacelab-earthvision`'s `swath_geometry` solves the same
 //! triangle; this crate does not depend on that one, so the twelve lines are here.
+//!
+//! # Finite answers
+//!
+//! On finite inputs every function answers with finite numbers or refuses by type. `R` and `h`
+//! lie in `[2⁻⁵¹⁰, 2⁵¹⁰]` m, where no product of two lengths of the triangle overflows or
+//! underflows. A product or quotient of independent inputs (the camera equation, the NESZ, the
+//! cutoff, the Doppler bandwidth) is evaluated with its binary exponent held apart, which rounds
+//! exactly as the plain expression wherever that stays in the normal range and overflows only where
+//! the value itself does; such a value, or one that exceeds the largest double for any other
+//! reason, is [`DesignError::Overflow`].
 
 pub mod optical;
 pub mod sar;
@@ -51,6 +61,12 @@ pub enum DesignError {
     },
     /// Signal and noise are both zero, so their ratio has no value.
     NoSignalNoNoise,
+    /// The quantity, by name, exceeds the largest finite double: each input is in its domain, but
+    /// together they are too extreme.
+    Overflow {
+        /// The quantity, by the name of the function or field that returns it.
+        quantity: &'static str,
+    },
 }
 
 impl core::fmt::Display for DesignError {
@@ -64,11 +80,74 @@ impl core::fmt::Display for DesignError {
                 "look angle {look_angle} rad does not cross the Earth inside the limb at {limb} rad"
             ),
             Self::NoSignalNoNoise => write!(f, "signal and noise are both zero"),
+            Self::Overflow { quantity } => {
+                write!(f, "{quantity} exceeds the largest finite double")
+            }
         }
     }
 }
 
 impl core::error::Error for DesignError {}
+
+/// `Ok(x)` when `x` is finite, else [`DesignError::Overflow`] naming `quantity`.
+pub(crate) fn finite(quantity: &'static str, x: f64) -> Result<f64, DesignError> {
+    if x.is_finite() {
+        Ok(x)
+    } else {
+        Err(DesignError::Overflow { quantity })
+    }
+}
+
+/// A non-negative double as `m · 2^e`, `m` in `[1/2, 1)` or 0, so a chain of products and
+/// quotients neither overflows nor underflows before [`Scaled::value`]. Each step rounds `m` as the
+/// plain operation rounds its result, scaled by an exact power of two; wherever the plain chain
+/// stays in the normal range the value is its value, to the bit.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Scaled {
+    m: f64,
+    e: i32,
+}
+
+impl Scaled {
+    /// `x ≥ 0`, finite.
+    pub(crate) fn of(x: f64) -> Self {
+        let (m, e) = libm::frexp(x);
+        Self { m, e }
+    }
+
+    /// `self · x`, `x ≥ 0` finite.
+    pub(crate) fn times(self, x: f64) -> Self {
+        self.times_scaled(Self::of(x))
+    }
+
+    /// `self · other`.
+    pub(crate) fn times_scaled(self, other: Self) -> Self {
+        let (m, e) = libm::frexp(self.m * other.m);
+        Self {
+            m,
+            e: self.e + other.e + e,
+        }
+    }
+
+    /// `self / other`, `other` positive.
+    pub(crate) fn over(self, other: Self) -> Self {
+        let (m, e) = libm::frexp(self.m / other.m);
+        Self {
+            m,
+            e: self.e - other.e + e,
+        }
+    }
+
+    /// The value: `+∞` exactly when it exceeds the largest double.
+    pub(crate) fn value(self) -> f64 {
+        libm::scalbn(self.m, self.e)
+    }
+}
+
+/// The longest length the look geometry takes, `2⁵¹⁰` m: `h(2R + h)` stays below `2¹⁰²²`.
+const LONGEST: f64 = f64::from_bits((1023 + 510) << 52);
+/// The shortest, `2⁻⁵¹⁰` m: a product of two lengths stays normal.
+const SHORTEST: f64 = f64::from_bits((1023 - 510) << 52);
 
 /// `Ok(x)` when `x` is finite and positive.
 pub(crate) fn positive(quantity: &'static str, x: f64) -> Result<f64, DesignError> {
@@ -115,16 +194,25 @@ pub(crate) struct Look {
     pub slant_range: f64,
 }
 
-/// The look geometry for `re > 0`, `altitude > 0` and `|look_angle| < π/2`. With `grazing` the
-/// tangent ray at the limb is accepted; without it, only rays that cross the surface.
+/// `Ok(x)` when `x` is a length the look geometry takes: in `[2⁻⁵¹⁰, 2⁵¹⁰]` m.
+fn length(quantity: &'static str, x: f64) -> Result<f64, DesignError> {
+    if (SHORTEST..=LONGEST).contains(&x) {
+        Ok(x)
+    } else {
+        Err(DesignError::OutOfDomain { quantity, value: x })
+    }
+}
+
+/// The look geometry for `re` and `altitude` in `[2⁻⁵¹⁰, 2⁵¹⁰]` m and `|look_angle| < π/2`. With
+/// `grazing` the tangent ray at the limb is accepted; without it, only rays that cross the surface.
 pub(crate) fn look(
     re: f64,
     altitude: f64,
     look_angle: f64,
     grazing: bool,
 ) -> Result<Look, DesignError> {
-    let re = positive("re", re)?;
-    let h = positive("altitude", altitude)?;
+    let re = length("re", re)?;
+    let h = length("altitude", altitude)?;
     if !(look_angle.is_finite() && look_angle.abs() < core::f64::consts::FRAC_PI_2) {
         return Err(DesignError::OutOfDomain {
             quantity: "look_angle",
@@ -180,6 +268,44 @@ mod tests {
                 Err(DesignError::OutOfDomain { .. })
             ));
         }
+    }
+
+    /// A chain held apart from its exponent is the plain chain to the bit while that stays
+    /// normal, and is finite past the plain chain's overflow and underflow.
+    #[test]
+    fn a_scaled_chain_is_the_plain_chain_where_that_is_normal() {
+        let mut state = 0x2545_f491_4f6c_dd1d_u64;
+        let mut next = || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            // A double in [2^-60, 2^60): every binade as likely.
+            f64::from_bits(((1023 - 60 + (state >> 32) % 120) << 52) | (state & ((1 << 52) - 1)))
+        };
+        let mut compared = 0;
+        for _ in 0..20_000 {
+            let f: [f64; 6] = core::array::from_fn(|_| next());
+            let plain = f[0] * f[1] * f[2] / (f[3] * f[4] * f[5]);
+            let scaled = Scaled::of(f[0])
+                .times(f[1])
+                .times(f[2])
+                .over(Scaled::of(f[3]).times(f[4]).times(f[5]))
+                .value();
+            assert_eq!(scaled.to_bits(), plain.to_bits(), "{f:?}");
+            compared += 1;
+        }
+        assert_eq!(compared, 20_000);
+        let huge = Scaled::of(1e300).times(1e300).over(Scaled::of(1e300));
+        assert_eq!(huge.value(), 1e300);
+        let tiny = Scaled::of(1e-300).times(1e-300).over(Scaled::of(1e-300));
+        assert_eq!(tiny.value(), 1e-300);
+        assert_eq!(Scaled::of(1e300).times(1e300).value(), f64::INFINITY);
+        // Rule 16: the bit comparison sees one rounding done in another order.
+        let (a, b, c) = (0.1, 0.2, 0.3);
+        assert_ne!(
+            Scaled::of(a).times(b).times(c).value().to_bits(),
+            (a * (b * c)).to_bits()
+        );
     }
 
     #[test]

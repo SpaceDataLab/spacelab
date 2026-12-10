@@ -36,7 +36,9 @@
 
 use spacelab_core::Vec3;
 
-use super::{DesignError, PLANCK, SPEED_OF_LIGHT, in_half_open, look, non_negative, positive};
+use super::{
+    DesignError, PLANCK, SPEED_OF_LIGHT, Scaled, finite, in_half_open, look, non_negative, positive,
+};
 
 /// The ground footprint of one pixel.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -56,9 +58,10 @@ pub struct GroundSample {
 ///
 /// # Errors
 ///
-/// [`DesignError::OutOfDomain`] unless `re`, `altitude` and `ifov` are finite and positive and
-/// `|look_angle| < π/2`; [`DesignError::BeyondLimb`] if the line of sight does not cross the
-/// sphere (at the limb itself the cross-track distance has no finite value).
+/// [`DesignError::OutOfDomain`] unless `re` and `altitude` lie in `[2⁻⁵¹⁰, 2⁵¹⁰]` m, `ifov` is
+/// finite and positive and `|look_angle| < π/2`; [`DesignError::BeyondLimb`] if the line of sight
+/// does not cross the sphere (at the limb itself the cross-track distance has no finite value);
+/// [`DesignError::Overflow`] if a distance exceeds the largest double.
 ///
 /// # Example
 ///
@@ -82,9 +85,9 @@ pub fn ground_sample_distance(
 ) -> Result<GroundSample, DesignError> {
     let ifov = positive("ifov", ifov)?;
     let l = look(re, altitude, look_angle, false)?;
-    let along = l.slant_range * ifov;
+    let along = finite("along_track", l.slant_range * ifov)?;
     Ok(GroundSample {
-        cross_track: along / l.cos_incidence,
+        cross_track: finite("cross_track", along / l.cos_incidence)?,
         along_track: along,
         slant_range: l.slant_range,
         incidence: libm::atan2(l.sin_incidence.abs(), l.cos_incidence),
@@ -102,7 +105,9 @@ pub fn ground_sample_distance(
 /// # Errors
 ///
 /// [`DesignError::OutOfDomain`] if any input is not finite, `slant_range ≤ 0`, either direction
-/// has no length, or the ray does not enter the surface from outside (`n·u ≥ 0`).
+/// has no length, or the ray does not enter the surface from outside (`n·u ≥ 0`);
+/// [`DesignError::Overflow`] if `(n·δ)/(n·u)` or a component of the result exceeds the largest
+/// double.
 pub fn ground_displacement(
     line_of_sight: Vec3,
     normal: Vec3,
@@ -110,14 +115,20 @@ pub fn ground_displacement(
     offset: Vec3,
 ) -> Result<Vec3, DesignError> {
     let rho = positive("slant_range", slant_range)?;
-    let u = line_of_sight.scale(1.0 / positive("line_of_sight", line_of_sight.norm())?);
+    // Both directions enter only through their own length or a ratio, so a power of two may
+    // scale them: exactly, and no length of a finite vector overflows after it.
+    let los = power_of_two_scaled(line_of_sight);
+    let u = los.scale(1.0 / positive("line_of_sight", los.norm())?);
+    let normal = power_of_two_scaled(normal);
     positive("normal", normal.norm())?;
-    let offset_size = offset.norm();
-    if !offset_size.is_finite() {
-        return Err(DesignError::OutOfDomain {
-            quantity: "offset",
-            value: offset_size,
-        });
+    for (x, quantity) in [
+        (offset.x, "offset.x"),
+        (offset.y, "offset.y"),
+        (offset.z, "offset.z"),
+    ] {
+        if !x.is_finite() {
+            return Err(DesignError::OutOfDomain { quantity, value: x });
+        }
     }
     let nu = normal.dot(u);
     if nu >= 0.0 {
@@ -126,7 +137,27 @@ pub fn ground_displacement(
             value: nu,
         });
     }
-    Ok((offset - u.scale(normal.dot(offset) / nu)).scale(rho))
+    let ratio = finite("ground_displacement", normal.dot(offset) / nu)?;
+    let shift = (offset - u.scale(ratio)).scale(rho);
+    for x in [shift.x, shift.y, shift.z] {
+        finite("ground_displacement", x)?;
+    }
+    Ok(shift)
+}
+
+/// `v` times the power of two that brings its largest component into `[1/2, 1)`; `v` itself when
+/// that component is 0 or not finite.
+fn power_of_two_scaled(v: Vec3) -> Vec3 {
+    let big = v.x.abs().max(v.y.abs()).max(v.z.abs());
+    if big == 0.0 || !big.is_finite() {
+        return v;
+    }
+    let (_, e) = libm::frexp(big);
+    Vec3::new(
+        libm::scalbn(v.x, -e),
+        libm::scalbn(v.y, -e),
+        libm::scalbn(v.z, -e),
+    )
 }
 
 /// The ground footprint of a field of view across the track.
@@ -146,7 +177,7 @@ pub struct Swath {
 ///
 /// # Errors
 ///
-/// [`DesignError::OutOfDomain`] unless `re` and `altitude` are finite and positive,
+/// [`DesignError::OutOfDomain`] unless `re` and `altitude` lie in `[2⁻⁵¹⁰, 2⁵¹⁰]` m,
 /// `0 < half_field_of_view` and both edges lie inside `(−π/2, π/2)`;
 /// [`DesignError::BeyondLimb`] if an edge passes the limb (an edge on the limb itself is accepted).
 ///
@@ -183,9 +214,12 @@ pub fn swath(
 ///
 /// # Errors
 ///
-/// [`DesignError::OutOfDomain`] unless both are finite and positive.
+/// [`DesignError::OutOfDomain`] unless both are finite and positive; [`DesignError::Overflow`]
+/// if the cutoff exceeds the largest double.
 pub fn diffraction_cutoff(wavelength: f64, f_number: f64) -> Result<f64, DesignError> {
-    Ok(1.0 / (positive("wavelength", wavelength)? * positive("f_number", f_number)?))
+    let product =
+        Scaled::of(positive("wavelength", wavelength)?).times(positive("f_number", f_number)?);
+    finite("diffraction_cutoff", Scaled::of(1.0).over(product).value())
 }
 
 /// The diffraction MTF of a clear circular pupil, `(2/π)(acos ν − ν√(1 − ν²))` with
@@ -243,17 +277,21 @@ pub fn diffraction_mtf(frequency: f64, cutoff: f64) -> Result<f64, DesignError> 
 
 /// The MTF of a box of width `width` metres in the focal plane — a detector's footprint, or a
 /// linear smear of that length — at `frequency` cycles per metre: `|sin(πwf)/(πwf)|`, and 1 for
-/// `w = 0`.
+/// `w = 0`. Where `πwf` exceeds the largest double the MTF, at most `1/(πwf) < 2⁻¹⁰²⁴`, is 0.
 ///
 /// # Errors
 ///
 /// [`DesignError::OutOfDomain`] unless both are finite and not negative.
 pub fn box_mtf(frequency: f64, width: f64) -> Result<f64, DesignError> {
-    let x = core::f64::consts::PI
-        * non_negative("width", width)?
-        * non_negative("frequency", frequency)?;
+    let x = Scaled::of(core::f64::consts::PI)
+        .times(non_negative("width", width)?)
+        .times(non_negative("frequency", frequency)?)
+        .value();
     if x == 0.0 {
         return Ok(1.0);
+    }
+    if x.is_infinite() {
+        return Ok(0.0);
     }
     Ok((libm::sin(x) / x).abs())
 }
@@ -265,9 +303,12 @@ pub fn box_mtf(frequency: f64, width: f64) -> Result<f64, DesignError> {
 ///
 /// [`DesignError::OutOfDomain`] unless both are finite and not negative.
 pub fn jitter_mtf(frequency: f64, sigma: f64) -> Result<f64, DesignError> {
-    let a = core::f64::consts::PI
-        * non_negative("sigma", sigma)?
-        * non_negative("frequency", frequency)?;
+    // Held apart from its exponent, πσf is `+∞` only when it exceeds the largest double, never
+    // `∞ · 0`; the MTF is then `exp(−∞) = 0`.
+    let a = Scaled::of(core::f64::consts::PI)
+        .times(non_negative("sigma", sigma)?)
+        .times(non_negative("frequency", frequency)?)
+        .value();
     Ok(libm::exp(-2.0 * a * a))
 }
 
@@ -343,7 +384,7 @@ pub struct ImagingSnr {
 ///
 /// [`DesignError::OutOfDomain`] for a negative or non-finite radiance, a non-positive or
 /// non-finite wavelength, focal ratio, pitch or integration time, or a transmission or quantum
-/// efficiency outside `(0, 1]`.
+/// efficiency outside `(0, 1]`; [`DesignError::Overflow`] if the count exceeds the largest double.
 pub fn signal_electrons(r: &Radiometry) -> Result<f64, DesignError> {
     let radiance = non_negative("radiance", r.radiance)?;
     let lambda = positive("wavelength", r.wavelength)?;
@@ -352,8 +393,25 @@ pub fn signal_electrons(r: &Radiometry) -> Result<f64, DesignError> {
     let tau = in_half_open("transmission", r.transmission, 0.0, 1.0)?;
     let qe = in_half_open("quantum_efficiency", r.quantum_efficiency, 0.0, 1.0)?;
     let t = positive("integration_time", r.integration_time)?;
-    let power = core::f64::consts::PI * radiance * tau * p * p / (1.0 + 4.0 * n * n);
-    Ok(power * t * qe * lambda / (PLANCK * SPEED_OF_LIGHT))
+    let aperture = 1.0 + 4.0 * n * n;
+    // Past 2⁵⁴ the 1 is below half an ulp of 4N², so 1 + 4N² rounds to 4N², finite or not.
+    let aperture = if aperture.is_finite() {
+        Scaled::of(aperture)
+    } else {
+        Scaled::of(4.0).times(n).times(n)
+    };
+    let power = Scaled::of(core::f64::consts::PI)
+        .times(radiance)
+        .times(tau)
+        .times(p)
+        .times(p)
+        .over(aperture);
+    let electrons = power
+        .times(t)
+        .times(qe)
+        .times(lambda)
+        .over(Scaled::of(PLANCK * SPEED_OF_LIGHT));
+    finite("signal_electrons", electrons.value())
 }
 
 /// The signal-to-noise ratio of an axial pixel with shot, dark-current and read noise.
@@ -362,7 +420,7 @@ pub fn signal_electrons(r: &Radiometry) -> Result<f64, DesignError> {
 ///
 /// Those of [`signal_electrons`]; [`DesignError::OutOfDomain`] for a negative or non-finite dark
 /// current or read noise; [`DesignError::NoSignalNoNoise`] when the radiance, the dark current and
-/// the read noise are all zero.
+/// the read noise are all zero; [`DesignError::Overflow`] if the noise exceeds the largest double.
 ///
 /// # Example
 ///
@@ -387,7 +445,16 @@ pub fn imaging_snr(r: &Radiometry, noise: &DetectorNoise) -> Result<ImagingSnr, 
     if variance == 0.0 {
         return Err(DesignError::NoSignalNoNoise);
     }
-    let sigma = libm::sqrt(variance);
+    let sigma = if variance.is_finite() {
+        libm::sqrt(variance)
+    } else {
+        // The variance overflowed: the same sum on every term scaled by 2⁻¹⁰²⁴, whose root is
+        // scaled back by 2⁵¹² (a term too small to stay normal there is below the sum's rounding).
+        let dark = libm::scalbn(noise.dark_current, -512) * libm::scalbn(r.integration_time, -512);
+        let read = libm::scalbn(read, -512);
+        let scaled = libm::scalbn(signal, -1024) + dark + read * read;
+        finite("noise", libm::scalbn(libm::sqrt(scaled), 512))?
+    };
     Ok(ImagingSnr {
         signal,
         noise: sigma,

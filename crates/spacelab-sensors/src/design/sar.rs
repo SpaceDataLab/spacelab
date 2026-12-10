@@ -26,7 +26,10 @@
 //! What is not here: the ambiguity-to-signal ratios (pattern integrals), the Earth's rotation, which
 //! changes `v_g` and the Doppler centroid, and burst-mode (`ScanSAR`, `TOPS`) or spotlight timing.
 
-use super::{BOLTZMANN, DesignError, SPEED_OF_LIGHT, in_half_open, look, non_negative, positive};
+use super::{
+    BOLTZMANN, DesignError, SPEED_OF_LIGHT, Scaled, finite, in_half_open, look, non_negative,
+    positive,
+};
 
 /// `4π`, the solid angle of the sphere in the range equation.
 const FOUR_PI: f64 = 4.0 * core::f64::consts::PI;
@@ -35,9 +38,14 @@ const FOUR_PI: f64 = 4.0 * core::f64::consts::PI;
 ///
 /// # Errors
 ///
-/// [`DesignError::OutOfDomain`] unless the bandwidth is finite and positive.
+/// [`DesignError::OutOfDomain`] unless the bandwidth is finite and positive;
+/// [`DesignError::Overflow`] if the resolution exceeds the largest double.
 pub fn slant_range_resolution(bandwidth: f64) -> Result<f64, DesignError> {
-    Ok(SPEED_OF_LIGHT / (2.0 * positive("bandwidth", bandwidth)?))
+    let twice = Scaled::of(2.0).times(positive("bandwidth", bandwidth)?);
+    finite(
+        "slant_range_resolution",
+        Scaled::of(SPEED_OF_LIGHT).over(twice).value(),
+    )
 }
 
 /// The ground-range resolution `c/(2B sin θ)`, metres, of a look `look_angle` radians off nadir
@@ -46,7 +54,8 @@ pub fn slant_range_resolution(bandwidth: f64) -> Result<f64, DesignError> {
 /// # Errors
 ///
 /// [`DesignError::OutOfDomain`] for a bad bandwidth, radius or altitude, or a look angle that is
-/// zero (nadir) or not inside `(−π/2, π/2)`; [`DesignError::BeyondLimb`] past the limb.
+/// zero (nadir) or not inside `(−π/2, π/2)`; [`DesignError::BeyondLimb`] past the limb;
+/// [`DesignError::Overflow`] if the resolution exceeds the largest double.
 ///
 /// # Example
 ///
@@ -66,7 +75,8 @@ pub fn ground_range_resolution(
     bandwidth: f64,
 ) -> Result<f64, DesignError> {
     let slant = slant_range_resolution(bandwidth)?;
-    Ok(slant / off_nadir(re, altitude, look_angle)?.sin_incidence.abs())
+    let sin_incidence = off_nadir(re, altitude, look_angle)?.sin_incidence.abs();
+    finite("ground_range_resolution", slant / sin_incidence)
 }
 
 /// The look geometry, refusing nadir, where the ground cell is unbounded across the track.
@@ -86,7 +96,7 @@ fn off_nadir(re: f64, altitude: f64, look_angle: f64) -> Result<super::Look, Des
 /// # Errors
 ///
 /// [`DesignError::OutOfDomain`] for a non-positive or non-finite speed or wavelength, or a beam
-/// outside `(0, π]`.
+/// outside `(0, π]`; [`DesignError::Overflow`] if the bandwidth exceeds the largest double.
 pub fn doppler_bandwidth(
     platform_speed: f64,
     wavelength: f64,
@@ -95,7 +105,11 @@ pub fn doppler_bandwidth(
     let v = positive("platform_speed", platform_speed)?;
     let lambda = positive("wavelength", wavelength)?;
     let theta = in_half_open("beamwidth", beamwidth, 0.0, core::f64::consts::PI)?;
-    Ok(4.0 * v * libm::sin(0.5 * theta) / lambda)
+    let bandwidth = Scaled::of(4.0)
+        .times(v)
+        .times(libm::sin(0.5 * theta))
+        .over(Scaled::of(lambda));
+    finite("doppler_bandwidth", bandwidth.value())
 }
 
 /// The stripmap azimuth resolution `v_g/B_D`, metres, of an antenna of length `antenna_length`
@@ -135,7 +149,13 @@ pub fn azimuth_resolution(
         });
     }
     let ground_speed_ratio = re * libm::cos(l.central_angle) / (re + altitude);
-    Ok(ground_speed_ratio * lambda / (4.0 * libm::sin(0.5 * beam)))
+    let half = 0.5 * beam;
+    if half < f64::MIN_POSITIVE {
+        // λ/L underflowed: λ/(4 sin(λ/2L)) = (L/2)(x/sin x), x = λ/2L < 2⁻¹⁰²², and x/sin x − 1
+        // < x²/5 is far below the rounding.
+        return Ok(ground_speed_ratio * (0.5 * antenna_length));
+    }
+    Ok(ground_speed_ratio * lambda / (4.0 * libm::sin(half)))
 }
 
 /// A SAR's radar-equation parameters.
@@ -166,7 +186,7 @@ pub struct SarRadar {
 /// [`DesignError::OutOfDomain`] for a non-finite or non-positive power, gain, wavelength,
 /// bandwidth or speed, a negative temperature, losses below 1, a bad radius or altitude, or a look
 /// angle that is zero (nadir) or not inside `(−π/2, π/2)`; [`DesignError::BeyondLimb`] past the
-/// limb.
+/// limb; [`DesignError::Overflow`] if the NESZ exceeds the largest double.
 pub fn nesz(radar: &SarRadar, re: f64, altitude: f64, look_angle: f64) -> Result<f64, DesignError> {
     let power = positive("average_power", radar.average_power)?;
     let gain = positive("antenna_gain", radar.antenna_gain)?;
@@ -183,11 +203,28 @@ pub fn nesz(radar: &SarRadar, re: f64, altitude: f64, look_angle: f64) -> Result
     let speed = positive("platform_speed", radar.platform_speed)?;
     let l = off_nadir(re, altitude, look_angle)?;
     let rho = l.slant_range;
-    let geometry = FOUR_PI * FOUR_PI * FOUR_PI * rho * rho * rho * l.sin_incidence.abs();
-    Ok(
-        4.0 * geometry * BOLTZMANN * temperature * losses * bandwidth * speed
-            / (power * gain * gain * lambda * lambda * lambda * SPEED_OF_LIGHT),
-    )
+    let geometry = Scaled::of(FOUR_PI)
+        .times(FOUR_PI)
+        .times(FOUR_PI)
+        .times(rho)
+        .times(rho)
+        .times(rho)
+        .times(l.sin_incidence.abs());
+    let noise = Scaled::of(4.0)
+        .times_scaled(geometry)
+        .times(BOLTZMANN)
+        .times(temperature)
+        .times(losses)
+        .times(bandwidth)
+        .times(speed);
+    let signal = Scaled::of(power)
+        .times(gain)
+        .times(gain)
+        .times(lambda)
+        .times(lambda)
+        .times(lambda)
+        .times(SPEED_OF_LIGHT);
+    finite("nesz", noise.over(signal).value())
 }
 
 /// A signal-to-noise ratio that may be unbounded.
@@ -204,12 +241,13 @@ pub enum Snr {
 /// # Errors
 ///
 /// [`DesignError::OutOfDomain`] for a negative or non-finite `sigma0` or `nesz`;
-/// [`DesignError::NoSignalNoNoise`] when both are zero.
+/// [`DesignError::NoSignalNoNoise`] when both are zero; [`DesignError::Overflow`] if the ratio
+/// exceeds the largest double.
 pub fn distributed_target_snr(sigma0: f64, nesz: f64) -> Result<Snr, DesignError> {
     let s = non_negative("sigma0", sigma0)?;
     let n = non_negative("nesz", nesz)?;
     match (s > 0.0, n > 0.0) {
-        (_, true) => Ok(Snr::Finite(s / n)),
+        (_, true) => Ok(Snr::Finite(finite("distributed_target_snr", s / n)?)),
         (true, false) => Ok(Snr::NoiseFree),
         (false, false) => Err(DesignError::NoSignalNoNoise),
     }

@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -1227,6 +1228,32 @@ void the_zone_access_reports_its_refusals_as_statuses() {
 
 } // namespace
 
+/* The feasibility layer without exceptions: an answer to the bit, a refusal as its status, and a
+ * tag outside its enum as the caller's error. */
+void the_feasibility_layer_reports_its_refusals_as_statuses() {
+    const double re = 6378137.0;
+    const spacelab::result<double> fraction = spacelab::try_eclipse_fraction(7078137.0, re, 0.0);
+    CHECK(fraction && std::bit_cast<std::uint64_t>(*fraction) == 0x3fd6dd0d69ff82f6U);
+    const spacelab::result<double> inside = spacelab::try_eclipse_fraction(re - 1.0, re, 0.0);
+    CHECK(!inside && inside.error() == SL_ERR_DOMAIN);
+    const spacelab::result<spacelab::hohmann_transfer> transfer =
+        spacelab::try_hohmann(6928137.0, 7078137.0, 398600441800000.0);
+    CHECK(transfer && std::bit_cast<std::uint64_t>(transfer->time_s) == 0x40a6c86f61fa1656U);
+    const std::array<spacelab::delta_v_item, 1> unknown{
+        {{static_cast<spacelab::delta_v_kind>(7), 1.0, 0.0, 0.0}}};
+    const spacelab::result<double> budget = spacelab::try_delta_v_budget(unknown);
+    CHECK(!budget && budget.error() == SL_ERR_INVALID_ARGUMENT);
+    const spacelab::result<double> nothing =
+        spacelab::try_delta_v_budget(std::span<const spacelab::delta_v_item>{});
+    CHECK(nothing && *nothing == 0.0);
+    const spacelab::result<spacelab::screening_verdict> censored =
+        spacelab::try_screen_lifetime(3, 189345600.0, std::numeric_limits<double>::infinity());
+    CHECK(censored && *censored == SL_SCREEN_FAIL);
+    const spacelab::result<spacelab::screening_verdict> past =
+        spacelab::try_screen_lifetime(5, 1.0, 2.0);
+    CHECK(!past && past.error() == SL_ERR_INVALID_ARGUMENT);
+}
+
 int main() {
     a_result_carries_either_a_value_or_a_status();
     the_handle_still_owns_itself_without_exceptions();
@@ -1252,6 +1279,7 @@ int main() {
     the_tabulated_access_reports_its_refusals_as_statuses();
     the_zone_reports_its_refusals_as_statuses();
     the_zone_access_reports_its_refusals_as_statuses();
+    the_feasibility_layer_reports_its_refusals_as_statuses();
 
     if (failures != 0) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);

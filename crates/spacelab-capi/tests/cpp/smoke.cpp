@@ -2094,6 +2094,47 @@ void the_cloud_masker_reports_a_build_without_inference() {
     CHECK(opened.has_value() || opened.error() != SL_OK);
 }
 
+/*
+ * The feasibility wrappers (Ф31.G, Ф31.J-N, Ф34.E): the windows of one eclipse calendar split into
+ * seasons and full sun, a density per bin, a rule's text, all to the bits of
+ * `tests/fixtures/bridge_feasibility_reference.tsv`, and a refusal thrown.
+ */
+void the_feasibility_wrappers_split_their_windows_and_throw_a_refusal() {
+    const double re = 6378137.0;
+    const spacelab::circular_orbit high_beta{7078137.0, 1.7137, 1.2, 0.0, 5928.0};
+    const spacelab::eclipse_windows calendar =
+        spacelab::eclipse_seasons(high_beta, re, 700000000.0, 0.0, 5184000.0, 0.5);
+    CHECK(calendar.seasons.size() == 1 && calendar.full_sun.size() == 1);
+    CHECK(std::bit_cast<std::uint64_t>(calendar.seasons.at(0).rise_s) == 0x4134964002436adfULL);
+    CHECK(calendar.full_sun.at(0).rise_s == 0.0);
+    CHECK(std::bit_cast<std::uint64_t>(calendar.longest_eclipse_s.upper) == 0x40a00c1359a02951ULL);
+
+    const std::array<spacelab::apsides, 3> catalogue{
+        {{6928137.0, 6928137.0}, {6878137.0, 7878137.0}, {7158137.0, 7178137.0}}};
+    const std::array<double, 4> edges{6778137.0, 6978137.0, 7178137.0, 7378137.0};
+    const spacelab::spatial_density_bins bins = spacelab::spatial_density(catalogue, edges);
+    CHECK(bins.density.size() == 3);
+    CHECK(std::bit_cast<std::uint64_t>(bins.density.at(1)) == 0x3bc5b38e90ed2779ULL);
+    CHECK(std::bit_cast<std::uint64_t>(bins.held) == 0x4003d3d28078c805ULL);
+
+    const spacelab::pulse_geometry radar{re, 693000.0, 0.35, 0.45, 4e-05, 0.0001};
+    CHECK(std::bit_cast<std::uint64_t>(spacelab::pulse_timing_times(radar).at(2)) ==
+          0x3f72efc65c1b9ea3ULL);
+
+    CHECK(spacelab::lifetime_rule_count() == 5);
+    CHECK(spacelab::lifetime_rule_text(0, SL_RULE_NAME) ==
+          "ESA LEO protected region clearance (lifetime part)");
+    CHECK(spacelab::lifetime_rule_text(5, SL_RULE_NAME).empty());
+
+    bool refused = false;
+    try {
+        (void)spacelab::eclipse_fraction(re - 1.0, re, 0.0);
+    } catch (const spacelab::error &e) {
+        refused = e.status() == SL_ERR_DOMAIN;
+    }
+    CHECK(refused);
+}
+
 int main() {
     /* Every failure this program expects arrives as a `spacelab::error` inside a `try`. One that
      * escapes to here is a test that was wrong about what it was calling, and it is caught rather
@@ -2128,6 +2169,7 @@ int main() {
         the_tabulated_access_wrapper_sizes_its_windows_and_refuses_unequal_arrays();
         the_zone_wrapper_answers_per_point_and_throws_on_a_refused_zone();
         the_zone_access_wrappers_size_their_windows_and_refuse_counts_that_do_not_add_up();
+        the_feasibility_wrappers_split_their_windows_and_throw_a_refusal();
     } catch (const spacelab::error &e) {
         std::fprintf(stderr, "FAIL: uncaught spacelab::error, status %d: %s\n", e.status(),
                      e.what());

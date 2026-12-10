@@ -81,6 +81,15 @@ static void the_layout_is_the_one_the_library_assumes(void) {
     CHECK(sizeof(sl_attitude_law) == 4);
     CHECK(sizeof(sl_consensus_protocol) == 4);
     CHECK(sizeof(sl_zone_access) == 4);
+    CHECK(sizeof(sl_panel_attitude) == 4);
+    CHECK(sizeof(sl_shadow) == 4);
+    CHECK(sizeof(sl_delta_v_kind) == 4);
+    CHECK(sizeof(sl_rule_status) == 4);
+    CHECK(sizeof(sl_rule_text) == 4);
+    CHECK(sizeof(sl_screening_verdict) == 4);
+    CHECK(sizeof(sl_timing_kind) == 4);
+    CHECK(sizeof(sl_enclosure) == 2 * sizeof(double));
+    CHECK(sizeof(sl_power_figures) == 14 * sizeof(double));
     CHECK(offsetof(sl_walker_params, inclination_rad) == sizeof(double));
     CHECK(offsetof(sl_shell_separation, plane_offset) == 4 * sizeof(double));
     CHECK(sizeof(sl_shell_separation) == 5 * sizeof(double));
@@ -3102,6 +3111,99 @@ static void the_zone_access_windows_answer_the_rust_values_to_the_bit(void) {
     CHECK(untouched == 99);
 }
 
+/*
+ * The feasibility layer (Ф31.G, Ф31.J-N, Ф34.E): one case of each module of
+ * `tests/fixtures/bridge_feasibility_reference.tsv`, the Rust API's answers, to the bit.
+ * `tests/feasibility.rs` holds every row of that file through these entry points; this holds a
+ * C consumer's build to the same bits through the header's own layouts.
+ */
+static void the_feasibility_layer_answers_the_rust_values_to_the_bit(void) {
+    const double re = 6378137.0, au = 149597870700.0, mu = 398600441800000.0;
+    double x = 0.0;
+    CHECK(sl_eclipse_fraction(7078137.0, re, 0.0, &x) == SL_OK);
+    CHECK(bits_of(x) == UINT64_C(0x3fd6dd0d69ff82f6));
+    double untouched = -1.0;
+    CHECK(sl_eclipse_fraction(re - 1.0, re, 0.0, &untouched) == SL_ERR_DOMAIN);
+    CHECK(sl_eclipse_fraction(NAN, re, 0.0, &untouched) == SL_ERR_INVALID_ARGUMENT);
+    CHECK(untouched == -1.0);
+
+    const sl_power_input power = {
+        .orbit_radius_m = 7078137.0,
+        .body_radius_m = re,
+        .sun_distance_m = au,
+        .beta_rad = 0.3,
+        .period_s = 5928.0,
+        .shadow = SL_SHADOW_CYLINDER,
+        .panel = {SL_PANEL_ORBIT_FIXED, {1.0, 0.0, 0.0}},
+        .array = {2.0, 0.3, 0.0275, 5.0, -0.0035, 30.0},
+        .load_w = 25.0,
+        .battery = {72000.0, 0.95, 0.9},
+    };
+    sl_power_figures figures;
+    CHECK(sl_power_budget(&power, &figures) == SL_OK);
+    CHECK(bits_of(figures.mean_cosine.lower) == UINT64_C(0x3fd37642b13a8af4));
+    CHECK(bits_of(figures.margin_j.upper) == UINT64_C(0x412c8f433f639152));
+    CHECK(bits_of(figures.depth_of_discharge.lower) == UINT64_C(0x3ff2893b0691b57a));
+
+    const sl_thermal_exposure plate = {
+        .orbit_radius_m = 6928137.0,
+        .body_radius_m = re,
+        .sun_distance_m = au,
+        .beta_rad = 0.4,
+        .shadow = SL_SHADOW_CYLINDER,
+        .albedo = 0.3,
+        .earth_infrared_w_m2 = 230.0,
+        .radiator = {{-1.0, 0.0, 0.0}, 1, 0.85, 0.2, 0.0},
+    };
+    const sl_thermal_node node = {0.5, 20000.0, 150.0, 5740.0};
+    sl_thermal_figures thermal;
+    CHECK(sl_thermal_balance(&plate, &node, &thermal) == SL_OK);
+    CHECK(bits_of(thermal.equilibrium_k.lower) == UINT64_C(0x4073c8d143f01ac8));
+    CHECK(bits_of(thermal.maximum_k.upper) == UINT64_C(0x40740a5c4531240a));
+    CHECK(thermal.iterations == 3);
+
+    sl_hohmann_transfer transfer;
+    CHECK(sl_hohmann(6928137.0, 7078137.0, mu, &transfer) == SL_OK);
+    CHECK(bits_of(transfer.first_mps) == UINT64_C(0x4044410748948c7d));
+    CHECK(bits_of(transfer.time_s) == UINT64_C(0x40a6c86f61fa1656));
+    const sl_delta_v_item bad = {(sl_delta_v_kind)7, 1.0, 0.0, 0.0};
+    CHECK(sl_delta_v_budget(&bad, 1, &x) == SL_ERR_INVALID_ARGUMENT);
+
+    const sl_exponential_atmosphere air = {0.022, 3e-12, 400000.0, 60000.0, re};
+    sl_lifetime life;
+    CHECK(sl_semi_analytic_lifetime(&air, mu, re, 120000.0, 6778137.0, 0.001, 315576000.0, 60.0,
+                                    &life) == SL_OK);
+    CHECK(life.outcome == SL_LIFETIME_REENTRY);
+    CHECK(bits_of(life.seconds) == UINT64_C(0x417090839374806d));
+    CHECK(sl_lifetime_rule_count() == 5);
+    char name[64];
+    const size_t needed = sl_lifetime_rule_text(0, SL_RULE_NAME, NULL, 0);
+    CHECK(needed == sizeof "ESA LEO protected region clearance (lifetime part)");
+    CHECK(sl_lifetime_rule_text(0, SL_RULE_NAME, name, sizeof name) == needed);
+    CHECK(strcmp(name, "ESA LEO protected region clearance (lifetime part)") == 0);
+    CHECK(sl_lifetime_rule_text(5, SL_RULE_NAME, name, sizeof name) == 0);
+    sl_lifetime_rule_limit limit;
+    CHECK(sl_lifetime_rule(0, &limit) == SL_OK);
+    CHECK(limit.status == SL_RULE_IN_FORCE && limit.has_limit && limit.limit_years == 5);
+    sl_screening_verdict verdict;
+    CHECK(sl_screen_lifetime(3, 189345600.0, INFINITY, &verdict) == SL_OK);
+    CHECK(verdict == SL_SCREEN_FAIL);
+
+    const sl_flux_segment five_years = {1.077e-12, 157800000.0};
+    CHECK(sl_expected_impacts(&five_years, 1, 1.0, &x) == SL_OK);
+    CHECK(bits_of(x) == UINT64_C(0x3f26469889b1ec8d));
+    CHECK(sl_poisson_probability(INFINITY, &x) == SL_OK && x == 1.0);
+
+    sl_swath_edges swath;
+    CHECK(sl_optical_swath(re, 700000.0, 0.0, 0.1745, &swath) == SL_OK);
+    CHECK(bits_of(swath.width_m) == UINT64_C(0x410e2e8114d22740));
+
+    const sl_pulse_geometry radar = {re, 693000.0, 0.35, 0.45, 4e-05, 0.0001};
+    sl_pulse_verdict timing;
+    CHECK(sl_pulse_timing_at(&radar, 300.0, &timing) == SL_OK);
+    CHECK(timing.kind == SL_TIMING_CLEAR && timing.pulses == 1);
+}
+
 int main(void) {
     the_layout_is_the_one_the_library_assumes();
     the_version_string_sizes_itself();
@@ -3138,6 +3240,7 @@ int main(void) {
     the_tabulated_access_windows_answer_the_rust_values_to_the_bit();
     the_zone_answers_what_the_rust_api_answers();
     the_zone_access_windows_answer_the_rust_values_to_the_bit();
+    the_feasibility_layer_answers_the_rust_values_to_the_bit();
 
     if (failures != 0) {
         fprintf(stderr, "%d check(s) failed\n", failures);

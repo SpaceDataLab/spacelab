@@ -239,7 +239,7 @@ use spacelab_vision::detect::{
 };
 
 /// The ABI revision. Must equal `SL_ABI_VERSION` in `spacelab.h`; a test checks that it does.
-const ABI_VERSION: u32 = 4;
+const ABI_VERSION: u32 = 5;
 
 /// The longest NUL-terminated string this library will scan for a terminator. Past it the input is
 /// rejected rather than read on: there is no way to learn a C string's buffer length, so a bound is
@@ -15167,6 +15167,10 @@ pub unsafe extern "C" fn sl_characteristic_polynomial(
     })
 }
 
+// Declared last, so that no `file:line:col` anchor of `.cargo/mutants.toml` above it moves.
+mod feasibility;
+pub use feasibility::*;
+
 #[cfg(test)]
 mod tests {
     #![expect(
@@ -15365,6 +15369,30 @@ mod tests {
             ("SL_SLIP_SLIPPED", SLIP_SLIPPED),
             ("SL_EOP_FINAL", EOP_FINAL),
             ("SL_EOP_PREDICTED", EOP_PREDICTED),
+            ("SL_PANEL_ORBIT_FIXED", PANEL_ORBIT_FIXED),
+            ("SL_PANEL_SINGLE_AXIS_TRACKING", PANEL_SINGLE_AXIS_TRACKING),
+            ("SL_PANEL_TWO_AXIS_TRACKING", PANEL_TWO_AXIS_TRACKING),
+            ("SL_PANEL_NADIR_BODY_FIXED", PANEL_NADIR_BODY_FIXED),
+            ("SL_PANEL_INERTIALLY_FIXED", PANEL_INERTIALLY_FIXED),
+            ("SL_SHADOW_CYLINDER", SHADOW_CYLINDER),
+            ("SL_SHADOW_CONES", SHADOW_CONES),
+            ("SL_DELTA_V_IMPULSE", DELTA_V_IMPULSE),
+            ("SL_DELTA_V_RATE", DELTA_V_RATE),
+            ("SL_RULE_IN_FORCE", RULE_IN_FORCE),
+            ("SL_RULE_GUIDELINE", RULE_GUIDELINE),
+            ("SL_RULE_PROPOSED", RULE_PROPOSED),
+            ("SL_RULE_NAME", RULE_NAME),
+            ("SL_RULE_DOCUMENT", RULE_DOCUMENT),
+            ("SL_RULE_CLAUSE", RULE_CLAUSE),
+            ("SL_RULE_DATE", RULE_DATE),
+            ("SL_RULE_COUNTED_FROM", RULE_COUNTED_FROM),
+            ("SL_SCREEN_PASS", SCREEN_PASS),
+            ("SL_SCREEN_FAIL", SCREEN_FAIL),
+            ("SL_SCREEN_STRADDLES", SCREEN_STRADDLES),
+            ("SL_SCREEN_NO_LIMIT", SCREEN_NO_LIMIT),
+            ("SL_TIMING_CLEAR", TIMING_CLEAR),
+            ("SL_TIMING_TRANSMIT_IN_WINDOW", TIMING_TRANSMIT_IN_WINDOW),
+            ("SL_TIMING_NADIR_IN_WINDOW", TIMING_NADIR_IN_WINDOW),
         ] {
             let assigned = HEADER
                 .split_once(&format!("{name} = "))
@@ -15390,6 +15418,13 @@ mod tests {
             "SL_LIFETIME_OUTCOME_FORCE_INT32",
             "SL_SLIP_FORCE_INT32",
             "SL_EOP_QUALITY_FORCE_INT32",
+            "SL_PANEL_ATTITUDE_FORCE_INT32",
+            "SL_SHADOW_FORCE_INT32",
+            "SL_DELTA_V_KIND_FORCE_INT32",
+            "SL_RULE_STATUS_FORCE_INT32",
+            "SL_RULE_TEXT_FORCE_INT32",
+            "SL_SCREENING_VERDICT_FORCE_INT32",
+            "SL_TIMING_KIND_FORCE_INT32",
         ] {
             assert!(
                 HEADER.contains(&format!("{pin} = 0x7FFFFFFF")),
@@ -15548,6 +15583,210 @@ mod tests {
                     "quality",
                 ][..],
             ),
+            ("sl_enclosure", &["lower", "upper"][..]),
+            (
+                "sl_eclipse_cones",
+                &[
+                    "umbra",
+                    "penumbra",
+                    "mean_shadow",
+                    "umbra_onset_rad",
+                    "penumbra_onset_rad",
+                ][..],
+            ),
+            (
+                "sl_circular_orbit",
+                &[
+                    "radius_m",
+                    "inclination_rad",
+                    "raan_rad",
+                    "node_rate_rad_s",
+                    "period_s",
+                ][..],
+            ),
+            (
+                "sl_eclipse_summary",
+                &["seasons", "full_sun", "least_beta_rad", "longest_eclipse_s"][..],
+            ),
+            ("sl_panel", &["law", "normal"][..]),
+            (
+                "sl_solar_array",
+                &[
+                    "area_m2",
+                    "efficiency",
+                    "loss_per_year",
+                    "years",
+                    "temperature_coefficient",
+                    "temperature_offset_k",
+                ][..],
+            ),
+            (
+                "sl_battery",
+                &["capacity_j", "charge_efficiency", "discharge_efficiency"][..],
+            ),
+            (
+                "sl_power_input",
+                &[
+                    "orbit_radius_m",
+                    "body_radius_m",
+                    "sun_distance_m",
+                    "beta_rad",
+                    "period_s",
+                    "shadow",
+                    "panel",
+                    "array",
+                    "load_w",
+                    "battery",
+                ][..],
+            ),
+            (
+                "sl_power_figures",
+                &[
+                    "eclipse_half_angle_rad",
+                    "eclipse_duration_s",
+                    "mean_cosine",
+                    "mean_array_power_w",
+                    "array_energy_j",
+                    "margin_j",
+                    "depth_of_discharge",
+                ][..],
+            ),
+            (
+                "sl_radiator",
+                &["normal", "faces", "emittance", "absorptance", "drawn_off"][..],
+            ),
+            (
+                "sl_thermal_exposure",
+                &[
+                    "orbit_radius_m",
+                    "body_radius_m",
+                    "sun_distance_m",
+                    "beta_rad",
+                    "shadow",
+                    "albedo",
+                    "earth_infrared_w_m2",
+                    "radiator",
+                ][..],
+            ),
+            (
+                "sl_thermal_node",
+                &["area_m2", "capacity_j_k", "internal_heat_w", "period_s"][..],
+            ),
+            (
+                "sl_radiator_sizing",
+                &["orbit_average_m2", "has_sufficient", "sufficient_m2"][..],
+            ),
+            (
+                "sl_thermal_figures",
+                &[
+                    "mean_absorbed_flux_w_m2",
+                    "equilibrium_k",
+                    "time_constant_s",
+                    "minimum_k",
+                    "maximum_k",
+                    "iterations",
+                ][..],
+            ),
+            (
+                "sl_hohmann_transfer",
+                &["first_mps", "second_mps", "time_s"][..],
+            ),
+            ("sl_j2_field", &["mu", "radius_m", "j2"][..]),
+            (
+                "sl_plane_spread",
+                &["drift_axis_m", "delta_v_mps", "time_s"][..],
+            ),
+            (
+                "sl_phasing_orbit",
+                &[
+                    "semi_major_axis_m",
+                    "other_apsis_m",
+                    "delta_v_mps",
+                    "time_s",
+                ][..],
+            ),
+            (
+                "sl_delta_v_item",
+                &["kind", "value", "seconds", "margin"][..],
+            ),
+            (
+                "sl_king_hele",
+                &[
+                    "semi_major_axis_rate",
+                    "eccentricity_rate",
+                    "semi_major_axis_bound",
+                    "eccentricity_bound",
+                ][..],
+            ),
+            (
+                "sl_lifetime_rule_limit",
+                &["status", "has_limit", "limit_years"][..],
+            ),
+            ("sl_flux_segment", &["flux", "duration_s"][..]),
+            ("sl_apsides", &["perigee_m", "apogee_m"][..]),
+            ("sl_pc_radii", &["inner_m", "outer_m"][..]),
+            (
+                "sl_ground_sample",
+                &[
+                    "cross_track_m",
+                    "along_track_m",
+                    "slant_range_m",
+                    "incidence_rad",
+                ][..],
+            ),
+            (
+                "sl_swath_edges",
+                &["lower_edge_m", "upper_edge_m", "width_m"][..],
+            ),
+            (
+                "sl_mtf_chain",
+                &[
+                    "cutoff",
+                    "detector_width_m",
+                    "smear_length_m",
+                    "jitter_sigma_m",
+                ][..],
+            ),
+            (
+                "sl_radiometry",
+                &[
+                    "radiance",
+                    "wavelength_m",
+                    "f_number",
+                    "pixel_pitch_m",
+                    "transmission",
+                    "quantum_efficiency",
+                    "integration_time_s",
+                ][..],
+            ),
+            ("sl_detector_noise", &["dark_current", "read_noise"][..]),
+            ("sl_pixel_snr", &["signal", "noise", "snr"][..]),
+            (
+                "sl_sar_radar",
+                &[
+                    "average_power_w",
+                    "antenna_gain",
+                    "wavelength_m",
+                    "bandwidth_hz",
+                    "system_temperature_k",
+                    "losses",
+                    "platform_speed_mps",
+                ][..],
+            ),
+            ("sl_sar_snr", &["noise_free", "ratio"][..]),
+            (
+                "sl_pulse_geometry",
+                &[
+                    "re_m",
+                    "altitude_m",
+                    "near_look_rad",
+                    "far_look_rad",
+                    "pulse_length_s",
+                    "nadir_length_s",
+                ][..],
+            ),
+            ("sl_prf_band", &["exists", "lower_hz", "upper_hz"][..]),
+            ("sl_pulse_verdict", &["kind", "pulses"][..]),
         ] {
             let body = HEADER
                 .split_once(&format!("}} {name};"))

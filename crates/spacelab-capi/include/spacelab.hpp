@@ -3161,6 +3161,580 @@ try_closest_approaches(Sampler &&relative, double start, double end, double step
     return ::sl_radially_separated(perigee_a, apogee_a, perigee_b, apogee_b, threshold);
 }
 
+/* ---- Mission feasibility (Ф31.G, Ф31.J-N, Ф34.E) ---- */
+
+using enclosure = ::sl_enclosure;
+using eclipse_cones = ::sl_eclipse_cones;
+using circular_orbit = ::sl_circular_orbit;
+using eclipse_summary = ::sl_eclipse_summary;
+using panel_attitude = ::sl_panel_attitude;
+using panel = ::sl_panel;
+using shadow = ::sl_shadow;
+using solar_array = ::sl_solar_array;
+using battery = ::sl_battery;
+using power_input = ::sl_power_input;
+using power_figures = ::sl_power_figures;
+using radiator = ::sl_radiator;
+using thermal_exposure = ::sl_thermal_exposure;
+using thermal_node = ::sl_thermal_node;
+using radiator_sizing = ::sl_radiator_sizing;
+using thermal_figures = ::sl_thermal_figures;
+using hohmann_transfer = ::sl_hohmann_transfer;
+using j2_field = ::sl_j2_field;
+using plane_spread = ::sl_plane_spread;
+using phasing_orbit = ::sl_phasing_orbit;
+using delta_v_kind = ::sl_delta_v_kind;
+using delta_v_item = ::sl_delta_v_item;
+using king_hele = ::sl_king_hele;
+using rule_status = ::sl_rule_status;
+using lifetime_rule_limit = ::sl_lifetime_rule_limit;
+using rule_text = ::sl_rule_text;
+using screening_verdict = ::sl_screening_verdict;
+using flux_segment = ::sl_flux_segment;
+using apsides = ::sl_apsides;
+using pc_radii = ::sl_pc_radii;
+using ground_sample = ::sl_ground_sample;
+using swath_edges = ::sl_swath_edges;
+using mtf_chain = ::sl_mtf_chain;
+using radiometry = ::sl_radiometry;
+using detector_noise = ::sl_detector_noise;
+using pixel_snr = ::sl_pixel_snr;
+using sar_radar = ::sl_sar_radar;
+using sar_snr = ::sl_sar_snr;
+using pulse_geometry = ::sl_pulse_geometry;
+using prf_band = ::sl_prf_band;
+using timing_kind = ::sl_timing_kind;
+using pulse_verdict = ::sl_pulse_verdict;
+
+/* The eclipse seasons and full-sun intervals of `sl_eclipse_seasons`, and their extremes. */
+struct eclipse_windows {
+    std::vector<window> seasons;
+    std::vector<window> full_sun;
+    enclosure least_beta_rad;
+    enclosure longest_eclipse_s;
+};
+
+/* The bins of `sl_spatial_density`: one density per bin, and the orbits the bins hold. */
+struct spatial_density_bins {
+    std::vector<double> density;
+    double held;
+};
+
+[[nodiscard]] inline result<double> try_beta_angle(double raan_rad, double inclination_rad,
+                                                   const vec3 &sun) {
+    double out = 0.0;
+    const ::sl_status s = ::sl_beta_angle(raan_rad, inclination_rad, &sun, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<double> try_critical_beta(double orbit_radius_m, double body_radius_m) {
+    double out = 0.0;
+    const ::sl_status s = ::sl_critical_beta(orbit_radius_m, body_radius_m, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<double> try_eclipse_fraction(double orbit_radius_m,
+                                                         double body_radius_m, double beta_rad) {
+    double out = 0.0;
+    const ::sl_status s = ::sl_eclipse_fraction(orbit_radius_m, body_radius_m, beta_rad, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<eclipse_cones> try_conical_eclipse(double orbit_radius_m,
+                                                               double body_radius_m,
+                                                               double sun_distance_m,
+                                                               double beta_rad) {
+    eclipse_cones out{};
+    const ::sl_status s =
+        ::sl_conical_eclipse(orbit_radius_m, body_radius_m, sun_distance_m, beta_rad, &out);
+    return s == SL_OK ? result<eclipse_cones>(out) : detail::failure<eclipse_cones>(s);
+}
+
+[[nodiscard]] inline result<double> try_beta_at(const circular_orbit &orbit,
+                                                double sun_epoch_j2000_s, double t_s) {
+    double out = 0.0;
+    const ::sl_status s = ::sl_beta_at(&orbit, sun_epoch_j2000_s, t_s, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<double> try_illuminated_cosine(const panel &p, double beta_rad,
+                                                           double half_angle_rad, double u_rad) {
+    double out = 0.0;
+    const ::sl_status s = ::sl_illuminated_cosine(&p, beta_rad, half_angle_rad, u_rad, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<double> try_mean_cosine(const panel &p, double beta_rad,
+                                                    double half_angle_rad) {
+    double out = 0.0;
+    const ::sl_status s = ::sl_mean_cosine(&p, beta_rad, half_angle_rad, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<double> try_solar_irradiance(double sun_distance_m) {
+    double out = 0.0;
+    const ::sl_status s = ::sl_solar_irradiance(sun_distance_m, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<enclosure> try_eclipse_half_angles(double orbit_radius_m,
+                                                               double body_radius_m,
+                                                               double sun_distance_m,
+                                                               double beta_rad, shadow kind) {
+    enclosure out{};
+    const ::sl_status s = ::sl_eclipse_half_angles(orbit_radius_m, body_radius_m, sun_distance_m,
+                                                   beta_rad, kind, &out);
+    return s == SL_OK ? result<enclosure>(out) : detail::failure<enclosure>(s);
+}
+
+[[nodiscard]] inline result<double> try_solar_array_effective_area(const solar_array &array) {
+    double out = 0.0;
+    const ::sl_status s = ::sl_solar_array_effective_area(&array, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<power_figures> try_power_budget(const power_input &input) {
+    power_figures out{};
+    const ::sl_status s = ::sl_power_budget(&input, &out);
+    return s == SL_OK ? result<power_figures>(out) : detail::failure<power_figures>(s);
+}
+
+[[nodiscard]] inline result<double> try_plate_view_factor(double nadir_angle_rad,
+                                                          double angular_radius_rad) {
+    double out = 0.0;
+    const ::sl_status s = ::sl_plate_view_factor(nadir_angle_rad, angular_radius_rad, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<enclosure> try_absorbed_flux(const thermal_exposure &e, double u_rad) {
+    enclosure out{};
+    const ::sl_status s = ::sl_absorbed_flux(&e, u_rad, &out);
+    return s == SL_OK ? result<enclosure>(out) : detail::failure<enclosure>(s);
+}
+
+[[nodiscard]] inline result<enclosure> try_mean_absorbed_flux(const thermal_exposure &e) {
+    enclosure out{};
+    const ::sl_status s = ::sl_mean_absorbed_flux(&e, &out);
+    return s == SL_OK ? result<enclosure>(out) : detail::failure<enclosure>(s);
+}
+
+[[nodiscard]] inline result<radiator_sizing> try_radiator_area(const thermal_exposure &e,
+                                                               double internal_heat_w,
+                                                               double required_temperature_k) {
+    radiator_sizing out{};
+    const ::sl_status s = ::sl_radiator_area(&e, internal_heat_w, required_temperature_k, &out);
+    return s == SL_OK ? result<radiator_sizing>(out) : detail::failure<radiator_sizing>(s);
+}
+
+[[nodiscard]] inline result<enclosure> try_radiator_area_at(const thermal_exposure &e,
+                                                            double internal_heat_w,
+                                                            double required_temperature_k,
+                                                            double u_rad) {
+    enclosure out{};
+    const ::sl_status s =
+        ::sl_radiator_area_at(&e, internal_heat_w, required_temperature_k, u_rad, &out);
+    return s == SL_OK ? result<enclosure>(out) : detail::failure<enclosure>(s);
+}
+
+[[nodiscard]] inline result<thermal_figures> try_thermal_balance(const thermal_exposure &e,
+                                                                 const thermal_node &node) {
+    thermal_figures out{};
+    const ::sl_status s = ::sl_thermal_balance(&e, &node, &out);
+    return s == SL_OK ? result<thermal_figures>(out) : detail::failure<thermal_figures>(s);
+}
+
+[[nodiscard]] inline result<hohmann_transfer> try_hohmann(double r1_m, double r2_m, double mu) {
+    hohmann_transfer out{};
+    const ::sl_status s = ::sl_hohmann(r1_m, r2_m, mu, &out);
+    return s == SL_OK ? result<hohmann_transfer>(out) : detail::failure<hohmann_transfer>(s);
+}
+
+[[nodiscard]] inline result<double> try_semi_major_axis_correction(double semi_major_axis_m,
+                                                                   double delta_a_m, double mu) {
+    double out = 0.0;
+    const ::sl_status s = ::sl_semi_major_axis_correction(semi_major_axis_m, delta_a_m, mu, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<double> try_inclination_correction(double semi_major_axis_m,
+                                                               double delta_i_rad, double mu) {
+    double out = 0.0;
+    const ::sl_status s = ::sl_inclination_correction(semi_major_axis_m, delta_i_rad, mu, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<double>
+try_circular_node_rate(double semi_major_axis_m, double inclination_rad, const j2_field &field) {
+    double out = 0.0;
+    const ::sl_status s = ::sl_circular_node_rate(semi_major_axis_m, inclination_rad, &field, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<plane_spread>
+try_plane_spread_by_time(double initial_axis_m, double inclination_rad, double delta_raan_rad,
+                         double time_s, const j2_field &field, double floor_radius_m) {
+    plane_spread out{};
+    const ::sl_status s = ::sl_plane_spread_by_time(initial_axis_m, inclination_rad, delta_raan_rad,
+                                                    time_s, &field, floor_radius_m, &out);
+    return s == SL_OK ? result<plane_spread>(out) : detail::failure<plane_spread>(s);
+}
+
+[[nodiscard]] inline result<plane_spread>
+try_plane_spread_by_drift_orbit(double initial_axis_m, double inclination_rad,
+                                double delta_raan_rad, double drift_axis_m, const j2_field &field,
+                                double floor_radius_m) {
+    plane_spread out{};
+    const ::sl_status s =
+        ::sl_plane_spread_by_drift_orbit(initial_axis_m, inclination_rad, delta_raan_rad,
+                                         drift_axis_m, &field, floor_radius_m, &out);
+    return s == SL_OK ? result<plane_spread>(out) : detail::failure<plane_spread>(s);
+}
+
+[[nodiscard]] inline result<phasing_orbit> try_phasing(double axis_m, double phase_rad,
+                                                       std::uint32_t revolutions, double mu,
+                                                       double floor_radius_m) {
+    phasing_orbit out{};
+    const ::sl_status s = ::sl_phasing(axis_m, phase_rad, revolutions, mu, floor_radius_m, &out);
+    return s == SL_OK ? result<phasing_orbit>(out) : detail::failure<phasing_orbit>(s);
+}
+
+[[nodiscard]] inline result<double> try_drag_makeup(double semi_major_axis_m, double density,
+                                                    double ballistic_coefficient, double mu) {
+    double out = 0.0;
+    const ::sl_status s =
+        ::sl_drag_makeup(semi_major_axis_m, density, ballistic_coefficient, mu, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<double> try_avoidance_allowance(double manoeuvres_per_year,
+                                                            double per_manoeuvre_mps) {
+    double out = 0.0;
+    const ::sl_status s = ::sl_avoidance_allowance(manoeuvres_per_year, per_manoeuvre_mps, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<double> try_deorbit(double axis_m, double perigee_radius_m, double mu) {
+    double out = 0.0;
+    const ::sl_status s = ::sl_deorbit(axis_m, perigee_radius_m, mu, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<double> try_delta_v_budget(std::span<const delta_v_item> items) {
+    double out = 0.0;
+    const ::sl_status s = ::sl_delta_v_budget(items.data(), items.size(), &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<double> try_edelbaum_delta_v(double v0, double v1,
+                                                         double plane_change_rad) {
+    double out = 0.0;
+    const ::sl_status s = ::sl_edelbaum_delta_v(v0, v1, plane_change_rad, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<king_hele>
+try_king_hele_rates(double semi_major_axis_m, double eccentricity, double perigee_density,
+                    double scale_height_m, double ballistic_coefficient, double mu) {
+    king_hele out{};
+    const ::sl_status s = ::sl_king_hele_rates(semi_major_axis_m, eccentricity, perigee_density,
+                                               scale_height_m, ballistic_coefficient, mu, &out);
+    return s == SL_OK ? result<king_hele>(out) : detail::failure<king_hele>(s);
+}
+
+[[nodiscard]] inline result<lifetime>
+try_semi_analytic_lifetime(const exponential_atmosphere &atmosphere, double mu,
+                           double body_radius_m, double reentry_altitude_m,
+                           double semi_major_axis_m, double eccentricity, double horizon_s,
+                           double tolerance_s) {
+    lifetime out{};
+    const ::sl_status s =
+        ::sl_semi_analytic_lifetime(&atmosphere, mu, body_radius_m, reentry_altitude_m,
+                                    semi_major_axis_m, eccentricity, horizon_s, tolerance_s, &out);
+    return s == SL_OK ? result<lifetime>(out) : detail::failure<lifetime>(s);
+}
+
+[[nodiscard]] inline result<lifetime_rule_limit> try_lifetime_rule(std::uint32_t rule) {
+    lifetime_rule_limit out{};
+    const ::sl_status s = ::sl_lifetime_rule(rule, &out);
+    return s == SL_OK ? result<lifetime_rule_limit>(out) : detail::failure<lifetime_rule_limit>(s);
+}
+
+[[nodiscard]] inline result<screening_verdict> try_screen_lifetime(std::uint32_t rule,
+                                                                   double lower_s, double upper_s) {
+    screening_verdict out{};
+    const ::sl_status s = ::sl_screen_lifetime(rule, lower_s, upper_s, &out);
+    return s == SL_OK ? result<screening_verdict>(out) : detail::failure<screening_verdict>(s);
+}
+
+[[nodiscard]] inline result<enclosure> try_conformal_lifetime_window(double point_s,
+                                                                     double radius) {
+    enclosure out{};
+    const ::sl_status s = ::sl_conformal_lifetime_window(point_s, radius, &out);
+    return s == SL_OK ? result<enclosure>(out) : detail::failure<enclosure>(s);
+}
+
+[[nodiscard]] inline result<enclosure> try_censored_lifetime_window(double horizon_s,
+                                                                    double radius) {
+    enclosure out{};
+    const ::sl_status s = ::sl_censored_lifetime_window(horizon_s, radius, &out);
+    return s == SL_OK ? result<enclosure>(out) : detail::failure<enclosure>(s);
+}
+
+[[nodiscard]] inline result<double> try_assessment_percentile(double eccentricity_at_end_of_life) {
+    double out = 0.0;
+    const ::sl_status s = ::sl_assessment_percentile(eccentricity_at_end_of_life, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<double> try_expected_impacts(std::span<const flux_segment> segments,
+                                                         double cross_section_m2) {
+    double out = 0.0;
+    const ::sl_status s =
+        ::sl_expected_impacts(segments.data(), segments.size(), cross_section_m2, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<double> try_poisson_probability(double exposure) {
+    double out = 0.0;
+    const ::sl_status s = ::sl_poisson_probability(exposure, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<double>
+try_cumulative_collision_probability(std::span<const flux_segment> segments,
+                                     double cross_section_m2) {
+    double out = 0.0;
+    const ::sl_status s = ::sl_cumulative_collision_probability(segments.data(), segments.size(),
+                                                                cross_section_m2, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<double>
+try_encounter_rate(double density_per_m3, double cross_section_m2, double relative_speed_mps) {
+    double out = 0.0;
+    const ::sl_status s =
+        ::sl_encounter_rate(density_per_m3, cross_section_m2, relative_speed_mps, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<double> try_isotropic_mean_relative_speed(double radius_m, double mu) {
+    double out = 0.0;
+    const ::sl_status s = ::sl_isotropic_mean_relative_speed(radius_m, mu, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<double> try_shell_volume(double inner_m, double outer_m) {
+    double out = 0.0;
+    const ::sl_status s = ::sl_shell_volume(inner_m, outer_m, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<double> try_radial_time_fraction(const apsides &orbit, double lower_m,
+                                                             double upper_m) {
+    double out = 0.0;
+    const ::sl_status s = ::sl_radial_time_fraction(&orbit, lower_m, upper_m, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<pc_radii> try_pc_threshold_radii(double hard_body_radius_m,
+                                                             double sigma_m, double threshold) {
+    pc_radii out{};
+    const ::sl_status s = ::sl_pc_threshold_radii(hard_body_radius_m, sigma_m, threshold, &out);
+    return s == SL_OK ? result<pc_radii>(out) : detail::failure<pc_radii>(s);
+}
+
+[[nodiscard]] inline result<ground_sample>
+try_ground_sample_distance(double re_m, double altitude_m, double look_angle_rad, double ifov_rad) {
+    ground_sample out{};
+    const ::sl_status s =
+        ::sl_ground_sample_distance(re_m, altitude_m, look_angle_rad, ifov_rad, &out);
+    return s == SL_OK ? result<ground_sample>(out) : detail::failure<ground_sample>(s);
+}
+
+[[nodiscard]] inline result<vec3> try_ground_displacement(const vec3 &line_of_sight,
+                                                          const vec3 &normal, double slant_range_m,
+                                                          const vec3 &offset) {
+    vec3 out{};
+    const ::sl_status s =
+        ::sl_ground_displacement(&line_of_sight, &normal, slant_range_m, &offset, &out);
+    return s == SL_OK ? result<vec3>(out) : detail::failure<vec3>(s);
+}
+
+[[nodiscard]] inline result<swath_edges> try_optical_swath(double re_m, double altitude_m,
+                                                           double boresight_look_angle_rad,
+                                                           double half_field_of_view_rad) {
+    swath_edges out{};
+    const ::sl_status s = ::sl_optical_swath(re_m, altitude_m, boresight_look_angle_rad,
+                                             half_field_of_view_rad, &out);
+    return s == SL_OK ? result<swath_edges>(out) : detail::failure<swath_edges>(s);
+}
+
+[[nodiscard]] inline result<double> try_diffraction_cutoff(double wavelength_m, double f_number) {
+    double out = 0.0;
+    const ::sl_status s = ::sl_diffraction_cutoff(wavelength_m, f_number, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<double> try_diffraction_mtf(double frequency, double cutoff) {
+    double out = 0.0;
+    const ::sl_status s = ::sl_diffraction_mtf(frequency, cutoff, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<double> try_box_mtf(double frequency, double width_m) {
+    double out = 0.0;
+    const ::sl_status s = ::sl_box_mtf(frequency, width_m, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<double> try_jitter_mtf(double frequency, double sigma_m) {
+    double out = 0.0;
+    const ::sl_status s = ::sl_jitter_mtf(frequency, sigma_m, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<double> try_system_mtf(const mtf_chain &chain, double frequency) {
+    double out = 0.0;
+    const ::sl_status s = ::sl_system_mtf(&chain, frequency, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<double> try_signal_electrons(const radiometry &r) {
+    double out = 0.0;
+    const ::sl_status s = ::sl_signal_electrons(&r, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<pixel_snr> try_imaging_snr(const radiometry &r,
+                                                       const detector_noise &noise) {
+    pixel_snr out{};
+    const ::sl_status s = ::sl_imaging_snr(&r, &noise, &out);
+    return s == SL_OK ? result<pixel_snr>(out) : detail::failure<pixel_snr>(s);
+}
+
+[[nodiscard]] inline result<double> try_slant_range_resolution(double bandwidth_hz) {
+    double out = 0.0;
+    const ::sl_status s = ::sl_slant_range_resolution(bandwidth_hz, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<double> try_ground_range_resolution(double re_m, double altitude_m,
+                                                                double look_angle_rad,
+                                                                double bandwidth_hz) {
+    double out = 0.0;
+    const ::sl_status s =
+        ::sl_ground_range_resolution(re_m, altitude_m, look_angle_rad, bandwidth_hz, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<double>
+try_doppler_bandwidth(double platform_speed_mps, double wavelength_m, double beamwidth_rad) {
+    double out = 0.0;
+    const ::sl_status s =
+        ::sl_doppler_bandwidth(platform_speed_mps, wavelength_m, beamwidth_rad, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<double> try_azimuth_resolution(double re_m, double altitude_m,
+                                                           double look_angle_rad,
+                                                           double wavelength_m,
+                                                           double antenna_length_m) {
+    double out = 0.0;
+    const ::sl_status s = ::sl_azimuth_resolution(re_m, altitude_m, look_angle_rad, wavelength_m,
+                                                  antenna_length_m, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<double> try_nesz(const sar_radar &radar, double re_m, double altitude_m,
+                                             double look_angle_rad) {
+    double out = 0.0;
+    const ::sl_status s = ::sl_nesz(&radar, re_m, altitude_m, look_angle_rad, &out);
+    return s == SL_OK ? result<double>(out) : detail::failure<double>(s);
+}
+
+[[nodiscard]] inline result<sar_snr> try_distributed_target_snr(double sigma0, double nesz_linear) {
+    sar_snr out{};
+    const ::sl_status s = ::sl_distributed_target_snr(sigma0, nesz_linear, &out);
+    return s == SL_OK ? result<sar_snr>(out) : detail::failure<sar_snr>(s);
+}
+
+[[nodiscard]] inline result<prf_band> try_pulse_echo_band(const pulse_geometry &g,
+                                                          std::uint32_t pulses_in_flight) {
+    prf_band out{};
+    const ::sl_status s = ::sl_pulse_echo_band(&g, pulses_in_flight, &out);
+    return s == SL_OK ? result<prf_band>(out) : detail::failure<prf_band>(s);
+}
+
+[[nodiscard]] inline result<prf_band> try_pulse_nadir_band(const pulse_geometry &g,
+                                                           std::uint32_t pulses_back) {
+    prf_band out{};
+    const ::sl_status s = ::sl_pulse_nadir_band(&g, pulses_back, &out);
+    return s == SL_OK ? result<prf_band>(out) : detail::failure<prf_band>(s);
+}
+
+[[nodiscard]] inline result<pulse_verdict> try_pulse_timing_at(const pulse_geometry &g,
+                                                               double prf_hz) {
+    pulse_verdict out{};
+    const ::sl_status s = ::sl_pulse_timing_at(&g, prf_hz, &out);
+    return s == SL_OK ? result<pulse_verdict>(out) : detail::failure<pulse_verdict>(s);
+}
+
+[[nodiscard]] inline result<eclipse_windows>
+try_eclipse_seasons(const circular_orbit &orbit, double body_radius_m, double sun_epoch_j2000_s,
+                    double t0_s, double t1_s, double tol_s) {
+    eclipse_summary summary{};
+    std::size_t len = 0;
+    ::sl_status s = ::sl_eclipse_seasons(&orbit, body_radius_m, sun_epoch_j2000_s, t0_s, t1_s,
+                                         tol_s, &summary, nullptr, 0, &len);
+    if (s != SL_OK) {
+        return detail::failure<eclipse_windows>(s);
+    }
+    std::vector<window> all(len);
+    s = ::sl_eclipse_seasons(&orbit, body_radius_m, sun_epoch_j2000_s, t0_s, t1_s, tol_s, &summary,
+                             all.data(), all.size(), &len);
+    if (s != SL_OK) {
+        return detail::failure<eclipse_windows>(s);
+    }
+    const auto split = all.begin() + static_cast<std::ptrdiff_t>(summary.seasons);
+    return eclipse_windows{std::vector<window>(all.begin(), split),
+                           std::vector<window>(split, all.end()), summary.least_beta_rad,
+                           summary.longest_eclipse_s};
+}
+
+/* No edges, or one, is no bins: an empty density and whatever `held` the library answers. */
+[[nodiscard]] inline result<spatial_density_bins>
+try_spatial_density(std::span<const apsides> orbits, std::span<const double> edges) {
+    spatial_density_bins out{std::vector<double>(edges.size() < 2 ? 0 : edges.size() - 1), 0.0};
+    const ::sl_status s = ::sl_spatial_density(orbits.data(), orbits.size(), edges.data(),
+                                               edges.size(), out.density.data(), &out.held);
+    return s == SL_OK ? result<spatial_density_bins>(std::move(out))
+                      : detail::failure<spatial_density_bins>(s);
+}
+
+/* The echo's start, the end of its reception and the nadir echo; see `sl_pulse_timing_times`. */
+[[nodiscard]] inline result<std::array<double, 3>> try_pulse_timing_times(const pulse_geometry &g) {
+    std::array<double, 3> out{};
+    const ::sl_status s = ::sl_pulse_timing_times(&g, out.data());
+    return s == SL_OK ? result<std::array<double, 3>>(out)
+                      : detail::failure<std::array<double, 3>>(s);
+}
+
+[[nodiscard]] inline std::size_t lifetime_rule_count() noexcept {
+    return ::sl_lifetime_rule_count();
+}
+
+/* One text of a rule; empty for a rule or a field that does not exist. */
+[[nodiscard]] inline std::string lifetime_rule_text(std::uint32_t rule, rule_text field) {
+    const std::size_t needed = ::sl_lifetime_rule_text(rule, field, nullptr, 0);
+    if (needed == 0) {
+        return {};
+    }
+    std::string text(needed, '\0');
+    ::sl_lifetime_rule_text(rule, field, text.data(), needed);
+    text.pop_back(); /* the NUL the C API writes */
+    return text;
+}
+
 /* ---- Closed-loop control ---- */
 
 using latency = ::sl_latency;
@@ -4044,6 +4618,328 @@ template <class Sampler>
 closest_approaches(Sampler &&relative, double start, double end, double step, double tolerance) {
     return detail::unwrap(
         try_closest_approaches(std::forward<Sampler>(relative), start, end, step, tolerance));
+}
+
+/* ---- Mission feasibility (Ф31.G, Ф31.J-N, Ф34.E) ---- */
+
+[[nodiscard]] inline double beta_angle(double raan_rad, double inclination_rad, const vec3 &sun) {
+    return detail::unwrap(try_beta_angle(raan_rad, inclination_rad, sun));
+}
+
+[[nodiscard]] inline double critical_beta(double orbit_radius_m, double body_radius_m) {
+    return detail::unwrap(try_critical_beta(orbit_radius_m, body_radius_m));
+}
+
+[[nodiscard]] inline double eclipse_fraction(double orbit_radius_m, double body_radius_m,
+                                             double beta_rad) {
+    return detail::unwrap(try_eclipse_fraction(orbit_radius_m, body_radius_m, beta_rad));
+}
+
+[[nodiscard]] inline eclipse_cones conical_eclipse(double orbit_radius_m, double body_radius_m,
+                                                   double sun_distance_m, double beta_rad) {
+    return detail::unwrap(
+        try_conical_eclipse(orbit_radius_m, body_radius_m, sun_distance_m, beta_rad));
+}
+
+[[nodiscard]] inline double beta_at(const circular_orbit &orbit, double sun_epoch_j2000_s,
+                                    double t_s) {
+    return detail::unwrap(try_beta_at(orbit, sun_epoch_j2000_s, t_s));
+}
+
+[[nodiscard]] inline double illuminated_cosine(const panel &p, double beta_rad,
+                                               double half_angle_rad, double u_rad) {
+    return detail::unwrap(try_illuminated_cosine(p, beta_rad, half_angle_rad, u_rad));
+}
+
+[[nodiscard]] inline double mean_cosine(const panel &p, double beta_rad, double half_angle_rad) {
+    return detail::unwrap(try_mean_cosine(p, beta_rad, half_angle_rad));
+}
+
+[[nodiscard]] inline double solar_irradiance(double sun_distance_m) {
+    return detail::unwrap(try_solar_irradiance(sun_distance_m));
+}
+
+[[nodiscard]] inline enclosure eclipse_half_angles(double orbit_radius_m, double body_radius_m,
+                                                   double sun_distance_m, double beta_rad,
+                                                   shadow kind) {
+    return detail::unwrap(
+        try_eclipse_half_angles(orbit_radius_m, body_radius_m, sun_distance_m, beta_rad, kind));
+}
+
+[[nodiscard]] inline double solar_array_effective_area(const solar_array &array) {
+    return detail::unwrap(try_solar_array_effective_area(array));
+}
+
+[[nodiscard]] inline power_figures power_budget(const power_input &input) {
+    return detail::unwrap(try_power_budget(input));
+}
+
+[[nodiscard]] inline double plate_view_factor(double nadir_angle_rad, double angular_radius_rad) {
+    return detail::unwrap(try_plate_view_factor(nadir_angle_rad, angular_radius_rad));
+}
+
+[[nodiscard]] inline enclosure absorbed_flux(const thermal_exposure &e, double u_rad) {
+    return detail::unwrap(try_absorbed_flux(e, u_rad));
+}
+
+[[nodiscard]] inline enclosure mean_absorbed_flux(const thermal_exposure &e) {
+    return detail::unwrap(try_mean_absorbed_flux(e));
+}
+
+[[nodiscard]] inline radiator_sizing
+radiator_area(const thermal_exposure &e, double internal_heat_w, double required_temperature_k) {
+    return detail::unwrap(try_radiator_area(e, internal_heat_w, required_temperature_k));
+}
+
+[[nodiscard]] inline enclosure radiator_area_at(const thermal_exposure &e, double internal_heat_w,
+                                                double required_temperature_k, double u_rad) {
+    return detail::unwrap(try_radiator_area_at(e, internal_heat_w, required_temperature_k, u_rad));
+}
+
+[[nodiscard]] inline thermal_figures thermal_balance(const thermal_exposure &e,
+                                                     const thermal_node &node) {
+    return detail::unwrap(try_thermal_balance(e, node));
+}
+
+[[nodiscard]] inline hohmann_transfer hohmann(double r1_m, double r2_m, double mu) {
+    return detail::unwrap(try_hohmann(r1_m, r2_m, mu));
+}
+
+[[nodiscard]] inline double semi_major_axis_correction(double semi_major_axis_m, double delta_a_m,
+                                                       double mu) {
+    return detail::unwrap(try_semi_major_axis_correction(semi_major_axis_m, delta_a_m, mu));
+}
+
+[[nodiscard]] inline double inclination_correction(double semi_major_axis_m, double delta_i_rad,
+                                                   double mu) {
+    return detail::unwrap(try_inclination_correction(semi_major_axis_m, delta_i_rad, mu));
+}
+
+[[nodiscard]] inline double circular_node_rate(double semi_major_axis_m, double inclination_rad,
+                                               const j2_field &field) {
+    return detail::unwrap(try_circular_node_rate(semi_major_axis_m, inclination_rad, field));
+}
+
+[[nodiscard]] inline plane_spread
+plane_spread_by_time(double initial_axis_m, double inclination_rad, double delta_raan_rad,
+                     double time_s, const j2_field &field, double floor_radius_m) {
+    return detail::unwrap(try_plane_spread_by_time(initial_axis_m, inclination_rad, delta_raan_rad,
+                                                   time_s, field, floor_radius_m));
+}
+
+[[nodiscard]] inline plane_spread
+plane_spread_by_drift_orbit(double initial_axis_m, double inclination_rad, double delta_raan_rad,
+                            double drift_axis_m, const j2_field &field, double floor_radius_m) {
+    return detail::unwrap(try_plane_spread_by_drift_orbit(
+        initial_axis_m, inclination_rad, delta_raan_rad, drift_axis_m, field, floor_radius_m));
+}
+
+[[nodiscard]] inline phasing_orbit phasing(double axis_m, double phase_rad,
+                                           std::uint32_t revolutions, double mu,
+                                           double floor_radius_m) {
+    return detail::unwrap(try_phasing(axis_m, phase_rad, revolutions, mu, floor_radius_m));
+}
+
+[[nodiscard]] inline double drag_makeup(double semi_major_axis_m, double density,
+                                        double ballistic_coefficient, double mu) {
+    return detail::unwrap(try_drag_makeup(semi_major_axis_m, density, ballistic_coefficient, mu));
+}
+
+[[nodiscard]] inline double avoidance_allowance(double manoeuvres_per_year,
+                                                double per_manoeuvre_mps) {
+    return detail::unwrap(try_avoidance_allowance(manoeuvres_per_year, per_manoeuvre_mps));
+}
+
+[[nodiscard]] inline double deorbit(double axis_m, double perigee_radius_m, double mu) {
+    return detail::unwrap(try_deorbit(axis_m, perigee_radius_m, mu));
+}
+
+[[nodiscard]] inline double delta_v_budget(std::span<const delta_v_item> items) {
+    return detail::unwrap(try_delta_v_budget(items));
+}
+
+[[nodiscard]] inline double edelbaum_delta_v(double v0, double v1, double plane_change_rad) {
+    return detail::unwrap(try_edelbaum_delta_v(v0, v1, plane_change_rad));
+}
+
+[[nodiscard]] inline king_hele king_hele_rates(double semi_major_axis_m, double eccentricity,
+                                               double perigee_density, double scale_height_m,
+                                               double ballistic_coefficient, double mu) {
+    return detail::unwrap(try_king_hele_rates(semi_major_axis_m, eccentricity, perigee_density,
+                                              scale_height_m, ballistic_coefficient, mu));
+}
+
+[[nodiscard]] inline lifetime semi_analytic_lifetime(const exponential_atmosphere &atmosphere,
+                                                     double mu, double body_radius_m,
+                                                     double reentry_altitude_m,
+                                                     double semi_major_axis_m, double eccentricity,
+                                                     double horizon_s, double tolerance_s) {
+    return detail::unwrap(try_semi_analytic_lifetime(atmosphere, mu, body_radius_m,
+                                                     reentry_altitude_m, semi_major_axis_m,
+                                                     eccentricity, horizon_s, tolerance_s));
+}
+
+[[nodiscard]] inline lifetime_rule_limit lifetime_rule(std::uint32_t rule) {
+    return detail::unwrap(try_lifetime_rule(rule));
+}
+
+[[nodiscard]] inline screening_verdict screen_lifetime(std::uint32_t rule, double lower_s,
+                                                       double upper_s) {
+    return detail::unwrap(try_screen_lifetime(rule, lower_s, upper_s));
+}
+
+[[nodiscard]] inline enclosure conformal_lifetime_window(double point_s, double radius) {
+    return detail::unwrap(try_conformal_lifetime_window(point_s, radius));
+}
+
+[[nodiscard]] inline enclosure censored_lifetime_window(double horizon_s, double radius) {
+    return detail::unwrap(try_censored_lifetime_window(horizon_s, radius));
+}
+
+[[nodiscard]] inline double assessment_percentile(double eccentricity_at_end_of_life) {
+    return detail::unwrap(try_assessment_percentile(eccentricity_at_end_of_life));
+}
+
+[[nodiscard]] inline double expected_impacts(std::span<const flux_segment> segments,
+                                             double cross_section_m2) {
+    return detail::unwrap(try_expected_impacts(segments, cross_section_m2));
+}
+
+[[nodiscard]] inline double poisson_probability(double exposure) {
+    return detail::unwrap(try_poisson_probability(exposure));
+}
+
+[[nodiscard]] inline double cumulative_collision_probability(std::span<const flux_segment> segments,
+                                                             double cross_section_m2) {
+    return detail::unwrap(try_cumulative_collision_probability(segments, cross_section_m2));
+}
+
+[[nodiscard]] inline double encounter_rate(double density_per_m3, double cross_section_m2,
+                                           double relative_speed_mps) {
+    return detail::unwrap(try_encounter_rate(density_per_m3, cross_section_m2, relative_speed_mps));
+}
+
+[[nodiscard]] inline double isotropic_mean_relative_speed(double radius_m, double mu) {
+    return detail::unwrap(try_isotropic_mean_relative_speed(radius_m, mu));
+}
+
+[[nodiscard]] inline double shell_volume(double inner_m, double outer_m) {
+    return detail::unwrap(try_shell_volume(inner_m, outer_m));
+}
+
+[[nodiscard]] inline double radial_time_fraction(const apsides &orbit, double lower_m,
+                                                 double upper_m) {
+    return detail::unwrap(try_radial_time_fraction(orbit, lower_m, upper_m));
+}
+
+[[nodiscard]] inline pc_radii pc_threshold_radii(double hard_body_radius_m, double sigma_m,
+                                                 double threshold) {
+    return detail::unwrap(try_pc_threshold_radii(hard_body_radius_m, sigma_m, threshold));
+}
+
+[[nodiscard]] inline ground_sample ground_sample_distance(double re_m, double altitude_m,
+                                                          double look_angle_rad, double ifov_rad) {
+    return detail::unwrap(try_ground_sample_distance(re_m, altitude_m, look_angle_rad, ifov_rad));
+}
+
+[[nodiscard]] inline vec3 ground_displacement(const vec3 &line_of_sight, const vec3 &normal,
+                                              double slant_range_m, const vec3 &offset) {
+    return detail::unwrap(try_ground_displacement(line_of_sight, normal, slant_range_m, offset));
+}
+
+[[nodiscard]] inline swath_edges optical_swath(double re_m, double altitude_m,
+                                               double boresight_look_angle_rad,
+                                               double half_field_of_view_rad) {
+    return detail::unwrap(
+        try_optical_swath(re_m, altitude_m, boresight_look_angle_rad, half_field_of_view_rad));
+}
+
+[[nodiscard]] inline double diffraction_cutoff(double wavelength_m, double f_number) {
+    return detail::unwrap(try_diffraction_cutoff(wavelength_m, f_number));
+}
+
+[[nodiscard]] inline double diffraction_mtf(double frequency, double cutoff) {
+    return detail::unwrap(try_diffraction_mtf(frequency, cutoff));
+}
+
+[[nodiscard]] inline double box_mtf(double frequency, double width_m) {
+    return detail::unwrap(try_box_mtf(frequency, width_m));
+}
+
+[[nodiscard]] inline double jitter_mtf(double frequency, double sigma_m) {
+    return detail::unwrap(try_jitter_mtf(frequency, sigma_m));
+}
+
+[[nodiscard]] inline double system_mtf(const mtf_chain &chain, double frequency) {
+    return detail::unwrap(try_system_mtf(chain, frequency));
+}
+
+[[nodiscard]] inline double signal_electrons(const radiometry &r) {
+    return detail::unwrap(try_signal_electrons(r));
+}
+
+[[nodiscard]] inline pixel_snr imaging_snr(const radiometry &r, const detector_noise &noise) {
+    return detail::unwrap(try_imaging_snr(r, noise));
+}
+
+[[nodiscard]] inline double slant_range_resolution(double bandwidth_hz) {
+    return detail::unwrap(try_slant_range_resolution(bandwidth_hz));
+}
+
+[[nodiscard]] inline double ground_range_resolution(double re_m, double altitude_m,
+                                                    double look_angle_rad, double bandwidth_hz) {
+    return detail::unwrap(
+        try_ground_range_resolution(re_m, altitude_m, look_angle_rad, bandwidth_hz));
+}
+
+[[nodiscard]] inline double doppler_bandwidth(double platform_speed_mps, double wavelength_m,
+                                              double beamwidth_rad) {
+    return detail::unwrap(try_doppler_bandwidth(platform_speed_mps, wavelength_m, beamwidth_rad));
+}
+
+[[nodiscard]] inline double azimuth_resolution(double re_m, double altitude_m,
+                                               double look_angle_rad, double wavelength_m,
+                                               double antenna_length_m) {
+    return detail::unwrap(
+        try_azimuth_resolution(re_m, altitude_m, look_angle_rad, wavelength_m, antenna_length_m));
+}
+
+[[nodiscard]] inline double nesz(const sar_radar &radar, double re_m, double altitude_m,
+                                 double look_angle_rad) {
+    return detail::unwrap(try_nesz(radar, re_m, altitude_m, look_angle_rad));
+}
+
+[[nodiscard]] inline sar_snr distributed_target_snr(double sigma0, double nesz_linear) {
+    return detail::unwrap(try_distributed_target_snr(sigma0, nesz_linear));
+}
+
+[[nodiscard]] inline prf_band pulse_echo_band(const pulse_geometry &g,
+                                              std::uint32_t pulses_in_flight) {
+    return detail::unwrap(try_pulse_echo_band(g, pulses_in_flight));
+}
+
+[[nodiscard]] inline prf_band pulse_nadir_band(const pulse_geometry &g, std::uint32_t pulses_back) {
+    return detail::unwrap(try_pulse_nadir_band(g, pulses_back));
+}
+
+[[nodiscard]] inline pulse_verdict pulse_timing_at(const pulse_geometry &g, double prf_hz) {
+    return detail::unwrap(try_pulse_timing_at(g, prf_hz));
+}
+
+[[nodiscard]] inline eclipse_windows eclipse_seasons(const circular_orbit &orbit,
+                                                     double body_radius_m, double sun_epoch_j2000_s,
+                                                     double t0_s, double t1_s, double tol_s) {
+    return detail::unwrap(
+        try_eclipse_seasons(orbit, body_radius_m, sun_epoch_j2000_s, t0_s, t1_s, tol_s));
+}
+
+[[nodiscard]] inline spatial_density_bins spatial_density(std::span<const apsides> orbits,
+                                                          std::span<const double> edges) {
+    return detail::unwrap(try_spatial_density(orbits, edges));
+}
+
+[[nodiscard]] inline std::array<double, 3> pulse_timing_times(const pulse_geometry &g) {
+    return detail::unwrap(try_pulse_timing_times(g));
 }
 
 /* ---- Closed-loop control ---- */

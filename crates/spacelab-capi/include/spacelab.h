@@ -54,7 +54,7 @@ extern "C" {
  * `sl_abi_version()` at start-up if you load the shared object dynamically; a static link cannot
  * skew, but a `dlopen` can, and a struct that grew a field is not detectable any other way.
  */
-#define SL_ABI_VERSION 4U
+#define SL_ABI_VERSION 5U
 
 uint32_t sl_abi_version(void);
 
@@ -3072,6 +3072,624 @@ sl_status sl_closest_approaches(sl_relative_state_fn relative, void *user_data, 
  */
 bool sl_radially_separated(double perigee_a, double apogee_a, double perigee_b, double apogee_b,
                            double threshold);
+
+/* ---- Mission feasibility (Ф31.G, Ф31.J-N, Ф34.E) ---- */
+
+/*
+ * The first-look calculators of a mission study: eclipse statistics, the power and thermal
+ * budgets, Δv items, the lifetime screening against the disposal rules, the collision exposure and
+ * the optical and SAR design figures. Each entry point is one function of the Rust API
+ * (`spacelab_propagation::{eclipse, power, thermal, delta_v, lifetime_screening}`,
+ * `spacelab_astro::lowthrust`, `spacelab_estimation::exposure`,
+ * `spacelab_sensors::design::{optical, sar}`) and answers what it answers, to the bit. Units are SI
+ * throughout: metres, seconds, radians, kilograms, watts and kelvin.
+ *
+ * Every entry point in this section answers SL_ERR_INVALID_ARGUMENT for a null pointer, a double
+ * argument or field that is not finite (the two exceptions are named where they occur), and a tag
+ * outside its enum; SL_ERR_DOMAIN for finite numbers the model refuses, with the library's message;
+ * and SL_ERR_COMPUTE only where its comment says so. A refused call writes nothing.
+ *
+ * Several answers are enclosures: the computed value is guaranteed to lie in [lower, upper], whose
+ * width is the rounding the bound carries, not a model uncertainty.
+ */
+typedef struct {
+    double lower;
+    double upper;
+} sl_enclosure;
+
+/* The β angle, rad, of the orbit plane with node `raan_rad` and inclination `inclination_rad` for
+ * the Sun in direction `sun` (any length but zero, same frame as the node). */
+sl_status sl_beta_angle(double raan_rad, double inclination_rad, const sl_vec3 *sun,
+                        double *out_rad);
+
+/* The β angle above which a circular orbit of radius `orbit_radius_m` sees no eclipse:
+ * asin(R / r), rad. */
+sl_status sl_critical_beta(double orbit_radius_m, double body_radius_m, double *out_rad);
+
+/* The fraction of each revolution a circular orbit spends in the body's cylindrical shadow at
+ * `beta_rad`. */
+sl_status sl_eclipse_fraction(double orbit_radius_m, double body_radius_m, double beta_rad,
+                              double *out);
+
+/* The eclipse of a circular orbit in the umbra and penumbra cones of a Sun at `sun_distance_m`. */
+typedef struct {
+    double umbra;              /* fraction of each revolution with the whole Sun hidden */
+    double penumbra;           /* fraction with some of the Sun hidden, the umbra included */
+    double mean_shadow;        /* orbit mean of the hidden part of the Sun's disc */
+    double umbra_onset_rad;    /* half-angle of the umbra arc */
+    double penumbra_onset_rad; /* half-angle of the penumbra arc */
+} sl_eclipse_cones;
+
+sl_status sl_conical_eclipse(double orbit_radius_m, double body_radius_m, double sun_distance_m,
+                             double beta_rad, sl_eclipse_cones *out);
+
+/* A circular orbit whose plane turns at a constant node rate about the J2000 pole. */
+typedef struct {
+    double radius_m;
+    double inclination_rad; /* on the J2000 mean equator */
+    double raan_rad;        /* at the Sun's epoch */
+    double node_rate_rad_s;
+    double period_s; /* one revolution of the argument of latitude */
+} sl_circular_orbit;
+
+/* β of `orbit` at `t_s` seconds past the analytic Sun's epoch `sun_epoch_j2000_s` (TT seconds from
+ * J2000). SL_ERR_DOMAIN outside the analytic Sun's span. */
+sl_status sl_beta_at(const sl_circular_orbit *orbit, double sun_epoch_j2000_s, double t_s,
+                     double *out_rad);
+
+/* The counts and extremes `sl_eclipse_seasons` finds on its window. */
+typedef struct {
+    size_t seasons;  /* eclipse seasons: the first `seasons` windows written */
+    size_t full_sun; /* full-sun intervals: the windows after them */
+    sl_enclosure least_beta_rad;
+    sl_enclosure longest_eclipse_s;
+} sl_eclipse_summary;
+
+/*
+ * The eclipse seasons of `orbit` on [t0_s, t1_s] seconds past the Sun's epoch -- the intervals in
+ * which |β| is below the critical β -- and the full-sun intervals between them, each edge refined
+ * to `tol_s`. The windows are the seasons followed by the full-sun intervals, as
+ * `summary->seasons` and `summary->full_sun` count them. Two-call protocol: a NULL `out` writes
+ * `*out_len` and `*summary` only.
+ */
+sl_status sl_eclipse_seasons(const sl_circular_orbit *orbit, double body_radius_m,
+                             double sun_epoch_j2000_s, double t0_s, double t1_s, double tol_s,
+                             sl_eclipse_summary *summary, sl_window *out, size_t cap,
+                             size_t *out_len);
+
+/* How a solar panel is held. The two tracking laws ignore `sl_panel.normal`. */
+typedef enum {
+    SL_PANEL_ORBIT_FIXED = 0,          /* normal fixed in RSW: zenith, along-track, orbit normal */
+    SL_PANEL_SINGLE_AXIS_TRACKING = 1, /* turned about the orbit normal to the Sun's projection */
+    SL_PANEL_TWO_AXIS_TRACKING = 2,    /* facing the Sun */
+    SL_PANEL_NADIR_BODY_FIXED = 3,     /* fixed in LVLH body axes: z nadir, y = -h, x along-track */
+    SL_PANEL_INERTIALLY_FIXED = 4,     /* fixed in (p, q, h), p the Sun's projection on the plane */
+    SL_PANEL_ATTITUDE_FORCE_INT32 = 0x7FFFFFFF /* see the note on sl_precision */
+} sl_panel_attitude;
+
+typedef struct {
+    sl_panel_attitude law;
+    sl_vec3 normal; /* any length but zero, in the law's axes */
+} sl_panel;
+
+/* The incidence cosine, clipped at zero and zero in shadow, at argument of latitude `u_rad` past
+ * the subsolar point, with the shadow's half-angle `half_angle_rad`. */
+sl_status sl_illuminated_cosine(const sl_panel *panel, double beta_rad, double half_angle_rad,
+                                double u_rad, double *out);
+
+/* The orbit average of `sl_illuminated_cosine`. */
+sl_status sl_mean_cosine(const sl_panel *panel, double beta_rad, double half_angle_rad,
+                         double *out);
+
+/* The solar irradiance at `sun_distance_m`, W/m^2. */
+sl_status sl_solar_irradiance(double sun_distance_m, double *out_w_m2);
+
+/* Which shadow a budget counts as eclipse. */
+typedef enum {
+    SL_SHADOW_CYLINDER = 0,            /* the body's cylindrical shadow */
+    SL_SHADOW_CONES = 1,               /* umbra to penumbra: the enclosure spans the two */
+    SL_SHADOW_FORCE_INT32 = 0x7FFFFFFF /* see the note on sl_precision */
+} sl_shadow;
+
+/* The shadow's half-angle, rad, as an enclosure: a point for the cylinder, umbra to penumbra for
+ * the cones. */
+sl_status sl_eclipse_half_angles(double orbit_radius_m, double body_radius_m, double sun_distance_m,
+                                 double beta_rad, sl_shadow shadow, sl_enclosure *out_rad);
+
+typedef struct {
+    double area_m2;
+    double efficiency;              /* at the rating temperature */
+    double loss_per_year;           /* fraction of power lost per year */
+    double years;                   /* in orbit */
+    double temperature_coefficient; /* 1/K */
+    double temperature_offset_k;    /* operating less rating temperature */
+} sl_solar_array;
+
+/* The area times the efficiency after degradation and temperature, m^2. */
+sl_status sl_solar_array_effective_area(const sl_solar_array *array, double *out_m2);
+
+typedef struct {
+    double capacity_j;
+    double charge_efficiency;
+    double discharge_efficiency;
+} sl_battery;
+
+typedef struct {
+    double orbit_radius_m;
+    double body_radius_m;
+    double sun_distance_m;
+    double beta_rad;
+    double period_s;
+    sl_shadow shadow;
+    sl_panel panel;
+    sl_solar_array array;
+    double load_w;
+    sl_battery battery;
+} sl_power_input;
+
+/* One revolution's power figures, each an enclosure. */
+typedef struct {
+    sl_enclosure eclipse_half_angle_rad;
+    sl_enclosure eclipse_duration_s;
+    sl_enclosure mean_cosine;
+    sl_enclosure mean_array_power_w;
+    sl_enclosure array_energy_j;
+    sl_enclosure margin_j;           /* the battery's net gain per revolution */
+    sl_enclosure depth_of_discharge; /* fraction of the capacity drawn in eclipse */
+} sl_power_figures;
+
+sl_status sl_power_budget(const sl_power_input *input, sl_power_figures *out);
+
+/* The view factor from a flat plate to a sphere of angular radius `angular_radius_rad` whose
+ * centre is `nadir_angle_rad` off the plate's normal. */
+sl_status sl_plate_view_factor(double nadir_angle_rad, double angular_radius_rad, double *out);
+
+/* A flat plate radiating from one face or both. */
+typedef struct {
+    sl_vec3 normal; /* the front face, in the orbit (RSW) frame */
+    uint32_t faces; /* 1 or 2; anything else is SL_ERR_INVALID_ARGUMENT */
+    double emittance;
+    double absorptance;
+    double drawn_off; /* fraction of the absorbed sunlight taken off as electricity */
+} sl_radiator;
+
+typedef struct {
+    double orbit_radius_m;
+    double body_radius_m;
+    double sun_distance_m;
+    double beta_rad;
+    sl_shadow shadow;
+    double albedo;
+    double earth_infrared_w_m2;
+    sl_radiator radiator;
+} sl_thermal_exposure;
+
+typedef struct {
+    double area_m2;
+    double capacity_j_k;
+    double internal_heat_w;
+    double period_s;
+} sl_thermal_node;
+
+/* The flux the plate absorbs at argument of latitude `u_rad`, W/m^2. */
+sl_status sl_absorbed_flux(const sl_thermal_exposure *exposure, double u_rad,
+                           sl_enclosure *out_w_m2);
+
+/* The orbit mean of `sl_absorbed_flux`, W/m^2. */
+sl_status sl_mean_absorbed_flux(const sl_thermal_exposure *exposure, sl_enclosure *out_w_m2);
+
+typedef struct {
+    sl_enclosure orbit_average_m2; /* holds the orbit-average equilibrium at the temperature */
+    bool has_sufficient;
+    double sufficient_m2; /* holds it at every instant; 0 when `has_sufficient` is false */
+} sl_radiator_sizing;
+
+/* The radiator area that rejects `internal_heat_w` at `required_temperature_k`. */
+sl_status sl_radiator_area(const sl_thermal_exposure *exposure, double internal_heat_w,
+                           double required_temperature_k, sl_radiator_sizing *out);
+
+/* The area that balances the instant `u_rad`, m^2. */
+sl_status sl_radiator_area_at(const sl_thermal_exposure *exposure, double internal_heat_w,
+                              double required_temperature_k, double u_rad, sl_enclosure *out_m2);
+
+/* The node's orbit-average equilibrium, time constant and periodic hot and cold temperatures. */
+typedef struct {
+    sl_enclosure mean_absorbed_flux_w_m2;
+    sl_enclosure equilibrium_k;
+    sl_enclosure time_constant_s;
+    sl_enclosure minimum_k;
+    sl_enclosure maximum_k;
+    uint32_t iterations; /* of the periodic shooting */
+} sl_thermal_figures;
+
+/* SL_ERR_COMPUTE when the periodic solution does not converge or its integration breaks down. */
+sl_status sl_thermal_balance(const sl_thermal_exposure *exposure, const sl_thermal_node *node,
+                             sl_thermal_figures *out);
+
+/* The Hohmann transfer between circles of radii `r1_m` and `r2_m`. */
+typedef struct {
+    double first_mps;
+    double second_mps;
+    double time_s;
+} sl_hohmann_transfer;
+
+sl_status sl_hohmann(double r1_m, double r2_m, double mu, sl_hohmann_transfer *out);
+
+/* The burns that move a circular orbit's semi-major axis by `delta_a_m`, m/s. */
+sl_status sl_semi_major_axis_correction(double semi_major_axis_m, double delta_a_m, double mu,
+                                        double *out_mps);
+
+/* The plane change `delta_i_rad` at the node of a circular orbit, m/s. */
+sl_status sl_inclination_correction(double semi_major_axis_m, double delta_i_rad, double mu,
+                                    double *out_mps);
+
+typedef struct {
+    double mu;
+    double radius_m;
+    double j2;
+} sl_j2_field;
+
+/* The first-order J2 node rate of a circular orbit, rad/s. */
+sl_status sl_circular_node_rate(double semi_major_axis_m, double inclination_rad,
+                                const sl_j2_field *field, double *out_rad_s);
+
+/* A drift orbit that opens a node difference between planes. */
+typedef struct {
+    double drift_axis_m;
+    double delta_v_mps; /* the Hohmann pair there and back */
+    double time_s;
+} sl_plane_spread;
+
+/* The drift orbit, at or above `floor_radius_m`, that opens `delta_raan_rad` in `time_s`. */
+sl_status sl_plane_spread_by_time(double initial_axis_m, double inclination_rad,
+                                  double delta_raan_rad, double time_s, const sl_j2_field *field,
+                                  double floor_radius_m, sl_plane_spread *out);
+
+/* The time the drift orbit `drift_axis_m` takes to open `delta_raan_rad`. */
+sl_status sl_plane_spread_by_drift_orbit(double initial_axis_m, double inclination_rad,
+                                         double delta_raan_rad, double drift_axis_m,
+                                         const sl_j2_field *field, double floor_radius_m,
+                                         sl_plane_spread *out);
+
+typedef struct {
+    double semi_major_axis_m;
+    double other_apsis_m;
+    double delta_v_mps; /* both burns */
+    double time_s;
+} sl_phasing_orbit;
+
+/* The phasing orbit that moves a satellite `phase_rad` along a circle of radius `axis_m` in
+ * `revolutions` revolutions, its other apsis at or above `floor_radius_m`. */
+sl_status sl_phasing(double axis_m, double phase_rad, uint32_t revolutions, double mu,
+                     double floor_radius_m, sl_phasing_orbit *out);
+
+/* The Δv rate that holds a circular orbit against drag, m/s per Julian year. */
+sl_status sl_drag_makeup(double semi_major_axis_m, double density, double ballistic_coefficient,
+                         double mu, double *out_mps_per_year);
+
+/* `manoeuvres_per_year` avoidance burns of `per_manoeuvre_mps` each, m/s per Julian year. */
+sl_status sl_avoidance_allowance(double manoeuvres_per_year, double per_manoeuvre_mps,
+                                 double *out_mps_per_year);
+
+/* The burn that lowers the perigee of a circle of radius `axis_m` to `perigee_radius_m`, m/s. */
+sl_status sl_deorbit(double axis_m, double perigee_radius_m, double mu, double *out_mps);
+
+typedef enum {
+    SL_DELTA_V_IMPULSE = 0, /* `value` is m/s */
+    SL_DELTA_V_RATE = 1,    /* `value` is m/s per Julian year, spent over `seconds` */
+    SL_DELTA_V_KIND_FORCE_INT32 = 0x7FFFFFFF /* see the note on sl_precision */
+} sl_delta_v_kind;
+
+typedef struct {
+    sl_delta_v_kind kind;
+    double value;
+    double seconds; /* ignored for an impulse, but must be finite */
+    double margin;  /* relative, added to the item */
+} sl_delta_v_item;
+
+/* The total of `n` items with their margins, rounded up, m/s. `items` may be NULL when `n` is 0.
+ * The message of a refusal names the item. */
+sl_status sl_delta_v_budget(const sl_delta_v_item *items, size_t n, double *out_total_mps);
+
+/* Edelbaum's Δv for a low-thrust spiral between circular speeds `v0` and `v1` with a plane change
+ * `plane_change_rad`, in the speeds' units. */
+sl_status sl_edelbaum_delta_v(double v0, double v1, double plane_change_rad, double *out);
+
+/* King-Hele's orbit-averaged decay rates in an exponential atmosphere, and their relative
+ * truncation bounds. */
+typedef struct {
+    double semi_major_axis_rate; /* m/s */
+    double eccentricity_rate;    /* 1/s */
+    double semi_major_axis_bound;
+    double eccentricity_bound;
+} sl_king_hele;
+
+sl_status sl_king_hele_rates(double semi_major_axis_m, double eccentricity, double perigee_density,
+                             double scale_height_m, double ballistic_coefficient, double mu,
+                             sl_king_hele *out);
+
+/*
+ * The re-entry under King-Hele's averaged equations through `atmosphere`, its `earth_radius_m` the
+ * datum of the atmosphere's altitude and `body_radius_m` the datum of `reentry_altitude_m`. The
+ * answer is an `sl_lifetime`. SL_ERR_COMPUTE when the run breaks down.
+ */
+sl_status sl_semi_analytic_lifetime(const sl_exponential_atmosphere *atmosphere, double mu,
+                                    double body_radius_m, double reentry_altitude_m,
+                                    double semi_major_axis_m, double eccentricity, double horizon_s,
+                                    double tolerance_s, sl_lifetime *out);
+
+/* How many disposal rules the library holds; a rule is named by its index below this count. */
+size_t sl_lifetime_rule_count(void);
+
+typedef enum {
+    SL_RULE_IN_FORCE = 0,
+    SL_RULE_GUIDELINE = 1,
+    SL_RULE_PROPOSED = 2,
+    SL_RULE_STATUS_FORCE_INT32 = 0x7FFFFFFF /* see the note on sl_precision */
+} sl_rule_status;
+
+typedef struct {
+    sl_rule_status status;
+    bool has_limit;
+    uint32_t limit_years; /* 0 when the text sets no number */
+} sl_lifetime_rule_limit;
+
+/* One rule's status and limit. SL_ERR_INVALID_ARGUMENT for an index past the count. */
+sl_status sl_lifetime_rule(uint32_t rule, sl_lifetime_rule_limit *out);
+
+typedef enum {
+    SL_RULE_NAME = 0,
+    SL_RULE_DOCUMENT = 1,
+    SL_RULE_CLAUSE = 2,
+    SL_RULE_DATE = 3,
+    SL_RULE_COUNTED_FROM = 4,             /* the event the limit is counted from */
+    SL_RULE_TEXT_FORCE_INT32 = 0x7FFFFFFF /* see the note on sl_precision */
+} sl_rule_text;
+
+/* One text of a rule, UTF-8 and NUL-terminated, written into `buf` as `sl_version_string` does.
+ * Returns 0 for a rule or a field that does not exist. */
+size_t sl_lifetime_rule_text(uint32_t rule, sl_rule_text field, char *buf, size_t cap);
+
+typedef enum {
+    SL_SCREEN_PASS = 0,                           /* the window's upper end is within the limit */
+    SL_SCREEN_FAIL = 1,                           /* its lower end is past the limit */
+    SL_SCREEN_STRADDLES = 2,                      /* the limit lies inside the window */
+    SL_SCREEN_NO_LIMIT = 3,                       /* the rule sets no number */
+    SL_SCREENING_VERDICT_FORCE_INT32 = 0x7FFFFFFF /* see the note on sl_precision */
+} sl_screening_verdict;
+
+/* Judge the lifetime window [lower_s, upper_s] against a rule. `upper_s` may be +infinity, a
+ * censored window; NaN is SL_ERR_INVALID_ARGUMENT. */
+sl_status sl_screen_lifetime(uint32_t rule, double lower_s, double upper_s,
+                             sl_screening_verdict *out);
+
+/* Ф23.F's window [T e^-r, T e^r] about a point lifetime `point_s`, seconds, for a conformal
+ * radius `radius` in ln. */
+sl_status sl_conformal_lifetime_window(double point_s, double radius, sl_enclosure *out_s);
+
+/* The window of a lifetime known only to exceed `horizon_s`: its upper end is +infinity. */
+sl_status sl_censored_lifetime_window(double horizon_s, double radius, sl_enclosure *out_s);
+
+/* The percentile of a solar-cycle sweep that ESSB-ST-U-007 6.2 g asks to be screened, from the
+ * end-of-life eccentricity. */
+sl_status sl_assessment_percentile(double eccentricity_at_end_of_life, double *out);
+
+/* A stretch of a mission at one debris flux. */
+typedef struct {
+    double flux; /* objects per m^2 per s */
+    double duration_s;
+} sl_flux_segment;
+
+/* The expected number of impacts on `cross_section_m2` over `n` segments, rounded up. `segments`
+ * may be NULL when `n` is 0. */
+sl_status sl_expected_impacts(const sl_flux_segment *segments, size_t n, double cross_section_m2,
+                              double *out);
+
+/* 1 - exp(-exposure), widened upward. `exposure` may be +infinity (the answer is 1); NaN is
+ * SL_ERR_INVALID_ARGUMENT. */
+sl_status sl_poisson_probability(double exposure, double *out);
+
+/* The probability of at least one impact over the segments, as `sl_expected_impacts` takes them. */
+sl_status sl_cumulative_collision_probability(const sl_flux_segment *segments, size_t n,
+                                              double cross_section_m2, double *out);
+
+/* The kinetic-gas encounter rate, rounded up, per second. */
+sl_status sl_encounter_rate(double density_per_m3, double cross_section_m2,
+                            double relative_speed_mps, double *out_per_s);
+
+/* The mean relative speed of isotropic circular traffic at radius `radius_m`: (4/π) sqrt(μ/r). */
+sl_status sl_isotropic_mean_relative_speed(double radius_m, double mu, double *out_mps);
+
+/* The volume between spheres of radii `inner_m` and `outer_m`, m^3. */
+sl_status sl_shell_volume(double inner_m, double outer_m, double *out_m3);
+
+typedef struct {
+    double perigee_m; /* radius, not altitude */
+    double apogee_m;
+} sl_apsides;
+
+/* The fraction of a period `orbit` spends between radii `lower_m` and `upper_m`. */
+sl_status sl_radial_time_fraction(const sl_apsides *orbit, double lower_m, double upper_m,
+                                  double *out);
+
+/*
+ * The time-averaged number density of `n_orbits` orbits in the `n_edges - 1` radial bins the
+ * increasing `edges` bound, per m^3, written to `out_density`; `*out_held` is the number of orbits
+ * the bins hold on average. Either array may be NULL when its count is 0; `out_density` may be NULL
+ * when `n_edges` is below 2. Unlike the Rust function, a refused orbit leaves `out_density`
+ * untouched rather than holding partial sums.
+ */
+sl_status sl_spatial_density(const sl_apsides *orbits, size_t n_orbits, const double *edges,
+                             size_t n_edges, double *out_density, double *out_held);
+
+/* The miss distances that bound the conjunctions whose 2-D probability reaches `threshold`. */
+typedef struct {
+    double inner_m; /* every miss at or below it reaches the threshold */
+    double outer_m; /* no miss above it does */
+} sl_pc_radii;
+
+sl_status sl_pc_threshold_radii(double hard_body_radius_m, double sigma_m, double threshold,
+                                sl_pc_radii *out);
+
+/* The ground footprint of one pixel of angular size `ifov_rad`, looking `look_angle_rad` off nadir
+ * from `altitude_m` above a sphere of radius `re_m`. */
+typedef struct {
+    double cross_track_m;
+    double along_track_m;
+    double slant_range_m;
+    double incidence_rad;
+} sl_ground_sample;
+
+sl_status sl_ground_sample_distance(double re_m, double altitude_m, double look_angle_rad,
+                                    double ifov_rad, sl_ground_sample *out);
+
+/* How far the ground point moves when the line of sight `line_of_sight` changes by `offset`, on a
+ * surface of normal `normal` at `slant_range_m`. */
+sl_status sl_ground_displacement(const sl_vec3 *line_of_sight, const sl_vec3 *normal,
+                                 double slant_range_m, const sl_vec3 *offset, sl_vec3 *out);
+
+/* The swath of a field of view of half-angle `half_field_of_view_rad` about a boresight
+ * `boresight_look_angle_rad` off nadir: signed ground arcs from the nadir point. */
+typedef struct {
+    double lower_edge_m;
+    double upper_edge_m;
+    double width_m;
+} sl_swath_edges;
+
+sl_status sl_optical_swath(double re_m, double altitude_m, double boresight_look_angle_rad,
+                           double half_field_of_view_rad, sl_swath_edges *out);
+
+/* The diffraction cutoff of a clear circular pupil, 1 / (λ N), cycles/m. */
+sl_status sl_diffraction_cutoff(double wavelength_m, double f_number, double *out);
+
+/* The diffraction MTF of a clear circular pupil at `frequency`, cycles/m. */
+sl_status sl_diffraction_mtf(double frequency, double cutoff, double *out);
+
+/* The MTF of a box of width `width_m`: |sinc(π f w)|. */
+sl_status sl_box_mtf(double frequency, double width_m, double *out);
+
+/* The MTF of Gaussian jitter of standard deviation `sigma_m`. */
+sl_status sl_jitter_mtf(double frequency, double sigma_m, double *out);
+
+typedef struct {
+    double cutoff;           /* cycles/m */
+    double detector_width_m; /* the detector footprint */
+    double smear_length_m;   /* linear smear */
+    double jitter_sigma_m;
+} sl_mtf_chain;
+
+/* The product of the chain's four MTFs at `frequency`. */
+sl_status sl_system_mtf(const sl_mtf_chain *chain, double frequency, double *out);
+
+typedef struct {
+    double radiance; /* band radiance, W m^-2 sr^-1 */
+    double wavelength_m;
+    double f_number;
+    double pixel_pitch_m;
+    double transmission;
+    double quantum_efficiency;
+    double integration_time_s;
+} sl_radiometry;
+
+/* The signal electrons of an on-axis pixel. */
+sl_status sl_signal_electrons(const sl_radiometry *radiometry, double *out);
+
+typedef struct {
+    double dark_current; /* electrons per second */
+    double read_noise;   /* electrons rms */
+} sl_detector_noise;
+
+typedef struct {
+    double signal;
+    double noise;
+    double snr;
+} sl_pixel_snr;
+
+sl_status sl_imaging_snr(const sl_radiometry *radiometry, const sl_detector_noise *noise,
+                         sl_pixel_snr *out);
+
+/* The slant-range resolution c / (2B), m. */
+sl_status sl_slant_range_resolution(double bandwidth_hz, double *out_m);
+
+/* The ground-range resolution at `look_angle_rad`, m. */
+sl_status sl_ground_range_resolution(double re_m, double altitude_m, double look_angle_rad,
+                                     double bandwidth_hz, double *out_m);
+
+/* The Doppler bandwidth of a beam `beamwidth_rad` wide, Hz. */
+sl_status sl_doppler_bandwidth(double platform_speed_mps, double wavelength_m, double beamwidth_rad,
+                               double *out_hz);
+
+/* The stripmap azimuth resolution of an antenna `antenna_length_m` long, m. */
+sl_status sl_azimuth_resolution(double re_m, double altitude_m, double look_angle_rad,
+                                double wavelength_m, double antenna_length_m, double *out_m);
+
+typedef struct {
+    double average_power_w;
+    double antenna_gain; /* one way, linear */
+    double wavelength_m;
+    double bandwidth_hz;
+    double system_temperature_k;
+    double losses; /* linear, at least 1 */
+    double platform_speed_mps;
+} sl_sar_radar;
+
+/* The noise-equivalent sigma zero, linear. */
+sl_status sl_nesz(const sl_sar_radar *radar, double re_m, double altitude_m, double look_angle_rad,
+                  double *out);
+
+typedef struct {
+    bool noise_free; /* no noise and a positive signal */
+    double ratio;    /* linear; 0 when `noise_free` */
+} sl_sar_snr;
+
+/* The image SNR of a distributed target, sigma0 / NESZ. */
+sl_status sl_distributed_target_snr(double sigma0, double nesz_linear, sl_sar_snr *out);
+
+/* The timing geometry of a side-looking radar's echo window. */
+typedef struct {
+    double re_m;
+    double altitude_m;
+    double near_look_rad;
+    double far_look_rad;
+    double pulse_length_s;
+    double nadir_length_s; /* how long the nadir return lasts */
+} sl_pulse_geometry;
+
+/* The echo's start, the end of its reception and the nadir echo, seconds after the pulse's leading
+ * edge, in that order. */
+sl_status sl_pulse_timing_times(const sl_pulse_geometry *geometry, double out[3]);
+
+typedef struct {
+    bool exists; /* both ends are 0 when it does not */
+    double lower_hz;
+    double upper_hz;
+} sl_prf_band;
+
+/* The PRFs at which the echo falls between the pulses `pulses_in_flight` and one more after its
+ * own. */
+sl_status sl_pulse_echo_band(const sl_pulse_geometry *geometry, uint32_t pulses_in_flight,
+                             sl_prf_band *out);
+
+/* The PRFs at which the nadir echo of the pulse `pulses_back` before the echo's own meets the echo
+ * window. */
+sl_status sl_pulse_nadir_band(const sl_pulse_geometry *geometry, uint32_t pulses_back,
+                              sl_prf_band *out);
+
+typedef enum {
+    SL_TIMING_CLEAR = 0,              /* the echo is clear; `pulses` in flight */
+    SL_TIMING_TRANSMIT_IN_WINDOW = 1, /* a transmit falls in the echo window */
+    SL_TIMING_NADIR_IN_WINDOW = 2,    /* the nadir echo of the pulse `pulses` back falls in it */
+    SL_TIMING_KIND_FORCE_INT32 = 0x7FFFFFFF /* see the note on sl_precision */
+} sl_timing_kind;
+
+typedef struct {
+    sl_timing_kind kind;
+    uint32_t pulses; /* 0 for a transmit in the window */
+} sl_pulse_verdict;
+
+/* Where the echo falls at `prf_hz`. */
+sl_status sl_pulse_timing_at(const sl_pulse_geometry *geometry, double prf_hz,
+                             sl_pulse_verdict *out);
 
 /* ---- Closed-loop control ---- */
 

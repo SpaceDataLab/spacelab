@@ -735,6 +735,7 @@ fn every_refusal_writes_its_keyword_and_no_kindless_number() {
             },
             "DOMAIN",
         ),
+        (Refusal::NoConvergence { index: 1 }, "NO_CONVERGENCE"),
     ];
     for (refusal, word) in refusals {
         assert_eq!(refusal.keyword(), word);

@@ -38,7 +38,7 @@
 A feasibility study run by \sltt{spacelab-{}scenario} \sltt{0.4.1}. Every number carries its kind: \sltt{EXACT} is a closed form or a finite exact procedure evaluated in binary64, \sltt{ENCLOSURE} an interval that holds the value, \sltt{SAMPLED} a root a scan located within the stated error. Times are seconds past the epoch on the naive UTC coordinate. Links are repository-{}relative: they resolve from the root of a checkout at the recorded revision.\par
 \hypertarget{record}{}\section*{Record}
 {\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
-\textbf{Scenario SHA-{}256} & \sltt{bc02c25a6649aa77abbacaaa51c06dc1a64aee1ffbaacc49bf60a1bfd8cbf52e}\\
+\textbf{Scenario SHA-{}256} & \sltt{a9644f90fd639da0200f8961bc56bd040a3dc732ea6c8f53165dfe6cf464dfcc}\\
 \textbf{Library} & \sltt{spacelab-{}scenario} \sltt{0.4.1}\\
 \textbf{Library revision} & \sltt{*}\\
 \textbf{Library tree} & \sltt{*}\\
@@ -371,5 +371,75 @@ Mean array power & \slnum{ENCLOSURE}{43.73556712744971}{\,W}{ [\texttt{43.735567
 Array energy per revolution & \slnum{ENCLOSURE}{251319.8045743156}{\,J}{ [\texttt{251319.8045743156}, \texttt{251319.8045743156}]\,J} & \slnum{ENCLOSURE}{222555.9755379357}{\,J}{ [\texttt{222555.9755379357}, \texttt{222555.9755379357}]\,J}\\
 Battery margin per revolution & \slnum{ENCLOSURE}{7411.613523939246}{\,J}{ [\texttt{7411.613523939246}, \texttt{7411.613523939246}]\,J} & \slnum{ENCLOSURE}{-20411.898967358007}{\,J}{ [\texttt{-20411.898967358007}, \texttt{-20411.898967358007}]\,J}\\
 Depth of discharge & \slnum{ENCLOSURE}{0.4622850079027848}{}{ [\texttt{0.4622850079027848}, \texttt{0.4622850079027848}]} & \slnum{ENCLOSURE}{0.48001559574951996}{}{ [\texttt{0.48001559574951996}, \texttt{0.48001559574951996}]}\\
+\end{longtable}}
+\hypertarget{output-{}4}{}\section*{\sltt{output/4} \sltt{THERMAL\_BALANCE}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Radiator normal} & \slnum{EXACT}{0}{}{}, \slnum{EXACT}{0}{}{}, \slnum{EXACT}{1}{}{}\\
+\textbf{Faces} & \sltt{ONE}\\
+\textbf{Emittance} & \slnum{EXACT}{0.85}{}{}\\
+\textbf{Absorptance} & \slnum{EXACT}{0.2}{}{}\\
+\textbf{Drawn off} & \slnum{EXACT}{0}{}{}\\
+\textbf{Radiator area} & \slnum{EXACT}{0.5}{\,m**2}{}\\
+\textbf{Heat capacity} & \slnum{EXACT}{20000}{\,J/K}{}\\
+\textbf{Internal heat} & \slnum{EXACT}{60}{\,W}{}\\
+\textbf{Shadow} & \sltt{CONES}\\
+\textbf{Hot albedo} & \slnum{EXACT}{0.35}{}{}\\
+\textbf{Hot Earth infrared} & \slnum{EXACT}{260}{\,W/m**2}{}\\
+\textbf{Hot beta angle} & \slnum{EXACT}{75}{\,deg}{}\\
+\textbf{Hot Sun\textquotesingle{}s distance} & \slnum{EXACT}{147100000}{\,km}{}\\
+\textbf{Cold albedo} & \slnum{EXACT}{0.25}{}{}\\
+\textbf{Cold Earth infrared} & \slnum{EXACT}{200}{\,W/m**2}{}\\
+\textbf{Cold beta angle} & \slnum{EXACT}{0}{\,deg}{}\\
+\textbf{Cold Sun\textquotesingle{}s distance} & \slnum{EXACT}{152100000}{\,km}{}\\
+\textbf{Status} & \sltt{DONE}\\
+\textbf{Evidence class} & \sltt{MATHEMATICAL\_GATE}\\
+\textbf{Gates} & \href{derivations/thermal_balance.mac}{\sltt{derivations/thermal\_balance.mac}}\newline \href{derivations/thermal_balance.gp}{\sltt{derivations/thermal\_balance.gp}}\newline \href{derivations/power_budget.mac}{\sltt{derivations/power\_budget.mac}}\newline \href{derivations/eclipse_beta.mac}{\sltt{derivations/eclipse\_beta.mac}}\newline \href{crates/spacelab-propagation/tests/thermal.rs}{\sltt{crates/spacelab-{}propagation/tests/thermal.rs}}\newline \href{crates/spacelab-propagation/src/thermal.rs}{\sltt{crates/spacelab-{}propagation/src/thermal.rs}}\newline \href{crates/spacelab-scenario/tests/feasibility.rs}{\sltt{crates/spacelab-{}scenario/tests/feasibility.rs}}\\
+\textbf{Assumptions} & \slquote{Each orbit is circular; its radius and its revolution, one turn of the argument of latitude, are the satellite\textquotesingle{}s: 2 pi/n under TWO\_BODY, 2 pi/(Mdot + omegadot) under J2\_SECULAR.}\newline \slquote{The beta angle, the Sun\textquotesingle{}s distance, the albedo and the Earth\textquotesingle{}s infrared of each case are the request\textquotesingle{}s, fixed over the revolution; no instant of the study is evaluated.}\newline \slquote{One isothermal node with one flat radiator fixed in RSW, grey and diffuse, no conduction and no view of the plate to the body.}\newline \slquote{The Earth is a sphere of radius 6378137 m with uniform albedo and infrared exitance; the albedo on the plate is bounded between the visible cap\textquotesingle{}s least and greatest solar zenith, not modelled.}\newline \slquote{The irradiance is 1361 W/m**2 at 1 au over the square of the Sun\textquotesingle{}s distance in au; under CONES the lower end takes the penumbra as dark and the upper end the umbra, under CYLINDER they coincide.}\newline \slquote{Each value is the end its case reads: the upper end in the hot case and the lower end in the cold, except TIME\_CONSTANT, whose value is the end belonging to that case\textquotesingle{}s EQUILIBRIUM, the lower end in the hot case.}\newline \slquote{MINIMUM and MAXIMUM are the orbit-{}periodic solution\textquotesingle{}s, found by the library\textquotesingle{}s DOP853 shooting over one revolution within 1e-{}12 of the bracket\textquotesingle{}s top and the integrator\textquotesingle{}s 1e-{}15 tolerance; that integration is the node\textquotesingle{}s temperature, not the satellites\textquotesingle{} motion, which the INTEGRATOR line describes.}\newline \slquote{TIME\_CONSTANT is linearised about the orbit-{}average equilibrium; ITERATIONS is the shooting\textquotesingle{}s, the greater of the two ends\textquotesingle{}.}\newline \slquote{Every value is under H-{}libm, not outward-{}rounded.}\\
+\textbf{Limitations} & \href{docs/limitations.md\#lim-thermal-one-node}{\sltt{docs/limitations.md\#lim-{}thermal-{}one-{}node}}\\
+\end{longtable}}
+\subsection*{\slname{SSO-{}MORNING}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Revolution} & \slnum{EXACT}{5933.568070554844}{\,s}{}\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}@{}}
+\textbf{Figure} & \textbf{Hot case} & \textbf{Cold case}\\
+\hline
+\endhead
+Mean absorbed flux & \slnum{ENCLOSURE}{333.175226312993}{\,W/m**2}{ [\texttt{323.394748105165}, \texttt{333.175226312993}]\,W/m**2} & \slnum{ENCLOSURE}{42.35195181075187}{\,W/m**2}{ [\texttt{42.35195181075187}, \texttt{46.65622832228279}]\,W/m**2}\\
+Orbit-{}average equilibrium & \slnum{ENCLOSURE}{311.3930207404434}{\,K}{ [\texttt{309.6991194744777}, \texttt{311.3930207404434}]\,K} & \slnum{ENCLOSURE}{240.9110458190543}{\,K}{ [\texttt{240.9110458190543}, \texttt{242.49217095189042}]\,K}\\
+Time constant & \slnum{ENCLOSURE}{6871.360186078983}{\,s}{ [\texttt{6871.360186078983}, \texttt{6984.726833097783}]\,s} & \slnum{ENCLOSURE}{14838.814263217237}{\,s}{ [\texttt{14550.441552232578}, \texttt{14838.814263217237}]\,s}\\
+Least temperature & \slnum{ENCLOSURE}{311.2673549670707}{\,K}{ [\texttt{309.6991194744777}, \texttt{311.2673549670707}]\,K} & \slnum{ENCLOSURE}{240.77730907860595}{\,K}{ [\texttt{240.77730907860595}, \texttt{242.2662931643295}]\,K}\\
+Greatest temperature & \slnum{ENCLOSURE}{311.5178054848147}{\,K}{ [\texttt{309.6991194744777}, \texttt{311.5178054848147}]\,K} & \slnum{ENCLOSURE}{241.0519956034535}{\,K}{ [\texttt{241.0519956034535}, \texttt{242.7181180766825}]\,K}\\
+Shooting iterations & \slnum{EXACT}{3}{}{} & \slnum{EXACT}{3}{}{}\\
+\end{longtable}}
+\subsection*{\slname{W-{}1-{}1}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Revolution} & \slnum{EXACT}{5746.348363151325}{\,s}{}\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}@{}}
+\textbf{Figure} & \textbf{Hot case} & \textbf{Cold case}\\
+\hline
+\endhead
+Mean absorbed flux & \slnum{ENCLOSURE}{338.6767058537104}{\,W/m**2}{ [\texttt{328.92294486890444}, \texttt{338.6767058537104}]\,W/m**2} & \slnum{ENCLOSURE}{47.13434821110967}{\,W/m**2}{ [\texttt{47.13434821110967}, \texttt{51.41210668148262}]\,W/m**2}\\
+Orbit-{}average equilibrium & \slnum{ENCLOSURE}{312.3338147821089}{\,K}{ [\texttt{310.6599622971818}, \texttt{312.3338147821089}]\,K} & \slnum{ENCLOSURE}{242.66590554075623}{\,K}{ [\texttt{242.66590554075623}, \texttt{244.2039630199497}]\,K}\\
+Time constant & \slnum{ENCLOSURE}{6809.454476236781}{\,s}{ [\texttt{6809.454476236781}, \texttt{6920.11771391862}]\,s} & \slnum{ENCLOSURE}{14519.21212713509}{\,s}{ [\texttt{14246.599481664889}, \texttt{14519.21212713509}]\,s}\\
+Least temperature & \slnum{ENCLOSURE}{312.19613766612594}{\,K}{ [\texttt{310.6599622971818}, \texttt{312.19613766612594}]\,K} & \slnum{ENCLOSURE}{242.51423947673308}{\,K}{ [\texttt{242.51423947673308}, \texttt{243.96313352168733}]\,K}\\
+Greatest temperature & \slnum{ENCLOSURE}{312.4706402133353}{\,K}{ [\texttt{310.6599622971818}, \texttt{312.4706402133353}]\,K} & \slnum{ENCLOSURE}{242.8251989585752}{\,K}{ [\texttt{242.8251989585752}, \texttt{244.44548686573833}]\,K}\\
+Shooting iterations & \slnum{EXACT}{3}{}{} & \slnum{EXACT}{3}{}{}\\
+\end{longtable}}
+\subsection*{\slname{W-{}2-{}1}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Revolution} & \slnum{EXACT}{5746.348363151325}{\,s}{}\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}@{}}
+\textbf{Figure} & \textbf{Hot case} & \textbf{Cold case}\\
+\hline
+\endhead
+Mean absorbed flux & \slnum{ENCLOSURE}{338.6767058537104}{\,W/m**2}{ [\texttt{328.92294486890444}, \texttt{338.6767058537104}]\,W/m**2} & \slnum{ENCLOSURE}{47.13434821110967}{\,W/m**2}{ [\texttt{47.13434821110967}, \texttt{51.41210668148262}]\,W/m**2}\\
+Orbit-{}average equilibrium & \slnum{ENCLOSURE}{312.3338147821089}{\,K}{ [\texttt{310.6599622971818}, \texttt{312.3338147821089}]\,K} & \slnum{ENCLOSURE}{242.66590554075623}{\,K}{ [\texttt{242.66590554075623}, \texttt{244.2039630199497}]\,K}\\
+Time constant & \slnum{ENCLOSURE}{6809.454476236781}{\,s}{ [\texttt{6809.454476236781}, \texttt{6920.11771391862}]\,s} & \slnum{ENCLOSURE}{14519.21212713509}{\,s}{ [\texttt{14246.599481664889}, \texttt{14519.21212713509}]\,s}\\
+Least temperature & \slnum{ENCLOSURE}{312.19613766612594}{\,K}{ [\texttt{310.6599622971818}, \texttt{312.19613766612594}]\,K} & \slnum{ENCLOSURE}{242.51423947673308}{\,K}{ [\texttt{242.51423947673308}, \texttt{243.96313352168733}]\,K}\\
+Greatest temperature & \slnum{ENCLOSURE}{312.4706402133353}{\,K}{ [\texttt{310.6599622971818}, \texttt{312.4706402133353}]\,K} & \slnum{ENCLOSURE}{242.8251989585752}{\,K}{ [\texttt{242.8251989585752}, \texttt{244.44548686573833}]\,K}\\
+Shooting iterations & \slnum{EXACT}{3}{}{} & \slnum{EXACT}{3}{}{}\\
 \end{longtable}}
 \end{document}

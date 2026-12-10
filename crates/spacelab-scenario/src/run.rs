@@ -98,6 +98,17 @@
 //! together. A drawn-off fraction, a temperature term or a battery the library refuses refuses the
 //! output ([`Refusal::Domain`]).
 //!
+//! **Thermal balance** (Ф34.E, `spacelab_propagation::thermal`). Each satellite as the same circular
+//! orbit, its radius and revolution the satellite's; the β angle, the Sun's distance, the albedo and
+//! the Earth's infrared are the request's, one set for the hot case and one for the cold, so no
+//! instant of the study is evaluated. `thermal_balance` gives each figure as an enclosure; the hot
+//! case's value is its upper end and the cold case's its lower end, except the time constant, whose
+//! value is the end that belongs to that equilibrium (the lower end in the hot case). The orbit-
+//! periodic temperature is the library's `DOP853` shooting over one revolution: an iteration that
+//! misses its tolerance, or an integrator that gives up, refuses the output
+//! ([`Refusal::NoConvergence`]); a radiator, an environment or a node the library refuses, or a
+//! node that receives no heat, refuses it as a domain ([`Refusal::Domain`]).
+//!
 //! Nothing here iterates a hash map or a thread pool: the order of every result is the scenario's,
 //! and the same scenario gives the same [`crate::write_results`] bytes on every run.
 
@@ -126,17 +137,22 @@ use spacelab_propagation::ephemeris::{AnalyticSun, Ephemeris};
 use spacelab_propagation::power::{
     self, Battery, PowerError, PowerInput, SolarArray, power_budget,
 };
+use spacelab_propagation::thermal::{
+    self, Exposure, Node, Radiator, ThermalError, thermal_balance,
+};
 use spacelab_sensors::{And, Cone, Constraint, CullBody, ElevationMask, OrbitBound, Reach};
 
 use crate::model::{
-    Breach, EarthOrientation, FieldOfView, ForceModel, GroundPoint, PanelAttitude, PowerBudget,
-    Request, Scenario, Sensor, Shadow, TimeSystem, WalkerPattern, WalkerShell, ZoneAccess,
+    Breach, EarthOrientation, Faces, FieldOfView, ForceModel, GroundPoint, PanelAttitude,
+    PowerBudget, Request, Scenario, Sensor, Shadow, ThermalBalance, ThermalCase, TimeSystem,
+    WalkerPattern, WalkerShell, ZoneAccess,
 };
 use crate::results::{
     BetaSample, BetaTrack, Evidence, EvidenceClass, Footprint, GroundRole, GroundTrack,
     InputRecord, Integrator, KfoldCoverage, Kind, OutputResult, PairWindows, Payload, Record,
     Refusal, Revision, RevolutionPower, SatelliteEclipse, SatelliteElements, SatellitePower,
-    ShellSeparation, Status, Study, TrackSample, Value, WindowValue, ZoneWindows,
+    SatelliteThermal, ShellSeparation, Status, Study, ThermalCaseResult, TrackSample, Value,
+    WindowValue, ZoneWindows,
 };
 
 /// The factor on an access scan's rate bound: ten per cent over the rotation the bound states,
@@ -960,6 +976,31 @@ const POWER_EVIDENCE: Evidence = Evidence {
     ],
 };
 
+const THERMAL_EVIDENCE: Evidence = Evidence {
+    class: EvidenceClass::MathematicalGate,
+    gates: &[
+        "derivations/thermal_balance.mac",
+        "derivations/thermal_balance.gp",
+        "derivations/power_budget.mac",
+        "derivations/eclipse_beta.mac",
+        "crates/spacelab-propagation/tests/thermal.rs",
+        "crates/spacelab-propagation/src/thermal.rs",
+        "crates/spacelab-scenario/tests/feasibility.rs",
+    ],
+    assumptions: &[
+        "Each orbit is circular; its radius and its revolution, one turn of the argument of latitude, are the satellite's: 2 pi/n under TWO_BODY, 2 pi/(Mdot + omegadot) under J2_SECULAR.",
+        "The beta angle, the Sun's distance, the albedo and the Earth's infrared of each case are the request's, fixed over the revolution; no instant of the study is evaluated.",
+        "One isothermal node with one flat radiator fixed in RSW, grey and diffuse, no conduction and no view of the plate to the body.",
+        "The Earth is a sphere of radius 6378137 m with uniform albedo and infrared exitance; the albedo on the plate is bounded between the visible cap's least and greatest solar zenith, not modelled.",
+        "The irradiance is 1361 W/m**2 at 1 au over the square of the Sun's distance in au; under CONES the lower end takes the penumbra as dark and the upper end the umbra, under CYLINDER they coincide.",
+        "Each value is the end its case reads: the upper end in the hot case and the lower end in the cold, except TIME_CONSTANT, whose value is the end belonging to that case's EQUILIBRIUM, the lower end in the hot case.",
+        "MINIMUM and MAXIMUM are the orbit-periodic solution's, found by the library's DOP853 shooting over one revolution within 1e-12 of the bracket's top and the integrator's 1e-15 tolerance; that integration is the node's temperature, not the satellites' motion, which the INTEGRATOR line describes.",
+        "TIME_CONSTANT is linearised about the orbit-average equilibrium; ITERATIONS is the shooting's, the greater of the two ends'.",
+        "Every value is under H-libm, not outward-rounded.",
+    ],
+    limitations: &["docs/limitations.md#lim-thermal-one-node"],
+};
+
 /// What a computation came to, before its evidence is attached.
 enum Outcome {
     Done(Payload),
@@ -1010,6 +1051,7 @@ fn output(
             eclipse(scenario, clock, sats, *tolerance_s).with(ECLIPSE_EVIDENCE)
         }
         Request::PowerBudget(p) => power(scenario, clock, sats, p).with(POWER_EVIDENCE),
+        Request::ThermalBalance(t) => thermal(sats, t).with(THERMAL_EVIDENCE),
         Request::KfoldCoverage { sensor } => {
             // `validate` has checked that the sensor exists.
             match scenario.sensors.iter().find(|s| &s.name == sensor) {
@@ -1585,6 +1627,97 @@ fn power(scenario: &Scenario, clock: &Clock<'_>, sats: &[Satellite], p: &PowerBu
         }
     }
     Outcome::Done(Payload::PowerBudget(out))
+}
+
+/// The refusal of a thermal computation for satellite `index`: an iteration that did not converge,
+/// or the input the thermal or the power module names as outside its domain. No instant is
+/// evaluated, so a refusal the power module ties to one is placed at the epoch.
+const fn thermal_refusal(e: ThermalError, index: usize) -> Refusal {
+    let quantity = match e {
+        ThermalError::NoConvergence | ThermalError::Integration(_) => {
+            return Refusal::NoConvergence { index };
+        }
+        ThermalError::Power(e) => return power_refusal(e, index, 0.0),
+        ThermalError::BadNadirAngle => "BAD_NADIR_ANGLE",
+        ThermalError::BadAngularRadius => "BAD_ANGULAR_RADIUS",
+        ThermalError::BadOrbit => "BAD_ORBIT",
+        ThermalError::BadEnvironment => "BAD_ENVIRONMENT",
+        ThermalError::BadRadiator => "BAD_RADIATOR",
+        ThermalError::BadNode => "BAD_NODE",
+        ThermalError::NoHeat => "NO_HEAT",
+        ThermalError::BadRequirement => "BAD_REQUIREMENT",
+        ThermalError::BadAnomaly => "BAD_ANOMALY",
+        ThermalError::NoArea => "NO_AREA",
+        // `ThermalError` is non-exhaustive: a refusal it learns later is still a domain refusal.
+        _ => "THERMAL",
+    };
+    Refusal::Domain { index, quantity }
+}
+
+/// A case's balance, each figure at the end the case reads (`hot`: upper), the time constant at
+/// the end belonging to that equilibrium.
+const fn thermal_case(b: &thermal::ThermalBalance, hot: bool) -> ThermalCaseResult {
+    ThermalCaseResult {
+        mean_absorbed_flux_w_m2: enclosure(b.mean_absorbed_flux, !hot),
+        equilibrium_k: enclosure(b.equilibrium, !hot),
+        time_constant_s: enclosure(b.time_constant, hot),
+        minimum_k: enclosure(b.minimum, !hot),
+        maximum_k: enclosure(b.maximum, !hot),
+        iterations: b.iterations,
+    }
+}
+
+fn thermal(sats: &[Satellite], t: &ThermalBalance) -> Outcome {
+    let radiator = Radiator {
+        normal: t.radiator_normal,
+        faces: match t.faces {
+            Faces::One => thermal::Faces::One,
+            Faces::Two => thermal::Faces::Two,
+        },
+        emittance: t.emittance,
+        absorptance: t.absorptance,
+        drawn_off: t.drawn_off,
+    };
+    let mut out = Vec::with_capacity(sats.len());
+    for (i, sat) in sats.iter().enumerate() {
+        let orbit = match circular(i, sat) {
+            Ok(o) => o,
+            Err(r) => return Outcome::Refused(r),
+        };
+        let node = Node {
+            area: t.radiator_area_m2,
+            capacity: t.heat_capacity_j_k,
+            internal_heat: t.internal_heat_w,
+            period: orbit.period,
+        };
+        let balance = |c: &ThermalCase| {
+            thermal_balance(
+                &Exposure {
+                    orbit_radius: orbit.radius,
+                    body_radius: spacelab_earth::EQUATORIAL_RADIUS,
+                    sun_distance: c.sun_distance_km * M_PER_KM,
+                    beta: Angle::from_degrees(c.beta_deg).radians(),
+                    shadow: shadow(t.shadow),
+                    albedo: c.albedo,
+                    earth_infrared: c.earth_infrared_w_m2,
+                    radiator,
+                },
+                &node,
+            )
+            .map_err(|e| thermal_refusal(e, i))
+        };
+        let (hot, cold) = match balance(&t.hot).and_then(|h| Ok((h, balance(&t.cold)?))) {
+            Ok(pair) => pair,
+            Err(r) => return Outcome::Refused(r),
+        };
+        out.push(SatelliteThermal {
+            satellite: sat.name.clone(),
+            period_s: Value::exact(orbit.period),
+            hot: thermal_case(&hot, true),
+            cold: thermal_case(&cold, false),
+        });
+    }
+    Outcome::Done(Payload::ThermalBalance(out))
 }
 
 fn kfold(sensor: &Sensor, clock: &Clock<'_>, sats: &[Satellite]) -> Outcome {

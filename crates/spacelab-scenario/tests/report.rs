@@ -538,10 +538,11 @@ fn the_feasibility_report_carries_every_kind() {
         assert_eq!(tex_markup_problems(&tex), Vec::<String>::new());
         (html, html_count)
     };
-    // The results text's 296 number lines; the duration; the 2 request parameters of the beta
-    // angle and the eclipse and the power budget's 14 (three normal components and 11 numbers);
-    // the map caption's graticule (no window was computed, so there is no timeline).
-    assert_eq!(check(&study).1, 296 + 1 + 2 + 14 + 1);
+    // The results text's 335 number lines; the duration; the 2 request parameters of the beta
+    // angle and the eclipse, the power budget's 14 (three normal components and 11 numbers) and
+    // the thermal balance's 17 (three normal components, 6 numbers and 4 per case); the map
+    // caption's graticule (no window was computed, so there is no timeline).
+    assert_eq!(check(&study).1, 335 + 1 + 2 + 14 + 17 + 1);
     let Status::Done { evidence, .. } = study.outputs[0].status else {
         panic!("{:?}", study.outputs[0].status);
     };
@@ -560,6 +561,10 @@ fn the_feasibility_report_carries_every_kind() {
                 quantity: "BAD_RADIUS",
             },
             "<code>DOMAIN</code>, index <span class=\"n\" data-kind=\"EXACT\">2 <em class=\"k\">EXACT</em></span>, quantity <code>BAD_RADIUS</code>",
+        ),
+        (
+            Refusal::NoConvergence { index: 1 },
+            "<code>NO_CONVERGENCE</code>, index <span class=\"n\" data-kind=\"EXACT\">1 <em class=\"k\">EXACT</em></span>",
         ),
     ] {
         let mut refused = study.clone();

@@ -17,7 +17,7 @@ use spacelab_ndm::kvn;
 
 use crate::model::{
     FORMAT_VERSION, FieldOfView, ForceModel, GroundPoint, PowerBudget, Request, Scenario, Section,
-    Sensor, VERSION_KEYWORD,
+    Sensor, ThermalBalance, ThermalCase, VERSION_KEYWORD,
 };
 
 /// The shortest decimal that reads back to `x`, without an exponent where the magnitude is between
@@ -179,6 +179,7 @@ pub fn write_scenario(scenario: &Scenario) -> String {
                 out.real("STEP", *step_s, S);
             }
             Request::PowerBudget(p) => power_budget(&mut out, p),
+            Request::ThermalBalance(t) => thermal_balance(&mut out, t),
             _ => {}
         }
         out.close(Section::Output);
@@ -208,6 +209,31 @@ fn power_budget(out: &mut Out, p: &PowerBudget) {
     out.real("CHARGE_EFFICIENCY", p.charge_efficiency, None);
     out.real("DISCHARGE_EFFICIENCY", p.discharge_efficiency, None);
     out.real("STEP", p.step_s, S);
+}
+
+fn thermal_balance(out: &mut Out, t: &ThermalBalance) {
+    use crate::read::{J_PER_K, M2, W, W_PER_M2};
+    let case = |out: &mut Out, prefix: &str, c: &ThermalCase| {
+        out.real(&format!("{prefix}_ALBEDO"), c.albedo, None);
+        out.real(
+            &format!("{prefix}_EARTH_INFRARED"),
+            c.earth_infrared_w_m2,
+            W_PER_M2,
+        );
+        out.real(&format!("{prefix}_BETA"), c.beta_deg, DEG);
+        out.real(&format!("{prefix}_SUN_DISTANCE"), c.sun_distance_km, KM);
+    };
+    out.triple("RADIATOR_NORMAL", t.radiator_normal);
+    out.line("FACES", t.faces.keyword(), None);
+    out.real("EMITTANCE", t.emittance, None);
+    out.real("ABSORPTANCE", t.absorptance, None);
+    out.real("DRAWN_OFF", t.drawn_off, None);
+    out.real("RADIATOR_AREA", t.radiator_area_m2, M2);
+    out.real("HEAT_CAPACITY", t.heat_capacity_j_k, J_PER_K);
+    out.real("INTERNAL_HEAT", t.internal_heat_w, W);
+    out.line("SHADOW", t.shadow.keyword(), None);
+    case(out, "HOT", &t.hot);
+    case(out, "COLD", &t.cold);
 }
 
 fn sensor(out: &mut Out, s: &Sensor) {

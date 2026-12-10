@@ -1,6 +1,6 @@
 //! The feasibility outputs (plan 18 Ф31.A wiring): the beta angle and the eclipse statistics of
-//! `spacelab_propagation::eclipse` (Ф31.G) and the power budget of `spacelab_propagation::power`
-//! (Ф31.K), composed right.
+//! `spacelab_propagation::eclipse` (Ф31.G), the power budget of `spacelab_propagation::power`
+//! (Ф31.K) and the thermal balance of `spacelab_propagation::thermal` (Ф34.E), composed right.
 //!
 //! **Bit for bit.** Each number an output gives is the library function's own output at the same
 //! inputs, compared by `to_bits`: the inputs are rebuilt here from the scenario by hand (the
@@ -9,7 +9,9 @@
 //! behind the numbers: `derivations/eclipse_beta.mac` (55 identities), `derivations/eclipse_beta.gp`
 //! at 60 digits, and `crates/spacelab-propagation/tests/eclipse.rs`; for the power budget
 //! `derivations/power_budget.mac` (48 identities), `derivations/power_budget.gp` at 60 digits and
-//! `crates/spacelab-propagation/tests/power.rs`.
+//! `crates/spacelab-propagation/tests/power.rs`; for the thermal balance
+//! `derivations/thermal_balance.mac` (49 identities), `derivations/thermal_balance.gp` at 60 digits
+//! and `crates/spacelab-propagation/tests/thermal.rs`.
 //!
 //! **G2.** Every season edge inside the study is a sign change of `|β| − β*` within its stated
 //! error, β recomputed with `beta_at` at the edge's instant less and plus that error; the seasons
@@ -18,8 +20,10 @@
 //!
 //! **Refusals.** An eccentric orbit is `NOT_CIRCULAR`, an epoch more than a Julian century from
 //! J2000 `SUN_SPAN` at the epoch and a study that ends past it `SUN_SPAN` at its end, and an orbit
-//! below the surface a `DOMAIN` refusal naming `BAD_RADIUS`; a temperature term with `1 + κ ΔT ≤ 0`
-//! and a panel normal too short to normalise are power `DOMAIN` refusals.
+//! below the surface a `DOMAIN` refusal naming `BAD_RADIUS` (`BAD_ORBIT` for the thermal balance);
+//! a temperature term with `1 + κ ΔT ≤ 0` and a panel normal too short to normalise are power
+//! `DOMAIN` refusals; a drawn-off fraction above the absorptance and a node that receives no heat
+//! are thermal `DOMAIN` refusals, and a node too light for the integrator is `NO_CONVERGENCE`.
 //!
 //! **S2.** The pinned scenario's results text, HTML and LaTeX are byte-identical run to run,
 //! through a write and a re-read of the scenario, and to `tests/golden/feasibility_run.results`,
@@ -46,11 +50,12 @@ use spacelab_propagation::eclipse::{
 };
 use spacelab_propagation::ephemeris::{AnalyticSun, Ephemeris};
 use spacelab_propagation::power::{self, PowerInput, power_budget};
+use spacelab_propagation::thermal::{self, thermal_balance};
 use spacelab_scenario::{
-    BetaTrack, ForceModel, Kind, PanelAttitude, Payload, PowerBudget, Refusal, Request,
-    RevolutionPower, SatelliteEclipse, SatellitePower, Scenario, Shadow, Status, Study, Value,
-    WalkerPattern, WindowValue, parse_scenario, run, to_html, to_tex, write_results,
-    write_scenario,
+    BetaTrack, Faces, ForceModel, Kind, PanelAttitude, Payload, PowerBudget, Refusal, Request,
+    RevolutionPower, SatelliteEclipse, SatellitePower, SatelliteThermal, Scenario, Shadow, Status,
+    Study, ThermalBalance, ThermalCase, ThermalCaseResult, Value, WalkerPattern, WindowValue,
+    parse_scenario, run, to_html, to_tex, write_results, write_scenario,
 };
 
 const FEASIBILITY_RUN: &str = include_str!("golden/feasibility_run.scn");
@@ -504,24 +509,34 @@ fn every_season_edge_is_a_root_and_the_intervals_tile_the_study() {
 
 // ── Refusals ────────────────────────────────────────────────────────────────────────────────────
 
-/// An orbit with `e > 0`, however small, is refused by both outputs with its index; `e = 0` is
+/// An orbit with `e > 0`, however small, is refused by every output with its index; `e = 0` is
 /// circular.
 #[test]
 fn an_eccentric_orbit_is_not_circular() {
     let mut s = parse_scenario(FEASIBILITY_RUN).unwrap();
     s.orbits[0].eccentricity = f64::from_bits(1);
-    assert_eq!(refusals(&s), [Refusal::NotCircular { satellite: 0 }; 3]);
+    assert_eq!(refusals(&s), [Refusal::NotCircular { satellite: 0 }; 4]);
     let text = write_results(&run(&s).unwrap());
     assert!(text.contains("\nREASON = NOT_CIRCULAR\nSATELLITE_INDEX = 0\n"));
 }
 
-/// An epoch more than a Julian century from J2000 is refused at the epoch by both outputs, and a
-/// study that starts inside the century and ends past it is refused by the eclipse seasons at its
-/// end and by the beta angle and the power budget's β scan at their first sample past the century.
+/// An epoch more than a Julian century from J2000 is refused at the epoch by every output that reads
+/// the Sun, and a study that starts inside the century and ends past it is refused by the eclipse
+/// seasons at its end and by the beta angle and the power budget's β scan at their first sample
+/// past the century. The thermal balance, whose cases state their own β and Sun's distance,
+/// evaluates no instant and is computed.
 #[test]
 fn an_instant_past_the_sun_s_century_is_refused_where_it_is() {
     let mut s = parse_scenario(FEASIBILITY_RUN).unwrap();
     s.epoch = UtcDateTime::new(2101, 1, 1, 0, 0, 0.0).unwrap();
+    assert!(matches!(
+        run(&s).unwrap().outputs[3].status,
+        Status::Done {
+            payload: Payload::ThermalBalance(_),
+            ..
+        }
+    ));
+    s.outputs.truncate(3);
     assert_eq!(refusals(&s), [Refusal::SunSpan { at_s: 0.0 }; 3]);
     let text = write_results(&run(&s).unwrap());
     assert!(text.contains("\nREASON = SUN_SPAN\nAT = 0 EXACT [s]\n"));
@@ -544,8 +559,8 @@ fn an_instant_past_the_sun_s_century_is_refused_where_it_is() {
 }
 
 /// An orbit below the body's radius has no eclipse geometry: the eclipse output and the power
-/// budget are domain refusals naming the satellite and `BAD_RADIUS`; its β, a direction, is still
-/// computed.
+/// budget are domain refusals naming the satellite and `BAD_RADIUS`, the thermal balance one naming
+/// it and `BAD_ORBIT`; its β, a direction, is still computed.
 #[test]
 fn an_orbit_below_the_surface_is_a_domain_refusal() {
     let mut s = parse_scenario(FEASIBILITY_RUN).unwrap();
@@ -555,17 +570,15 @@ fn an_orbit_below_the_surface_is_a_domain_refusal() {
     s.orbits[1].semi_major_axis_km = 6000.0;
     let study = run(&s).unwrap();
     assert!(matches!(study.outputs[0].status, Status::Done { .. }));
-    for output in &study.outputs[1..] {
+    for (output, quantity) in
+        study.outputs[1..]
+            .iter()
+            .zip(["BAD_RADIUS", "BAD_RADIUS", "BAD_ORBIT"])
+    {
         let Status::Refused { refusal, .. } = output.status else {
             panic!("{:?}", output.status);
         };
-        assert_eq!(
-            refusal,
-            Refusal::Domain {
-                index: 1,
-                quantity: "BAD_RADIUS"
-            }
-        );
+        assert_eq!(refusal, Refusal::Domain { index: 1, quantity });
     }
     let text = write_results(&study);
     assert!(text.contains("\nREASON = DOMAIN\nINDEX = 1\nQUANTITY = BAD_RADIUS\n"));
@@ -609,6 +622,81 @@ fn an_array_or_a_normal_the_library_refuses_is_a_power_domain_refusal() {
         assert!(text.contains(&format!(
             "\nREASON = DOMAIN\nINDEX = 0\nQUANTITY = {quantity}\n"
         )));
+    }
+}
+
+/// The thermal request of the pinned scenario, its fourth output.
+fn thermal_request(s: &Scenario) -> ThermalBalance {
+    let Request::ThermalBalance(t) = s.outputs[3].request else {
+        panic!("the fourth output is the thermal balance");
+    };
+    t
+}
+
+/// The fourth output's refusal when its request is `t`, which the file admits; the results text
+/// names it as `lines`.
+fn thermal_refusal(s: &Scenario, t: ThermalBalance, lines: &str) -> Refusal {
+    let mut s = s.clone();
+    s.outputs[3].request = Request::ThermalBalance(t);
+    assert!(s.validate().is_ok());
+    let study = run(&s).unwrap();
+    assert!(write_results(&study).contains(lines), "{lines}");
+    let Status::Refused { refusal, .. } = study.outputs[3].status else {
+        panic!("{:?}", study.outputs[3].status);
+    };
+    refusal
+}
+
+/// The drawn-off fraction is at most the absorptance, a domain that joins two keywords: the file
+/// admits `DRAWN_OFF = 0.3` over `ABSORPTANCE = 0.2` and the library refuses it, `BAD_RADIATOR`. A
+/// black plate (`α = 0`) with no internal heat under no Earth infrared receives no heat: its
+/// equilibrium would be 0 K, `NO_HEAT`. A node of `10⁻⁹` J/K relaxes in `10⁻¹³` of a revolution, too
+/// stiff for `DOP853`'s step limit: the integrator gives up, `NO_CONVERGENCE`.
+#[test]
+fn a_radiator_or_a_node_the_library_refuses_is_a_thermal_refusal() {
+    let s = parse_scenario(FEASIBILITY_RUN).unwrap();
+    let base = thermal_request(&s);
+    let dark = |c: ThermalCase| ThermalCase {
+        earth_infrared_w_m2: 0.0,
+        ..c
+    };
+    let cases = [
+        (
+            ThermalBalance {
+                drawn_off: 0.3,
+                ..base
+            },
+            "\nREASON = DOMAIN\nINDEX = 0\nQUANTITY = BAD_RADIATOR\n",
+            Refusal::Domain {
+                index: 0,
+                quantity: "BAD_RADIATOR",
+            },
+        ),
+        (
+            ThermalBalance {
+                absorptance: 0.0,
+                internal_heat_w: 0.0,
+                hot: dark(base.hot),
+                cold: dark(base.cold),
+                ..base
+            },
+            "\nREASON = DOMAIN\nINDEX = 0\nQUANTITY = NO_HEAT\n",
+            Refusal::Domain {
+                index: 0,
+                quantity: "NO_HEAT",
+            },
+        ),
+        (
+            ThermalBalance {
+                heat_capacity_j_k: 1e-9,
+                ..base
+            },
+            "\nREASON = NO_CONVERGENCE\nINDEX = 0\n",
+            Refusal::NoConvergence { index: 0 },
+        ),
+    ];
+    for (request, lines, want) in cases {
+        assert_eq!(thermal_refusal(&s, request, lines), want);
     }
 }
 
@@ -739,6 +827,91 @@ fn every_beta_of_the_study_is_within_the_net_radius_of_a_sample() {
     assert!(caught > 0);
 }
 
+// ── Thermal balance ─────────────────────────────────────────────────────────────────────────────
+
+/// Every figure of a case is the library's: the value at `hot`'s end (upper for the hot case), the
+/// time constant at the end of that equilibrium, the iterations the same.
+fn same_case(r: &ThermalCaseResult, b: &thermal::ThermalBalance, hot: bool) -> bool {
+    holds(r.mean_absorbed_flux_w_m2, b.mean_absorbed_flux, !hot)
+        && holds(r.equilibrium_k, b.equilibrium, !hot)
+        && holds(r.time_constant_s, b.time_constant, hot)
+        && holds(r.minimum_k, b.minimum, !hot)
+        && holds(r.maximum_k, b.maximum, !hot)
+        && r.iterations == b.iterations
+}
+
+/// Each satellite's hot and cold case is `thermal_balance` at inputs rebuilt by hand, to the bit,
+/// under the secular `J2` rates and under two-body motion: the radius and the revolution the
+/// satellite's, β from degrees, the Sun's distance from kilometres. The hot case's equilibrium is
+/// above the cold case's, and each value lies in its enclosure.
+#[test]
+fn every_thermal_figure_is_the_library_s_bit_for_bit() {
+    let mut compared = 0;
+    for s in scenarios() {
+        let study = run(&s).unwrap();
+        let t = thermal_request(&s);
+        let got: &[SatelliteThermal] = study
+            .outputs
+            .iter()
+            .find_map(|o| match &o.status {
+                Status::Done {
+                    payload: Payload::ThermalBalance(t),
+                    ..
+                } => Some(t.as_slice()),
+                _ => None,
+            })
+            .expect("a computed thermal balance");
+        let orbits = circular_orbits(&s);
+        assert_eq!(got.len(), orbits.len());
+        for (g, (name, orbit)) in got.iter().zip(&orbits) {
+            assert_eq!(&g.satellite, name);
+            assert_eq!(g.period_s.kind, Kind::Exact);
+            assert!(same(g.period_s.value, orbit.period), "{name}");
+            let balance = |c: &ThermalCase| {
+                thermal_balance(
+                    &thermal::Exposure {
+                        orbit_radius: orbit.radius,
+                        body_radius: BODY,
+                        sun_distance: c.sun_distance_km * 1000.0,
+                        beta: Angle::from_degrees(c.beta_deg).radians(),
+                        shadow: match t.shadow {
+                            Shadow::Cylinder => power::Shadow::Cylinder,
+                            _ => power::Shadow::Cones,
+                        },
+                        albedo: c.albedo,
+                        earth_infrared: c.earth_infrared_w_m2,
+                        radiator: thermal::Radiator {
+                            normal: t.radiator_normal,
+                            faces: match t.faces {
+                                Faces::One => thermal::Faces::One,
+                                _ => thermal::Faces::Two,
+                            },
+                            emittance: t.emittance,
+                            absorptance: t.absorptance,
+                            drawn_off: t.drawn_off,
+                        },
+                    },
+                    &thermal::Node {
+                        area: t.radiator_area_m2,
+                        capacity: t.heat_capacity_j_k,
+                        internal_heat: t.internal_heat_w,
+                        period: orbit.period,
+                    },
+                )
+                .unwrap()
+            };
+            assert!(same_case(&g.hot, &balance(&t.hot), true), "{name}");
+            assert!(same_case(&g.cold, &balance(&t.cold), false), "{name}");
+            assert!(
+                g.hot.equilibrium_k.value > g.cold.equilibrium_k.value,
+                "{name}"
+            );
+            compared += 2;
+        }
+    }
+    assert_eq!(compared, 2 * 3 * 2);
+}
+
 // ── S2 ──────────────────────────────────────────────────────────────────────────────────────────
 
 /// The pinned scenario gives the same results, HTML and LaTeX bytes on every run, through a write
@@ -815,7 +988,8 @@ fn every_feasibility_number_carries_its_kind_and_every_citation_exists() {
     // 3 × (1 + 2 × 31) lines of β: a count, then each sample's time and β; 3 × 9 eclipse values,
     // 6 interval counts and 8 interval edges; 3 × 22 power lines: the period, β and the Sun's
     // distance at the epoch, seven figures, the sample count and the β-net radius, the worst
-    // sample's time, β and Sun's distance and its seven figures. The beta angle and the eclipse
-    // cite one limitation each, the power budget two.
-    assert_eq!((numeric, cited), (296, 4));
+    // sample's time, β and Sun's distance and its seven figures; 3 × 13 thermal lines: the period,
+    // then per case five figures and the iterations. The beta angle, the eclipse and the thermal
+    // balance cite one limitation each, the power budget two.
+    assert_eq!((numeric, cited), (335, 5));
 }

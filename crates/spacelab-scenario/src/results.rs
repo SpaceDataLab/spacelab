@@ -454,6 +454,41 @@ pub struct SatellitePower {
     pub worst: RevolutionPower,
 }
 
+/// One environment case of a thermal balance
+/// (`spacelab_propagation::thermal::ThermalBalance`), each figure an [`Kind::Enclosure`] whose
+/// lower end takes the lower albedo weight and the penumbra as dark, the upper end the upper weight
+/// and the umbra. The value is the end the case reads: the upper end in the hot case and the lower
+/// in the cold, except the time constant, whose value is the end belonging to that equilibrium.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ThermalCaseResult {
+    /// The orbit mean of the flux the plate absorbs, W per m² of plate.
+    pub mean_absorbed_flux_w_m2: Value,
+    /// The orbit-average equilibrium temperature, K.
+    pub equilibrium_k: Value,
+    /// The node's time constant about the equilibrium, s; its lower end belongs to the upper
+    /// equilibrium.
+    pub time_constant_s: Value,
+    /// The least temperature of the orbit-periodic solution, K.
+    pub minimum_k: Value,
+    /// The greatest temperature of the orbit-periodic solution, K.
+    pub maximum_k: Value,
+    /// The shooting's iterations, the greater of the two ends'.
+    pub iterations: u32,
+}
+
+/// One satellite's thermal balance in the hot and the cold case.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SatelliteThermal {
+    /// The satellite's name.
+    pub satellite: String,
+    /// One turn of the argument of latitude, s: the revolution of both cases.
+    pub period_s: Value,
+    /// The hot case.
+    pub hot: ThermalCaseResult,
+    /// The cold case.
+    pub cold: ThermalCaseResult,
+}
+
 /// An output's numbers.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -476,6 +511,8 @@ pub enum Payload {
     Eclipse(Vec<SatelliteEclipse>),
     /// [`Request::PowerBudget`]: one entry per satellite, in satellite order.
     PowerBudget(Vec<SatellitePower>),
+    /// [`Request::ThermalBalance`]: one entry per satellite, in satellite order.
+    ThermalBalance(Vec<SatelliteThermal>),
 }
 
 /// Why an output was refused at run time. A refused output has no numbers.
@@ -540,6 +577,11 @@ pub enum Refusal {
         /// What was refused: the library error's name in upper case, e.g. `BAD_RADIUS`.
         quantity: &'static str,
     },
+    /// An iteration of the library did not meet its tolerance, or its integrator gave up.
+    NoConvergence {
+        /// The satellite's, or the item's, index in the output's order.
+        index: usize,
+    },
 }
 
 impl Refusal {
@@ -558,6 +600,7 @@ impl Refusal {
             Self::NotCircular { .. } => "NOT_CIRCULAR",
             Self::SunSpan { .. } => "SUN_SPAN",
             Self::Domain { .. } => "DOMAIN",
+            Self::NoConvergence { .. } => "NO_CONVERGENCE",
         }
     }
 }
@@ -758,6 +801,7 @@ pub fn write_results(study: &Study) -> String {
                         out.line("INDEX", &index.to_string());
                         out.line("QUANTITY", quantity);
                     }
+                    Refusal::NoConvergence { index } => out.line("INDEX", &index.to_string()),
                 }
             }
             Status::Done { evidence, payload } => {
@@ -877,6 +921,14 @@ fn payload_lines(out: &mut Out, payload: &Payload) {
                 power_lines(out, p);
             }
         }
+        Payload::ThermalBalance(satellites) => {
+            for t in satellites {
+                out.line("SATELLITE", &t.satellite);
+                out.value("PERIOD", "", t.period_s, Some("s"));
+                thermal_case_lines(out, "HOT_", &t.hot);
+                thermal_case_lines(out, "COLD_", &t.cold);
+            }
+        }
         Payload::KfoldCoverage(k) => {
             out.line("SENSOR", &k.sensor);
             for f in &k.footprints {
@@ -954,6 +1006,29 @@ fn revolution_lines(out: &mut Out, prefix: &str, r: &RevolutionPower) {
     ] {
         out.value(&format!("{prefix}{keyword}"), "", v, unit);
     }
+}
+
+/// A thermal case's figures, each keyword after `prefix`.
+fn thermal_case_lines(out: &mut Out, prefix: &str, c: &ThermalCaseResult) {
+    for (keyword, v, unit) in [
+        (
+            "MEAN_ABSORBED_FLUX",
+            c.mean_absorbed_flux_w_m2,
+            Some("W/m**2"),
+        ),
+        ("EQUILIBRIUM", c.equilibrium_k, Some("K")),
+        ("TIME_CONSTANT", c.time_constant_s, Some("s")),
+        ("MINIMUM", c.minimum_k, Some("K")),
+        ("MAXIMUM", c.maximum_k, Some("K")),
+    ] {
+        out.value(&format!("{prefix}{keyword}"), "", v, unit);
+    }
+    out.value(
+        &format!("{prefix}ITERATIONS"),
+        "",
+        Value::exact(f64::from(c.iterations)),
+        None,
+    );
 }
 
 /// The keywords of an access or zone pair's windows: the count, each rise, each set.

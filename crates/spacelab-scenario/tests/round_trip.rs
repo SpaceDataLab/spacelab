@@ -11,9 +11,10 @@
 use proptest::prelude::*;
 use spacelab_core::UtcDateTime;
 use spacelab_scenario::{
-    EarthOrientation, FieldOfView, ForceModel, GroundPoint, Orbit, Output, PanelAttitude,
-    PowerBudget, Request, Rule, Scenario, ScenarioError, Section, Sensor, Shadow, TimeSystem,
-    WalkerPattern, WalkerShell, Zone, ZoneAccess, format_real, parse_scenario, write_scenario,
+    EarthOrientation, Faces, FieldOfView, ForceModel, GroundPoint, Orbit, Output, PanelAttitude,
+    PowerBudget, Request, Rule, Scenario, ScenarioError, Section, Sensor, Shadow, ThermalBalance,
+    ThermalCase, TimeSystem, WalkerPattern, WalkerShell, Zone, ZoneAccess, format_real,
+    parse_scenario, write_scenario,
 };
 
 const GOLDEN: [(&str, &str); 4] = [
@@ -285,6 +286,56 @@ fn power_budget() -> impl Strategy<Value = Request> {
         )
 }
 
+/// A thermal case: an albedo and β anywhere in their closed ranges, any non-negative infrared and
+/// any positive Sun's distance.
+fn thermal_case() -> impl Strategy<Value = ThermalCase> {
+    (0.0_f64..=1.0, non_negative(), -90.0_f64..=90.0, positive()).prop_map(
+        |(albedo, earth_infrared_w_m2, beta_deg, sun_distance_km)| ThermalCase {
+            albedo,
+            earth_infrared_w_m2,
+            beta_deg,
+            sun_distance_km,
+        },
+    )
+}
+
+/// A thermal request; the drawn-off fraction is drawn apart from the absorptance, since the file
+/// holds each to its own domain and the library joins them.
+fn thermal_balance() -> impl Strategy<Value = Request> {
+    (
+        (
+            direction(),
+            prop::sample::select(vec![Faces::One, Faces::Two]),
+            unit_interval(),
+            0.0_f64..=1.0,
+            0.0_f64..=1.0,
+        ),
+        (positive(), positive(), non_negative(), shadow()),
+        (thermal_case(), thermal_case()),
+    )
+        .prop_map(
+            |(
+                (radiator_normal, faces, emittance, absorptance, drawn_off),
+                (area, capacity, heat, shadow),
+                (hot, cold),
+            )| {
+                Request::ThermalBalance(ThermalBalance {
+                    radiator_normal,
+                    faces,
+                    emittance,
+                    absorptance,
+                    drawn_off,
+                    radiator_area_m2: area,
+                    heat_capacity_j_k: capacity,
+                    internal_heat_w: heat,
+                    shadow,
+                    hot,
+                    cold,
+                })
+            },
+        )
+}
+
 /// A request; `sensors` names the sensors a k-fold output may refer to.
 fn request(sensors: Vec<String>) -> impl Strategy<Value = Request> {
     let bare = prop::sample::select(vec![
@@ -302,12 +353,16 @@ fn request(sensors: Vec<String>) -> impl Strategy<Value = Request> {
     let beta = positive().prop_map(|step_s| Request::BetaAngle { step_s });
     let eclipse = positive().prop_map(|tolerance_s| Request::Eclipse { tolerance_s });
     let power = power_budget();
+    let thermal = thermal_balance();
     if sensors.is_empty() {
-        prop_oneof![bare, access, zones, track, beta, eclipse, power].boxed()
+        prop_oneof![bare, access, zones, track, beta, eclipse, power, thermal].boxed()
     } else {
         let kfold =
             prop::sample::select(sensors).prop_map(|sensor| Request::KfoldCoverage { sensor });
-        prop_oneof![bare, access, zones, track, beta, eclipse, power, kfold].boxed()
+        prop_oneof![
+            bare, access, zones, track, beta, eclipse, power, thermal, kfold
+        ]
+        .boxed()
     }
 }
 
@@ -418,7 +473,7 @@ proptest! {
                 Just("ZONE_STOP".to_owned()),
                 Just("OUTPUT_START".to_owned()),
                 Just("OUTPUT_STOP".to_owned()),
-                "(NAME|EPOCH|TIME_SYSTEM|DURATION|FORCE_MODEL|GM|J2|VERTEX|TYPE|SENSOR|STEP|TOLERANCE|PLANES|LATITUDE|SHADOW|ATTITUDE|PANEL_NORMAL|CAPACITY) = [ -~]{0,20}",
+                "(NAME|EPOCH|TIME_SYSTEM|DURATION|FORCE_MODEL|GM|J2|VERTEX|TYPE|SENSOR|STEP|TOLERANCE|PLANES|LATITUDE|SHADOW|ATTITUDE|PANEL_NORMAL|CAPACITY|RADIATOR_NORMAL|FACES|HOT_BETA|COLD_SUN_DISTANCE) = [ -~]{0,20}",
                 "COMMENT[ -~]{0,10}",
                 "[ -~]{0,30}",
             ],
@@ -481,6 +536,35 @@ OUTPUT_STOP
 fn power_with(old: &str, new: &str) -> String {
     assert_eq!(POWER_OK.matches(old).count(), 1, "{old}");
     with(&POWER_OK.replace(old, new))
+}
+
+/// A thermal balance the reader takes, its lines 9 to 28 after `HEAD`.
+const THERMAL_OK: &str = "OUTPUT_START
+TYPE = THERMAL_BALANCE
+RADIATOR_NORMAL = -1 0 0
+FACES = TWO
+EMITTANCE = 0.8
+ABSORPTANCE = 0.3
+DRAWN_OFF = 0.1
+RADIATOR_AREA = 0.4 [m**2]
+HEAT_CAPACITY = 9000 [J/K]
+INTERNAL_HEAT = 25 [W]
+SHADOW = CYLINDER
+HOT_ALBEDO = 0.4
+HOT_EARTH_INFRARED = 250 [W/m**2]
+HOT_BETA = 60 [deg]
+HOT_SUN_DISTANCE = 147000000 [km]
+COLD_ALBEDO = 0.2
+COLD_EARTH_INFRARED = 210 [W/m**2]
+COLD_BETA = -10 [deg]
+COLD_SUN_DISTANCE = 152000000 [km]
+OUTPUT_STOP
+";
+
+/// [`THERMAL_OK`] with `old` replaced by `new`, after `HEAD`.
+fn thermal_with(old: &str, new: &str) -> String {
+    assert_eq!(THERMAL_OK.matches(old).count(), 1, "{old}");
+    with(&THERMAL_OK.replace(old, new))
 }
 
 const ORBIT_OK: &str = "ORBIT_START
@@ -992,9 +1076,95 @@ fn every_malformed_file_is_a_typed_error_at_its_line() {
                 rule: Rule::Domain,
             },
         ),
+        (
+            thermal_with("OUTPUT_STOP", "STEP = 60 [s]\nOUTPUT_STOP"),
+            ScenarioError::Inapplicable {
+                line: 28,
+                keyword: "STEP",
+            },
+        ),
+        (
+            thermal_with("COLD_BETA = -10 [deg]\n", ""),
+            ScenarioError::MissingKeyword {
+                line: 27,
+                keyword: "COLD_BETA",
+            },
+        ),
+        (
+            thermal_with("RADIATOR_NORMAL = -1 0 0\n", ""),
+            ScenarioError::MissingKeyword {
+                line: 27,
+                keyword: "RADIATOR_NORMAL",
+            },
+        ),
+        (
+            thermal_with("EMITTANCE = 0.8", "EMITTANCE = 0"),
+            ScenarioError::Invalid {
+                line: 13,
+                keyword: "EMITTANCE",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            thermal_with("DRAWN_OFF = 0.1", "DRAWN_OFF = 1.5"),
+            ScenarioError::Invalid {
+                line: 15,
+                keyword: "DRAWN_OFF",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            thermal_with("HEAT_CAPACITY = 9000 [J/K]", "HEAT_CAPACITY = 0 [J/K]"),
+            ScenarioError::Invalid {
+                line: 17,
+                keyword: "HEAT_CAPACITY",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            thermal_with("HOT_BETA = 60 [deg]", "HOT_BETA = 90.5 [deg]"),
+            ScenarioError::Invalid {
+                line: 22,
+                keyword: "HOT_BETA",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            thermal_with("COLD_ALBEDO = 0.2", "COLD_ALBEDO = -0.1"),
+            ScenarioError::Invalid {
+                line: 24,
+                keyword: "COLD_ALBEDO",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            thermal_with(
+                "HOT_SUN_DISTANCE = 147000000 [km]",
+                "HOT_SUN_DISTANCE = 0.98 [au]",
+            ),
+            ScenarioError::WrongUnit {
+                line: 23,
+                keyword: "HOT_SUN_DISTANCE",
+            },
+        ),
+        (
+            thermal_with("HEAT_CAPACITY = 9000 [J/K]", "HEAT_CAPACITY = 9000 [J]"),
+            ScenarioError::WrongUnit {
+                line: 17,
+                keyword: "HEAT_CAPACITY",
+            },
+        ),
+        (
+            thermal_with("FACES = TWO", "FACES = THREE"),
+            ScenarioError::MalformedValue {
+                line: 12,
+                keyword: "FACES",
+            },
+        ),
     ];
-    // The section each power case breaks is itself taken.
+    // The section each power or thermal case breaks is itself taken.
     parse_scenario(&with(POWER_OK)).unwrap();
+    parse_scenario(&with(THERMAL_OK)).unwrap();
     for (text, want) in cases {
         let got = parse_scenario(&text).expect_err(&text);
         assert_eq!(got, want, "{text}");

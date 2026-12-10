@@ -27,7 +27,7 @@ figcaption{color:var(--muted);font-size:.9em}
 <p>A feasibility study run by <code>spacelab-scenario</code> <code>0.4.1</code>. Every number carries its kind: <code>EXACT</code> is a closed form or a finite exact procedure evaluated in binary64, <code>ENCLOSURE</code> an interval that holds the value, <code>SAMPLED</code> a root a scan located within the stated error. Times are seconds past the epoch on the naive UTC coordinate. Links are repository-relative: they resolve from the root of a checkout at the recorded revision.</p>
 <h2 id="record">Record</h2>
 <table class="fields">
-<tr><th>Scenario SHA-256</th><td><code>bc02c25a6649aa77abbacaaa51c06dc1a64aee1ffbaacc49bf60a1bfd8cbf52e</code></td></tr>
+<tr><th>Scenario SHA-256</th><td><code>a9644f90fd639da0200f8961bc56bd040a3dc732ea6c8f53165dfe6cf464dfcc</code></td></tr>
 <tr><th>Library</th><td><code>spacelab-scenario</code> <code>0.4.1</code></td></tr>
 <tr><th>Library revision</th><td><code>*</code></td></tr>
 <tr><th>Library tree</th><td><code>*</code></td></tr>
@@ -332,6 +332,76 @@ figcaption{color:var(--muted);font-size:.9em}
 <tr><td>Array energy per revolution</td><td><span class="n" data-kind="ENCLOSURE">251319.8045743156 J <em class="k">ENCLOSURE [251319.8045743156, 251319.8045743156] J</em></span></td><td><span class="n" data-kind="ENCLOSURE">222555.9755379357 J <em class="k">ENCLOSURE [222555.9755379357, 222555.9755379357] J</em></span></td></tr>
 <tr><td>Battery margin per revolution</td><td><span class="n" data-kind="ENCLOSURE">7411.613523939246 J <em class="k">ENCLOSURE [7411.613523939246, 7411.613523939246] J</em></span></td><td><span class="n" data-kind="ENCLOSURE">-20411.898967358007 J <em class="k">ENCLOSURE [-20411.898967358007, -20411.898967358007] J</em></span></td></tr>
 <tr><td>Depth of discharge</td><td><span class="n" data-kind="ENCLOSURE">0.4622850079027848 <em class="k">ENCLOSURE [0.4622850079027848, 0.4622850079027848]</em></span></td><td><span class="n" data-kind="ENCLOSURE">0.48001559574951996 <em class="k">ENCLOSURE [0.48001559574951996, 0.48001559574951996]</em></span></td></tr>
+</tbody>
+</table>
+<h2 id="output-4"><code>output/4</code> <code>THERMAL_BALANCE</code></h2>
+<table class="fields">
+<tr><th>Radiator normal</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span>, <span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span>, <span class="n" data-kind="EXACT">1 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Faces</th><td><code>ONE</code></td></tr>
+<tr><th>Emittance</th><td><span class="n" data-kind="EXACT">0.85 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Absorptance</th><td><span class="n" data-kind="EXACT">0.2 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Drawn off</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Radiator area</th><td><span class="n" data-kind="EXACT">0.5 m**2 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Heat capacity</th><td><span class="n" data-kind="EXACT">20000 J/K <em class="k">EXACT</em></span></td></tr>
+<tr><th>Internal heat</th><td><span class="n" data-kind="EXACT">60 W <em class="k">EXACT</em></span></td></tr>
+<tr><th>Shadow</th><td><code>CONES</code></td></tr>
+<tr><th>Hot albedo</th><td><span class="n" data-kind="EXACT">0.35 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Hot Earth infrared</th><td><span class="n" data-kind="EXACT">260 W/m**2 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Hot beta angle</th><td><span class="n" data-kind="EXACT">75 deg <em class="k">EXACT</em></span></td></tr>
+<tr><th>Hot Sun&#39;s distance</th><td><span class="n" data-kind="EXACT">147100000 km <em class="k">EXACT</em></span></td></tr>
+<tr><th>Cold albedo</th><td><span class="n" data-kind="EXACT">0.25 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Cold Earth infrared</th><td><span class="n" data-kind="EXACT">200 W/m**2 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Cold beta angle</th><td><span class="n" data-kind="EXACT">0 deg <em class="k">EXACT</em></span></td></tr>
+<tr><th>Cold Sun&#39;s distance</th><td><span class="n" data-kind="EXACT">152100000 km <em class="k">EXACT</em></span></td></tr>
+<tr><th>Status</th><td><code>DONE</code></td></tr>
+<tr><th>Evidence class</th><td><code>MATHEMATICAL_GATE</code></td></tr>
+<tr><th>Gates</th><td><a href="derivations/thermal_balance.mac"><code>derivations/thermal_balance.mac</code></a><br><a href="derivations/thermal_balance.gp"><code>derivations/thermal_balance.gp</code></a><br><a href="derivations/power_budget.mac"><code>derivations/power_budget.mac</code></a><br><a href="derivations/eclipse_beta.mac"><code>derivations/eclipse_beta.mac</code></a><br><a href="crates/spacelab-propagation/tests/thermal.rs"><code>crates/spacelab-propagation/tests/thermal.rs</code></a><br><a href="crates/spacelab-propagation/src/thermal.rs"><code>crates/spacelab-propagation/src/thermal.rs</code></a><br><a href="crates/spacelab-scenario/tests/feasibility.rs"><code>crates/spacelab-scenario/tests/feasibility.rs</code></a></td></tr>
+<tr><th>Assumptions</th><td><span class="t">Each orbit is circular; its radius and its revolution, one turn of the argument of latitude, are the satellite&#39;s: 2 pi/n under TWO_BODY, 2 pi/(Mdot + omegadot) under J2_SECULAR.</span><br><span class="t">The beta angle, the Sun&#39;s distance, the albedo and the Earth&#39;s infrared of each case are the request&#39;s, fixed over the revolution; no instant of the study is evaluated.</span><br><span class="t">One isothermal node with one flat radiator fixed in RSW, grey and diffuse, no conduction and no view of the plate to the body.</span><br><span class="t">The Earth is a sphere of radius 6378137 m with uniform albedo and infrared exitance; the albedo on the plate is bounded between the visible cap&#39;s least and greatest solar zenith, not modelled.</span><br><span class="t">The irradiance is 1361 W/m**2 at 1 au over the square of the Sun&#39;s distance in au; under CONES the lower end takes the penumbra as dark and the upper end the umbra, under CYLINDER they coincide.</span><br><span class="t">Each value is the end its case reads: the upper end in the hot case and the lower end in the cold, except TIME_CONSTANT, whose value is the end belonging to that case&#39;s EQUILIBRIUM, the lower end in the hot case.</span><br><span class="t">MINIMUM and MAXIMUM are the orbit-periodic solution&#39;s, found by the library&#39;s DOP853 shooting over one revolution within 1e-12 of the bracket&#39;s top and the integrator&#39;s 1e-15 tolerance; that integration is the node&#39;s temperature, not the satellites&#39; motion, which the INTEGRATOR line describes.</span><br><span class="t">TIME_CONSTANT is linearised about the orbit-average equilibrium; ITERATIONS is the shooting&#39;s, the greater of the two ends&#39;.</span><br><span class="t">Every value is under H-libm, not outward-rounded.</span></td></tr>
+<tr><th>Limitations</th><td><a href="docs/limitations.md#lim-thermal-one-node"><code>docs/limitations.md#lim-thermal-one-node</code></a></td></tr>
+</table>
+<h3><span class="id">SSO-MORNING</span></h3>
+<table class="fields">
+<tr><th>Revolution</th><td><span class="n" data-kind="EXACT">5933.568070554844 s <em class="k">EXACT</em></span></td></tr>
+</table>
+<table>
+<thead><tr><th>Figure</th><th>Hot case</th><th>Cold case</th></tr></thead>
+<tbody>
+<tr><td>Mean absorbed flux</td><td><span class="n" data-kind="ENCLOSURE">333.175226312993 W/m**2 <em class="k">ENCLOSURE [323.394748105165, 333.175226312993] W/m**2</em></span></td><td><span class="n" data-kind="ENCLOSURE">42.35195181075187 W/m**2 <em class="k">ENCLOSURE [42.35195181075187, 46.65622832228279] W/m**2</em></span></td></tr>
+<tr><td>Orbit-average equilibrium</td><td><span class="n" data-kind="ENCLOSURE">311.3930207404434 K <em class="k">ENCLOSURE [309.6991194744777, 311.3930207404434] K</em></span></td><td><span class="n" data-kind="ENCLOSURE">240.9110458190543 K <em class="k">ENCLOSURE [240.9110458190543, 242.49217095189042] K</em></span></td></tr>
+<tr><td>Time constant</td><td><span class="n" data-kind="ENCLOSURE">6871.360186078983 s <em class="k">ENCLOSURE [6871.360186078983, 6984.726833097783] s</em></span></td><td><span class="n" data-kind="ENCLOSURE">14838.814263217237 s <em class="k">ENCLOSURE [14550.441552232578, 14838.814263217237] s</em></span></td></tr>
+<tr><td>Least temperature</td><td><span class="n" data-kind="ENCLOSURE">311.2673549670707 K <em class="k">ENCLOSURE [309.6991194744777, 311.2673549670707] K</em></span></td><td><span class="n" data-kind="ENCLOSURE">240.77730907860595 K <em class="k">ENCLOSURE [240.77730907860595, 242.2662931643295] K</em></span></td></tr>
+<tr><td>Greatest temperature</td><td><span class="n" data-kind="ENCLOSURE">311.5178054848147 K <em class="k">ENCLOSURE [309.6991194744777, 311.5178054848147] K</em></span></td><td><span class="n" data-kind="ENCLOSURE">241.0519956034535 K <em class="k">ENCLOSURE [241.0519956034535, 242.7181180766825] K</em></span></td></tr>
+<tr><td>Shooting iterations</td><td><span class="n" data-kind="EXACT">3 <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">3 <em class="k">EXACT</em></span></td></tr>
+</tbody>
+</table>
+<h3><span class="id">W-1-1</span></h3>
+<table class="fields">
+<tr><th>Revolution</th><td><span class="n" data-kind="EXACT">5746.348363151325 s <em class="k">EXACT</em></span></td></tr>
+</table>
+<table>
+<thead><tr><th>Figure</th><th>Hot case</th><th>Cold case</th></tr></thead>
+<tbody>
+<tr><td>Mean absorbed flux</td><td><span class="n" data-kind="ENCLOSURE">338.6767058537104 W/m**2 <em class="k">ENCLOSURE [328.92294486890444, 338.6767058537104] W/m**2</em></span></td><td><span class="n" data-kind="ENCLOSURE">47.13434821110967 W/m**2 <em class="k">ENCLOSURE [47.13434821110967, 51.41210668148262] W/m**2</em></span></td></tr>
+<tr><td>Orbit-average equilibrium</td><td><span class="n" data-kind="ENCLOSURE">312.3338147821089 K <em class="k">ENCLOSURE [310.6599622971818, 312.3338147821089] K</em></span></td><td><span class="n" data-kind="ENCLOSURE">242.66590554075623 K <em class="k">ENCLOSURE [242.66590554075623, 244.2039630199497] K</em></span></td></tr>
+<tr><td>Time constant</td><td><span class="n" data-kind="ENCLOSURE">6809.454476236781 s <em class="k">ENCLOSURE [6809.454476236781, 6920.11771391862] s</em></span></td><td><span class="n" data-kind="ENCLOSURE">14519.21212713509 s <em class="k">ENCLOSURE [14246.599481664889, 14519.21212713509] s</em></span></td></tr>
+<tr><td>Least temperature</td><td><span class="n" data-kind="ENCLOSURE">312.19613766612594 K <em class="k">ENCLOSURE [310.6599622971818, 312.19613766612594] K</em></span></td><td><span class="n" data-kind="ENCLOSURE">242.51423947673308 K <em class="k">ENCLOSURE [242.51423947673308, 243.96313352168733] K</em></span></td></tr>
+<tr><td>Greatest temperature</td><td><span class="n" data-kind="ENCLOSURE">312.4706402133353 K <em class="k">ENCLOSURE [310.6599622971818, 312.4706402133353] K</em></span></td><td><span class="n" data-kind="ENCLOSURE">242.8251989585752 K <em class="k">ENCLOSURE [242.8251989585752, 244.44548686573833] K</em></span></td></tr>
+<tr><td>Shooting iterations</td><td><span class="n" data-kind="EXACT">3 <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">3 <em class="k">EXACT</em></span></td></tr>
+</tbody>
+</table>
+<h3><span class="id">W-2-1</span></h3>
+<table class="fields">
+<tr><th>Revolution</th><td><span class="n" data-kind="EXACT">5746.348363151325 s <em class="k">EXACT</em></span></td></tr>
+</table>
+<table>
+<thead><tr><th>Figure</th><th>Hot case</th><th>Cold case</th></tr></thead>
+<tbody>
+<tr><td>Mean absorbed flux</td><td><span class="n" data-kind="ENCLOSURE">338.6767058537104 W/m**2 <em class="k">ENCLOSURE [328.92294486890444, 338.6767058537104] W/m**2</em></span></td><td><span class="n" data-kind="ENCLOSURE">47.13434821110967 W/m**2 <em class="k">ENCLOSURE [47.13434821110967, 51.41210668148262] W/m**2</em></span></td></tr>
+<tr><td>Orbit-average equilibrium</td><td><span class="n" data-kind="ENCLOSURE">312.3338147821089 K <em class="k">ENCLOSURE [310.6599622971818, 312.3338147821089] K</em></span></td><td><span class="n" data-kind="ENCLOSURE">242.66590554075623 K <em class="k">ENCLOSURE [242.66590554075623, 244.2039630199497] K</em></span></td></tr>
+<tr><td>Time constant</td><td><span class="n" data-kind="ENCLOSURE">6809.454476236781 s <em class="k">ENCLOSURE [6809.454476236781, 6920.11771391862] s</em></span></td><td><span class="n" data-kind="ENCLOSURE">14519.21212713509 s <em class="k">ENCLOSURE [14246.599481664889, 14519.21212713509] s</em></span></td></tr>
+<tr><td>Least temperature</td><td><span class="n" data-kind="ENCLOSURE">312.19613766612594 K <em class="k">ENCLOSURE [310.6599622971818, 312.19613766612594] K</em></span></td><td><span class="n" data-kind="ENCLOSURE">242.51423947673308 K <em class="k">ENCLOSURE [242.51423947673308, 243.96313352168733] K</em></span></td></tr>
+<tr><td>Greatest temperature</td><td><span class="n" data-kind="ENCLOSURE">312.4706402133353 K <em class="k">ENCLOSURE [310.6599622971818, 312.4706402133353] K</em></span></td><td><span class="n" data-kind="ENCLOSURE">242.8251989585752 K <em class="k">ENCLOSURE [242.8251989585752, 244.44548686573833] K</em></span></td></tr>
+<tr><td>Shooting iterations</td><td><span class="n" data-kind="EXACT">3 <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">3 <em class="k">EXACT</em></span></td></tr>
 </tbody>
 </table>
 </main>

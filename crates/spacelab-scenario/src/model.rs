@@ -334,9 +334,9 @@ pub struct Output {
 /// What an output section asks for.
 ///
 /// The runner computes orbits, access windows, k-fold coverage, zone access, ground tracks, the
-/// minimum separation inside each Walker shell, the beta angle and the eclipse statistics. The others
-/// are read, written and reported as not yet supported; each takes its parameters when its own ticket
-/// defines them.
+/// minimum separation inside each Walker shell, the beta angle, the eclipse statistics, the power
+/// budget and the thermal balance. The others are read, written and reported as not yet supported;
+/// each takes its parameters when its own ticket defines them.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum Request {
@@ -395,6 +395,9 @@ pub enum Request {
     DeltaVBudget,
     /// Collision-risk exposure.
     CollisionRisk,
+    /// Each satellite's one-node thermal balance over one revolution in a hot and a cold case
+    /// (`spacelab_propagation::thermal::thermal_balance`).
+    ThermalBalance(ThermalBalance),
 }
 
 impl Request {
@@ -416,6 +419,7 @@ impl Request {
             Self::PowerBudget(_) => "POWER_BUDGET",
             Self::DeltaVBudget => "DELTA_V_BUDGET",
             Self::CollisionRisk => "COLLISION_RISK",
+            Self::ThermalBalance(_) => "THERMAL_BALANCE",
         }
     }
 
@@ -580,6 +584,130 @@ impl PowerBudget {
             .into_iter()
             .find(|(ok, _)| !ok)
             .map(|(_, keyword)| keyword)
+    }
+}
+
+/// How many faces of a radiator radiate and absorb.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Faces {
+    /// The front face only; the back is insulated.
+    One,
+    /// Both faces, the back's normal the front's reversed, with the same optics.
+    Two,
+}
+
+impl Faces {
+    /// The `FACES` value.
+    #[must_use]
+    pub const fn keyword(self) -> &'static str {
+        match self {
+            Self::One => "ONE",
+            Self::Two => "TWO",
+        }
+    }
+}
+
+/// One environment case of a thermal balance, in the file's units.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ThermalCase {
+    /// The Earth's albedo, in `[0, 1]`.
+    pub albedo: f64,
+    /// The Earth's infrared exitance, W/m², at least 0.
+    pub earth_infrared_w_m2: f64,
+    /// The β angle, degrees, in `[−90, 90]`.
+    pub beta_deg: f64,
+    /// The Sun's distance, km, positive.
+    pub sun_distance_km: f64,
+}
+
+impl ThermalCase {
+    /// The first of this case's `keywords` (albedo, infrared, β, Sun's distance) outside its domain.
+    fn breach(&self, keywords: [&'static str; 4]) -> Option<&'static str> {
+        let checks = [
+            ((0.0..=1.0).contains(&self.albedo), keywords[0]),
+            (
+                self.earth_infrared_w_m2.is_finite() && self.earth_infrared_w_m2 >= 0.0,
+                keywords[1],
+            ),
+            (within(self.beta_deg, -90.0, 90.0), keywords[2]),
+            (
+                self.sun_distance_km.is_finite() && self.sun_distance_km > 0.0,
+                keywords[3],
+            ),
+        ];
+        checks.into_iter().find(|(ok, _)| !ok).map(|(_, k)| k)
+    }
+}
+
+/// What a `THERMAL_BALANCE` output asks for: the radiator, the node and the two environment cases,
+/// in the file's units (`spacelab_propagation::thermal`). The orbit's radius and revolution are
+/// each satellite's.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ThermalBalance {
+    /// The front face's normal in RSW: zenith, along track, orbit normal.
+    pub radiator_normal: [f64; 3],
+    /// One or two faces.
+    pub faces: Faces,
+    /// The infrared emittance, also the infrared absorptance, in `(0, 1]`.
+    pub emittance: f64,
+    /// The solar absorptance, in `[0, 1]`.
+    pub absorptance: f64,
+    /// The fraction of the sunlight on the front face drawn off as electricity, in `[0, 1]`; the
+    /// library holds it at or below the absorptance.
+    pub drawn_off: f64,
+    /// The radiator's area of one face, m², positive.
+    pub radiator_area_m2: f64,
+    /// The node's heat capacity, J/K, positive.
+    pub heat_capacity_j_k: f64,
+    /// The heat dissipated inside, W, at least 0.
+    pub internal_heat_w: f64,
+    /// The shadow model.
+    pub shadow: Shadow,
+    /// The hot case.
+    pub hot: ThermalCase,
+    /// The cold case.
+    pub cold: ThermalCase,
+}
+
+impl ThermalBalance {
+    /// The first keyword, in the table's order, whose value is outside its own domain. A domain that
+    /// joins two keywords (the drawn-off fraction at most the absorptance) is the library's,
+    /// refused at run time.
+    fn breach(&self) -> Option<&'static str> {
+        let positive = |x: f64| x.is_finite() && x > 0.0;
+        let checks = [
+            (is_direction(self.radiator_normal), "RADIATOR_NORMAL"),
+            (self.emittance > 0.0 && self.emittance <= 1.0, "EMITTANCE"),
+            ((0.0..=1.0).contains(&self.absorptance), "ABSORPTANCE"),
+            ((0.0..=1.0).contains(&self.drawn_off), "DRAWN_OFF"),
+            (positive(self.radiator_area_m2), "RADIATOR_AREA"),
+            (positive(self.heat_capacity_j_k), "HEAT_CAPACITY"),
+            (
+                self.internal_heat_w.is_finite() && self.internal_heat_w >= 0.0,
+                "INTERNAL_HEAT",
+            ),
+        ];
+        checks
+            .into_iter()
+            .find(|(ok, _)| !ok)
+            .map(|(_, k)| k)
+            .or_else(|| {
+                self.hot.breach([
+                    "HOT_ALBEDO",
+                    "HOT_EARTH_INFRARED",
+                    "HOT_BETA",
+                    "HOT_SUN_DISTANCE",
+                ])
+            })
+            .or_else(|| {
+                self.cold.breach([
+                    "COLD_ALBEDO",
+                    "COLD_EARTH_INFRARED",
+                    "COLD_BETA",
+                    "COLD_SUN_DISTANCE",
+                ])
+            })
     }
 }
 
@@ -932,6 +1060,11 @@ impl Scenario {
                 }
                 Request::PowerBudget(p) => {
                     if let Some(keyword) = p.breach() {
+                        return breach(s, k, keyword, Rule::Domain);
+                    }
+                }
+                Request::ThermalBalance(t) => {
+                    if let Some(keyword) = t.breach() {
                         return breach(s, k, keyword, Rule::Domain);
                     }
                 }

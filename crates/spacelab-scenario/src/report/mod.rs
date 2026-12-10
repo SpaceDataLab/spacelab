@@ -56,7 +56,8 @@ use crate::export::{ExportError, FOOTPRINT_VERTICES, origin, output_id, zone_bou
 use crate::model::{GroundPoint, Request, Scenario};
 use crate::results::{
     BetaTrack, Evidence, Integrator, KfoldCoverage, Kind, Payload, Refusal, Revision,
-    RevolutionPower, SatelliteEclipse, SatellitePower, Status, Study, Value, WindowValue,
+    RevolutionPower, SatelliteEclipse, SatellitePower, SatelliteThermal, Status, Study,
+    ThermalCaseResult, Value, WindowValue,
 };
 use figure::{Figure, Layer, Map, Row};
 use spacelab_core::Vec3;
@@ -502,6 +503,56 @@ fn request_fields(r: &Request) -> Result<Vec<(&'static str, Vec<Inline>)>, Expor
             ]);
             f
         }
+        Request::ThermalBalance(t) => {
+            let mut f = vec![
+                ("Radiator normal", vector(t.radiator_normal)?),
+                ("Faces", vec![Code(t.faces.keyword().into())]),
+                ("Emittance", vec![exact(t.emittance, None)?]),
+                ("Absorptance", vec![exact(t.absorptance, None)?]),
+                ("Drawn off", vec![exact(t.drawn_off, None)?]),
+                (
+                    "Radiator area",
+                    vec![exact(t.radiator_area_m2, Some("m**2"))?],
+                ),
+                (
+                    "Heat capacity",
+                    vec![exact(t.heat_capacity_j_k, Some("J/K"))?],
+                ),
+                ("Internal heat", vec![exact(t.internal_heat_w, Some("W"))?]),
+                ("Shadow", vec![Code(t.shadow.keyword().into())]),
+            ];
+            for ([albedo, infrared, beta, distance], c) in [
+                (
+                    [
+                        "Hot albedo",
+                        "Hot Earth infrared",
+                        "Hot beta angle",
+                        "Hot Sun's distance",
+                    ],
+                    &t.hot,
+                ),
+                (
+                    [
+                        "Cold albedo",
+                        "Cold Earth infrared",
+                        "Cold beta angle",
+                        "Cold Sun's distance",
+                    ],
+                    &t.cold,
+                ),
+            ] {
+                f.extend([
+                    (albedo, vec![exact(c.albedo, None)?]),
+                    (
+                        infrared,
+                        vec![exact(c.earth_infrared_w_m2, Some("W/m**2"))?],
+                    ),
+                    (beta, vec![exact(c.beta_deg, Some("deg"))?]),
+                    (distance, vec![exact(c.sun_distance_km, Some("km"))?]),
+                ]);
+            }
+            f
+        }
         _ => Vec::new(),
     })
 }
@@ -545,6 +596,7 @@ fn refusal(r: Refusal) -> Result<Vec<Inline>, ExportError> {
             text.extend([Prose(", quantity "), Code(quantity.into())]);
             Ok(text)
         }
+        Refusal::NoConvergence { index: i } => index(word, ", index ", i),
     }
 }
 
@@ -718,6 +770,7 @@ fn payload_blocks(b: &mut Vec<Block>, payload: &Payload) -> Result<(), ExportErr
         Payload::BetaAngle(tracks) => beta_blocks(b, tracks)?,
         Payload::Eclipse(satellites) => eclipse_blocks(b, satellites)?,
         Payload::PowerBudget(satellites) => power_blocks(b, satellites)?,
+        Payload::ThermalBalance(satellites) => thermal_blocks(b, satellites)?,
     }
     Ok(())
 }
@@ -781,6 +834,52 @@ fn power_blocks(b: &mut Vec<Block>, satellites: &[SatellitePower]) -> Result<(),
         }
         b.push(Block::Table {
             head: vec!["Figure", "At the epoch", "At the worst sample"],
+            rows,
+        });
+    }
+    Ok(())
+}
+
+fn thermal_blocks(b: &mut Vec<Block>, satellites: &[SatelliteThermal]) -> Result<(), ExportError> {
+    let figures = |c: &ThermalCaseResult| {
+        [
+            (c.mean_absorbed_flux_w_m2, Some("W/m**2")),
+            (c.equilibrium_k, Some("K")),
+            (c.time_constant_s, Some("s")),
+            (c.minimum_k, Some("K")),
+            (c.maximum_k, Some("K")),
+        ]
+    };
+    for t in satellites {
+        b.push(heading(3, None, vec![Name(t.satellite.clone())]));
+        b.push(Block::Fields(vec![(
+            "Revolution",
+            vec![num(t.period_s, Some("s"))?],
+        )]));
+        let mut rows = Vec::new();
+        for (head, ((hot, unit), (cold, _))) in [
+            "Mean absorbed flux",
+            "Orbit-average equilibrium",
+            "Time constant",
+            "Least temperature",
+            "Greatest temperature",
+        ]
+        .into_iter()
+        .zip(figures(&t.hot).into_iter().zip(figures(&t.cold)))
+        {
+            rows.push(vec![
+                vec![Prose(head)],
+                vec![num(hot, unit)?],
+                vec![num(cold, unit)?],
+            ]);
+        }
+        rows.push(vec![
+            vec![Prose("Shooting iterations")],
+            vec![count(t.hot.iterations as usize)?],
+            vec![count(t.cold.iterations as usize)?],
+        ]);
+        b.push(Block::Table {
+            head: vec!["Figure", "Hot case", "Cold case"],
             rows,
         });
     }

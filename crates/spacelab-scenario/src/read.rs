@@ -19,9 +19,9 @@ use spacelab_ndm::kvn::{self, Item};
 
 use crate::error::ScenarioError;
 use crate::model::{
-    Breach, EarthOrientation, FORMAT_VERSION, FieldOfView, ForceModel, GroundPoint, Orbit, Output,
-    PanelAttitude, PowerBudget, Request, Scenario, Section, Sensor, Shadow, TimeSystem,
-    VERSION_KEYWORD, WalkerPattern, WalkerShell, Zone, ZoneAccess,
+    Breach, EarthOrientation, FORMAT_VERSION, Faces, FieldOfView, ForceModel, GroundPoint, Orbit,
+    Output, PanelAttitude, PowerBudget, Request, Scenario, Section, Sensor, Shadow, ThermalBalance,
+    ThermalCase, TimeSystem, VERSION_KEYWORD, WalkerPattern, WalkerShell, Zone, ZoneAccess,
 };
 
 /// A keyword of a section's table and the unit the format gives it.
@@ -44,6 +44,8 @@ pub(crate) const PER_K: Option<&str> = Some("1/K");
 pub(crate) const K: Option<&str> = Some("K");
 pub(crate) const W: Option<&str> = Some("W");
 pub(crate) const WH: Option<&str> = Some("W*h");
+pub(crate) const J_PER_K: Option<&str> = Some("J/K");
+pub(crate) const W_PER_M2: Option<&str> = Some("W/m**2");
 
 pub(crate) const HEADER: &[Field] = &[
     field("NAME", None),
@@ -136,6 +138,28 @@ pub(crate) const REQUESTS: &[(&str, &[Field])] = &[
             field("CHARGE_EFFICIENCY", None),
             field("DISCHARGE_EFFICIENCY", None),
             field("STEP", S),
+        ],
+    ),
+    (
+        "THERMAL_BALANCE",
+        &[
+            field("RADIATOR_NORMAL", None),
+            field("FACES", None),
+            field("EMITTANCE", None),
+            field("ABSORPTANCE", None),
+            field("DRAWN_OFF", None),
+            field("RADIATOR_AREA", M2),
+            field("HEAT_CAPACITY", J_PER_K),
+            field("INTERNAL_HEAT", W),
+            field("SHADOW", None),
+            field("HOT_ALBEDO", None),
+            field("HOT_EARTH_INFRARED", W_PER_M2),
+            field("HOT_BETA", DEG),
+            field("HOT_SUN_DISTANCE", KM),
+            field("COLD_ALBEDO", None),
+            field("COLD_EARTH_INFRARED", W_PER_M2),
+            field("COLD_BETA", DEG),
+            field("COLD_SUN_DISTANCE", KM),
         ],
     ),
     ("DELTA_V_BUDGET", &[]),
@@ -657,6 +681,7 @@ fn request(raw: &Raw<'_>) -> Result<Request, ScenarioError> {
             tolerance_s: raw.real("TOLERANCE")?,
         },
         "POWER_BUDGET" => Request::PowerBudget(power_budget(raw)?),
+        "THERMAL_BALANCE" => Request::ThermalBalance(thermal_balance(raw)?),
         other => Request::bare(other).ok_or(ScenarioError::MalformedValue {
             line,
             keyword: "TYPE",
@@ -709,5 +734,40 @@ fn power_budget(raw: &Raw<'_>) -> Result<PowerBudget, ScenarioError> {
         charge_efficiency: raw.real("CHARGE_EFFICIENCY")?,
         discharge_efficiency: raw.real("DISCHARGE_EFFICIENCY")?,
         step_s: raw.real("STEP")?,
+    })
+}
+
+/// A `THERMAL_BALANCE` request: the radiator, the node and the hot and the cold case.
+fn thermal_balance(raw: &Raw<'_>) -> Result<ThermalBalance, ScenarioError> {
+    let case = |[albedo, infrared, beta, distance]: [&'static str; 4]| {
+        Ok::<_, ScenarioError>(ThermalCase {
+            albedo: raw.real(albedo)?,
+            earth_infrared_w_m2: raw.real(infrared)?,
+            beta_deg: raw.real(beta)?,
+            sun_distance_km: raw.real(distance)?,
+        })
+    };
+    Ok(ThermalBalance {
+        radiator_normal: raw.triple("RADIATOR_NORMAL")?,
+        faces: raw.word("FACES", &[("ONE", Faces::One), ("TWO", Faces::Two)])?,
+        emittance: raw.real("EMITTANCE")?,
+        absorptance: raw.real("ABSORPTANCE")?,
+        drawn_off: raw.real("DRAWN_OFF")?,
+        radiator_area_m2: raw.real("RADIATOR_AREA")?,
+        heat_capacity_j_k: raw.real("HEAT_CAPACITY")?,
+        internal_heat_w: raw.real("INTERNAL_HEAT")?,
+        shadow: shadow(raw)?,
+        hot: case([
+            "HOT_ALBEDO",
+            "HOT_EARTH_INFRARED",
+            "HOT_BETA",
+            "HOT_SUN_DISTANCE",
+        ])?,
+        cold: case([
+            "COLD_ALBEDO",
+            "COLD_EARTH_INFRARED",
+            "COLD_BETA",
+            "COLD_SUN_DISTANCE",
+        ])?,
     })
 }

@@ -234,9 +234,7 @@ use spacelab_propagation::power::{
 };
 use spacelab_propagation::sdtm::coefficients::{ENVELOPE, FIELD, HARMONICS, HISTORY};
 use spacelab_propagation::sdtm::{Envelope, Thermosphere};
-use spacelab_propagation::space_weather::{
-    FLUX_WINDOW, FluxQuality, SpaceWeatherDay, parse_space_weather,
-};
+use spacelab_propagation::space_weather::{FLUX_WINDOW, SpaceWeatherDay, parse_space_weather};
 use spacelab_propagation::thermal::{
     self, Exposure, Node, Radiator, ThermalError, thermal_balance,
 };
@@ -918,16 +916,24 @@ struct Drivers {
     minima_days: Vec<i64>,
 }
 
-/// The day number since 1970-01-01 of a space-weather row and its date, or `None` for a date the
+/// The day number since 1970-01-01 of a calendar date and the date, or `None` for a date the
 /// calendar does not have.
-fn row_day(d: &SpaceWeatherDay) -> Option<(i64, (i32, u8, u8))> {
-    let date = (
-        d.year,
-        u8::try_from(d.month).ok()?,
-        u8::try_from(d.day).ok()?,
-    );
+fn calendar_day(year: i32, month: u32, day: u32) -> Option<(i64, (i32, u8, u8))> {
+    let date = (year, u8::try_from(month).ok()?, u8::try_from(day).ok()?);
     let number = days_from_civil(date.0, date.1, date.2);
     (civil_from_days(number) == Some(date)).then_some((number, date))
+}
+
+/// The date in a space-weather line's `DATE` column, `YYYY-MM-DD`, if the calendar has it.
+fn line_date(line: &str) -> Option<(i32, u8, u8)> {
+    let mut parts = line.split(',').next()?.split('-');
+    let year = parts.next()?.trim().parse().ok()?;
+    let month = parts.next()?.trim().parse().ok()?;
+    let day = parts.next()?.trim().parse().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    calendar_day(year, month, day).map(|(_, date)| date)
 }
 
 /// A space-weather row with its line, its day number since 1970-01-01 and its date.
@@ -941,27 +947,35 @@ struct Row {
 /// The space-weather history, with its record entry: the days of its first and last row and of its
 /// last observed one (`F10.7_DATA_TYPE` `OBS`; forecast rows follow it).
 ///
-/// Each line other than a blank one or a `DATE` header goes through `parse_space_weather` alone and
-/// must give one row, on a calendar date, with every index a decay reads finite; the rows up to the
-/// last observed one must be consecutive days. Those rows are the history, warmed up over SDTM-1's
-/// `HISTORY`; the instants a decay may read run from the table's first day to the end of the day
-/// whose centred 81-day mean is the last with no forecast day in it. `None` for the history when
-/// no instant is left.
+/// Each line up to the last observed one, other than a blank one or a `DATE` header, goes through
+/// `parse_space_weather` alone and must give one row, on a calendar date, with every index a decay
+/// reads finite, and those rows must be consecutive days. The lines after it are forecasts no decay
+/// reads, each read for its date alone: the monthly `PRM` rows carry no `Ap`. The rows are
+/// the history, warmed up over SDTM-1's `HISTORY`; the instants a decay may read run from the
+/// table's first day to the end of the day whose centred 81-day mean is the last with no forecast
+/// day in it. `None` for the history when no instant is left.
 fn space_weather_input(bytes: &[u8]) -> Result<(Option<Drivers>, InputRecord), InputError> {
     let unreadable = |line| InputError::Unreadable {
         role: SPACE_WEATHER_ROLE,
         line,
     };
     let text = core::str::from_utf8(bytes).map_err(|_| InputError::NotText(SPACE_WEATHER_ROLE))?;
-    let mut rows: Vec<Row> = Vec::new();
-    for (k, line) in text.lines().enumerate() {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with("DATE") {
-            continue;
-        }
+    let lines: Vec<(usize, &str)> = text
+        .lines()
+        .enumerate()
+        .map(|(k, l)| (k + 1, l.trim()))
+        .filter(|(_, l)| !l.is_empty() && !l.starts_with("DATE"))
+        .collect();
+    // `F10.7_DATA_TYPE` is column 26.
+    let read = lines
+        .iter()
+        .rposition(|(_, l)| l.split(',').nth(26).is_some_and(|q| q.trim() == "OBS"))
+        .map_or(0, |i| i + 1);
+    let mut measured: Vec<Row> = Vec::with_capacity(read);
+    for &(at, line) in &lines[..read] {
         let parsed = parse_space_weather(line);
         let [day] = parsed.as_slice() else {
-            return Err(unreadable(Some(k + 1)));
+            return Err(unreadable(Some(at)));
         };
         let finite = [
             day.ap,
@@ -972,23 +986,26 @@ fn space_weather_input(bytes: &[u8]) -> Result<(Option<Drivers>, InputRecord), I
         .iter()
         .chain(&day.ap3h)
         .all(|x| x.is_finite());
-        let Some((number, date)) = row_day(day).filter(|_| finite) else {
-            return Err(unreadable(Some(k + 1)));
+        let Some((number, date)) = calendar_day(day.year, day.month, day.day).filter(|_| finite)
+        else {
+            return Err(unreadable(Some(at)));
         };
-        rows.push(Row {
-            line: k + 1,
+        measured.push(Row {
+            line: at,
             day: *day,
             number,
             date,
         });
     }
-    let (Some(first), Some(last)) = (rows.first(), rows.last()) else {
+    let mut forecast = Vec::with_capacity(lines.len() - read);
+    for &(at, line) in &lines[read..] {
+        forecast.push(line_date(line).ok_or_else(|| unreadable(Some(at)))?);
+    }
+    let mut dates = measured.iter().map(|r| r.date).chain(forecast);
+    let Some(first_day) = dates.next() else {
         return Err(unreadable(None));
     };
-    let observed = rows
-        .iter()
-        .rposition(|r| r.day.quality == FluxQuality::Observed);
-    let measured = &rows[..observed.map_or(0, |i| i + 1)];
+    let last_day = dates.last().unwrap_or(first_day);
     if let Some(gap) = measured.windows(2).find(|w| w[1].number != w[0].number + 1) {
         return Err(unreadable(Some(gap[1].line)));
     }
@@ -996,8 +1013,8 @@ fn space_weather_input(bytes: &[u8]) -> Result<(Option<Drivers>, InputRecord), I
         role: SPACE_WEATHER_ROLE,
         format: SPACE_WEATHER_FORMAT,
         sha256: crate::digest::sha256(bytes),
-        first_day: first.date,
-        last_day: last.date,
+        first_day,
+        last_day,
         last_observed_day: measured.last().map(|r| r.date),
     };
     let days: Vec<SpaceWeatherDay> = measured.iter().map(|r| r.day).collect();

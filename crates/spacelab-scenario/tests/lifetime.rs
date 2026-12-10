@@ -872,9 +872,34 @@ fn a_sweep_the_library_refuses_is_a_domain_refusal_with_its_member() {
 
 // ── Input ───────────────────────────────────────────────────────────────────────────────────────
 
+/// A monthly `PRM` row on 2005-07-03 as `CelesTrak` serves it: no Kp and no Ap.
+const MONTHLY: &str =
+    "2005-07-03,2340,1,,,,,,,,,,,,,,,,,,,,,50,150.0,150.0,PRM,150.0,150.0,150.0,150.0";
+
+/// The library drops a monthly `PRM` row; past the last observed row the scenario reads it for its
+/// date alone, which must be one the calendar has.
+#[test]
+fn a_monthly_forecast_row_is_read_for_its_date_alone() {
+    assert_eq!(parse_space_weather(MONTHLY).len(), 0);
+    let mut s = measured_scenario(LifetimeAtmosphere::Nrlmsise00);
+    request_mut(&mut s).starts = 1;
+    request_mut(&mut s).horizon_s = 2.0 * DAY;
+    let rows = feed();
+    let study = run(&s, Some(format!("{rows}{MONTHLY}\n").as_bytes())).unwrap();
+    assert_eq!(study.record.inputs[0].last_day, (2005, 7, 3));
+    let undated = format!("{rows}{}\n", MONTHLY.replacen("07-03", "07-32", 1));
+    assert_eq!(
+        run(&s, Some(undated.as_bytes())).unwrap_err(),
+        RunError::Input(InputError::Unreadable {
+            role: "SPACE_WEATHER",
+            line: Some(rows.lines().count() + 1),
+        })
+    );
+}
+
 /// The space-weather file is read line by line: a row the library drops, a value that is not
 /// finite, a date the calendar does not have and a missing day are refused at their line; forecast
-/// rows after the last observed one are taken as the record's last day and not read.
+/// rows after the last observed one are read for their date alone, the last the record's last day.
 #[test]
 fn a_space_weather_file_that_does_not_read_is_an_input_error_at_its_line() {
     let mut s = measured_scenario(LifetimeAtmosphere::Nrlmsise00);
@@ -933,11 +958,7 @@ fn a_space_weather_file_that_does_not_read_is_an_input_error_at_its_line() {
 
     // Forecast rows, one a day later than the next, do not break the history.
     let last = days_from_civil(2005, 6, 30);
-    let with_forecast = format!(
-        "{rows}{}\n{}\n",
-        row(last + 1, "PRD", 7),
-        row(last + 3, "PRM", 7)
-    );
+    let with_forecast = format!("{rows}{}\n{MONTHLY}\n", row(last + 1, "PRD", 7));
     let study = run(&s, Some(with_forecast.as_bytes())).unwrap();
     let plain = run(&s, Some(rows.as_bytes())).unwrap();
     assert_eq!(study.outputs, plain.outputs);

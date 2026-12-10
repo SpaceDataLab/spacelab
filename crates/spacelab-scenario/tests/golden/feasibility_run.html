@@ -27,7 +27,7 @@ figcaption{color:var(--muted);font-size:.9em}
 <p>A feasibility study run by <code>spacelab-scenario</code> <code>0.4.1</code>. Every number carries its kind: <code>EXACT</code> is a closed form or a finite exact procedure evaluated in binary64, <code>ENCLOSURE</code> an interval that holds the value, <code>SAMPLED</code> a root a scan located within the stated error. Times are seconds past the epoch on the naive UTC coordinate. Links are repository-relative: they resolve from the root of a checkout at the recorded revision.</p>
 <h2 id="record">Record</h2>
 <table class="fields">
-<tr><th>Scenario SHA-256</th><td><code>769d61cf491155e939fc3aeb71721a7784853df3ddbc472596b9f2d88db59431</code></td></tr>
+<tr><th>Scenario SHA-256</th><td><code>6004eef8bbe3ecaf1e7cd4fb844666b5657ce72df10d067414b67cfcc3dd009b</code></td></tr>
 <tr><th>Library</th><td><code>spacelab-scenario</code> <code>0.4.1</code></td></tr>
 <tr><th>Library revision</th><td><code>*</code></td></tr>
 <tr><th>Library tree</th><td><code>*</code></td></tr>
@@ -449,6 +449,146 @@ figcaption{color:var(--muted);font-size:.9em}
 <table class="fields">
 <tr><th>Total</th><td><span class="n" data-kind="EXACT">910.3733237878666 m/s <em class="k">EXACT</em></span></td></tr>
 <tr><th>Fits the capacity</th><td><code>YES</code></td></tr>
+</table>
+<h2 id="output-6"><code>output/6</code> <code>OPTICAL_DESIGN</code></h2>
+<table class="fields">
+<tr><th>Look angle</th><td><span class="n" data-kind="EXACT">10 deg <em class="k">EXACT</em></span></td></tr>
+<tr><th>Half field of view</th><td><span class="n" data-kind="EXACT">1.5 deg <em class="k">EXACT</em></span></td></tr>
+<tr><th>Focal length</th><td><span class="n" data-kind="EXACT">1000 mm <em class="k">EXACT</em></span></td></tr>
+<tr><th>Pixel pitch</th><td><span class="n" data-kind="EXACT">5.5 um <em class="k">EXACT</em></span></td></tr>
+<tr><th>Focal ratio</th><td><span class="n" data-kind="EXACT">8 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Wavelength</th><td><span class="n" data-kind="EXACT">650 nm <em class="k">EXACT</em></span></td></tr>
+<tr><th>Detector width</th><td><span class="n" data-kind="EXACT">5.5 um <em class="k">EXACT</em></span></td></tr>
+<tr><th>Smear length</th><td><span class="n" data-kind="EXACT">2 um <em class="k">EXACT</em></span></td></tr>
+<tr><th>Jitter standard deviation</th><td><span class="n" data-kind="EXACT">1 um <em class="k">EXACT</em></span></td></tr>
+<tr><th>MTF frequency</th><td><span class="n" data-kind="EXACT">90 1/mm <em class="k">EXACT</em></span></td></tr>
+<tr><th>Band radiance</th><td><span class="n" data-kind="EXACT">100 W/m**2/sr <em class="k">EXACT</em></span></td></tr>
+<tr><th>Transmission</th><td><span class="n" data-kind="EXACT">0.8 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Quantum efficiency</th><td><span class="n" data-kind="EXACT">0.6 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Integration time</th><td><span class="n" data-kind="EXACT">0.0005 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Dark current</th><td><span class="n" data-kind="EXACT">50 1/s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Read noise</th><td><span class="n" data-kind="EXACT">30 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Status</th><td><code>DONE</code></td></tr>
+<tr><th>Evidence class</th><td><code>MATHEMATICAL_GATE</code></td></tr>
+<tr><th>Gates</th><td><a href="derivations/optical_design.mac"><code>derivations/optical_design.mac</code></a><br><a href="derivations/optical_design.gp"><code>derivations/optical_design.gp</code></a><br><a href="derivations/sar_incidence.mac"><code>derivations/sar_incidence.mac</code></a><br><a href="derivations/sar_incidence.gp"><code>derivations/sar_incidence.gp</code></a><br><a href="crates/spacelab-sensors/tests/design_gates.rs"><code>crates/spacelab-sensors/tests/design_gates.rs</code></a><br><a href="crates/spacelab-scenario/tests/feasibility.rs"><code>crates/spacelab-scenario/tests/feasibility.rs</code></a></td></tr>
+<tr><th>Assumptions</th><td><span class="t">Each orbit is circular; the altitude is a - 6378137 m over a sphere of that radius that does not turn, the look in the plane of nadir.</span><br><span class="t">The request comes to SI by one correctly rounded operation each: degrees through Angle::from_degrees, mm, um and nm divided by 1e3, 1e6 and 1e9, cycles per mm times 1e3; IFOV is the pixel pitch over the focal length.</span><br><span class="t">The ground sample distance is the boresight pixel&#39;s local scale, its ground point&#39;s derivative in the look times IFOV, not the arc between the pixel&#39;s edges; the swath&#39;s edges are rays to a sphere with no terrain.</span><br><span class="t">The MTF is at FREQUENCY in the focal plane: a clear circular pupil&#39;s diffraction, the detector&#39;s and the smear&#39;s boxes and Gaussian jitter, MTF their product; no obscuration, aberration or defocus.</span><br><span class="t">The SNR is an axial pixel&#39;s under a Lambertian scene of band RADIANCE at one effective wavelength, with shot, dark-current and read noise; no cos**4 fall-off, atmosphere or quantisation.</span><br><span class="t">Every value is under H-libm, not outward-rounded.</span></td></tr>
+<tr><th>Limitations</th><td><a href="docs/limitations.md#lim-sensor-calculators"><code>docs/limitations.md#lim-sensor-calculators</code></a></td></tr>
+</table>
+<table class="fields">
+<tr><th>Pixel angular size</th><td><span class="n" data-kind="EXACT">5.5e-6 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Diffraction cutoff</th><td><span class="n" data-kind="EXACT">192307.6923076923 1/m <em class="k">EXACT</em></span></td></tr>
+<tr><th>MTF of diffraction</th><td><span class="n" data-kind="EXACT">0.42665310202155854 <em class="k">EXACT</em></span></td></tr>
+<tr><th>MTF of the detector</th><td><span class="n" data-kind="EXACT">0.6429709436021602 <em class="k">EXACT</em></span></td></tr>
+<tr><th>MTF of the smear</th><td><span class="n" data-kind="EXACT">0.9475498117999431 <em class="k">EXACT</em></span></td></tr>
+<tr><th>MTF of the jitter</th><td><span class="n" data-kind="EXACT">0.8522395827276721 <em class="k">EXACT</em></span></td></tr>
+<tr><th>System MTF</th><td><span class="n" data-kind="EXACT">0.22152870353477894 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Signal electrons</th><td><span class="n" data-kind="EXACT">29039.5574983091 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Noise electrons</th><td><span class="n" data-kind="EXACT">173.03058255207114 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Signal-to-noise ratio</th><td><span class="n" data-kind="EXACT">167.8290454207426 <em class="k">EXACT</em></span></td></tr>
+</table>
+<h3><span class="id">SSO-MORNING</span></h3>
+<table class="fields">
+<tr><th>Altitude</th><td><span class="n" data-kind="EXACT">700000 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Ground sample distance across the track</th><td><span class="n" data-kind="EXACT">3.9908889767894737 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Ground sample distance along the track</th><td><span class="n" data-kind="EXACT">3.9160858697977825 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Slant range</th><td><span class="n" data-kind="EXACT">712015.6126905059 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Incidence</th><td><span class="n" data-kind="EXACT">0.19391914385189085 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Swath&#39;s lower edge</th><td><span class="n" data-kind="EXACT">104748.95747995171 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Swath&#39;s upper edge</th><td><span class="n" data-kind="EXACT">142753.53604880645 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Swath width</th><td><span class="n" data-kind="EXACT">38004.57856885473 m <em class="k">EXACT</em></span></td></tr>
+</table>
+<h3><span class="id">W-1-1</span></h3>
+<table class="fields">
+<tr><th>Altitude</th><td><span class="n" data-kind="EXACT">550000 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Ground sample distance across the track</th><td><span class="n" data-kind="EXACT">3.132015014090052 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Ground sample distance along the track</th><td><span class="n" data-kind="EXACT">3.07579447610235 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Slant range</th><td><span class="n" data-kind="EXACT">559235.3592913364 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Incidence</th><td><span class="n" data-kind="EXACT">0.18975899409024352 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Swath&#39;s lower edge</th><td><span class="n" data-kind="EXACT">82279.64756544208 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Swath&#39;s upper edge</th><td><span class="n" data-kind="EXACT">112104.97346442411 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Swath width</th><td><span class="n" data-kind="EXACT">29825.32589898203 m <em class="k">EXACT</em></span></td></tr>
+</table>
+<h3><span class="id">W-2-1</span></h3>
+<table class="fields">
+<tr><th>Altitude</th><td><span class="n" data-kind="EXACT">550000 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Ground sample distance across the track</th><td><span class="n" data-kind="EXACT">3.132015014090052 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Ground sample distance along the track</th><td><span class="n" data-kind="EXACT">3.07579447610235 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Slant range</th><td><span class="n" data-kind="EXACT">559235.3592913364 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Incidence</th><td><span class="n" data-kind="EXACT">0.18975899409024352 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Swath&#39;s lower edge</th><td><span class="n" data-kind="EXACT">82279.64756544208 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Swath&#39;s upper edge</th><td><span class="n" data-kind="EXACT">112104.97346442411 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Swath width</th><td><span class="n" data-kind="EXACT">29825.32589898203 m <em class="k">EXACT</em></span></td></tr>
+</table>
+<h2 id="output-7"><code>output/7</code> <code>SAR_DESIGN</code></h2>
+<table class="fields">
+<tr><th>Look angle</th><td><span class="n" data-kind="EXACT">30 deg <em class="k">EXACT</em></span></td></tr>
+<tr><th>Wavelength</th><td><span class="n" data-kind="EXACT">0.0555 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Bandwidth</th><td><span class="n" data-kind="EXACT">100000000 Hz <em class="k">EXACT</em></span></td></tr>
+<tr><th>Antenna length</th><td><span class="n" data-kind="EXACT">10 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Average power</th><td><span class="n" data-kind="EXACT">300 W <em class="k">EXACT</em></span></td></tr>
+<tr><th>Antenna gain</th><td><span class="n" data-kind="EXACT">25000 <em class="k">EXACT</em></span></td></tr>
+<tr><th>System temperature</th><td><span class="n" data-kind="EXACT">500 K <em class="k">EXACT</em></span></td></tr>
+<tr><th>Losses</th><td><span class="n" data-kind="EXACT">2 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Target sigma zero</th><td><span class="n" data-kind="EXACT">0.05 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Near look angle</th><td><span class="n" data-kind="EXACT">28 deg <em class="k">EXACT</em></span></td></tr>
+<tr><th>Far look angle</th><td><span class="n" data-kind="EXACT">32 deg <em class="k">EXACT</em></span></td></tr>
+<tr><th>Pulse length</th><td><span class="n" data-kind="EXACT">0.00003 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Nadir return length</th><td><span class="n" data-kind="EXACT">0.00001 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Pulse repetition frequency</th><td><span class="n" data-kind="EXACT">1550 Hz <em class="k">EXACT</em></span></td></tr>
+<tr><th>Status</th><td><code>DONE</code></td></tr>
+<tr><th>Evidence class</th><td><code>MATHEMATICAL_GATE</code></td></tr>
+<tr><th>Gates</th><td><a href="derivations/sar_design.mac"><code>derivations/sar_design.mac</code></a><br><a href="derivations/sar_design.gp"><code>derivations/sar_design.gp</code></a><br><a href="derivations/sar_incidence.mac"><code>derivations/sar_incidence.mac</code></a><br><a href="derivations/sar_incidence.gp"><code>derivations/sar_incidence.gp</code></a><br><a href="crates/spacelab-sensors/tests/design_gates.rs"><code>crates/spacelab-sensors/tests/design_gates.rs</code></a><br><a href="crates/spacelab-scenario/tests/feasibility.rs"><code>crates/spacelab-scenario/tests/feasibility.rs</code></a></td></tr>
+<tr><th>Assumptions</th><td><span class="t">Each orbit is circular; the altitude is a - 6378137 m over a sphere of that radius that does not turn, the platform speed sqrt(GM/a), the look broadside in the plane of nadir.</span><br><span class="t">The request comes to SI by one correctly rounded operation each, degrees through Angle::from_degrees; the beam is WAVELENGTH over ANTENNA_LENGTH.</span><br><span class="t">The resolutions are the inverse bandwidths of ideal rectangular spectra, no weighting window; stripmap only.</span><br><span class="t">NESZ is the processed image&#39;s noise-equivalent sigma zero from the range equation with the chirp&#39;s compression gain and the aperture&#39;s pulses, ANTENNA_GAIN one-way towards the cell; TARGET_SNR is SIGMA0 over NESZ.</span><br><span class="t">TIMING places the echo between the pulses at PRF and clear of every earlier pulse&#39;s nadir echo, deciding with a margin of 8u(t_f + tau) that refuses a PRF that close to a band&#39;s edge; PRF_BAND is the band of the same pulses in flight; the azimuth ambiguity PRF &gt;= DOPPLER_BANDWIDTH and the ambiguity-to-signal ratios are not checked.</span><br><span class="t">Every value is under H-libm, not outward-rounded.</span></td></tr>
+<tr><th>Limitations</th><td><a href="docs/limitations.md#lim-sensor-calculators"><code>docs/limitations.md#lim-sensor-calculators</code></a></td></tr>
+</table>
+<table class="fields">
+<tr><th>Slant-range resolution</th><td><span class="n" data-kind="EXACT">1.49896229 m <em class="k">EXACT</em></span></td></tr>
+</table>
+<h3><span class="id">SSO-MORNING</span></h3>
+<table class="fields">
+<tr><th>Altitude</th><td><span class="n" data-kind="EXACT">700000 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Platform speed</th><td><span class="n" data-kind="EXACT">7504.286490416995 m/s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Ground-range resolution</th><td><span class="n" data-kind="EXACT">2.7014415921742487 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Azimuth resolution</th><td><span class="n" data-kind="EXACT">4.496123476894459 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Doppler bandwidth</th><td><span class="n" data-kind="EXACT">1500.855371827602 Hz <em class="k">EXACT</em></span></td></tr>
+<tr><th>NESZ</th><td><span class="n" data-kind="EXACT">0.0026534979108181075 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Distributed-target SNR</th><td><span class="n" data-kind="EXACT">18.843052333357353 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Echo onset</th><td><span class="n" data-kind="EXACT">0.00537376520779098 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>End of reception</th><td><span class="n" data-kind="EXACT">0.005660133852764911 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Nadir echo onset</th><td><span class="n" data-kind="EXACT">0.004669897332774129 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Timing</th><td><code>CLEAR</code></td></tr>
+<tr><th>Pulses in flight</th><td><span class="n" data-kind="EXACT">8 <em class="k">EXACT</em></span></td></tr>
+<tr><th>PRF band</th><td><span class="n" data-kind="EXACT">1497.0717628716816 Hz <em class="k">EXACT</em></span> to <span class="n" data-kind="EXACT">1590.068403701019 Hz <em class="k">EXACT</em></span></td></tr>
+</table>
+<h3><span class="id">W-1-1</span></h3>
+<table class="fields">
+<tr><th>Altitude</th><td><span class="n" data-kind="EXACT">550000 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Platform speed</th><td><span class="n" data-kind="EXACT">7585.088535158763 m/s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Ground-range resolution</th><td><span class="n" data-kind="EXACT">2.759930077437479 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Azimuth resolution</th><td><span class="n" data-kind="EXACT">4.597195099764549 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Doppler bandwidth</th><td><span class="n" data-kind="EXACT">1517.015760035089 Hz <em class="k">EXACT</em></span></td></tr>
+<tr><th>NESZ</th><td><span class="n" data-kind="EXACT">0.0012576970343267614 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Distributed-target SNR</th><td><span class="n" data-kind="EXACT">39.7552022747392 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Echo onset</th><td><span class="n" data-kind="EXACT">0.004207589630514298 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>End of reception</th><td><span class="n" data-kind="EXACT">0.00443210680162329 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Nadir echo onset</th><td><span class="n" data-kind="EXACT">0.0036692050471796725 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Timing</th><td><code>NADIR_IN_WINDOW</code></td></tr>
+<tr><th>Pulses back</th><td><span class="n" data-kind="EXACT">1 <em class="k">EXACT</em></span></td></tr>
+</table>
+<h3><span class="id">W-2-1</span></h3>
+<table class="fields">
+<tr><th>Altitude</th><td><span class="n" data-kind="EXACT">550000 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Platform speed</th><td><span class="n" data-kind="EXACT">7585.088535158763 m/s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Ground-range resolution</th><td><span class="n" data-kind="EXACT">2.759930077437479 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Azimuth resolution</th><td><span class="n" data-kind="EXACT">4.597195099764549 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Doppler bandwidth</th><td><span class="n" data-kind="EXACT">1517.015760035089 Hz <em class="k">EXACT</em></span></td></tr>
+<tr><th>NESZ</th><td><span class="n" data-kind="EXACT">0.0012576970343267614 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Distributed-target SNR</th><td><span class="n" data-kind="EXACT">39.7552022747392 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Echo onset</th><td><span class="n" data-kind="EXACT">0.004207589630514298 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>End of reception</th><td><span class="n" data-kind="EXACT">0.00443210680162329 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Nadir echo onset</th><td><span class="n" data-kind="EXACT">0.0036692050471796725 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Timing</th><td><code>NADIR_IN_WINDOW</code></td></tr>
+<tr><th>Pulses back</th><td><span class="n" data-kind="EXACT">1 <em class="k">EXACT</em></span></td></tr>
 </table>
 </main>
 </body>

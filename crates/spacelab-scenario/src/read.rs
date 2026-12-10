@@ -20,9 +20,9 @@ use spacelab_ndm::kvn::{self, Item};
 use crate::error::ScenarioError;
 use crate::model::{
     Breach, DeltaVItem, DeltaVKind, EarthOrientation, FORMAT_VERSION, Faces, FieldOfView,
-    ForceModel, GroundPoint, Orbit, Output, PanelAttitude, PowerBudget, Request, Scenario, Section,
-    Sensor, Shadow, ThermalBalance, ThermalCase, TimeSystem, VERSION_KEYWORD, WalkerPattern,
-    WalkerShell, Zone, ZoneAccess,
+    ForceModel, GroundPoint, OpticalDesign, Orbit, Output, PanelAttitude, PowerBudget, Request,
+    SarDesign, Scenario, Section, Sensor, Shadow, ThermalBalance, ThermalCase, TimeSystem,
+    VERSION_KEYWORD, WalkerPattern, WalkerShell, Zone, ZoneAccess,
 };
 
 /// A keyword of a section's table and the unit the format gives it.
@@ -50,6 +50,14 @@ pub(crate) const W_PER_M2: Option<&str> = Some("W/m**2");
 pub(crate) const M_PER_S: Option<&str> = Some("m/s");
 pub(crate) const KG_PER_M3: Option<&str> = Some("kg/m**3");
 pub(crate) const M2_PER_KG: Option<&str> = Some("m**2/kg");
+pub(crate) const M: Option<&str> = Some("m");
+pub(crate) const MM: Option<&str> = Some("mm");
+pub(crate) const UM: Option<&str> = Some("um");
+pub(crate) const NM: Option<&str> = Some("nm");
+pub(crate) const PER_MM: Option<&str> = Some("1/mm");
+pub(crate) const PER_S: Option<&str> = Some("1/s");
+pub(crate) const HZ: Option<&str> = Some("Hz");
+pub(crate) const W_PER_M2_SR: Option<&str> = Some("W/m**2/sr");
 
 pub(crate) const HEADER: &[Field] = &[
     field("NAME", None),
@@ -260,7 +268,56 @@ pub(crate) const REQUESTS: &[(&str, &[Field])] = &[
     ),
     ("DELTA_V_BUDGET", &[field("CAPACITY", M_PER_S)]),
     ("COLLISION_RISK", &[]),
+    (
+        "OPTICAL_DESIGN",
+        &[
+            field("LOOK_ANGLE", DEG),
+            field("HALF_FIELD_OF_VIEW", DEG),
+            field("FOCAL_LENGTH", MM),
+            field("PIXEL_PITCH", UM),
+            field("F_NUMBER", None),
+            field("WAVELENGTH", NM),
+            field("DETECTOR_WIDTH", UM),
+            field("SMEAR_LENGTH", UM),
+            field("JITTER_SIGMA", UM),
+            field("FREQUENCY", PER_MM),
+            field("RADIANCE", W_PER_M2_SR),
+            field("TRANSMISSION", None),
+            field("QUANTUM_EFFICIENCY", None),
+            field("INTEGRATION_TIME", S),
+            field("DARK_CURRENT", PER_S),
+            field("READ_NOISE", None),
+        ],
+    ),
+    (
+        "SAR_DESIGN",
+        &[
+            field("LOOK_ANGLE", DEG),
+            field("WAVELENGTH", M),
+            field("BANDWIDTH", HZ),
+            field("ANTENNA_LENGTH", M),
+            field("AVERAGE_POWER", W),
+            field("ANTENNA_GAIN", None),
+            field("SYSTEM_TEMPERATURE", K),
+            field("LOSSES", None),
+            field("SIGMA0", None),
+            field("NEAR_LOOK_ANGLE", DEG),
+            field("FAR_LOOK_ANGLE", DEG),
+            field("PULSE_LENGTH", S),
+            field("NADIR_LENGTH", S),
+            field("PRF", HZ),
+        ],
+    ),
 ];
+
+/// The unit `kind`'s table gives `keyword`; `None` for a keyword it gives none, or does not take.
+pub(crate) fn request_unit(kind: &str, keyword: &str) -> Option<&'static str> {
+    REQUESTS
+        .iter()
+        .find(|(word, _)| *word == kind)
+        .and_then(|(_, fields)| fields.iter().find(|f| f.keyword == keyword))
+        .and_then(|f| f.unit)
+}
 
 /// The keywords a section may repeat, each line one more value.
 pub(crate) const REPEATABLE: &[&str] = &["VERTEX"];
@@ -863,6 +920,8 @@ fn request(raw: &Raw<'_>) -> Result<Request, ScenarioError> {
         },
         "POWER_BUDGET" => Request::PowerBudget(power_budget(raw)?),
         "THERMAL_BALANCE" => Request::ThermalBalance(thermal_balance(raw)?),
+        "OPTICAL_DESIGN" => Request::OpticalDesign(optical_design(raw)?),
+        "SAR_DESIGN" => Request::SarDesign(sar_design(raw)?),
         "DELTA_V_BUDGET" => Request::DeltaVBudget {
             capacity_m_s: match raw.get("CAPACITY") {
                 Some((line, text)) => Some(real(line, "CAPACITY", text)?),
@@ -921,6 +980,50 @@ fn power_budget(raw: &Raw<'_>) -> Result<PowerBudget, ScenarioError> {
         charge_efficiency: raw.real("CHARGE_EFFICIENCY")?,
         discharge_efficiency: raw.real("DISCHARGE_EFFICIENCY")?,
         step_s: raw.real("STEP")?,
+    })
+}
+
+/// An `OPTICAL_DESIGN` request, every keyword required.
+fn optical_design(raw: &Raw<'_>) -> Result<OpticalDesign, ScenarioError> {
+    let r = |keyword| raw.real(keyword);
+    Ok(OpticalDesign {
+        look_angle_deg: r("LOOK_ANGLE")?,
+        half_field_of_view_deg: r("HALF_FIELD_OF_VIEW")?,
+        focal_length_mm: r("FOCAL_LENGTH")?,
+        pixel_pitch_um: r("PIXEL_PITCH")?,
+        f_number: r("F_NUMBER")?,
+        wavelength_nm: r("WAVELENGTH")?,
+        detector_width_um: r("DETECTOR_WIDTH")?,
+        smear_length_um: r("SMEAR_LENGTH")?,
+        jitter_sigma_um: r("JITTER_SIGMA")?,
+        frequency_per_mm: r("FREQUENCY")?,
+        radiance_w_m2_sr: r("RADIANCE")?,
+        transmission: r("TRANSMISSION")?,
+        quantum_efficiency: r("QUANTUM_EFFICIENCY")?,
+        integration_time_s: r("INTEGRATION_TIME")?,
+        dark_current_per_s: r("DARK_CURRENT")?,
+        read_noise: r("READ_NOISE")?,
+    })
+}
+
+/// A `SAR_DESIGN` request, every keyword required.
+fn sar_design(raw: &Raw<'_>) -> Result<SarDesign, ScenarioError> {
+    let r = |keyword| raw.real(keyword);
+    Ok(SarDesign {
+        look_angle_deg: r("LOOK_ANGLE")?,
+        wavelength_m: r("WAVELENGTH")?,
+        bandwidth_hz: r("BANDWIDTH")?,
+        antenna_length_m: r("ANTENNA_LENGTH")?,
+        average_power_w: r("AVERAGE_POWER")?,
+        antenna_gain: r("ANTENNA_GAIN")?,
+        system_temperature_k: r("SYSTEM_TEMPERATURE")?,
+        losses: r("LOSSES")?,
+        sigma0: r("SIGMA0")?,
+        near_look_angle_deg: r("NEAR_LOOK_ANGLE")?,
+        far_look_angle_deg: r("FAR_LOOK_ANGLE")?,
+        pulse_length_s: r("PULSE_LENGTH")?,
+        nadir_length_s: r("NADIR_LENGTH")?,
+        prf_hz: r("PRF")?,
     })
 }
 

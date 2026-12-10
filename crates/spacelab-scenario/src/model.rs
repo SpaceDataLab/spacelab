@@ -337,8 +337,9 @@ pub struct Output {
 ///
 /// The runner computes orbits, access windows, k-fold coverage, zone access, ground tracks, the
 /// minimum separation inside each Walker shell, the beta angle, the eclipse statistics, the power
-/// budget, the thermal balance and the Δv budget. The others are read, written and reported as not
-/// yet supported; each takes its parameters when its own ticket defines them.
+/// budget, the thermal balance, the Δv budget and the optical and SAR design figures. The others are
+/// read, written and reported as not yet supported; each takes its parameters when its own ticket
+/// defines them.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum Request {
@@ -404,6 +405,12 @@ pub enum Request {
     /// Each satellite's one-node thermal balance over one revolution in a hot and a cold case
     /// (`spacelab_propagation::thermal::thermal_balance`).
     ThermalBalance(ThermalBalance),
+    /// An optical imager's design figures (`spacelab_sensors::design::optical`): the MTF chain and
+    /// the pixel's SNR, and each satellite's ground sample distance and swath.
+    OpticalDesign(OpticalDesign),
+    /// A SAR's design figures (`spacelab_sensors::design::sar`): the slant-range resolution, and
+    /// each satellite's resolutions, NESZ, target SNR and pulse timing.
+    SarDesign(SarDesign),
 }
 
 impl Request {
@@ -426,6 +433,8 @@ impl Request {
             Self::DeltaVBudget { .. } => "DELTA_V_BUDGET",
             Self::CollisionRisk => "COLLISION_RISK",
             Self::ThermalBalance(_) => "THERMAL_BALANCE",
+            Self::OpticalDesign(_) => "OPTICAL_DESIGN",
+            Self::SarDesign(_) => "SAR_DESIGN",
         }
     }
 
@@ -714,6 +723,170 @@ impl ThermalBalance {
                 ])
             })
     }
+}
+
+/// What an `OPTICAL_DESIGN` output asks for: the imager's look, optics, detector and scene, in the
+/// file's units (`spacelab_sensors::design::optical`). The altitude is each satellite's.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OpticalDesign {
+    /// The boresight's look off nadir in the plane of nadir, degrees, signed, inside `(−90, 90)`.
+    pub look_angle_deg: f64,
+    /// The field of view's half-angle across the track, degrees, in `(0, 90)`.
+    pub half_field_of_view_deg: f64,
+    /// The focal length, mm, positive.
+    pub focal_length_mm: f64,
+    /// The pixel pitch, µm, positive; the pixel's angular size is the pitch over the focal length.
+    pub pixel_pitch_um: f64,
+    /// The focal ratio, positive.
+    pub f_number: f64,
+    /// The band's effective wavelength, nm, positive.
+    pub wavelength_nm: f64,
+    /// The detector's sensitive width, µm, at least 0.
+    pub detector_width_um: f64,
+    /// The image's linear smear during the integration, µm, at least 0.
+    pub smear_length_um: f64,
+    /// The line-of-sight jitter's standard deviation in the focal plane, µm, at least 0.
+    pub jitter_sigma_um: f64,
+    /// The spatial frequency in the focal plane at which the MTF is stated, cycles per mm, at
+    /// least 0.
+    pub frequency_per_mm: f64,
+    /// The scene's band radiance, W m⁻² sr⁻¹, at least 0.
+    pub radiance_w_m2_sr: f64,
+    /// The optics' transmission, in `(0, 1]`.
+    pub transmission: f64,
+    /// The detector's quantum efficiency, in `(0, 1]`.
+    pub quantum_efficiency: f64,
+    /// The integration time, s, positive.
+    pub integration_time_s: f64,
+    /// The dark current, electrons per second, at least 0.
+    pub dark_current_per_s: f64,
+    /// The read noise, electrons rms, at least 0.
+    pub read_noise: f64,
+}
+
+impl OpticalDesign {
+    /// The request's numbers, keyword and value in the file's unit, in the order the file writes
+    /// them.
+    #[must_use]
+    pub(crate) const fn parameters(&self) -> [(&'static str, f64); 16] {
+        [
+            ("LOOK_ANGLE", self.look_angle_deg),
+            ("HALF_FIELD_OF_VIEW", self.half_field_of_view_deg),
+            ("FOCAL_LENGTH", self.focal_length_mm),
+            ("PIXEL_PITCH", self.pixel_pitch_um),
+            ("F_NUMBER", self.f_number),
+            ("WAVELENGTH", self.wavelength_nm),
+            ("DETECTOR_WIDTH", self.detector_width_um),
+            ("SMEAR_LENGTH", self.smear_length_um),
+            ("JITTER_SIGMA", self.jitter_sigma_um),
+            ("FREQUENCY", self.frequency_per_mm),
+            ("RADIANCE", self.radiance_w_m2_sr),
+            ("TRANSMISSION", self.transmission),
+            ("QUANTUM_EFFICIENCY", self.quantum_efficiency),
+            ("INTEGRATION_TIME", self.integration_time_s),
+            ("DARK_CURRENT", self.dark_current_per_s),
+            ("READ_NOISE", self.read_noise),
+        ]
+    }
+
+    /// The first keyword, in the file's order, whose value is outside its own domain. A domain
+    /// that joins two keywords (a swath edge past 90°, a radiance, dark current and read noise all
+    /// zero) or a value the unit conversion takes out of range is the library's, refused at run
+    /// time.
+    fn breach(&self) -> Option<&'static str> {
+        first_breach(&self.parameters(), |keyword, x| match keyword {
+            "LOOK_ANGLE" => x.is_finite() && x.abs() < 90.0,
+            "HALF_FIELD_OF_VIEW" => x > 0.0 && x < 90.0,
+            "TRANSMISSION" | "QUANTUM_EFFICIENCY" => x > 0.0 && x <= 1.0,
+            "DETECTOR_WIDTH" | "SMEAR_LENGTH" | "JITTER_SIGMA" | "FREQUENCY" | "RADIANCE"
+            | "DARK_CURRENT" | "READ_NOISE" => x.is_finite() && x >= 0.0,
+            _ => x.is_finite() && x > 0.0,
+        })
+    }
+}
+
+/// What a `SAR_DESIGN` output asks for: the radar, its look and its swath, in the file's units
+/// (`spacelab_sensors::design::sar`). The altitude and the platform's speed are each satellite's.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SarDesign {
+    /// The look off nadir of the cell the resolutions and the NESZ are stated at, degrees, signed,
+    /// not 0 and inside `(−90, 90)`.
+    pub look_angle_deg: f64,
+    /// The wavelength, m, positive.
+    pub wavelength_m: f64,
+    /// The chirp (and receiver) bandwidth, Hz, positive.
+    pub bandwidth_hz: f64,
+    /// The antenna's length along the track, m, positive; the beam is the wavelength over it.
+    pub antenna_length_m: f64,
+    /// The average transmitted power, W, positive.
+    pub average_power_w: f64,
+    /// The one-way antenna gain towards the cell, linear, positive.
+    pub antenna_gain: f64,
+    /// The system noise temperature, K, at least 0.
+    pub system_temperature_k: f64,
+    /// The product of all losses, linear, at least 1.
+    pub losses: f64,
+    /// The distributed target's backscatter `σ⁰`, linear, at least 0.
+    pub sigma0: f64,
+    /// The swath's near look off nadir, degrees, in `[0, 90)`.
+    pub near_look_angle_deg: f64,
+    /// The swath's far look off nadir, degrees, in `(0, 90)`; the library holds it above the near.
+    pub far_look_angle_deg: f64,
+    /// The pulse's length, s, positive.
+    pub pulse_length_s: f64,
+    /// How long the nadir return lasts from its leading edge, s, at least 0.
+    pub nadir_length_s: f64,
+    /// The pulse repetition frequency, Hz, positive.
+    pub prf_hz: f64,
+}
+
+impl SarDesign {
+    /// The request's numbers, keyword and value in the file's unit, in the order the file writes
+    /// them.
+    #[must_use]
+    pub(crate) const fn parameters(&self) -> [(&'static str, f64); 14] {
+        [
+            ("LOOK_ANGLE", self.look_angle_deg),
+            ("WAVELENGTH", self.wavelength_m),
+            ("BANDWIDTH", self.bandwidth_hz),
+            ("ANTENNA_LENGTH", self.antenna_length_m),
+            ("AVERAGE_POWER", self.average_power_w),
+            ("ANTENNA_GAIN", self.antenna_gain),
+            ("SYSTEM_TEMPERATURE", self.system_temperature_k),
+            ("LOSSES", self.losses),
+            ("SIGMA0", self.sigma0),
+            ("NEAR_LOOK_ANGLE", self.near_look_angle_deg),
+            ("FAR_LOOK_ANGLE", self.far_look_angle_deg),
+            ("PULSE_LENGTH", self.pulse_length_s),
+            ("NADIR_LENGTH", self.nadir_length_s),
+            ("PRF", self.prf_hz),
+        ]
+    }
+
+    /// The first keyword, in the file's order, whose value is outside its own domain. A domain
+    /// that joins two keywords (the near look below the far, a beam no wider than π, a target and
+    /// a noise not both zero) is the library's, refused at run time.
+    fn breach(&self) -> Option<&'static str> {
+        first_breach(&self.parameters(), |keyword, x| match keyword {
+            "LOOK_ANGLE" => x.is_finite() && x != 0.0 && x.abs() < 90.0,
+            "NEAR_LOOK_ANGLE" => (0.0..90.0).contains(&x),
+            "FAR_LOOK_ANGLE" => x > 0.0 && x < 90.0,
+            "LOSSES" => x.is_finite() && x >= 1.0,
+            "SYSTEM_TEMPERATURE" | "SIGMA0" | "NADIR_LENGTH" => x.is_finite() && x >= 0.0,
+            _ => x.is_finite() && x > 0.0,
+        })
+    }
+}
+
+/// The first keyword of `parameters` whose value `ok` refuses.
+fn first_breach(
+    parameters: &[(&'static str, f64)],
+    ok: impl Fn(&str, f64) -> bool,
+) -> Option<&'static str> {
+    parameters
+        .iter()
+        .find(|&&(keyword, x)| !ok(keyword, x))
+        .map(|&(keyword, _)| keyword)
 }
 
 /// What a Δv item is, with its parameters in the file's units (`spacelab_propagation::delta_v`,
@@ -1348,6 +1521,16 @@ impl Scenario {
                 }
                 Request::ThermalBalance(t) => {
                     if let Some(keyword) = t.breach() {
+                        return breach(s, k, keyword, Rule::Domain);
+                    }
+                }
+                Request::OpticalDesign(o) => {
+                    if let Some(keyword) = o.breach() {
+                        return breach(s, k, keyword, Rule::Domain);
+                    }
+                }
+                Request::SarDesign(d) => {
+                    if let Some(keyword) = d.breach() {
                         return breach(s, k, keyword, Rule::Domain);
                     }
                 }

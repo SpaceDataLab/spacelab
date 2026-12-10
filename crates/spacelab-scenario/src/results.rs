@@ -560,6 +560,117 @@ pub struct DeltaVBudgetResult {
     pub fits: Option<bool>,
 }
 
+/// An optical imager's design figures (`spacelab_sensors::design::optical`), each
+/// [`Kind::Exact`]: those every satellite shares, then each satellite's.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OpticalDesignResult {
+    /// The pixel's angular size, the pitch over the focal length, rad.
+    pub ifov_rad: Value,
+    /// The diffraction cutoff `1/(λN)` in the focal plane, cycles per metre.
+    pub cutoff_per_m: Value,
+    /// The clear circular pupil's MTF at the request's frequency.
+    pub mtf_diffraction: Value,
+    /// The detector's box MTF.
+    pub mtf_detector: Value,
+    /// The linear smear's box MTF.
+    pub mtf_smear: Value,
+    /// The jitter's MTF.
+    pub mtf_jitter: Value,
+    /// The system MTF, `MtfChain::mtf`: the product of the four.
+    pub mtf: Value,
+    /// The axial pixel's signal, electrons.
+    pub signal_electrons: Value,
+    /// Its noise, electrons rms.
+    pub noise_electrons: Value,
+    /// The signal over the noise.
+    pub snr: Value,
+    /// One entry per satellite, in satellite order.
+    pub satellites: Vec<SatelliteOptical>,
+}
+
+/// One satellite's optical figures at its altitude.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SatelliteOptical {
+    /// The satellite's name.
+    pub satellite: String,
+    /// `a − R`, `R` WGS 84's equatorial radius, m.
+    pub altitude_m: Value,
+    /// The ground sample distance across the track at the boresight, m.
+    pub gsd_cross_track_m: Value,
+    /// The ground sample distance along the track at the boresight, m.
+    pub gsd_along_track_m: Value,
+    /// The slant range at the boresight, m.
+    pub slant_range_m: Value,
+    /// The incidence at the boresight's ground point, rad.
+    pub incidence_rad: Value,
+    /// The signed ground arc from the sub-satellite point to the swath's lower edge, m.
+    pub swath_lower_edge_m: Value,
+    /// The signed ground arc to its upper edge, m.
+    pub swath_upper_edge_m: Value,
+    /// The swath's width, m.
+    pub swath_width_m: Value,
+}
+
+/// A SAR's design figures (`spacelab_sensors::design::sar`), each [`Kind::Exact`]: the
+/// slant-range resolution every satellite shares, then each satellite's.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SarDesignResult {
+    /// `c/(2B)`, m.
+    pub slant_range_resolution_m: Value,
+    /// One entry per satellite, in satellite order.
+    pub satellites: Vec<SatelliteSar>,
+}
+
+/// One satellite's SAR figures at its altitude and speed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SatelliteSar {
+    /// The satellite's name.
+    pub satellite: String,
+    /// `a − R`, `R` WGS 84's equatorial radius, m.
+    pub altitude_m: Value,
+    /// The circular speed `√(GM/a)`, m/s.
+    pub platform_speed_m_s: Value,
+    /// The ground-range resolution at the request's look, m.
+    pub ground_range_resolution_m: Value,
+    /// The stripmap azimuth resolution, m.
+    pub azimuth_resolution_m: Value,
+    /// The Doppler bandwidth of the beam `λ/L_a`, Hz.
+    pub doppler_bandwidth_hz: Value,
+    /// The noise-equivalent sigma zero, linear.
+    pub nesz: Value,
+    /// `σ⁰/NESZ`, linear; `None` when there is no noise and the ratio is unbounded.
+    pub target_snr: Option<Value>,
+    /// The swath's echo onset `t_n` after the pulse's leading edge, s.
+    pub echo_onset_s: Value,
+    /// The end of the echo's reception `t_f + τ`, s.
+    pub reception_close_s: Value,
+    /// The nadir echo's onset `t_h`, s.
+    pub nadir_onset_s: Value,
+    /// Where the echo falls in the pulse train at the request's PRF.
+    pub timing: SarTiming,
+}
+
+/// Where a swath's echo falls in the pulse train (`spacelab_sensors::design::sar::Timing`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub enum SarTiming {
+    /// Between two pulses and clear of every nadir echo.
+    Clear {
+        /// Pulses transmitted between a pulse and the start of its echo.
+        pulses_in_flight: u32,
+        /// The PRFs, Hz, at which the echo falls between the same two pulses
+        /// (`PulseTiming::echo_band`); `None` if the library gives no band.
+        prf_band_hz: Option<(Value, Value)>,
+    },
+    /// A transmitted pulse falls inside the echo window.
+    TransmitInWindow,
+    /// The nadir echo of the pulse `pulses_back` pulses before the echo's own falls inside it.
+    NadirInWindow {
+        /// How many pulses before the echo's own pulse.
+        pulses_back: u32,
+    },
+}
+
 /// An output's numbers.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -586,6 +697,10 @@ pub enum Payload {
     ThermalBalance(Vec<SatelliteThermal>),
     /// [`Request::DeltaVBudget`].
     DeltaVBudget(DeltaVBudgetResult),
+    /// [`Request::OpticalDesign`], boxed: its shared figures make it the largest payload.
+    OpticalDesign(Box<OpticalDesignResult>),
+    /// [`Request::SarDesign`].
+    SarDesign(SarDesignResult),
 }
 
 /// Why an output was refused at run time. A refused output has no numbers.
@@ -655,6 +770,17 @@ pub enum Refusal {
         /// The satellite's, or the item's, index in the output's order.
         index: usize,
     },
+    /// A line of sight misses the Earth, or grazes it where the figure needs a crossing.
+    BeyondLimb {
+        /// The satellite's index in the study's order.
+        satellite: usize,
+        /// The look off nadir, rad.
+        look_angle_rad: f64,
+        /// The limb's look off nadir from that satellite, `asin(R/a)`, rad.
+        limb_rad: f64,
+    },
+    /// Signal and noise are both zero, so their ratio has no value.
+    NoSignal,
 }
 
 impl Refusal {
@@ -674,6 +800,8 @@ impl Refusal {
             Self::SunSpan { .. } => "SUN_SPAN",
             Self::Domain { .. } => "DOMAIN",
             Self::NoConvergence { .. } => "NO_CONVERGENCE",
+            Self::BeyondLimb { .. } => "BEYOND_LIMB",
+            Self::NoSignal => "NO_SIGNAL",
         }
     }
 }
@@ -875,6 +1003,16 @@ pub fn write_results(study: &Study) -> String {
                         out.line("QUANTITY", quantity);
                     }
                     Refusal::NoConvergence { index } => out.line("INDEX", &index.to_string()),
+                    Refusal::BeyondLimb {
+                        satellite,
+                        look_angle_rad,
+                        limb_rad,
+                    } => {
+                        out.line("SATELLITE_INDEX", &satellite.to_string());
+                        out.value("LOOK_ANGLE", "", Value::exact(look_angle_rad), Some("rad"));
+                        out.value("LIMB", "", Value::exact(limb_rad), Some("rad"));
+                    }
+                    Refusal::NoSignal => {}
                 }
             }
             Status::Done { evidence, payload } => {
@@ -1003,6 +1141,8 @@ fn payload_lines(out: &mut Out, payload: &Payload) {
             }
         }
         Payload::DeltaVBudget(b) => delta_v_lines(out, b),
+        Payload::OpticalDesign(d) => optical_lines(out, d),
+        Payload::SarDesign(d) => sar_lines(out, d),
         Payload::KfoldCoverage(k) => {
             out.line("SENSOR", &k.sensor);
             for f in &k.footprints {
@@ -1155,6 +1295,99 @@ fn delta_v_lines(out: &mut Out, b: &DeltaVBudgetResult) {
     out.value("TOTAL", "", b.total_m_s, Some("m/s"));
     if let Some(fits) = b.fits {
         out.line("FITS", if fits { "YES" } else { "NO" });
+    }
+}
+
+fn optical_lines(out: &mut Out, d: &OpticalDesignResult) {
+    for (keyword, v, unit) in [
+        ("IFOV", d.ifov_rad, Some("rad")),
+        ("CUTOFF", d.cutoff_per_m, Some("1/m")),
+        ("MTF_DIFFRACTION", d.mtf_diffraction, None),
+        ("MTF_DETECTOR", d.mtf_detector, None),
+        ("MTF_SMEAR", d.mtf_smear, None),
+        ("MTF_JITTER", d.mtf_jitter, None),
+        ("MTF", d.mtf, None),
+        ("SIGNAL", d.signal_electrons, None),
+        ("NOISE", d.noise_electrons, None),
+        ("SNR", d.snr, None),
+    ] {
+        out.value(keyword, "", v, unit);
+    }
+    for x in &d.satellites {
+        out.line("SATELLITE", &x.satellite);
+        for (keyword, v, unit) in [
+            ("ALTITUDE", x.altitude_m, Some("m")),
+            ("GSD_CROSS_TRACK", x.gsd_cross_track_m, Some("m")),
+            ("GSD_ALONG_TRACK", x.gsd_along_track_m, Some("m")),
+            ("SLANT_RANGE", x.slant_range_m, Some("m")),
+            ("INCIDENCE", x.incidence_rad, Some("rad")),
+            ("SWATH_LOWER_EDGE", x.swath_lower_edge_m, Some("m")),
+            ("SWATH_UPPER_EDGE", x.swath_upper_edge_m, Some("m")),
+            ("SWATH_WIDTH", x.swath_width_m, Some("m")),
+        ] {
+            out.value(keyword, "", v, unit);
+        }
+    }
+}
+
+fn sar_lines(out: &mut Out, d: &SarDesignResult) {
+    out.value(
+        "SLANT_RANGE_RESOLUTION",
+        "",
+        d.slant_range_resolution_m,
+        Some("m"),
+    );
+    for x in &d.satellites {
+        out.line("SATELLITE", &x.satellite);
+        for (keyword, v, unit) in [
+            ("ALTITUDE", x.altitude_m, Some("m")),
+            ("PLATFORM_SPEED", x.platform_speed_m_s, Some("m/s")),
+            (
+                "GROUND_RANGE_RESOLUTION",
+                x.ground_range_resolution_m,
+                Some("m"),
+            ),
+            ("AZIMUTH_RESOLUTION", x.azimuth_resolution_m, Some("m")),
+            ("DOPPLER_BANDWIDTH", x.doppler_bandwidth_hz, Some("Hz")),
+            ("NESZ", x.nesz, None),
+        ] {
+            out.value(keyword, "", v, unit);
+        }
+        match x.target_snr {
+            Some(v) => out.value("TARGET_SNR", "", v, None),
+            None => out.line("TARGET_SNR", "NOISE_FREE"),
+        }
+        out.value("ECHO_ONSET", "", x.echo_onset_s, Some("s"));
+        out.value("RECEPTION_CLOSE", "", x.reception_close_s, Some("s"));
+        out.value("NADIR_ONSET", "", x.nadir_onset_s, Some("s"));
+        match x.timing {
+            SarTiming::Clear {
+                pulses_in_flight,
+                prf_band_hz,
+            } => {
+                out.line("TIMING", "CLEAR");
+                out.value(
+                    "PULSES_IN_FLIGHT",
+                    "",
+                    Value::exact(f64::from(pulses_in_flight)),
+                    None,
+                );
+                if let Some((low, high)) = prf_band_hz {
+                    out.value("PRF_BAND_LOW", "", low, Some("Hz"));
+                    out.value("PRF_BAND_HIGH", "", high, Some("Hz"));
+                }
+            }
+            SarTiming::TransmitInWindow => out.line("TIMING", "TRANSMIT_IN_WINDOW"),
+            SarTiming::NadirInWindow { pulses_back } => {
+                out.line("TIMING", "NADIR_IN_WINDOW");
+                out.value(
+                    "PULSES_BACK",
+                    "",
+                    Value::exact(f64::from(pulses_back)),
+                    None,
+                );
+            }
+        }
     }
 }
 

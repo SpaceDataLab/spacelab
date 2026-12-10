@@ -38,7 +38,7 @@
 A feasibility study run by \sltt{spacelab-{}scenario} \sltt{0.4.1}. Every number carries its kind: \sltt{EXACT} is a closed form or a finite exact procedure evaluated in binary64, \sltt{ENCLOSURE} an interval that holds the value, \sltt{SAMPLED} a root a scan located within the stated error. Times are seconds past the epoch on the naive UTC coordinate. Links are repository-{}relative: they resolve from the root of a checkout at the recorded revision.\par
 \hypertarget{record}{}\section*{Record}
 {\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
-\textbf{Scenario SHA-{}256} & \sltt{769d61cf491155e939fc3aeb71721a7784853df3ddbc472596b9f2d88db59431}\\
+\textbf{Scenario SHA-{}256} & \sltt{6004eef8bbe3ecaf1e7cd4fb844666b5657ce72df10d067414b67cfcc3dd009b}\\
 \textbf{Library} & \sltt{spacelab-{}scenario} \sltt{0.4.1}\\
 \textbf{Library revision} & \sltt{*}\\
 \textbf{Library tree} & \sltt{*}\\
@@ -487,5 +487,145 @@ Shooting iterations & \slnum{EXACT}{3}{}{} & \slnum{EXACT}{3}{}{}\\
 {\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
 \textbf{Total} & \slnum{EXACT}{910.3733237878666}{\,m/s}{}\\
 \textbf{Fits the capacity} & \sltt{YES}\\
+\end{longtable}}
+\hypertarget{output-{}6}{}\section*{\sltt{output/6} \sltt{OPTICAL\_DESIGN}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Look angle} & \slnum{EXACT}{10}{\,deg}{}\\
+\textbf{Half field of view} & \slnum{EXACT}{1.5}{\,deg}{}\\
+\textbf{Focal length} & \slnum{EXACT}{1000}{\,mm}{}\\
+\textbf{Pixel pitch} & \slnum{EXACT}{5.5}{\,um}{}\\
+\textbf{Focal ratio} & \slnum{EXACT}{8}{}{}\\
+\textbf{Wavelength} & \slnum{EXACT}{650}{\,nm}{}\\
+\textbf{Detector width} & \slnum{EXACT}{5.5}{\,um}{}\\
+\textbf{Smear length} & \slnum{EXACT}{2}{\,um}{}\\
+\textbf{Jitter standard deviation} & \slnum{EXACT}{1}{\,um}{}\\
+\textbf{MTF frequency} & \slnum{EXACT}{90}{\,1/mm}{}\\
+\textbf{Band radiance} & \slnum{EXACT}{100}{\,W/m**2/sr}{}\\
+\textbf{Transmission} & \slnum{EXACT}{0.8}{}{}\\
+\textbf{Quantum efficiency} & \slnum{EXACT}{0.6}{}{}\\
+\textbf{Integration time} & \slnum{EXACT}{0.0005}{\,s}{}\\
+\textbf{Dark current} & \slnum{EXACT}{50}{\,1/s}{}\\
+\textbf{Read noise} & \slnum{EXACT}{30}{}{}\\
+\textbf{Status} & \sltt{DONE}\\
+\textbf{Evidence class} & \sltt{MATHEMATICAL\_GATE}\\
+\textbf{Gates} & \href{derivations/optical_design.mac}{\sltt{derivations/optical\_design.mac}}\newline \href{derivations/optical_design.gp}{\sltt{derivations/optical\_design.gp}}\newline \href{derivations/sar_incidence.mac}{\sltt{derivations/sar\_incidence.mac}}\newline \href{derivations/sar_incidence.gp}{\sltt{derivations/sar\_incidence.gp}}\newline \href{crates/spacelab-sensors/tests/design_gates.rs}{\sltt{crates/spacelab-{}sensors/tests/design\_gates.rs}}\newline \href{crates/spacelab-scenario/tests/feasibility.rs}{\sltt{crates/spacelab-{}scenario/tests/feasibility.rs}}\\
+\textbf{Assumptions} & \slquote{Each orbit is circular; the altitude is a -{} 6378137 m over a sphere of that radius that does not turn, the look in the plane of nadir.}\newline \slquote{The request comes to SI by one correctly rounded operation each: degrees through Angle::from\_degrees, mm, um and nm divided by 1e3, 1e6 and 1e9, cycles per mm times 1e3; IFOV is the pixel pitch over the focal length.}\newline \slquote{The ground sample distance is the boresight pixel\textquotesingle{}s local scale, its ground point\textquotesingle{}s derivative in the look times IFOV, not the arc between the pixel\textquotesingle{}s edges; the swath\textquotesingle{}s edges are rays to a sphere with no terrain.}\newline \slquote{The MTF is at FREQUENCY in the focal plane: a clear circular pupil\textquotesingle{}s diffraction, the detector\textquotesingle{}s and the smear\textquotesingle{}s boxes and Gaussian jitter, MTF their product; no obscuration, aberration or defocus.}\newline \slquote{The SNR is an axial pixel\textquotesingle{}s under a Lambertian scene of band RADIANCE at one effective wavelength, with shot, dark-{}current and read noise; no cos**4 fall-{}off, atmosphere or quantisation.}\newline \slquote{Every value is under H-{}libm, not outward-{}rounded.}\\
+\textbf{Limitations} & \href{docs/limitations.md\#lim-sensor-calculators}{\sltt{docs/limitations.md\#lim-{}sensor-{}calculators}}\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Pixel angular size} & \slnum{EXACT}{5.5e-6}{\,rad}{}\\
+\textbf{Diffraction cutoff} & \slnum{EXACT}{192307.6923076923}{\,1/m}{}\\
+\textbf{MTF of diffraction} & \slnum{EXACT}{0.42665310202155854}{}{}\\
+\textbf{MTF of the detector} & \slnum{EXACT}{0.6429709436021602}{}{}\\
+\textbf{MTF of the smear} & \slnum{EXACT}{0.9475498117999431}{}{}\\
+\textbf{MTF of the jitter} & \slnum{EXACT}{0.8522395827276721}{}{}\\
+\textbf{System MTF} & \slnum{EXACT}{0.22152870353477894}{}{}\\
+\textbf{Signal electrons} & \slnum{EXACT}{29039.5574983091}{}{}\\
+\textbf{Noise electrons} & \slnum{EXACT}{173.03058255207114}{}{}\\
+\textbf{Signal-{}to-{}noise ratio} & \slnum{EXACT}{167.8290454207426}{}{}\\
+\end{longtable}}
+\subsection*{\slname{SSO-{}MORNING}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Altitude} & \slnum{EXACT}{700000}{\,m}{}\\
+\textbf{Ground sample distance across the track} & \slnum{EXACT}{3.9908889767894737}{\,m}{}\\
+\textbf{Ground sample distance along the track} & \slnum{EXACT}{3.9160858697977825}{\,m}{}\\
+\textbf{Slant range} & \slnum{EXACT}{712015.6126905059}{\,m}{}\\
+\textbf{Incidence} & \slnum{EXACT}{0.19391914385189085}{\,rad}{}\\
+\textbf{Swath\textquotesingle{}s lower edge} & \slnum{EXACT}{104748.95747995171}{\,m}{}\\
+\textbf{Swath\textquotesingle{}s upper edge} & \slnum{EXACT}{142753.53604880645}{\,m}{}\\
+\textbf{Swath width} & \slnum{EXACT}{38004.57856885473}{\,m}{}\\
+\end{longtable}}
+\subsection*{\slname{W-{}1-{}1}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Altitude} & \slnum{EXACT}{550000}{\,m}{}\\
+\textbf{Ground sample distance across the track} & \slnum{EXACT}{3.132015014090052}{\,m}{}\\
+\textbf{Ground sample distance along the track} & \slnum{EXACT}{3.07579447610235}{\,m}{}\\
+\textbf{Slant range} & \slnum{EXACT}{559235.3592913364}{\,m}{}\\
+\textbf{Incidence} & \slnum{EXACT}{0.18975899409024352}{\,rad}{}\\
+\textbf{Swath\textquotesingle{}s lower edge} & \slnum{EXACT}{82279.64756544208}{\,m}{}\\
+\textbf{Swath\textquotesingle{}s upper edge} & \slnum{EXACT}{112104.97346442411}{\,m}{}\\
+\textbf{Swath width} & \slnum{EXACT}{29825.32589898203}{\,m}{}\\
+\end{longtable}}
+\subsection*{\slname{W-{}2-{}1}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Altitude} & \slnum{EXACT}{550000}{\,m}{}\\
+\textbf{Ground sample distance across the track} & \slnum{EXACT}{3.132015014090052}{\,m}{}\\
+\textbf{Ground sample distance along the track} & \slnum{EXACT}{3.07579447610235}{\,m}{}\\
+\textbf{Slant range} & \slnum{EXACT}{559235.3592913364}{\,m}{}\\
+\textbf{Incidence} & \slnum{EXACT}{0.18975899409024352}{\,rad}{}\\
+\textbf{Swath\textquotesingle{}s lower edge} & \slnum{EXACT}{82279.64756544208}{\,m}{}\\
+\textbf{Swath\textquotesingle{}s upper edge} & \slnum{EXACT}{112104.97346442411}{\,m}{}\\
+\textbf{Swath width} & \slnum{EXACT}{29825.32589898203}{\,m}{}\\
+\end{longtable}}
+\hypertarget{output-{}7}{}\section*{\sltt{output/7} \sltt{SAR\_DESIGN}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Look angle} & \slnum{EXACT}{30}{\,deg}{}\\
+\textbf{Wavelength} & \slnum{EXACT}{0.0555}{\,m}{}\\
+\textbf{Bandwidth} & \slnum{EXACT}{100000000}{\,Hz}{}\\
+\textbf{Antenna length} & \slnum{EXACT}{10}{\,m}{}\\
+\textbf{Average power} & \slnum{EXACT}{300}{\,W}{}\\
+\textbf{Antenna gain} & \slnum{EXACT}{25000}{}{}\\
+\textbf{System temperature} & \slnum{EXACT}{500}{\,K}{}\\
+\textbf{Losses} & \slnum{EXACT}{2}{}{}\\
+\textbf{Target sigma zero} & \slnum{EXACT}{0.05}{}{}\\
+\textbf{Near look angle} & \slnum{EXACT}{28}{\,deg}{}\\
+\textbf{Far look angle} & \slnum{EXACT}{32}{\,deg}{}\\
+\textbf{Pulse length} & \slnum{EXACT}{0.00003}{\,s}{}\\
+\textbf{Nadir return length} & \slnum{EXACT}{0.00001}{\,s}{}\\
+\textbf{Pulse repetition frequency} & \slnum{EXACT}{1550}{\,Hz}{}\\
+\textbf{Status} & \sltt{DONE}\\
+\textbf{Evidence class} & \sltt{MATHEMATICAL\_GATE}\\
+\textbf{Gates} & \href{derivations/sar_design.mac}{\sltt{derivations/sar\_design.mac}}\newline \href{derivations/sar_design.gp}{\sltt{derivations/sar\_design.gp}}\newline \href{derivations/sar_incidence.mac}{\sltt{derivations/sar\_incidence.mac}}\newline \href{derivations/sar_incidence.gp}{\sltt{derivations/sar\_incidence.gp}}\newline \href{crates/spacelab-sensors/tests/design_gates.rs}{\sltt{crates/spacelab-{}sensors/tests/design\_gates.rs}}\newline \href{crates/spacelab-scenario/tests/feasibility.rs}{\sltt{crates/spacelab-{}scenario/tests/feasibility.rs}}\\
+\textbf{Assumptions} & \slquote{Each orbit is circular; the altitude is a -{} 6378137 m over a sphere of that radius that does not turn, the platform speed sqrt(GM/a), the look broadside in the plane of nadir.}\newline \slquote{The request comes to SI by one correctly rounded operation each, degrees through Angle::from\_degrees; the beam is WAVELENGTH over ANTENNA\_LENGTH.}\newline \slquote{The resolutions are the inverse bandwidths of ideal rectangular spectra, no weighting window; stripmap only.}\newline \slquote{NESZ is the processed image\textquotesingle{}s noise-{}equivalent sigma zero from the range equation with the chirp\textquotesingle{}s compression gain and the aperture\textquotesingle{}s pulses, ANTENNA\_GAIN one-{}way towards the cell; TARGET\_SNR is SIGMA0 over NESZ.}\newline \slquote{TIMING places the echo between the pulses at PRF and clear of every earlier pulse\textquotesingle{}s nadir echo, deciding with a margin of 8u(t\_f + tau) that refuses a PRF that close to a band\textquotesingle{}s edge; PRF\_BAND is the band of the same pulses in flight; the azimuth ambiguity PRF \textgreater{}= DOPPLER\_BANDWIDTH and the ambiguity-{}to-{}signal ratios are not checked.}\newline \slquote{Every value is under H-{}libm, not outward-{}rounded.}\\
+\textbf{Limitations} & \href{docs/limitations.md\#lim-sensor-calculators}{\sltt{docs/limitations.md\#lim-{}sensor-{}calculators}}\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Slant-{}range resolution} & \slnum{EXACT}{1.49896229}{\,m}{}\\
+\end{longtable}}
+\subsection*{\slname{SSO-{}MORNING}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Altitude} & \slnum{EXACT}{700000}{\,m}{}\\
+\textbf{Platform speed} & \slnum{EXACT}{7504.286490416995}{\,m/s}{}\\
+\textbf{Ground-{}range resolution} & \slnum{EXACT}{2.7014415921742487}{\,m}{}\\
+\textbf{Azimuth resolution} & \slnum{EXACT}{4.496123476894459}{\,m}{}\\
+\textbf{Doppler bandwidth} & \slnum{EXACT}{1500.855371827602}{\,Hz}{}\\
+\textbf{NESZ} & \slnum{EXACT}{0.0026534979108181075}{}{}\\
+\textbf{Distributed-{}target SNR} & \slnum{EXACT}{18.843052333357353}{}{}\\
+\textbf{Echo onset} & \slnum{EXACT}{0.00537376520779098}{\,s}{}\\
+\textbf{End of reception} & \slnum{EXACT}{0.005660133852764911}{\,s}{}\\
+\textbf{Nadir echo onset} & \slnum{EXACT}{0.004669897332774129}{\,s}{}\\
+\textbf{Timing} & \sltt{CLEAR}\\
+\textbf{Pulses in flight} & \slnum{EXACT}{8}{}{}\\
+\textbf{PRF band} & \slnum{EXACT}{1497.0717628716816}{\,Hz}{} to \slnum{EXACT}{1590.068403701019}{\,Hz}{}\\
+\end{longtable}}
+\subsection*{\slname{W-{}1-{}1}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Altitude} & \slnum{EXACT}{550000}{\,m}{}\\
+\textbf{Platform speed} & \slnum{EXACT}{7585.088535158763}{\,m/s}{}\\
+\textbf{Ground-{}range resolution} & \slnum{EXACT}{2.759930077437479}{\,m}{}\\
+\textbf{Azimuth resolution} & \slnum{EXACT}{4.597195099764549}{\,m}{}\\
+\textbf{Doppler bandwidth} & \slnum{EXACT}{1517.015760035089}{\,Hz}{}\\
+\textbf{NESZ} & \slnum{EXACT}{0.0012576970343267614}{}{}\\
+\textbf{Distributed-{}target SNR} & \slnum{EXACT}{39.7552022747392}{}{}\\
+\textbf{Echo onset} & \slnum{EXACT}{0.004207589630514298}{\,s}{}\\
+\textbf{End of reception} & \slnum{EXACT}{0.00443210680162329}{\,s}{}\\
+\textbf{Nadir echo onset} & \slnum{EXACT}{0.0036692050471796725}{\,s}{}\\
+\textbf{Timing} & \sltt{NADIR\_IN\_WINDOW}\\
+\textbf{Pulses back} & \slnum{EXACT}{1}{}{}\\
+\end{longtable}}
+\subsection*{\slname{W-{}2-{}1}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Altitude} & \slnum{EXACT}{550000}{\,m}{}\\
+\textbf{Platform speed} & \slnum{EXACT}{7585.088535158763}{\,m/s}{}\\
+\textbf{Ground-{}range resolution} & \slnum{EXACT}{2.759930077437479}{\,m}{}\\
+\textbf{Azimuth resolution} & \slnum{EXACT}{4.597195099764549}{\,m}{}\\
+\textbf{Doppler bandwidth} & \slnum{EXACT}{1517.015760035089}{\,Hz}{}\\
+\textbf{NESZ} & \slnum{EXACT}{0.0012576970343267614}{}{}\\
+\textbf{Distributed-{}target SNR} & \slnum{EXACT}{39.7552022747392}{}{}\\
+\textbf{Echo onset} & \slnum{EXACT}{0.004207589630514298}{\,s}{}\\
+\textbf{End of reception} & \slnum{EXACT}{0.00443210680162329}{\,s}{}\\
+\textbf{Nadir echo onset} & \slnum{EXACT}{0.0036692050471796725}{\,s}{}\\
+\textbf{Timing} & \sltt{NADIR\_IN\_WINDOW}\\
+\textbf{Pulses back} & \slnum{EXACT}{1}{}{}\\
 \end{longtable}}
 \end{document}

@@ -171,26 +171,33 @@ pub fn write_scenario(scenario: &Scenario) -> String {
         out.open(Section::Output);
         out.comments(&o.comments);
         out.line("TYPE", o.request.keyword(), None);
-        match &o.request {
-            Request::AccessWindows { tolerance_s }
-            | Request::ZoneAccess { tolerance_s }
-            | Request::Eclipse { tolerance_s } => {
-                out.real("TOLERANCE", *tolerance_s, S);
-            }
-            Request::KfoldCoverage { sensor } => out.line("SENSOR", sensor, None),
-            Request::GroundTrack { step_s } | Request::BetaAngle { step_s } => {
-                out.real("STEP", *step_s, S);
-            }
-            Request::PowerBudget(p) => power_budget(&mut out, p),
-            Request::ThermalBalance(t) => thermal_balance(&mut out, t),
-            Request::DeltaVBudget {
-                capacity_m_s: Some(c),
-            } => out.real("CAPACITY", *c, crate::read::M_PER_S),
-            _ => {}
-        }
+        request(&mut out, &o.request);
         out.close(Section::Output);
     }
     out.0
+}
+
+/// A request's keywords after its `TYPE`.
+fn request(out: &mut Out, r: &Request) {
+    match r {
+        Request::AccessWindows { tolerance_s }
+        | Request::ZoneAccess { tolerance_s }
+        | Request::Eclipse { tolerance_s } => {
+            out.real("TOLERANCE", *tolerance_s, S);
+        }
+        Request::KfoldCoverage { sensor } => out.line("SENSOR", sensor, None),
+        Request::GroundTrack { step_s } | Request::BetaAngle { step_s } => {
+            out.real("STEP", *step_s, S);
+        }
+        Request::PowerBudget(p) => power_budget(out, p),
+        Request::ThermalBalance(t) => thermal_balance(out, t),
+        Request::DeltaVBudget {
+            capacity_m_s: Some(c),
+        } => out.real("CAPACITY", *c, crate::read::M_PER_S),
+        Request::OpticalDesign(d) => design(out, "OPTICAL_DESIGN", &d.parameters()),
+        Request::SarDesign(d) => design(out, "SAR_DESIGN", &d.parameters()),
+        _ => {}
+    }
 }
 
 fn power_budget(out: &mut Out, p: &PowerBudget) {
@@ -240,6 +247,13 @@ fn thermal_balance(out: &mut Out, t: &ThermalBalance) {
     out.line("SHADOW", t.shadow.keyword(), None);
     case(out, "HOT", &t.hot);
     case(out, "COLD", &t.cold);
+}
+
+/// A design request's numbers, each with the unit its `TYPE`'s table gives it.
+fn design(out: &mut Out, kind: &str, parameters: &[(&'static str, f64)]) {
+    for &(keyword, x) in parameters {
+        out.real(keyword, x, crate::read::request_unit(kind, keyword));
+    }
 }
 
 fn delta_v_item(out: &mut Out, d: &DeltaVItem) {

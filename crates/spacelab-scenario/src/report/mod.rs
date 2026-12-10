@@ -56,8 +56,9 @@ use crate::export::{ExportError, FOOTPRINT_VERTICES, origin, output_id, zone_bou
 use crate::model::{GroundPoint, Request, Scenario};
 use crate::results::{
     BetaTrack, DeltaVBudgetResult, DeltaVDetail, Evidence, Integrator, KfoldCoverage, Kind,
-    Payload, Refusal, Revision, RevolutionPower, SatelliteEclipse, SatellitePower,
-    SatelliteThermal, Status, Study, ThermalCaseResult, Value, WindowValue,
+    OpticalDesignResult, Payload, Refusal, Revision, RevolutionPower, SarDesignResult, SarTiming,
+    SatelliteEclipse, SatellitePower, SatelliteThermal, Status, Study, ThermalCaseResult, Value,
+    WindowValue,
 };
 use figure::{Figure, Layer, Map, Row};
 use spacelab_core::Vec3;
@@ -504,6 +505,8 @@ fn request_fields(r: &Request) -> Result<Vec<(&'static str, Vec<Inline>)>, Expor
         Request::DeltaVBudget {
             capacity_m_s: Some(c),
         } => vec![("Capacity", vec![exact(*c, Some("m/s"))?])],
+        Request::OpticalDesign(d) => design_fields("OPTICAL_DESIGN", &d.parameters())?,
+        Request::SarDesign(d) => design_fields("SAR_DESIGN", &d.parameters())?,
         Request::PowerBudget(p) => {
             let mut f = vec![
                 ("Shadow", vec![Code(p.shadow.keyword().into())]),
@@ -590,6 +593,55 @@ fn request_fields(r: &Request) -> Result<Vec<(&'static str, Vec<Inline>)>, Expor
     })
 }
 
+/// A design request's numbers, each under its label with the unit its `TYPE`'s table gives it.
+fn design_fields(
+    kind: &str,
+    parameters: &[(&'static str, f64)],
+) -> Result<Vec<(&'static str, Vec<Inline>)>, ExportError> {
+    parameters
+        .iter()
+        .map(|&(keyword, x)| {
+            let unit = crate::read::request_unit(kind, keyword);
+            Ok((design_label(keyword), vec![exact(x, unit)?]))
+        })
+        .collect()
+}
+
+/// The label a design request's keyword is shown under.
+fn design_label(keyword: &str) -> &'static str {
+    match keyword {
+        "LOOK_ANGLE" => "Look angle",
+        "HALF_FIELD_OF_VIEW" => "Half field of view",
+        "FOCAL_LENGTH" => "Focal length",
+        "PIXEL_PITCH" => "Pixel pitch",
+        "F_NUMBER" => "Focal ratio",
+        "WAVELENGTH" => "Wavelength",
+        "DETECTOR_WIDTH" => "Detector width",
+        "SMEAR_LENGTH" => "Smear length",
+        "JITTER_SIGMA" => "Jitter standard deviation",
+        "FREQUENCY" => "MTF frequency",
+        "RADIANCE" => "Band radiance",
+        "TRANSMISSION" => "Transmission",
+        "QUANTUM_EFFICIENCY" => "Quantum efficiency",
+        "INTEGRATION_TIME" => "Integration time",
+        "DARK_CURRENT" => "Dark current",
+        "READ_NOISE" => "Read noise",
+        "BANDWIDTH" => "Bandwidth",
+        "ANTENNA_LENGTH" => "Antenna length",
+        "AVERAGE_POWER" => "Average power",
+        "ANTENNA_GAIN" => "Antenna gain",
+        "SYSTEM_TEMPERATURE" => "System temperature",
+        "LOSSES" => "Losses",
+        "SIGMA0" => "Target sigma zero",
+        "NEAR_LOOK_ANGLE" => "Near look angle",
+        "FAR_LOOK_ANGLE" => "Far look angle",
+        "PULSE_LENGTH" => "Pulse length",
+        "NADIR_LENGTH" => "Nadir return length",
+        "PRF" => "Pulse repetition frequency",
+        _ => "Parameter",
+    }
+}
+
 /// A direction of the scenario, its three components.
 fn vector([x, y, z]: [f64; 3]) -> Result<Vec<Inline>, ExportError> {
     Ok(vec![
@@ -630,6 +682,21 @@ fn refusal(r: Refusal) -> Result<Vec<Inline>, ExportError> {
             Ok(text)
         }
         Refusal::NoConvergence { index: i } => index(word, ", index ", i),
+        Refusal::BeyondLimb {
+            satellite,
+            look_angle_rad,
+            limb_rad,
+        } => {
+            let mut text = index(word, ", satellite index ", satellite)?;
+            text.extend([
+                Prose(", look angle "),
+                exact(look_angle_rad, Some("rad"))?,
+                Prose(", limb "),
+                exact(limb_rad, Some("rad"))?,
+            ]);
+            Ok(text)
+        }
+        Refusal::NoSignal => Ok(vec![Code(word.into())]),
     }
 }
 
@@ -805,6 +872,8 @@ fn payload_blocks(b: &mut Vec<Block>, payload: &Payload) -> Result<(), ExportErr
         Payload::PowerBudget(satellites) => power_blocks(b, satellites)?,
         Payload::ThermalBalance(satellites) => thermal_blocks(b, satellites)?,
         Payload::DeltaVBudget(budget) => delta_v_blocks(b, budget)?,
+        Payload::OpticalDesign(d) => optical_blocks(b, d)?,
+        Payload::SarDesign(d) => sar_blocks(b, d)?,
     }
     Ok(())
 }
@@ -943,6 +1012,119 @@ fn delta_v_blocks(b: &mut Vec<Block>, budget: &DeltaVBudgetResult) -> Result<(),
         ));
     }
     b.push(Block::Fields(fields));
+    Ok(())
+}
+
+fn optical_blocks(b: &mut Vec<Block>, d: &OpticalDesignResult) -> Result<(), ExportError> {
+    b.push(Block::Fields(vec![
+        ("Pixel angular size", vec![num(d.ifov_rad, Some("rad"))?]),
+        (
+            "Diffraction cutoff",
+            vec![num(d.cutoff_per_m, Some("1/m"))?],
+        ),
+        ("MTF of diffraction", vec![num(d.mtf_diffraction, None)?]),
+        ("MTF of the detector", vec![num(d.mtf_detector, None)?]),
+        ("MTF of the smear", vec![num(d.mtf_smear, None)?]),
+        ("MTF of the jitter", vec![num(d.mtf_jitter, None)?]),
+        ("System MTF", vec![num(d.mtf, None)?]),
+        ("Signal electrons", vec![num(d.signal_electrons, None)?]),
+        ("Noise electrons", vec![num(d.noise_electrons, None)?]),
+        ("Signal-to-noise ratio", vec![num(d.snr, None)?]),
+    ]));
+    for x in &d.satellites {
+        b.push(heading(3, None, vec![Name(x.satellite.clone())]));
+        b.push(Block::Fields(vec![
+            ("Altitude", vec![num(x.altitude_m, Some("m"))?]),
+            (
+                "Ground sample distance across the track",
+                vec![num(x.gsd_cross_track_m, Some("m"))?],
+            ),
+            (
+                "Ground sample distance along the track",
+                vec![num(x.gsd_along_track_m, Some("m"))?],
+            ),
+            ("Slant range", vec![num(x.slant_range_m, Some("m"))?]),
+            ("Incidence", vec![num(x.incidence_rad, Some("rad"))?]),
+            (
+                "Swath's lower edge",
+                vec![num(x.swath_lower_edge_m, Some("m"))?],
+            ),
+            (
+                "Swath's upper edge",
+                vec![num(x.swath_upper_edge_m, Some("m"))?],
+            ),
+            ("Swath width", vec![num(x.swath_width_m, Some("m"))?]),
+        ]));
+    }
+    Ok(())
+}
+
+fn sar_blocks(b: &mut Vec<Block>, d: &SarDesignResult) -> Result<(), ExportError> {
+    b.push(Block::Fields(vec![(
+        "Slant-range resolution",
+        vec![num(d.slant_range_resolution_m, Some("m"))?],
+    )]));
+    for x in &d.satellites {
+        b.push(heading(3, None, vec![Name(x.satellite.clone())]));
+        let mut fields = vec![
+            ("Altitude", vec![num(x.altitude_m, Some("m"))?]),
+            (
+                "Platform speed",
+                vec![num(x.platform_speed_m_s, Some("m/s"))?],
+            ),
+            (
+                "Ground-range resolution",
+                vec![num(x.ground_range_resolution_m, Some("m"))?],
+            ),
+            (
+                "Azimuth resolution",
+                vec![num(x.azimuth_resolution_m, Some("m"))?],
+            ),
+            (
+                "Doppler bandwidth",
+                vec![num(x.doppler_bandwidth_hz, Some("Hz"))?],
+            ),
+            ("NESZ", vec![num(x.nesz, None)?]),
+            (
+                "Distributed-target SNR",
+                vec![match x.target_snr {
+                    Some(v) => num(v, None)?,
+                    None => Code("NOISE_FREE".into()),
+                }],
+            ),
+            ("Echo onset", vec![num(x.echo_onset_s, Some("s"))?]),
+            (
+                "End of reception",
+                vec![num(x.reception_close_s, Some("s"))?],
+            ),
+            ("Nadir echo onset", vec![num(x.nadir_onset_s, Some("s"))?]),
+        ];
+        match x.timing {
+            SarTiming::Clear {
+                pulses_in_flight,
+                prf_band_hz,
+            } => {
+                fields.extend([
+                    ("Timing", vec![Code("CLEAR".into())]),
+                    ("Pulses in flight", vec![count(pulses_in_flight as usize)?]),
+                ]);
+                if let Some((low, high)) = prf_band_hz {
+                    fields.push((
+                        "PRF band",
+                        vec![num(low, Some("Hz"))?, Prose(" to "), num(high, Some("Hz"))?],
+                    ));
+                }
+            }
+            SarTiming::NadirInWindow { pulses_back } => fields.extend([
+                ("Timing", vec![Code("NADIR_IN_WINDOW".into())]),
+                ("Pulses back", vec![count(pulses_back as usize)?]),
+            ]),
+            SarTiming::TransmitInWindow => {
+                fields.push(("Timing", vec![Code("TRANSMIT_IN_WINDOW".into())]));
+            }
+        }
+        b.push(Block::Fields(fields));
+    }
     Ok(())
 }
 

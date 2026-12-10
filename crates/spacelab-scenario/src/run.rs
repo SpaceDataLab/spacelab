@@ -120,6 +120,18 @@
 //! exact sum of the items as stored and the verdict against a capacity errs on the refusing side.
 //! An item the library refuses refuses the output with its index ([`Refusal::Domain`]).
 //!
+//! **Sensor design** (Ф31.N, `spacelab_sensors::design`). An optical imager or a SAR of the
+//! request's parameters, at each satellite's altitude `a − R` over a sphere of WGS 84's `a`, its
+//! orbit circular ([`Refusal::NotCircular`] otherwise). The request's units come to SI by one
+//! correctly rounded operation each: degrees through `Angle`, millimetres, micrometres and
+//! nanometres divided by 1e3, 1e6 and 1e9, cycles per millimetre times 1e3. The pixel's angular
+//! size is the pitch over the focal length, and a SAR's platform speed `√(GM/a)` and its beam
+//! `λ/L_a`. Every figure is the library's, `EXACT`. An input the library refuses is
+//! [`Refusal::Domain`] with the library's own name for it, a line of sight past the limb
+//! [`Refusal::BeyondLimb`], a ratio of no signal to no noise [`Refusal::NoSignal`]; a figure that
+//! every satellite shares is refused at index 0. A figure that overflows binary64 is not written:
+//! it refuses the output as a domain, named by its results keyword.
+//!
 //! Nothing here iterates a hash map or a thread pool: the order of every result is the scenario's,
 //! and the same scenario gives the same [`crate::write_results`] bytes on every run.
 
@@ -158,18 +170,28 @@ use spacelab_propagation::power::{
 use spacelab_propagation::thermal::{
     self, Exposure, Node, Radiator, ThermalError, thermal_balance,
 };
+use spacelab_sensors::design::DesignError;
+use spacelab_sensors::design::optical::{
+    DetectorNoise, MtfChain, Radiometry, box_mtf, diffraction_cutoff, diffraction_mtf,
+    ground_sample_distance, imaging_snr, jitter_mtf, swath,
+};
+use spacelab_sensors::design::sar::{
+    PulseTiming, SarRadar, Snr, Timing, azimuth_resolution, distributed_target_snr,
+    doppler_bandwidth, ground_range_resolution, nesz, slant_range_resolution,
+};
 use spacelab_sensors::{And, Cone, Constraint, CullBody, ElevationMask, OrbitBound, Reach};
 
 use crate::model::{
     Breach, DeltaVItem, DeltaVKind, EarthOrientation, Faces, FieldOfView, ForceModel, GroundPoint,
-    PanelAttitude, PowerBudget, Request, Scenario, Sensor, Shadow, ThermalBalance, ThermalCase,
-    TimeSystem, WalkerPattern, WalkerShell, ZoneAccess,
+    OpticalDesign, PanelAttitude, PowerBudget, Request, SarDesign, Scenario, Sensor, Shadow,
+    ThermalBalance, ThermalCase, TimeSystem, WalkerPattern, WalkerShell, ZoneAccess,
 };
 use crate::results::{
     BetaSample, BetaTrack, DeltaVBudgetResult, DeltaVDetail, DeltaVItemResult, Evidence,
     EvidenceClass, Footprint, GroundRole, GroundTrack, InputRecord, Integrator, KfoldCoverage,
-    Kind, OutputResult, PairWindows, Payload, Record, Refusal, Revision, RevolutionPower,
-    SatelliteEclipse, SatelliteElements, SatellitePower, SatelliteThermal, ShellSeparation, Status,
+    Kind, OpticalDesignResult, OutputResult, PairWindows, Payload, Record, Refusal, Revision,
+    RevolutionPower, SarDesignResult, SarTiming, SatelliteEclipse, SatelliteElements,
+    SatelliteOptical, SatellitePower, SatelliteSar, SatelliteThermal, ShellSeparation, Status,
     Study, ThermalCaseResult, TrackSample, Value, WindowValue, ZoneWindows,
 };
 
@@ -1040,6 +1062,48 @@ const DELTA_V_EVIDENCE: Evidence = Evidence {
     limitations: &["docs/limitations.md#lim-delta-v-budget"],
 };
 
+const OPTICAL_EVIDENCE: Evidence = Evidence {
+    class: EvidenceClass::MathematicalGate,
+    gates: &[
+        "derivations/optical_design.mac",
+        "derivations/optical_design.gp",
+        "derivations/sar_incidence.mac",
+        "derivations/sar_incidence.gp",
+        "crates/spacelab-sensors/tests/design_gates.rs",
+        "crates/spacelab-scenario/tests/feasibility.rs",
+    ],
+    assumptions: &[
+        "Each orbit is circular; the altitude is a - 6378137 m over a sphere of that radius that does not turn, the look in the plane of nadir.",
+        "The request comes to SI by one correctly rounded operation each: degrees through Angle::from_degrees, mm, um and nm divided by 1e3, 1e6 and 1e9, cycles per mm times 1e3; IFOV is the pixel pitch over the focal length.",
+        "The ground sample distance is the boresight pixel's local scale, its ground point's derivative in the look times IFOV, not the arc between the pixel's edges; the swath's edges are rays to a sphere with no terrain.",
+        "The MTF is at FREQUENCY in the focal plane: a clear circular pupil's diffraction, the detector's and the smear's boxes and Gaussian jitter, MTF their product; no obscuration, aberration or defocus.",
+        "The SNR is an axial pixel's under a Lambertian scene of band RADIANCE at one effective wavelength, with shot, dark-current and read noise; no cos**4 fall-off, atmosphere or quantisation.",
+        "Every value is under H-libm, not outward-rounded.",
+    ],
+    limitations: &["docs/limitations.md#lim-sensor-calculators"],
+};
+
+const SAR_EVIDENCE: Evidence = Evidence {
+    class: EvidenceClass::MathematicalGate,
+    gates: &[
+        "derivations/sar_design.mac",
+        "derivations/sar_design.gp",
+        "derivations/sar_incidence.mac",
+        "derivations/sar_incidence.gp",
+        "crates/spacelab-sensors/tests/design_gates.rs",
+        "crates/spacelab-scenario/tests/feasibility.rs",
+    ],
+    assumptions: &[
+        "Each orbit is circular; the altitude is a - 6378137 m over a sphere of that radius that does not turn, the platform speed sqrt(GM/a), the look broadside in the plane of nadir.",
+        "The request comes to SI by one correctly rounded operation each, degrees through Angle::from_degrees; the beam is WAVELENGTH over ANTENNA_LENGTH.",
+        "The resolutions are the inverse bandwidths of ideal rectangular spectra, no weighting window; stripmap only.",
+        "NESZ is the processed image's noise-equivalent sigma zero from the range equation with the chirp's compression gain and the aperture's pulses, ANTENNA_GAIN one-way towards the cell; TARGET_SNR is SIGMA0 over NESZ.",
+        "TIMING places the echo between the pulses at PRF and clear of every earlier pulse's nadir echo, deciding with a margin of 8u(t_f + tau) that refuses a PRF that close to a band's edge; PRF_BAND is the band of the same pulses in flight; the azimuth ambiguity PRF >= DOPPLER_BANDWIDTH and the ambiguity-to-signal ratios are not checked.",
+        "Every value is under H-libm, not outward-rounded.",
+    ],
+    limitations: &["docs/limitations.md#lim-sensor-calculators"],
+};
+
 /// What a computation came to, before its evidence is attached.
 enum Outcome {
     Done(Payload),
@@ -1094,6 +1158,16 @@ fn output(
         Request::DeltaVBudget { capacity_m_s } => {
             delta_v_budget(scenario, *capacity_m_s).with(DELTA_V_EVIDENCE)
         }
+        Request::OpticalDesign(d) => match optical_design(sats, d) {
+            Ok(r) => Outcome::Done(Payload::OpticalDesign(Box::new(r))),
+            Err(r) => Outcome::Refused(r),
+        }
+        .with(OPTICAL_EVIDENCE),
+        Request::SarDesign(d) => match sar_design(sats, d) {
+            Ok(r) => Outcome::Done(Payload::SarDesign(r)),
+            Err(r) => Outcome::Refused(r),
+        }
+        .with(SAR_EVIDENCE),
         Request::KfoldCoverage { sensor } => {
             // `validate` has checked that the sensor exists.
             match scenario.sensors.iter().find(|s| &s.name == sensor) {
@@ -1760,6 +1834,197 @@ fn thermal(sats: &[Satellite], t: &ThermalBalance) -> Outcome {
         });
     }
     Outcome::Done(Payload::ThermalBalance(out))
+}
+
+/// The refusal of a design figure of satellite `index`: the input the library names, the limb, or
+/// no signal and no noise.
+const fn design_refusal(e: DesignError, index: usize) -> Refusal {
+    match e {
+        DesignError::OutOfDomain { quantity, .. } => Refusal::Domain { index, quantity },
+        DesignError::BeyondLimb { look_angle, limb } => Refusal::BeyondLimb {
+            satellite: index,
+            look_angle_rad: look_angle,
+            limb_rad: limb,
+        },
+        DesignError::NoSignalNoNoise => Refusal::NoSignal,
+        // `DesignError` is non-exhaustive: a refusal it learns later is still a domain refusal.
+        _ => Refusal::Domain {
+            index,
+            quantity: "DESIGN",
+        },
+    }
+}
+
+/// `x` as an exact figure of satellite `index`, or the refusal of one that overflowed, named by
+/// its results keyword.
+fn figure(index: usize, keyword: &'static str, x: f64) -> Result<Value, Refusal> {
+    if x.is_finite() {
+        Ok(Value::exact(x))
+    } else {
+        Err(Refusal::Domain {
+            index,
+            quantity: keyword,
+        })
+    }
+}
+
+/// Degrees to radians, through `Angle`.
+fn radians(deg: f64) -> f64 {
+    Angle::from_degrees(deg).radians()
+}
+
+fn optical_design(sats: &[Satellite], d: &OpticalDesign) -> Result<OpticalDesignResult, Refusal> {
+    let shared = |e| design_refusal(e, 0);
+    let ifov = (d.pixel_pitch_um / 1e6) / (d.focal_length_mm / 1e3);
+    let wavelength = d.wavelength_nm / 1e9;
+    let cutoff = diffraction_cutoff(wavelength, d.f_number).map_err(shared)?;
+    let frequency = d.frequency_per_mm * 1e3;
+    let chain = MtfChain {
+        cutoff,
+        detector_width: d.detector_width_um / 1e6,
+        smear_length: d.smear_length_um / 1e6,
+        jitter_sigma: d.jitter_sigma_um / 1e6,
+    };
+    let snr = imaging_snr(
+        &Radiometry {
+            radiance: d.radiance_w_m2_sr,
+            wavelength,
+            f_number: d.f_number,
+            pixel_pitch: d.pixel_pitch_um / 1e6,
+            transmission: d.transmission,
+            quantum_efficiency: d.quantum_efficiency,
+            integration_time: d.integration_time_s,
+        },
+        &DetectorNoise {
+            dark_current: d.dark_current_per_s,
+            read_noise: d.read_noise,
+        },
+    )
+    .map_err(shared)?;
+    let mut result = OpticalDesignResult {
+        ifov_rad: figure(0, "IFOV", ifov)?,
+        cutoff_per_m: figure(0, "CUTOFF", cutoff)?,
+        mtf_diffraction: figure(
+            0,
+            "MTF_DIFFRACTION",
+            diffraction_mtf(frequency, cutoff).map_err(shared)?,
+        )?,
+        mtf_detector: figure(
+            0,
+            "MTF_DETECTOR",
+            box_mtf(frequency, chain.detector_width).map_err(shared)?,
+        )?,
+        mtf_smear: figure(
+            0,
+            "MTF_SMEAR",
+            box_mtf(frequency, chain.smear_length).map_err(shared)?,
+        )?,
+        mtf_jitter: figure(
+            0,
+            "MTF_JITTER",
+            jitter_mtf(frequency, chain.jitter_sigma).map_err(shared)?,
+        )?,
+        mtf: figure(0, "MTF", chain.mtf(frequency).map_err(shared)?)?,
+        signal_electrons: figure(0, "SIGNAL", snr.signal)?,
+        noise_electrons: figure(0, "NOISE", snr.noise)?,
+        snr: figure(0, "SNR", snr.snr)?,
+        satellites: Vec::with_capacity(sats.len()),
+    };
+    let (look, half) = (radians(d.look_angle_deg), radians(d.half_field_of_view_deg));
+    for (i, sat) in sats.iter().enumerate() {
+        let altitude = circular(i, sat)?.radius - spacelab_earth::EQUATORIAL_RADIUS;
+        let refused = |e| design_refusal(e, i);
+        let r = spacelab_earth::EQUATORIAL_RADIUS;
+        let g = ground_sample_distance(r, altitude, look, ifov).map_err(refused)?;
+        let w = swath(r, altitude, look, half).map_err(refused)?;
+        result.satellites.push(SatelliteOptical {
+            satellite: sat.name.clone(),
+            altitude_m: figure(i, "ALTITUDE", altitude)?,
+            gsd_cross_track_m: figure(i, "GSD_CROSS_TRACK", g.cross_track)?,
+            gsd_along_track_m: figure(i, "GSD_ALONG_TRACK", g.along_track)?,
+            slant_range_m: figure(i, "SLANT_RANGE", g.slant_range)?,
+            incidence_rad: figure(i, "INCIDENCE", g.incidence)?,
+            swath_lower_edge_m: figure(i, "SWATH_LOWER_EDGE", w.lower_edge)?,
+            swath_upper_edge_m: figure(i, "SWATH_UPPER_EDGE", w.upper_edge)?,
+            swath_width_m: figure(i, "SWATH_WIDTH", w.width)?,
+        });
+    }
+    Ok(result)
+}
+
+fn sar_design(sats: &[Satellite], d: &SarDesign) -> Result<SarDesignResult, Refusal> {
+    let slant = slant_range_resolution(d.bandwidth_hz).map_err(|e| design_refusal(e, 0))?;
+    let slant = figure(0, "SLANT_RANGE_RESOLUTION", slant)?;
+    let r = spacelab_earth::EQUATORIAL_RADIUS;
+    let look = radians(d.look_angle_deg);
+    let mut satellites = Vec::with_capacity(sats.len());
+    for (i, sat) in sats.iter().enumerate() {
+        let a = circular(i, sat)?.radius;
+        let altitude = a - r;
+        let speed = (sat.elements.mu / a).sqrt();
+        let refused = |e| design_refusal(e, i);
+        let ground = ground_range_resolution(r, altitude, look, d.bandwidth_hz).map_err(refused)?;
+        let azimuth = azimuth_resolution(r, altitude, look, d.wavelength_m, d.antenna_length_m)
+            .map_err(refused)?;
+        let doppler = doppler_bandwidth(speed, d.wavelength_m, d.wavelength_m / d.antenna_length_m)
+            .map_err(refused)?;
+        let radar = SarRadar {
+            average_power: d.average_power_w,
+            antenna_gain: d.antenna_gain,
+            wavelength: d.wavelength_m,
+            bandwidth: d.bandwidth_hz,
+            system_temperature: d.system_temperature_k,
+            losses: d.losses,
+            platform_speed: speed,
+        };
+        let noise = figure(i, "NESZ", nesz(&radar, r, altitude, look).map_err(refused)?)?;
+        let target_snr = match distributed_target_snr(d.sigma0, noise.value).map_err(refused)? {
+            Snr::Finite(x) => Some(figure(i, "TARGET_SNR", x)?),
+            Snr::NoiseFree => None,
+        };
+        let pulses = PulseTiming::new(
+            r,
+            altitude,
+            radians(d.near_look_angle_deg),
+            radians(d.far_look_angle_deg),
+            d.pulse_length_s,
+            d.nadir_length_s,
+        )
+        .map_err(refused)?;
+        let (onset, close, nadir) = pulses.times();
+        let timing = match pulses.timing(d.prf_hz).map_err(refused)? {
+            Timing::Clear { pulses_in_flight } => SarTiming::Clear {
+                pulses_in_flight,
+                prf_band_hz: match pulses.echo_band(pulses_in_flight) {
+                    Some((low, high)) => Some((
+                        figure(i, "PRF_BAND_LOW", low)?,
+                        figure(i, "PRF_BAND_HIGH", high)?,
+                    )),
+                    None => None,
+                },
+            },
+            Timing::NadirInWindow { pulses_back } => SarTiming::NadirInWindow { pulses_back },
+            Timing::TransmitInWindow => SarTiming::TransmitInWindow,
+        };
+        satellites.push(SatelliteSar {
+            satellite: sat.name.clone(),
+            altitude_m: figure(i, "ALTITUDE", altitude)?,
+            platform_speed_m_s: figure(i, "PLATFORM_SPEED", speed)?,
+            ground_range_resolution_m: figure(i, "GROUND_RANGE_RESOLUTION", ground)?,
+            azimuth_resolution_m: figure(i, "AZIMUTH_RESOLUTION", azimuth)?,
+            doppler_bandwidth_hz: figure(i, "DOPPLER_BANDWIDTH", doppler)?,
+            nesz: noise,
+            target_snr,
+            echo_onset_s: figure(i, "ECHO_ONSET", onset)?,
+            reception_close_s: figure(i, "RECEPTION_CLOSE", close)?,
+            nadir_onset_s: figure(i, "NADIR_ONSET", nadir)?,
+            timing,
+        });
+    }
+    Ok(SarDesignResult {
+        slant_range_resolution_m: slant,
+        satellites,
+    })
 }
 
 /// The name a Δv item's refusal gives: the library error's in upper case.

@@ -538,12 +538,16 @@ fn the_feasibility_report_carries_every_kind() {
         assert_eq!(tex_markup_problems(&tex), Vec::<String>::new());
         (html, html_count)
     };
-    // The results text's 372 number lines; the duration; the 2 request parameters of the beta
+    // The results text's 442 number lines; the duration; the 2 request parameters of the beta
     // angle and the eclipse, the power budget's 14 (three normal components and 11 numbers), the
-    // thermal balance's 17 (three normal components, 6 numbers and 4 per case) and the Δv
-    // budget's capacity; the Δv items' 44 inputs (33 parameters and 11 margins); the map
-    // caption's graticule (no window was computed, so there is no timeline).
-    assert_eq!(check(&study).1, 372 + 1 + 2 + 14 + 17 + 1 + 44 + 1);
+    // thermal balance's 17 (three normal components, 6 numbers and 4 per case), the Δv budget's
+    // capacity and the optical and SAR designs' 16 and 14; the Δv items' 44 inputs (33
+    // parameters and 11 margins); the map caption's graticule (no window was computed, so there
+    // is no timeline).
+    assert_eq!(
+        check(&study).1,
+        442 + 1 + 2 + 14 + 17 + 1 + 16 + 14 + 44 + 1
+    );
     let Status::Done { evidence, .. } = study.outputs[0].status else {
         panic!("{:?}", study.outputs[0].status);
     };
@@ -567,6 +571,15 @@ fn the_feasibility_report_carries_every_kind() {
             Refusal::NoConvergence { index: 1 },
             "<code>NO_CONVERGENCE</code>, index <span class=\"n\" data-kind=\"EXACT\">1 <em class=\"k\">EXACT</em></span>",
         ),
+        (
+            Refusal::BeyondLimb {
+                satellite: 2,
+                look_angle_rad: 1.5,
+                limb_rad: 1.25,
+            },
+            "<code>BEYOND_LIMB</code>, satellite index <span class=\"n\" data-kind=\"EXACT\">2 <em class=\"k\">EXACT</em></span>, look angle <span class=\"n\" data-kind=\"EXACT\">1.5 rad <em class=\"k\">EXACT</em></span>, limb <span class=\"n\" data-kind=\"EXACT\">1.25 rad <em class=\"k\">EXACT</em></span>",
+        ),
+        (Refusal::NoSignal, "<code>NO_SIGNAL</code>"),
     ] {
         let mut refused = study.clone();
         refused.outputs[0].status = Status::Refused { evidence, refusal };

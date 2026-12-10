@@ -11,10 +11,10 @@
 use proptest::prelude::*;
 use spacelab_core::UtcDateTime;
 use spacelab_scenario::{
-    DeltaVItem, DeltaVKind, EarthOrientation, Faces, FieldOfView, ForceModel, GroundPoint, Orbit,
-    Output, PanelAttitude, PowerBudget, Request, Rule, Scenario, ScenarioError, Section, Sensor,
-    Shadow, ThermalBalance, ThermalCase, TimeSystem, WalkerPattern, WalkerShell, Zone, ZoneAccess,
-    format_real, parse_scenario, write_scenario,
+    DeltaVItem, DeltaVKind, EarthOrientation, Faces, FieldOfView, ForceModel, GroundPoint,
+    OpticalDesign, Orbit, Output, PanelAttitude, PowerBudget, Request, Rule, SarDesign, Scenario,
+    ScenarioError, Section, Sensor, Shadow, ThermalBalance, ThermalCase, TimeSystem, WalkerPattern,
+    WalkerShell, Zone, ZoneAccess, format_real, parse_scenario, write_scenario,
 };
 
 const GOLDEN: [(&str, &str); 4] = [
@@ -428,6 +428,116 @@ fn thermal_balance() -> impl Strategy<Value = Request> {
         )
 }
 
+/// An angle strictly inside `(−90°, 90°)`.
+fn inside_right_angle() -> impl Strategy<Value = f64> {
+    (-90.0_f64..90.0).prop_filter("inside", |x| *x > -90.0)
+}
+
+/// An optical design request, each number anywhere in its own domain.
+fn optical_design() -> impl Strategy<Value = Request> {
+    (
+        (
+            inside_right_angle(),
+            (0.0_f64..90.0).prop_filter("positive", |x| *x > 0.0),
+            positive(),
+            positive(),
+            positive(),
+            positive(),
+        ),
+        (
+            non_negative(),
+            non_negative(),
+            non_negative(),
+            non_negative(),
+            non_negative(),
+        ),
+        (
+            unit_interval(),
+            unit_interval(),
+            positive(),
+            non_negative(),
+            non_negative(),
+        ),
+    )
+        .prop_map(
+            |(
+                (look, half, focal, pitch, f_number, wavelength),
+                (detector, smear, jitter, frequency, radiance),
+                (transmission, qe, time, dark, read),
+            )| {
+                Request::OpticalDesign(OpticalDesign {
+                    look_angle_deg: look,
+                    half_field_of_view_deg: half,
+                    focal_length_mm: focal,
+                    pixel_pitch_um: pitch,
+                    f_number,
+                    wavelength_nm: wavelength,
+                    detector_width_um: detector,
+                    smear_length_um: smear,
+                    jitter_sigma_um: jitter,
+                    frequency_per_mm: frequency,
+                    radiance_w_m2_sr: radiance,
+                    transmission,
+                    quantum_efficiency: qe,
+                    integration_time_s: time,
+                    dark_current_per_s: dark,
+                    read_noise: read,
+                })
+            },
+        )
+}
+
+/// A SAR design request, each number anywhere in its own domain; the near look is drawn apart from
+/// the far, since the file holds each to its own domain and the library joins them.
+fn sar_design() -> impl Strategy<Value = Request> {
+    (
+        (
+            inside_right_angle().prop_filter("off nadir", |x| *x != 0.0),
+            positive(),
+            positive(),
+            positive(),
+            positive(),
+        ),
+        (
+            positive(),
+            non_negative(),
+            1.0_f64..=f64::MAX,
+            non_negative(),
+        ),
+        (
+            0.0_f64..90.0,
+            (0.0_f64..90.0).prop_filter("positive", |x| *x > 0.0),
+            positive(),
+            non_negative(),
+            positive(),
+        ),
+    )
+        .prop_map(
+            |(
+                (look, wavelength, bandwidth, antenna, power),
+                (gain, temperature, losses, sigma0),
+                (near, far, pulse, nadir, prf),
+            )| {
+                Request::SarDesign(SarDesign {
+                    look_angle_deg: look,
+                    wavelength_m: wavelength,
+                    bandwidth_hz: bandwidth,
+                    antenna_length_m: antenna,
+                    average_power_w: power,
+                    antenna_gain: gain,
+                    system_temperature_k: temperature,
+                    losses,
+                    sigma0,
+                    near_look_angle_deg: near,
+                    far_look_angle_deg: far,
+                    pulse_length_s: pulse,
+                    nadir_length_s: nadir,
+                    prf_hz: prf,
+                })
+            },
+        )
+}
+
 /// A request; `sensors` names the sensors a k-fold output may refer to.
 fn request(sensors: Vec<String>) -> impl Strategy<Value = Request> {
     let bare = prop::sample::select(vec![
@@ -440,6 +550,7 @@ fn request(sensors: Vec<String>) -> impl Strategy<Value = Request> {
     ]);
     let delta_v = prop::option::of(non_negative())
         .prop_map(|capacity_m_s| Request::DeltaVBudget { capacity_m_s });
+    let design = prop_oneof![optical_design(), sar_design()];
     let access = positive().prop_map(|tolerance_s| Request::AccessWindows { tolerance_s });
     let zones = positive().prop_map(|tolerance_s| Request::ZoneAccess { tolerance_s });
     let track = positive().prop_map(|step_s| Request::GroundTrack { step_s });
@@ -449,14 +560,14 @@ fn request(sensors: Vec<String>) -> impl Strategy<Value = Request> {
     let thermal = thermal_balance();
     if sensors.is_empty() {
         prop_oneof![
-            bare, access, zones, track, beta, eclipse, power, thermal, delta_v
+            bare, access, zones, track, beta, eclipse, power, thermal, delta_v, design
         ]
         .boxed()
     } else {
         let kfold =
             prop::sample::select(sensors).prop_map(|sensor| Request::KfoldCoverage { sensor });
         prop_oneof![
-            bare, access, zones, track, beta, eclipse, power, thermal, delta_v, kfold
+            bare, access, zones, track, beta, eclipse, power, thermal, delta_v, design, kfold
         ]
         .boxed()
     }
@@ -573,7 +684,7 @@ proptest! {
                 Just("DELTA_V_STOP".to_owned()),
                 Just("OUTPUT_START".to_owned()),
                 Just("OUTPUT_STOP".to_owned()),
-                "(NAME|EPOCH|TIME_SYSTEM|DURATION|FORCE_MODEL|GM|J2|VERTEX|TYPE|SENSOR|STEP|TOLERANCE|PLANES|LATITUDE|SHADOW|ATTITUDE|PANEL_NORMAL|CAPACITY|RADIATOR_NORMAL|FACES|HOT_BETA|COLD_SUN_DISTANCE|ITEM|MARGIN|REVOLUTIONS|FROM_RADIUS|DELTA_V) = [ -~]{0,20}",
+                "(NAME|EPOCH|TIME_SYSTEM|DURATION|FORCE_MODEL|GM|J2|VERTEX|TYPE|SENSOR|STEP|TOLERANCE|PLANES|LATITUDE|SHADOW|ATTITUDE|PANEL_NORMAL|CAPACITY|RADIATOR_NORMAL|FACES|HOT_BETA|COLD_SUN_DISTANCE|ITEM|MARGIN|REVOLUTIONS|FROM_RADIUS|DELTA_V|LOOK_ANGLE|PIXEL_PITCH|PRF|LOSSES) = [ -~]{0,20}",
                 "COMMENT[ -~]{0,10}",
                 "[ -~]{0,30}",
             ],
@@ -678,6 +789,54 @@ FLOOR_RADIUS = 6578 [km]
 MARGIN = 0.05
 DELTA_V_STOP
 ";
+
+/// An optical design the reader takes, its lines 9 to 27 after `HEAD`.
+const OPTICAL_OK: &str = "OUTPUT_START
+TYPE = OPTICAL_DESIGN
+LOOK_ANGLE = 10 [deg]
+HALF_FIELD_OF_VIEW = 1.5 [deg]
+FOCAL_LENGTH = 1000 [mm]
+PIXEL_PITCH = 5.5 [um]
+F_NUMBER = 8
+WAVELENGTH = 650 [nm]
+DETECTOR_WIDTH = 5.5 [um]
+SMEAR_LENGTH = 2 [um]
+JITTER_SIGMA = 1 [um]
+FREQUENCY = 90 [1/mm]
+RADIANCE = 100 [W/m**2/sr]
+TRANSMISSION = 0.8
+QUANTUM_EFFICIENCY = 0.6
+INTEGRATION_TIME = 0.0005 [s]
+DARK_CURRENT = 50 [1/s]
+READ_NOISE = 30
+OUTPUT_STOP
+";
+
+/// A SAR design the reader takes, its lines 9 to 25 after `HEAD`.
+const SAR_OK: &str = "OUTPUT_START
+TYPE = SAR_DESIGN
+LOOK_ANGLE = 30 [deg]
+WAVELENGTH = 0.0555 [m]
+BANDWIDTH = 100000000 [Hz]
+ANTENNA_LENGTH = 10 [m]
+AVERAGE_POWER = 300 [W]
+ANTENNA_GAIN = 25000
+SYSTEM_TEMPERATURE = 500 [K]
+LOSSES = 2
+SIGMA0 = 0.05
+NEAR_LOOK_ANGLE = 28 [deg]
+FAR_LOOK_ANGLE = 32 [deg]
+PULSE_LENGTH = 0.00003 [s]
+NADIR_LENGTH = 0.00001 [s]
+PRF = 1550 [Hz]
+OUTPUT_STOP
+";
+
+/// `ok` with `old` replaced by `new`, after `HEAD`.
+fn design_with(ok: &str, old: &str, new: &str) -> String {
+    assert_eq!(ok.matches(old).count(), 1, "{old}");
+    with(&ok.replace(old, new))
+}
 
 /// [`DELTA_V_OK`] with `old` replaced by `new`, after `HEAD`.
 fn delta_v_with(old: &str, new: &str) -> String {
@@ -1375,11 +1534,91 @@ fn every_malformed_file_is_a_typed_error_at_its_line() {
                 rule: Rule::Domain,
             },
         ),
+        (
+            design_with(OPTICAL_OK, "OUTPUT_STOP", "PRF = 1 [Hz]\nOUTPUT_STOP"),
+            ScenarioError::Inapplicable {
+                line: 27,
+                keyword: "PRF",
+            },
+        ),
+        (
+            design_with(OPTICAL_OK, "READ_NOISE = 30\n", ""),
+            ScenarioError::MissingKeyword {
+                line: 26,
+                keyword: "READ_NOISE",
+            },
+        ),
+        (
+            design_with(OPTICAL_OK, "WAVELENGTH = 650 [nm]", "WAVELENGTH = 650 [m]"),
+            ScenarioError::WrongUnit {
+                line: 16,
+                keyword: "WAVELENGTH",
+            },
+        ),
+        (
+            design_with(OPTICAL_OK, "LOOK_ANGLE = 10 [deg]", "LOOK_ANGLE = 90 [deg]"),
+            ScenarioError::Invalid {
+                line: 11,
+                keyword: "LOOK_ANGLE",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            design_with(OPTICAL_OK, "TRANSMISSION = 0.8", "TRANSMISSION = 0"),
+            ScenarioError::Invalid {
+                line: 22,
+                keyword: "TRANSMISSION",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            design_with(SAR_OK, "OUTPUT_STOP", "FREQUENCY = 1 [1/mm]\nOUTPUT_STOP"),
+            ScenarioError::Inapplicable {
+                line: 25,
+                keyword: "FREQUENCY",
+            },
+        ),
+        (
+            design_with(SAR_OK, "PRF = 1550 [Hz]\n", ""),
+            ScenarioError::MissingKeyword {
+                line: 24,
+                keyword: "PRF",
+            },
+        ),
+        (
+            design_with(
+                SAR_OK,
+                "WAVELENGTH = 0.0555 [m]",
+                "WAVELENGTH = 0.0555 [nm]",
+            ),
+            ScenarioError::WrongUnit {
+                line: 12,
+                keyword: "WAVELENGTH",
+            },
+        ),
+        (
+            design_with(SAR_OK, "LOOK_ANGLE = 30 [deg]", "LOOK_ANGLE = 0 [deg]"),
+            ScenarioError::Invalid {
+                line: 11,
+                keyword: "LOOK_ANGLE",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            design_with(SAR_OK, "LOSSES = 2", "LOSSES = 0.5"),
+            ScenarioError::Invalid {
+                line: 18,
+                keyword: "LOSSES",
+                rule: Rule::Domain,
+            },
+        ),
     ];
-    // The section each power, thermal or Δv case breaks is itself taken.
+    // The section each power, thermal, Δv or design case breaks is itself taken.
     parse_scenario(&with(POWER_OK)).unwrap();
     parse_scenario(&with(THERMAL_OK)).unwrap();
     parse_scenario(&with(DELTA_V_OK)).unwrap();
+    parse_scenario(&with(OPTICAL_OK)).unwrap();
+    parse_scenario(&with(SAR_OK)).unwrap();
     for (text, want) in cases {
         let got = parse_scenario(&text).expect_err(&text);
         assert_eq!(got, want, "{text}");

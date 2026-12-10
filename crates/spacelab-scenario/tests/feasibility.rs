@@ -1,8 +1,8 @@
 //! The feasibility outputs (plan 18 Ф31.A wiring): the beta angle and the eclipse statistics of
 //! `spacelab_propagation::eclipse` (Ф31.G), the power budget of `spacelab_propagation::power`
-//! (Ф31.K), the thermal balance of `spacelab_propagation::thermal` (Ф34.E) and the Δv budget of
+//! (Ф31.K), the thermal balance of `spacelab_propagation::thermal` (Ф34.E), the Δv budget of
 //! `spacelab_propagation::delta_v` with Edelbaum's spiral of `spacelab_astro::lowthrust` (Ф31.L),
-//! composed right.
+//! and the optical and SAR design figures of `spacelab_sensors::design` (Ф31.N), composed right.
 //!
 //! **Bit for bit.** Each number an output gives is the library function's own output at the same
 //! inputs, compared by `to_bits`: the inputs are rebuilt here from the scenario by hand (the
@@ -16,7 +16,10 @@
 //! and `crates/spacelab-propagation/tests/thermal.rs`; for the Δv budget
 //! `derivations/delta_v_budget.mac` (38 identities), `derivations/delta_v_budget.gp` at 60 digits,
 //! `crates/spacelab-propagation/tests/delta_v.rs` and the Edelbaum tests of
-//! `crates/spacelab-astro/src/lowthrust.rs`.
+//! `crates/spacelab-astro/src/lowthrust.rs`; for the designs `derivations/optical_design.mac`,
+//! `derivations/sar_design.mac` and `derivations/sar_incidence.mac` with their `.gp` files and
+//! `crates/spacelab-sensors/tests/design_gates.rs`. The SAR pulse timing is the library's at 301
+//! PRFs, which meet a clear echo, a pulse inside the window and an earlier nadir echo.
 //!
 //! **G2.** Every season edge inside the study is a sign change of `|β| − β*` within its stated
 //! error, β recomputed with `beta_at` at the edge's instant less and plus that error; the seasons
@@ -32,7 +35,11 @@
 //! item the library refuses is `DOMAIN` with the item's index and the library error's name: plane
 //! spreading under two-body motion (`NO_PRECESSION`), a perigee above the orbit, a floor above it,
 //! a drift orbit under the floor, a plane change past Edelbaum's 2 rad, a margin that overflows the
-//! total.
+//! total. A design input the library refuses is `DOMAIN` with the library's own name for it (a
+//! swath edge past 90°, a pixel pitch that is zero in metres, a near look at the far one, a beam
+//! wider than π, an orbit below the surface), a look past the limb `BEYOND_LIMB` with the
+//! library's two angles, no signal and no noise `NO_SIGNAL`, and a figure the library lets
+//! overflow (`CUTOFF`, `SIGNAL`, `MTF_DETECTOR`) `DOMAIN` named by its results keyword.
 //!
 //! **S2.** The pinned scenario's results text, HTML and LaTeX are byte-identical run to run,
 //! through a write and a re-read of the scenario, and to `tests/golden/feasibility_run.results`,
@@ -68,10 +75,20 @@ use spacelab_propagation::power::{self, PowerInput, power_budget};
 use spacelab_propagation::thermal::{self, thermal_balance};
 use spacelab_scenario::{
     BetaTrack, DeltaVBudgetResult, DeltaVDetail, DeltaVKind, Faces, ForceModel, Kind,
-    PanelAttitude, Payload, PowerBudget, Refusal, Request, RevolutionPower, SatelliteEclipse,
-    SatellitePower, SatelliteThermal, Scenario, Shadow, Status, Study, ThermalBalance, ThermalCase,
-    ThermalCaseResult, Value, WalkerPattern, WindowValue, parse_scenario, run, to_html, to_tex,
-    write_results, write_scenario,
+    OpticalDesign, OpticalDesignResult, PanelAttitude, Payload, PowerBudget, Refusal, Request,
+    RevolutionPower, SarDesign, SarDesignResult, SarTiming, SatelliteEclipse, SatellitePower,
+    SatelliteThermal, Scenario, Shadow, Status, Study, ThermalBalance, ThermalCase,
+    ThermalCaseResult, Value, WalkerPattern, WindowValue, format_real, parse_scenario, run,
+    to_html, to_tex, write_results, write_scenario,
+};
+use spacelab_sensors::design::DesignError;
+use spacelab_sensors::design::optical::{
+    DetectorNoise, MtfChain, Radiometry, box_mtf, diffraction_cutoff, diffraction_mtf,
+    ground_sample_distance, imaging_snr, jitter_mtf, swath,
+};
+use spacelab_sensors::design::sar::{
+    PulseTiming, SarRadar, Snr, Timing, azimuth_resolution, distributed_target_snr,
+    doppler_bandwidth, ground_range_resolution, nesz, slant_range_resolution,
 };
 
 const FEASIBILITY_RUN: &str = include_str!("golden/feasibility_run.scn");
@@ -534,7 +551,7 @@ fn an_eccentric_orbit_is_not_circular() {
     // The Δv budget's items state their own orbits: it reads no satellite.
     s.outputs
         .retain(|o| !matches!(o.request, Request::DeltaVBudget { .. }));
-    assert_eq!(refusals(&s), [Refusal::NotCircular { satellite: 0 }; 4]);
+    assert_eq!(refusals(&s), [Refusal::NotCircular { satellite: 0 }; 6]);
     let text = write_results(&run(&s).unwrap());
     assert!(text.contains("\nREASON = NOT_CIRCULAR\nSATELLITE_INDEX = 0\n"));
 }
@@ -1369,7 +1386,8 @@ fn every_feasibility_number_carries_its_kind_and_every_citation_exists() {
                 assert!(root.join(value).is_file(), "{value}");
                 continue;
             }
-            "TYPE" | "EVIDENCE" | "ASSUMPTION" | "STATUS" | "SATELLITE" | "ITEM" | "FITS" => {
+            "TYPE" | "EVIDENCE" | "ASSUMPTION" | "STATUS" | "SATELLITE" | "ITEM" | "FITS"
+            | "TIMING" => {
                 continue;
             }
             _ => {}
@@ -1392,7 +1410,439 @@ fn every_feasibility_number_carries_its_kind_and_every_citation_exists() {
     // sample's time, β and Sun's distance and its seven figures; 3 × 13 thermal lines: the period,
     // then per case five figures and the iterations; 11 × 2 Δv lines, each item's Δv and margin,
     // 14 details (a Hohmann transfer's 3, two drifts' 2 each, a phasing's 3, two rates, Edelbaum's
-    // 2 speeds) and the total. The beta angle, the eclipse, the thermal balance and the Δv budget
-    // cite one limitation each, the power budget two.
-    assert_eq!((numeric, cited), (335 + 37, 6));
+    // 2 speeds) and the total; 10 optical figures every satellite shares and 3 × 8 of each
+    // satellite's; the slant-range resolution and 3 × 10 SAR figures, the clear satellite's
+    // pulses in flight and PRF band and the others' pulses back. The beta angle, the eclipse, the
+    // thermal balance, the Δv budget and the two designs cite one limitation each, the power
+    // budget two.
+    assert_eq!((numeric, cited), (335 + 37 + 34 + 36, 8));
+}
+
+// ── Sensor design ───────────────────────────────────────────────────────────────────────────────
+
+/// The pinned scenario's optical design request, its sixth output.
+fn optical_request(s: &Scenario) -> OpticalDesign {
+    let Request::OpticalDesign(d) = s.outputs[5].request else {
+        panic!("the sixth output is the optical design");
+    };
+    d
+}
+
+/// The pinned scenario's SAR design request, its seventh output.
+fn sar_request(s: &Scenario) -> SarDesign {
+    let Request::SarDesign(d) = s.outputs[6].request else {
+        panic!("the seventh output is the SAR design");
+    };
+    d
+}
+
+fn optical_of(study: &Study) -> &OpticalDesignResult {
+    study
+        .outputs
+        .iter()
+        .find_map(|o| match &o.status {
+            Status::Done {
+                payload: Payload::OpticalDesign(d),
+                ..
+            } => Some(d.as_ref()),
+            _ => None,
+        })
+        .expect("a computed optical design")
+}
+
+fn sar_of(study: &Study) -> &SarDesignResult {
+    study
+        .outputs
+        .iter()
+        .find_map(|o| match &o.status {
+            Status::Done {
+                payload: Payload::SarDesign(d),
+                ..
+            } => Some(d),
+            _ => None,
+        })
+        .expect("a computed SAR design")
+}
+
+/// `v` is an exact figure equal to `x` to the bit.
+fn exact_is(v: Value, x: f64) -> bool {
+    v.kind == Kind::Exact && same(v.value, x)
+}
+
+/// Degrees to radians, as the file's angles are read.
+fn rad(deg: f64) -> f64 {
+    Angle::from_degrees(deg).radians()
+}
+
+/// Every optical figure is the library's at inputs rebuilt by hand, to the bit: the pixel's
+/// angular size the pitch over the focal length, each unit to SI by one division or product, each
+/// satellite's altitude `a − R`; the system MTF is also the product of its four parts.
+#[test]
+fn every_optical_figure_is_the_library_s_bit_for_bit() {
+    let s = parse_scenario(FEASIBILITY_RUN).unwrap();
+    let study = run(&s).unwrap();
+    let got = optical_of(&study);
+    let d = optical_request(&s);
+    let ifov = (d.pixel_pitch_um / 1e6) / (d.focal_length_mm / 1e3);
+    let wavelength = d.wavelength_nm / 1e9;
+    let cutoff = diffraction_cutoff(wavelength, d.f_number).unwrap();
+    let f = d.frequency_per_mm * 1e3;
+    let chain = MtfChain {
+        cutoff,
+        detector_width: d.detector_width_um / 1e6,
+        smear_length: d.smear_length_um / 1e6,
+        jitter_sigma: d.jitter_sigma_um / 1e6,
+    };
+    let parts = [
+        diffraction_mtf(f, cutoff).unwrap(),
+        box_mtf(f, chain.detector_width).unwrap(),
+        box_mtf(f, chain.smear_length).unwrap(),
+        jitter_mtf(f, chain.jitter_sigma).unwrap(),
+    ];
+    let snr = imaging_snr(
+        &Radiometry {
+            radiance: d.radiance_w_m2_sr,
+            wavelength,
+            f_number: d.f_number,
+            pixel_pitch: d.pixel_pitch_um / 1e6,
+            transmission: d.transmission,
+            quantum_efficiency: d.quantum_efficiency,
+            integration_time: d.integration_time_s,
+        },
+        &DetectorNoise {
+            dark_current: d.dark_current_per_s,
+            read_noise: d.read_noise,
+        },
+    )
+    .unwrap();
+    assert!(exact_is(got.ifov_rad, ifov));
+    assert!(exact_is(got.cutoff_per_m, cutoff));
+    for (v, x) in [
+        got.mtf_diffraction,
+        got.mtf_detector,
+        got.mtf_smear,
+        got.mtf_jitter,
+    ]
+    .into_iter()
+    .zip(parts)
+    {
+        assert!(exact_is(v, x));
+    }
+    assert!(exact_is(got.mtf, chain.mtf(f).unwrap()));
+    assert!(same(
+        got.mtf.value,
+        parts[0] * parts[1] * parts[2] * parts[3]
+    ));
+    assert!(got.mtf.value > 0.0 && got.mtf.value < 1.0);
+    assert!(exact_is(got.signal_electrons, snr.signal));
+    assert!(exact_is(got.noise_electrons, snr.noise));
+    assert!(exact_is(got.snr, snr.snr));
+    let orbits = circular_orbits(&s);
+    assert_eq!(got.satellites.len(), orbits.len());
+    for ((name, orbit), x) in orbits.iter().zip(&got.satellites) {
+        assert_eq!(&x.satellite, name);
+        let h = orbit.radius - BODY;
+        let pixel = ground_sample_distance(BODY, h, rad(d.look_angle_deg), ifov).unwrap();
+        let edges = swath(
+            BODY,
+            h,
+            rad(d.look_angle_deg),
+            rad(d.half_field_of_view_deg),
+        )
+        .unwrap();
+        assert!(exact_is(x.altitude_m, h));
+        assert!(exact_is(x.gsd_cross_track_m, pixel.cross_track));
+        assert!(exact_is(x.gsd_along_track_m, pixel.along_track));
+        assert!(exact_is(x.slant_range_m, pixel.slant_range));
+        assert!(exact_is(x.incidence_rad, pixel.incidence));
+        assert!(exact_is(x.swath_lower_edge_m, edges.lower_edge));
+        assert!(exact_is(x.swath_upper_edge_m, edges.upper_edge));
+        assert!(exact_is(x.swath_width_m, edges.width));
+    }
+}
+
+/// The library's SAR figures of satellite `a` metres from the centre under `GM = mu`, rebuilt by
+/// hand: the platform speed `√(µ/a)` and the beam `λ/L_a`.
+fn sar_expected(d: &SarDesign, mu: f64, a: f64) -> (f64, [f64; 5], Snr, PulseTiming) {
+    let h = a - BODY;
+    let speed = (mu / a).sqrt();
+    let look = rad(d.look_angle_deg);
+    let radar = SarRadar {
+        average_power: d.average_power_w,
+        antenna_gain: d.antenna_gain,
+        wavelength: d.wavelength_m,
+        bandwidth: d.bandwidth_hz,
+        system_temperature: d.system_temperature_k,
+        losses: d.losses,
+        platform_speed: speed,
+    };
+    let noise = nesz(&radar, BODY, h, look).unwrap();
+    let figures = [
+        speed,
+        ground_range_resolution(BODY, h, look, d.bandwidth_hz).unwrap(),
+        azimuth_resolution(BODY, h, look, d.wavelength_m, d.antenna_length_m).unwrap(),
+        doppler_bandwidth(speed, d.wavelength_m, d.wavelength_m / d.antenna_length_m).unwrap(),
+        noise,
+    ];
+    let pulses = PulseTiming::new(
+        BODY,
+        h,
+        rad(d.near_look_angle_deg),
+        rad(d.far_look_angle_deg),
+        d.pulse_length_s,
+        d.nadir_length_s,
+    )
+    .unwrap();
+    (
+        h,
+        figures,
+        distributed_target_snr(d.sigma0, noise).unwrap(),
+        pulses,
+    )
+}
+
+/// `got` is the library's timing at `prf`, with the echo band of the pulses in flight when clear.
+fn same_timing(got: SarTiming, pulses: &PulseTiming, prf: f64) -> bool {
+    match (got, pulses.timing(prf).unwrap()) {
+        (
+            SarTiming::Clear {
+                pulses_in_flight,
+                prf_band_hz,
+            },
+            Timing::Clear {
+                pulses_in_flight: k,
+            },
+        ) => {
+            let band = pulses.echo_band(k);
+            pulses_in_flight == k
+                && match (prf_band_hz, band) {
+                    (Some((low, high)), Some((lo, hi))) => exact_is(low, lo) && exact_is(high, hi),
+                    (None, None) => true,
+                    _ => false,
+                }
+        }
+        (SarTiming::TransmitInWindow, Timing::TransmitInWindow) => true,
+        (SarTiming::NadirInWindow { pulses_back }, Timing::NadirInWindow { pulses_back: j }) => {
+            pulses_back == j
+        }
+        _ => false,
+    }
+}
+
+/// Every SAR figure is the library's at inputs rebuilt by hand, to the bit, the pulse timing
+/// included.
+#[test]
+fn every_sar_figure_is_the_library_s_bit_for_bit() {
+    let s = parse_scenario(FEASIBILITY_RUN).unwrap();
+    let study = run(&s).unwrap();
+    let got = sar_of(&study);
+    let d = sar_request(&s);
+    let mu = s.force_model.gm_km3_s2() * 1e9;
+    assert!(exact_is(
+        got.slant_range_resolution_m,
+        slant_range_resolution(d.bandwidth_hz).unwrap()
+    ));
+    let orbits = circular_orbits(&s);
+    assert_eq!(got.satellites.len(), orbits.len());
+    for ((name, orbit), x) in orbits.iter().zip(&got.satellites) {
+        assert_eq!(&x.satellite, name);
+        let (h, figures, snr, pulses) = sar_expected(&d, mu, orbit.radius);
+        assert!(exact_is(x.altitude_m, h));
+        for (v, y) in [
+            x.platform_speed_m_s,
+            x.ground_range_resolution_m,
+            x.azimuth_resolution_m,
+            x.doppler_bandwidth_hz,
+            x.nesz,
+        ]
+        .into_iter()
+        .zip(figures)
+        {
+            assert!(exact_is(v, y), "{name}");
+        }
+        let Snr::Finite(snr) = snr else {
+            panic!("{snr:?}");
+        };
+        assert!(exact_is(x.target_snr.unwrap(), snr));
+        let (onset, close, nadir) = pulses.times();
+        assert!(exact_is(x.echo_onset_s, onset));
+        assert!(exact_is(x.reception_close_s, close));
+        assert!(exact_is(x.nadir_onset_s, nadir));
+        assert!(same_timing(x.timing, &pulses, d.prf_hz));
+    }
+    // At the pinned PRF the higher orbit's echo is clear and the lower orbits' meet the nadir echo
+    // of the pulse before.
+    assert!(matches!(
+        got.satellites[0].timing,
+        SarTiming::Clear {
+            prf_band_hz: Some(_),
+            ..
+        }
+    ));
+    assert_eq!(
+        got.satellites[1].timing,
+        SarTiming::NadirInWindow { pulses_back: 1 }
+    );
+}
+
+/// The timing is the library's at every PRF of a sweep, which meets all three of its verdicts:
+/// a clear echo, a pulse inside the window, and an earlier pulse's nadir echo inside it.
+#[test]
+fn the_sar_timing_is_the_library_s_at_every_prf() {
+    let mut s = parse_scenario(FEASIBILITY_RUN).unwrap();
+    s.outputs = vec![s.outputs[6].clone()];
+    let mu = s.force_model.gm_km3_s2() * 1e9;
+    let orbits = circular_orbits(&s);
+    let mut seen = [false; 3];
+    for step in 0..=300 {
+        let prf = 500.0 + 25.0 * f64::from(step);
+        let Request::SarDesign(d) = &mut s.outputs[0].request else {
+            unreachable!()
+        };
+        d.prf_hz = prf;
+        let d = *d;
+        let study = run(&s).unwrap();
+        for ((_, orbit), x) in orbits.iter().zip(&sar_of(&study).satellites) {
+            let (.., pulses) = sar_expected(&d, mu, orbit.radius);
+            assert!(same_timing(x.timing, &pulses, prf), "{prf}");
+            let k = match x.timing {
+                SarTiming::Clear { .. } => 0,
+                SarTiming::TransmitInWindow => 1,
+                _ => 2,
+            };
+            seen[k] = true;
+        }
+    }
+    assert_eq!(seen, [true; 3]);
+}
+
+/// A SAR with no noise gives an unbounded target SNR, written as a word and not a number.
+#[test]
+fn a_noise_free_sar_target_is_unbounded() {
+    let mut s = parse_scenario(FEASIBILITY_RUN).unwrap();
+    s.outputs = vec![s.outputs[6].clone()];
+    let Request::SarDesign(d) = &mut s.outputs[0].request else {
+        unreachable!()
+    };
+    d.system_temperature_k = 0.0;
+    let study = run(&s).unwrap();
+    for x in &sar_of(&study).satellites {
+        assert!(exact_is(x.nesz, 0.0));
+        assert_eq!(x.target_snr, None);
+    }
+    let text = write_results(&study);
+    assert_eq!(text.matches("\nTARGET_SNR = NOISE_FREE\n").count(), 3);
+    to_html(&s, &study).unwrap();
+    to_tex(&s, &study).unwrap();
+}
+
+/// The refusal of the pinned scenario's output `k` after `change` alters its request.
+fn design_refusal(k: usize, change: impl Fn(&mut Request)) -> Refusal {
+    let mut s = parse_scenario(FEASIBILITY_RUN).unwrap();
+    s.outputs = vec![s.outputs[k].clone()];
+    change(&mut s.outputs[0].request);
+    s.validate().unwrap();
+    refusals(&s)[0]
+}
+
+/// What the design library refuses refuses the output: an input outside its domain is `DOMAIN`
+/// with the library's own name for it, at the satellite's index (0 for a figure every satellite
+/// shares); a look past the limb `BEYOND_LIMB` with the library's two angles; no signal and no
+/// noise `NO_SIGNAL`. A figure the library lets overflow is not written but refused by its name.
+#[test]
+fn a_design_input_the_library_refuses_is_a_typed_refusal() {
+    let s = parse_scenario(FEASIBILITY_RUN).unwrap();
+    let h = circular_orbits(&s)[0].1.radius - BODY;
+    let optical = |change: fn(&mut OpticalDesign)| {
+        design_refusal(5, |r| {
+            let Request::OpticalDesign(d) = r else {
+                unreachable!()
+            };
+            change(d);
+        })
+    };
+    let sar = |change: fn(&mut SarDesign)| {
+        design_refusal(6, |r| {
+            let Request::SarDesign(d) = r else {
+                unreachable!()
+            };
+            change(d);
+        })
+    };
+    let domain = |index, quantity| Refusal::Domain { index, quantity };
+    // A swath edge at 40° + 60° off nadir.
+    assert_eq!(
+        optical(|d| {
+            d.look_angle_deg = 40.0;
+            d.half_field_of_view_deg = 60.0;
+        }),
+        domain(0, "look_angle")
+    );
+    let d = optical_request(&s);
+    let ifov = (d.pixel_pitch_um / 1e6) / (d.focal_length_mm / 1e3);
+    let Err(DesignError::BeyondLimb { look_angle, limb }) =
+        ground_sample_distance(BODY, h, rad(70.0), ifov)
+    else {
+        panic!("70° from the pinned orbit is past the limb");
+    };
+    let beyond = Refusal::BeyondLimb {
+        satellite: 0,
+        look_angle_rad: look_angle,
+        limb_rad: limb,
+    };
+    assert_eq!(optical(|d| d.look_angle_deg = 70.0), beyond);
+    assert_eq!(
+        optical(|d| {
+            d.radiance_w_m2_sr = 0.0;
+            d.dark_current_per_s = 0.0;
+            d.read_noise = 0.0;
+        }),
+        Refusal::NoSignal
+    );
+    assert_eq!(optical(|d| d.radiance_w_m2_sr = 1e306), domain(0, "SIGNAL"));
+    assert_eq!(
+        optical(|d| {
+            d.detector_width_um = 1e300;
+            d.frequency_per_mm = 1e300;
+        }),
+        domain(0, "MTF_DETECTOR")
+    );
+    assert_eq!(
+        optical(|d| d.pixel_pitch_um = 1e-320),
+        domain(0, "pixel_pitch")
+    );
+    assert_eq!(optical(|d| d.f_number = 1e-320), domain(0, "CUTOFF"));
+    assert_eq!(
+        sar(|d| d.near_look_angle_deg = d.far_look_angle_deg),
+        domain(0, "near_look")
+    );
+    assert_eq!(
+        sar(|d| d.antenna_length_m = d.wavelength_m / 4.0),
+        domain(0, "wavelength / antenna_length")
+    );
+    assert_eq!(sar(|d| d.look_angle_deg = 70.0), beyond);
+    assert_eq!(
+        sar(|d| {
+            d.system_temperature_k = 0.0;
+            d.sigma0 = 0.0;
+        }),
+        Refusal::NoSignal
+    );
+    let mut low = s.clone();
+    low.orbits[0].semi_major_axis_km = 6000.0;
+    low.outputs
+        .retain(|o| matches!(o.request, Request::OpticalDesign(_) | Request::SarDesign(_)));
+    assert_eq!(refusals(&low), [domain(0, "altitude"); 2]);
+    let mut refused = parse_scenario(FEASIBILITY_RUN).unwrap();
+    refused.outputs = vec![refused.outputs[5].clone()];
+    let Request::OpticalDesign(d) = &mut refused.outputs[0].request else {
+        unreachable!()
+    };
+    d.look_angle_deg = 70.0;
+    let text = write_results(&run(&refused).unwrap());
+    assert!(text.contains(&format!(
+        "\nREASON = BEYOND_LIMB\nSATELLITE_INDEX = 0\nLOOK_ANGLE = {} EXACT [rad]\nLIMB = {} EXACT [rad]\n",
+        format_real(look_angle),
+        format_real(limb)
+    )));
 }

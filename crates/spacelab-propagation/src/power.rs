@@ -187,14 +187,14 @@ pub enum PanelAttitude {
 
 /// The incidence cosine `R cos(u − φ) + C`, `R ≥ 0`.
 #[derive(Clone, Copy, Debug)]
-struct Harmonic {
-    r: f64,
-    phi: f64,
-    c: f64,
+pub(crate) struct Harmonic {
+    pub(crate) r: f64,
+    pub(crate) phi: f64,
+    pub(crate) c: f64,
 }
 
 impl Harmonic {
-    fn new(attitude: PanelAttitude, beta: f64) -> Result<Self, PowerError> {
+    pub(crate) fn new(attitude: PanelAttitude, beta: f64) -> Result<Self, PowerError> {
         if !(beta.is_finite() && beta.abs() <= FRAC_PI_2) {
             return Err(PowerError::BadBeta);
         }
@@ -230,7 +230,7 @@ impl Harmonic {
         }
     }
 
-    fn at(self, u: f64) -> f64 {
+    pub(crate) fn at(self, u: f64) -> f64 {
         (self.r * cos(u - self.phi) + self.c).max(0.0)
     }
 

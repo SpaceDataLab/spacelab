@@ -41,7 +41,9 @@ pub fn horizon_look_angle(re: f64, altitude: f64) -> f64 {
 }
 
 /// The ground geometry for an off-nadir `look_angle` (radians) from a satellite at `altitude` over a
-/// spherical Earth of radius `re`. `None` when the look angle exceeds the limb ([`horizon_look_angle`]).
+/// spherical Earth of radius `re`. `None` outside the domain: a look angle that is negative, not
+/// finite or past the limb ([`horizon_look_angle`]), or a radius or altitude that is not positive and
+/// finite. A look angle is a magnitude here; a look to the other side is the same geometry mirrored.
 ///
 /// # Example
 ///
@@ -65,6 +67,10 @@ pub fn horizon_look_angle(re: f64, altitude: f64) -> f64 {
 /// ```
 #[must_use]
 pub fn swath_geometry(re: f64, altitude: f64, look_angle: f64) -> Option<SwathGeometry> {
+    let positive = |x: f64| x > 0.0 && x.is_finite();
+    if !(positive(re) && positive(altitude) && look_angle >= 0.0 && look_angle.is_finite()) {
+        return None;
+    }
     let rs = re + altitude;
     let arg = (rs / re) * libm::sin(look_angle);
     if arg > 1.0 {
@@ -248,6 +254,35 @@ mod tests {
         assert!(g.elevation.abs() < 1e-9, "elevation {}", g.elevation);
         // Just past the limb there is no ground intersection.
         assert!(swath_geometry(RE, h, eta_max + 1e-6).is_none());
+    }
+
+    /// Outside its domain the geometry is `None`, never a value built from NaN: a NaN, infinite or
+    /// negative look angle (a negative one gave an elevation above 90°), and a radius or altitude that
+    /// is not positive and finite.
+    #[test]
+    fn inputs_outside_the_domain_give_none() {
+        let h = 700_000.0;
+        for eta in [
+            f64::NAN,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            -1e-9,
+            -0.3,
+            -2.0,
+        ] {
+            assert!(swath_geometry(RE, h, eta).is_none(), "{eta}");
+        }
+        for (re, alt) in [
+            (f64::NAN, h),
+            (RE, f64::NAN),
+            (0.0, h),
+            (RE, 0.0),
+            (-RE, h),
+            (RE, -h),
+        ] {
+            assert!(swath_geometry(re, alt, 0.1).is_none(), "{re} {alt}");
+        }
+        assert!(swath_geometry(RE, h, 0.0).is_some());
     }
 
     #[test]

@@ -7507,7 +7507,9 @@ pub unsafe extern "C" fn sl_swath_geometry(
         let Some(g) = ev_swath_geometry(earth_radius_m, altitude_m, look_angle_rad) else {
             return fail(
                 SL_ERR_DOMAIN,
-                format!("{WHO}: a look angle of {look_angle_rad} rad misses the Earth"),
+                format!(
+                    "{WHO}: a look angle of {look_angle_rad} rad is negative or misses the Earth"
+                ),
             );
         };
         // SAFETY: checked non-null.

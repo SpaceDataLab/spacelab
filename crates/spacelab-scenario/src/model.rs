@@ -908,28 +908,35 @@ impl CollisionRisk {
     /// least 0 and at least one of them, the two probabilities in `(0, 1)`, every other number
     /// positive. A domain that joins two keywords (a shell wider than the orbit's radius, a hard
     /// body so small against the error that `R²/2σ²` underflows) is the library's, refused at run
-    /// time.
-    fn breach(&self) -> Option<&'static str> {
+    /// time. With the keyword, which of its lines: the first flux out of its domain.
+    fn breach(&self) -> Option<(&'static str, usize)> {
         let positive = |x: f64| x.is_finite() && x > 0.0;
         let probability = |x: f64| x > 0.0 && x < 1.0;
-        let fluxes = !self.fluxes_per_m2_s.is_empty()
-            && self
-                .fluxes_per_m2_s
-                .iter()
-                .all(|&f| f.is_finite() && f >= 0.0);
+        let bad_flux = self
+            .fluxes_per_m2_s
+            .iter()
+            .position(|&f| !(f.is_finite() && f >= 0.0));
         [
-            (positive(self.segment_duration_s), "FLUX_SEGMENT_DURATION"),
-            (fluxes, "FLUX"),
-            (positive(self.cross_section_m2), "CROSS_SECTION"),
-            (probability(self.probability_limit), "PROBABILITY_LIMIT"),
-            (positive(self.shell_half_width_km), "SHELL_HALF_WIDTH"),
-            (positive(self.hard_body_radius_m), "HARD_BODY_RADIUS"),
-            (positive(self.position_sigma_m), "POSITION_SIGMA"),
-            (probability(self.pc_threshold), "PC_THRESHOLD"),
+            (
+                positive(self.segment_duration_s),
+                "FLUX_SEGMENT_DURATION",
+                0,
+            ),
+            (
+                !self.fluxes_per_m2_s.is_empty() && bad_flux.is_none(),
+                "FLUX",
+                bad_flux.unwrap_or(0),
+            ),
+            (positive(self.cross_section_m2), "CROSS_SECTION", 0),
+            (probability(self.probability_limit), "PROBABILITY_LIMIT", 0),
+            (positive(self.shell_half_width_km), "SHELL_HALF_WIDTH", 0),
+            (positive(self.hard_body_radius_m), "HARD_BODY_RADIUS", 0),
+            (positive(self.position_sigma_m), "POSITION_SIGMA", 0),
+            (probability(self.pc_threshold), "PC_THRESHOLD", 0),
         ]
         .into_iter()
-        .find(|(ok, _)| !ok)
-        .map(|(_, keyword)| keyword)
+        .find(|(ok, _, _)| !ok)
+        .map(|(_, keyword, occurrence)| (keyword, occurrence))
     }
 }
 
@@ -1062,9 +1069,10 @@ pub struct LifetimeScreening {
 
 impl LifetimeScreening {
     /// The first keyword, in the file's order, whose value is outside its own domain, with the
-    /// rule it breaks. A domain that joins two keywords (a horizon of more chunks than a scan
-    /// takes) is the library's, refused at run time.
-    fn breach(&self) -> Option<(&'static str, Rule)> {
+    /// rule it breaks and which of its lines (the second of a repeated rule). A domain that joins
+    /// two keywords (a horizon of more chunks than a scan takes) is the library's, refused at run
+    /// time.
+    fn breach(&self) -> Option<(&'static str, usize, Rule)> {
         let positive = |x: f64| x.is_finite() && x > 0.0;
         let unit = |x: f64| (0.0..1.0).contains(&x);
         let mut checks = vec![
@@ -1113,17 +1121,18 @@ impl LifetimeScreening {
             ),
         ]);
         if let Some((_, keyword)) = checks.into_iter().find(|(ok, _)| !ok) {
-            return Some((keyword, Rule::Domain));
+            return Some((keyword, 0, Rule::Domain));
         }
         if self.conformal_source.is_empty() || !is_line_text(&self.conformal_source) {
-            return Some(("CONFORMAL_SOURCE", Rule::Text));
+            return Some(("CONFORMAL_SOURCE", 0, Rule::Text));
         }
         let repeated = self
             .rules
             .iter()
             .enumerate()
-            .any(|(k, r)| self.rules[..k].contains(r));
-        (self.rules.is_empty() || repeated).then_some(("RULE", Rule::Domain))
+            .position(|(k, r)| self.rules[..k].contains(r));
+        (self.rules.is_empty() || repeated.is_some())
+            .then(|| ("RULE", repeated.unwrap_or(0), Rule::Domain))
     }
 }
 
@@ -1463,7 +1472,8 @@ impl Section {
 }
 
 /// Where [`Scenario::validate`] found a rule broken: the section, its index among the sections of
-/// its kind (0 for the header), and the keyword whose value breaks it.
+/// its kind (0 for the header), the keyword whose value breaks it, and which of that keyword's
+/// lines.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Breach {
     /// The section kind.
@@ -1472,6 +1482,9 @@ pub struct Breach {
     pub index: usize,
     /// The keyword whose value breaks the rule.
     pub keyword: &'static str,
+    /// Which of the keyword's lines in the section, counting from 0: the offending one of a
+    /// keyword that repeats (`COMMENT`, `VERTEX`, `FLUX`, `RULE`), 0 for any other.
+    pub occurrence: usize,
     /// Which rule.
     pub rule: Rule,
 }
@@ -1553,6 +1566,7 @@ impl Scenario {
     ///     section: Section::Header,
     ///     index: 0,
     ///     keyword: "DURATION",
+    ///     occurrence: 0,
     ///     rule: Rule::Domain,
     /// };
     /// assert_eq!(s.validate(), Err(breach));
@@ -1563,19 +1577,19 @@ impl Scenario {
         reason = "one clause per keyword: a table of domains, not logic"
     )]
     pub fn validate(&self) -> Result<(), Breach> {
-        let breach = |section, index, keyword, rule| {
+        let breach_at = |section, index, keyword, occurrence, rule| {
             Err(Breach {
                 section,
                 index,
                 keyword,
+                occurrence,
                 rule,
             })
         };
+        let breach = |section, index, keyword, rule| breach_at(section, index, keyword, 0, rule);
         let header = Section::Header;
-        for c in &self.comments {
-            if !is_line_text(c) {
-                return breach(header, 0, "COMMENT", Rule::Text);
-            }
+        if let Some(j) = self.comments.iter().position(|c| !is_line_text(c)) {
+            return breach_at(header, 0, "COMMENT", j, Rule::Text);
         }
         if !is_line_text(&self.name) || self.name.is_empty() {
             return breach(header, 0, "NAME", Rule::Text);
@@ -1605,11 +1619,11 @@ impl Scenario {
         }
 
         let comments = |section, index, list: &[String]| {
-            if list.iter().all(|c| is_line_text(c)) {
-                Ok(())
-            } else {
-                breach(section, index, "COMMENT", Rule::Text)
-            }
+            list.iter()
+                .position(|c| !is_line_text(c))
+                .map_or(Ok(()), |j| {
+                    breach_at(section, index, "COMMENT", j, Rule::Text)
+                })
         };
         let name = |section, index, text: &str| {
             if is_identifier(text) {
@@ -1725,13 +1739,15 @@ impl Scenario {
             if !(z.elevation_mask_deg > -90.0 && z.elevation_mask_deg <= 90.0) {
                 return breach(s, k, "ELEVATION_MASK", Rule::Domain);
             }
-            if z.vertices_deg.len() < 3
-                || !z
-                    .vertices_deg
-                    .iter()
-                    .all(|&(lat, lon)| within(lat, -90.0, 90.0) && lon.is_finite())
-            {
+            if z.vertices_deg.len() < 3 {
                 return breach(s, k, "VERTEX", Rule::Domain);
+            }
+            if let Some(j) = z
+                .vertices_deg
+                .iter()
+                .position(|&(lat, lon)| !(within(lat, -90.0, 90.0) && lon.is_finite()))
+            {
+                return breach_at(s, k, "VERTEX", j, Rule::Domain);
             }
         }
         for (k, item) in self.delta_v_items.iter().enumerate() {
@@ -1784,13 +1800,13 @@ impl Scenario {
                     }
                 }
                 Request::CollisionRisk(c) => {
-                    if let Some(keyword) = c.breach() {
-                        return breach(s, k, keyword, Rule::Domain);
+                    if let Some((keyword, occurrence)) = c.breach() {
+                        return breach_at(s, k, keyword, occurrence, Rule::Domain);
                     }
                 }
                 Request::Lifetime(l) => {
-                    if let Some((keyword, rule)) = l.breach() {
-                        return breach(s, k, keyword, rule);
+                    if let Some((keyword, occurrence, rule)) = l.breach() {
+                        return breach_at(s, k, keyword, occurrence, rule);
                     }
                 }
                 Request::DeltaVBudget {
@@ -1841,6 +1857,7 @@ impl Scenario {
             section,
             index,
             keyword: "NAME",
+            occurrence: 0,
             rule: Rule::DuplicateName,
         };
         let satellites = self.satellite_names();

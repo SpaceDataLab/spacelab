@@ -1268,6 +1268,26 @@ fn every_malformed_file_is_a_typed_error_at_its_line() {
         ),
         (
             with(
+                "ZONE_START\nNAME = Z\nACCESS = ANY\nELEVATION_MASK = 0 [deg]\nVERTEX = 0 0 [deg]\nVERTEX = 91 0 [deg]\nVERTEX = 1 1 [deg]\nZONE_STOP\n",
+            ),
+            ScenarioError::Invalid {
+                line: 14,
+                keyword: "VERTEX",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            with(
+                "ZONE_START\nCOMMENT kept\nCOMMENT refused]\nNAME = Z\nACCESS = ANY\nELEVATION_MASK = 0 [deg]\nVERTEX = 0 0 [deg]\nVERTEX = 1 0 [deg]\nVERTEX = 1 1 [deg]\nZONE_STOP\n",
+            ),
+            ScenarioError::Invalid {
+                line: 11,
+                keyword: "COMMENT",
+                rule: Rule::Text,
+            },
+        ),
+        (
+            with(
                 "ZONE_START\nNAME = Z\nACCESS = ANY\nELEVATION_MASK = 0 [deg]\nVERTEX = 0 [deg]\nZONE_STOP\n",
             ),
             ScenarioError::MalformedValue {
@@ -1838,6 +1858,18 @@ fn every_malformed_file_is_a_typed_error_at_its_line() {
         (
             design_with(
                 COLLISION_OK,
+                "FLUX = 2e-12 [1/(m**2*s)]",
+                "FLUX = -2e-12 [1/(m**2*s)]",
+            ),
+            ScenarioError::Invalid {
+                line: 13,
+                keyword: "FLUX",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            design_with(
+                COLLISION_OK,
                 "PROBABILITY_LIMIT = 0.0001",
                 "PROBABILITY_LIMIT = 1",
             ),
@@ -2047,7 +2079,7 @@ fn every_malformed_file_is_a_typed_error_at_its_line() {
                 "RULE = ESA_LEO_CLEARANCE",
             ),
             ScenarioError::Invalid {
-                line: 32,
+                line: 33,
                 keyword: "RULE",
                 rule: Rule::Domain,
             },
@@ -2085,7 +2117,7 @@ fn no_error_message_carries_the_files_text() {
 }
 
 /// A scenario built in code meets the reader's rules through `validate`, which names the section,
-/// its index and the keyword.
+/// its index, the keyword and which of its lines.
 #[test]
 fn validate_names_the_section_and_the_keyword() {
     let mut s = parse_scenario(GOLDEN[0].1).unwrap();
@@ -2104,5 +2136,6 @@ fn validate_names_the_section_and_the_keyword() {
     );
     let mut s = parse_scenario(GOLDEN[0].1).unwrap();
     s.comments.push(" padded".into());
-    assert_eq!(s.validate().unwrap_err().keyword, "COMMENT");
+    let b = s.validate().unwrap_err();
+    assert_eq!((b.keyword, b.occurrence), ("COMMENT", s.comments.len() - 1));
 }

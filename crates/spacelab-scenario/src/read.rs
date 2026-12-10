@@ -389,6 +389,8 @@ struct Raw<'a> {
     start: usize,
     end: usize,
     comments: Vec<String>,
+    /// The line of each comment, in order.
+    comment_lines: Vec<usize>,
     entries: Vec<(&'static str, usize, &'a str, Option<&'a str>)>,
 }
 
@@ -399,6 +401,7 @@ impl<'a> Raw<'a> {
             start,
             end: start,
             comments: Vec::new(),
+            comment_lines: Vec::new(),
             entries: Vec::new(),
         }
     }
@@ -505,12 +508,19 @@ impl<'a> Raw<'a> {
             .ok_or(ScenarioError::MalformedValue { line, keyword })
     }
 
-    /// The line of `keyword` in this section, or of its opening marker.
-    fn line_of(&self, keyword: &str) -> usize {
-        self.entries
-            .iter()
-            .find(|e| e.0 == keyword)
-            .map_or(self.start, |e| e.1)
+    /// The line of the `occurrence`-th `keyword` (or comment) in this section, counting from 0, or
+    /// of its opening marker.
+    fn line_of(&self, keyword: &str, occurrence: usize) -> usize {
+        let found = if keyword == "COMMENT" {
+            self.comment_lines.get(occurrence).copied()
+        } else {
+            self.entries
+                .iter()
+                .filter(|e| e.0 == keyword)
+                .nth(occurrence)
+                .map(|e| e.1)
+        };
+        found.unwrap_or(self.start)
     }
 }
 
@@ -578,6 +588,7 @@ pub fn parse_scenario(text: &str) -> Result<Scenario, ScenarioError> {
             Item::Comment { line, text } => {
                 let raw = open.as_mut().unwrap_or(&mut header);
                 raw.comments.push(text.to_owned());
+                raw.comment_lines.push(line);
                 raw.end = line;
             }
             Item::Pair { line, key, value } => {
@@ -648,7 +659,7 @@ fn locate(breach: Breach, header: &Raw<'_>, sections: &[Raw<'_>]) -> ScenarioErr
             .nth(breach.index)
     };
     ScenarioError::Invalid {
-        line: raw.map_or(1, |r| r.line_of(breach.keyword)),
+        line: raw.map_or(1, |r| r.line_of(breach.keyword, breach.occurrence)),
         keyword: breach.keyword,
         rule: breach.rule,
     }

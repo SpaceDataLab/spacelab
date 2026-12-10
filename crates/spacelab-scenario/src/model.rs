@@ -982,6 +982,28 @@ impl LifetimeAtmosphere {
     }
 }
 
+/// What a `LIFETIME` output under `NRLMSISE00` or `SDTM1` puts in place of the measured history
+/// (`FORECAST`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum LifetimeForecast {
+    /// `ANALOG_CYCLES`: every start is forecast from the history's last observed day by one member
+    /// per earlier solar cycle the history names, aligned on the cycle minima and its flux scaled
+    /// to meet the present one (`spacelab_propagation::lifetime_drivers::Scenario::Analog`), with
+    /// the indices of that day held as the baseline (`Scenario::Persistence`).
+    AnalogCycles,
+}
+
+impl LifetimeForecast {
+    /// The `FORECAST` value.
+    #[must_use]
+    pub const fn keyword(self) -> &'static str {
+        match self {
+            Self::AnalogCycles => "ANALOG_CYCLES",
+        }
+    }
+}
+
 /// A lifetime rule a `LIFETIME` output screens against
 /// (`spacelab_propagation::lifetime_screening::RULES`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1047,6 +1069,10 @@ pub struct LifetimeScreening {
     pub area_to_mass_m2_kg: f64,
     /// The atmosphere.
     pub atmosphere: LifetimeAtmosphere,
+    /// What the atmosphere reads in place of the measured history, or `None` to read the measured
+    /// history and refuse a start whose span leaves it. Only for an atmosphere that reads the space
+    /// weather.
+    pub forecast: Option<LifetimeForecast>,
     /// The sweep's first start epoch, a UTC label that is not a leap second.
     pub first_start: UtcDateTime,
     /// How many starts the sweep spreads evenly over one cycle, at least 1.
@@ -1109,6 +1135,10 @@ impl LifetimeScreening {
             ]);
         }
         checks.extend([
+            (
+                self.forecast.is_none() || self.atmosphere.reads_space_weather(),
+                "FORECAST",
+            ),
             (!self.first_start.is_leap_second_label(), "FIRST_START"),
             (self.starts > 0, "STARTS"),
             (positive(self.cycle_s), "CYCLE"),

@@ -96,22 +96,23 @@ pub use error::ScenarioError;
 pub use export::{ExportError, FOOTPRINT_VERTICES, ZONE_EDGE_SPACING_M, to_czml, to_geojson};
 pub use model::{
     Breach, CollisionRisk, DeltaVItem, DeltaVKind, EarthOrientation, FORMAT_VERSION, Faces,
-    FieldOfView, ForceModel, GroundPoint, LifetimeAtmosphere, LifetimeRule, LifetimeScreening,
-    MAX_SATELLITES, MAX_TRACK_SAMPLES, OpticalDesign, Orbit, Output, PanelAttitude, PowerBudget,
-    Request, Rule, SarDesign, Scenario, Section, Sensor, Shadow, ThermalBalance, ThermalCase,
-    TimeSystem, VERSION_KEYWORD, WalkerPattern, WalkerShell, Zone, ZoneAccess,
+    FieldOfView, ForceModel, GroundPoint, LifetimeAtmosphere, LifetimeForecast, LifetimeRule,
+    LifetimeScreening, MAX_SATELLITES, MAX_TRACK_SAMPLES, OpticalDesign, Orbit, Output,
+    PanelAttitude, PowerBudget, Request, Rule, SarDesign, Scenario, Section, Sensor, Shadow,
+    ThermalBalance, ThermalCase, TimeSystem, VERSION_KEYWORD, WalkerPattern, WalkerShell, Zone,
+    ZoneAccess,
 };
 pub use read::parse_scenario;
 pub use report::{to_html, to_tex};
 pub use results::{
-    BetaSample, BetaTrack, CollisionRiskResult, DeltaVBudgetResult, DeltaVDetail, DeltaVItemResult,
-    Evidence, EvidenceClass, Footprint, GroundRole, GroundTrack, InputRecord, Integrator,
-    KfoldCoverage, Kind, LifetimeResult, LifetimeWindow, OpticalDesignResult, OutputResult,
-    PairWindows, Payload, RESULTS_VERSION_KEYWORD, Record, Refusal, Revision, RevolutionPower,
-    RuleScreening, SarDesignResult, SarTiming, SatelliteCollision, SatelliteEclipse,
-    SatelliteElements, SatelliteOptical, SatellitePower, SatelliteSar, SatelliteThermal,
-    ScreeningVerdict, ShellSeparation, Status, Study, ThermalCaseResult, TrackSample, Value,
-    WindowValue, ZoneWindows, write_results,
+    AnalogCycle, BetaSample, BetaTrack, CollisionRiskResult, DeltaVBudgetResult, DeltaVDetail,
+    DeltaVItemResult, Evidence, EvidenceClass, Footprint, GroundRole, GroundTrack, InputRecord,
+    Integrator, KfoldCoverage, Kind, LifetimeForecastResult, LifetimeResult, LifetimeWindow,
+    OpticalDesignResult, OutputResult, PairWindows, Payload, RESULTS_VERSION_KEYWORD, Record,
+    Refusal, Revision, RevolutionPower, RuleScreening, SarDesignResult, SarTiming,
+    SatelliteCollision, SatelliteEclipse, SatelliteElements, SatelliteOptical, SatellitePower,
+    SatelliteSar, SatelliteThermal, ScreeningVerdict, ShellSeparation, Status, Study,
+    ThermalCaseResult, TrackSample, Value, WindowValue, ZoneWindows, write_results,
 };
 pub use run::{
     DataFiles, InputError, Inputs, RATE_MARGIN, RecordMismatch, RunError, run, run_with,

@@ -296,6 +296,9 @@ fn lifetime(out: &mut Out, l: &LifetimeScreening) {
         out.real("SCALE_HEIGHT", scale_height_km, KM);
         out.real("CYCLE_AMPLITUDE", cycle_amplitude, None);
     }
+    if let Some(forecast) = l.forecast {
+        out.line("FORECAST", forecast.keyword(), None);
+    }
     let mut start = String::new();
     kvn::write_epoch(&mut start, l.first_start);
     out.line("FIRST_START", &start, None);

@@ -718,10 +718,13 @@ pub struct SatelliteCollision {
 /// (D-48).
 #[derive(Debug, Clone, PartialEq)]
 pub struct LifetimeResult {
+    /// The forecast the members ran under, `None` for the measured history or the test atmosphere.
+    pub forecast: Option<LifetimeForecastResult>,
     /// Each start's offset from `FIRST_START`, s, in the sweep's order.
     pub start_offsets_s: Vec<Value>,
     /// The re-entry epochs of the members that re-entered, s from each one's own start, ascending:
-    /// each a bisection root within the request's tolerance.
+    /// each a bisection root within the request's tolerance. One member per start, or under a
+    /// forecast one per start and past cycle.
     pub lifetimes_s: Vec<Value>,
     /// The members still up at the horizon.
     pub survivors: usize,
@@ -729,6 +732,37 @@ pub struct LifetimeResult {
     pub unresolved: usize,
     /// One screening per rule, in the request's order.
     pub screenings: Vec<RuleScreening>,
+}
+
+/// The analog-cycle forecast a lifetime screening ran under (`FORECAST = ANALOG_CYCLES`): where it
+/// stands, the past cycles its members are drawn from, and the persistence baseline.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LifetimeForecastResult {
+    /// The history's last observed day, 00:00 UTC, s from the study's epoch: the present the
+    /// forecast stands on.
+    pub present_s: Value,
+    /// The e-folding time of each analog's flux ratio, s.
+    pub relaxation_s: Value,
+    /// The past cycles the members are drawn from, oldest first.
+    pub cycles: Vec<AnalogCycle>,
+    /// The persistence baseline's re-entry epochs, s from each start, ascending: each a bisection
+    /// root within the request's tolerance.
+    pub persistence_lifetimes_s: Vec<Value>,
+    /// The persistence members still up at the horizon.
+    pub persistence_survivors: usize,
+    /// The persistence members whose propagation broke down above the re-entry altitude.
+    pub persistence_unresolved: usize,
+}
+
+/// One past solar cycle of an analog-cycle forecast.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AnalogCycle {
+    /// The cycle's minimum, 00:00 UTC of its day, s from the study's epoch.
+    pub minimum_s: Value,
+    /// How far back its members read the history: the history's last minimum less this one, s.
+    pub shift_s: Value,
+    /// The 81-day trailing flux mean at the present over the one `shift_s` before it.
+    pub ratio: Value,
 }
 
 /// One rule's screening of a sweep.
@@ -750,6 +784,14 @@ pub struct RuleScreening {
 pub enum LifetimeWindow {
     /// `[T e^{−r}, T e^{r}]`, s: an enclosure whose value is the percentile's lifetime `T`.
     Bounded(Value),
+    /// `T e^{−r}` and `T e^{r}`, s, with `T` the percentile's lifetime over the members of a
+    /// forecast: each end sampled, because `T` is one member of a sample of past cycles.
+    Sampled {
+        /// The lower end, s.
+        lower_s: Value,
+        /// The upper end, s.
+        upper_s: Value,
+    },
     /// The percentile lies past the horizon: the lifetime exceeds it, and the window is
     /// `[horizon·e^{−r}, ∞)`; its lower end, s.
     Censored {
@@ -912,6 +954,12 @@ pub enum Refusal {
         /// Seconds past the epoch on the naive UTC coordinate.
         at_s: f64,
     },
+    /// No past solar cycle the space-weather history names places every start's span, shifted to
+    /// the same phase, inside the measured history: a forecast has no member to draw.
+    NoAnalogCycle {
+        /// The sweep's first start, seconds past the epoch on the naive UTC coordinate.
+        at_s: f64,
+    },
 }
 
 impl Refusal {
@@ -934,6 +982,7 @@ impl Refusal {
             Self::BeyondLimb { .. } => "BEYOND_LIMB",
             Self::NoSignal => "NO_SIGNAL",
             Self::SpaceWeather { .. } => "SPACE_WEATHER",
+            Self::NoAnalogCycle { .. } => "NO_ANALOG_CYCLE",
         }
     }
 }
@@ -1123,7 +1172,8 @@ pub fn write_results(study: &Study) -> String {
                     | Refusal::EarthOrientation { at_s }
                     | Refusal::BelowSurface { at_s }
                     | Refusal::SunSpan { at_s }
-                    | Refusal::SpaceWeather { at_s } => {
+                    | Refusal::SpaceWeather { at_s }
+                    | Refusal::NoAnalogCycle { at_s } => {
                         out.value("AT", "", Value::exact(at_s), Some("s"));
                     }
                     Refusal::Footprint { satellite } | Refusal::NotCircular { satellite } => {
@@ -1462,17 +1512,30 @@ fn collision_lines(out: &mut Out, c: &CollisionRiskResult) {
     }
 }
 
-/// A lifetime screening's lines: the starts, the members' lifetimes and counts, then each rule's
-/// percentile, window and verdict. A censored window writes its lower end under a `CENSORED` label:
-/// its upper end is infinite, and the format has no infinity. A percentile the sweep does not
-/// determine has no window line.
+/// A lifetime screening's lines: under a forecast its present, relaxation and past cycles first,
+/// then the starts, the members' lifetimes and counts, under a forecast the persistence baseline's,
+/// then each rule's percentile, window and verdict. A censored window writes its lower end under a
+/// `CENSORED` label: its upper end is infinite, and the format has no infinity. A forecast's window
+/// writes both ends, each sampled. A percentile the sweep does not determine has no window line.
 fn lifetime_lines(out: &mut Out, l: &LifetimeResult) {
     #[expect(
         clippy::cast_precision_loss,
         reason = "member counts are far below 2^53"
     )]
     let count = |n: usize| Value::exact(n as f64);
-    out.value("MEMBERS", "", count(l.start_offsets_s.len()), None);
+    if let Some(f) = &l.forecast {
+        out.line("FORECAST", "ANALOG_CYCLES");
+        out.value("PRESENT", "", f.present_s, Some("s"));
+        out.value("RELAXATION", "", f.relaxation_s, Some("s"));
+        out.value("ANALOG_CYCLES", "", count(f.cycles.len()), None);
+        for c in &f.cycles {
+            out.value("CYCLE_MINIMUM", "", c.minimum_s, Some("s"));
+            out.value("ANALOG_SHIFT", "", c.shift_s, Some("s"));
+            out.value("ANALOG_RATIO", "", c.ratio, None);
+        }
+    }
+    let members = l.lifetimes_s.len() + l.survivors + l.unresolved;
+    out.value("MEMBERS", "", count(members), None);
     for v in &l.start_offsets_s {
         out.value("START_OFFSET", "", *v, Some("s"));
     }
@@ -1481,11 +1544,32 @@ fn lifetime_lines(out: &mut Out, l: &LifetimeResult) {
     }
     out.value("SURVIVORS", "", count(l.survivors), None);
     out.value("UNRESOLVED", "", count(l.unresolved), None);
+    if let Some(f) = &l.forecast {
+        for v in &f.persistence_lifetimes_s {
+            out.value("PERSISTENCE_LIFETIME", "", *v, Some("s"));
+        }
+        out.value(
+            "PERSISTENCE_SURVIVORS",
+            "",
+            count(f.persistence_survivors),
+            None,
+        );
+        out.value(
+            "PERSISTENCE_UNRESOLVED",
+            "",
+            count(f.persistence_unresolved),
+            None,
+        );
+    }
     for s in &l.screenings {
         out.line("RULE", s.rule.keyword());
         out.value("PERCENTILE", "", s.percentile, None);
         match s.window {
             LifetimeWindow::Bounded(v) => out.value("WINDOW", "", v, Some("s")),
+            LifetimeWindow::Sampled { lower_s, upper_s } => {
+                out.value("WINDOW_LOWER", "", lower_s, Some("s"));
+                out.value("WINDOW_UPPER", "", upper_s, Some("s"));
+            }
             LifetimeWindow::Censored { lower_s } => {
                 out.value("WINDOW_LOWER", "CENSORED", lower_s, Some("s"));
             }

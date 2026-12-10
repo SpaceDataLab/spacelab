@@ -20,9 +20,16 @@
 //! [`conformal_radius`] turns a calibration set of absolute log errors into a window with
 //! distribution-free coverage. The law is proved in `derivations/split_conformal_coverage.mac`.
 //!
+//! # The analog cycles
+//!
+//! [`cycle_minima`] names the solar-cycle minima of a daily flux history by the rule §10.37's campaign
+//! drew its analogs with (`tools/lifetime-campaign.py`, `Feed`), and [`ANALOG_RELAXATION`] is the
+//! `τ` that campaign chose for [`Scenario::Analog`]'s flux ratio.
+//!
 //! Gates: the tests below hold the sampling to `SdtmDrivers` and `gtd7d` bit for bit, the analog's
 //! flux to its closed form at `t = 0`, `t = τ` and `t ≫ τ`, the geodetic map to the forward ellipsoid
-//! formula, and the conformal radius to the exact exchangeable coverage `k/(n + 1)`.
+//! formula, the conformal radius to the exact exchangeable coverage `k/(n + 1)`, and the cycle
+//! minima of a cosine flux to its lowest days.
 //!
 //! # Example
 //!
@@ -325,6 +332,73 @@ fn clamp_index(value: f64, last: usize) -> usize {
     }
 }
 
+/// The step between the samples of the centred mean [`cycle_minima`] reads, days.
+const CYCLE_MEAN_STEP: usize = 30;
+/// Half the width of that centred mean, days: it averages 361 days.
+const CYCLE_MEAN_HALF: usize = 6 * CYCLE_MEAN_STEP;
+/// How many samples either side a minimum is the lowest of: 1 440 days, four years.
+const CYCLE_MINIMUM_REACH: usize = 48;
+/// Fewer samples than this in a minimum's reach name no minimum: two years.
+const CYCLE_MINIMUM_SPAN: usize = 25;
+/// The samples at the end of the history that name no minimum yet: half a year.
+const CYCLE_MINIMUM_SETTLE: usize = 6;
+
+/// The `τ` of [`Scenario::Analog`]'s flux ratio for a member drawn from a past cycle, s: 730 days,
+/// the value `tools/lifetime-campaign.py` chose from its grid of 30 to 1 460 days by the mean
+/// `|ln(F81 / F81 of the analog)|` over leads of 30 to 1 095 days on flux before 1990 alone
+/// (`docs/verification.md` §10.37).
+pub const ANALOG_RELAXATION: f64 = 730.0 * SECONDS_PER_DAY;
+
+/// The solar-cycle minima of a contiguous daily flux history, as indices into `flux`, oldest first:
+/// the rule `tools/lifetime-campaign.py` (`Feed.minima_known_at`) applies, for a forecaster standing
+/// at the history's last day.
+///
+/// The flux is averaged over the 361 days centred on every 30th day from the 181st, as long as the
+/// window lies inside the history. A sample is a minimum when the samples within 48 before it (four
+/// years) are all higher and those within 48 after it all at least as high, at least 25 samples lie
+/// in that reach, and at least 6 samples follow it. A minimum is therefore placed to within 15 days,
+/// the half step, of the lowest point of the centred mean. Two departures from the campaign, whose
+/// feed opened in 1957 past a maximum and met neither case: the first sample is never a minimum,
+/// because a history that opens on a rising branch would name its own first day; and of equal
+/// samples only the first is, because two minima 30 days apart would be two cycles.
+///
+/// Empty for a history too short to hold one, or one with a value that is not finite.
+#[must_use]
+pub fn cycle_minima(flux: &[f64]) -> Vec<usize> {
+    if flux.iter().any(|f| !f.is_finite()) || flux.len() <= 2 * CYCLE_MEAN_HALF {
+        return Vec::new();
+    }
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "the window holds 361 days, exactly representable"
+    )]
+    let width = (2 * CYCLE_MEAN_HALF + 1) as f64;
+    let centres: Vec<usize> = (CYCLE_MEAN_HALF..flux.len() - CYCLE_MEAN_HALF)
+        .step_by(CYCLE_MEAN_STEP)
+        .collect();
+    let means: Vec<f64> = centres
+        .iter()
+        .map(|&k| {
+            flux[k - CYCLE_MEAN_HALF..=k + CYCLE_MEAN_HALF]
+                .iter()
+                .sum::<f64>()
+                / width
+        })
+        .collect();
+    let end = means.len();
+    (0..end.saturating_sub(CYCLE_MINIMUM_SETTLE))
+        .filter(|&k| {
+            let lo = k.saturating_sub(CYCLE_MINIMUM_REACH);
+            let hi = (k + CYCLE_MINIMUM_REACH + 1).min(end);
+            k > 0
+                && hi - lo >= CYCLE_MINIMUM_SPAN
+                && means[lo..k].iter().all(|&m| m > means[k])
+                && means[k + 1..hi].iter().all(|&m| m >= means[k])
+        })
+        .map(|k| centres[k])
+        .collect()
+}
+
 /// What the indices do after the epoch.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Scenario {
@@ -620,6 +694,56 @@ mod tests {
     /// 28 days a month keeps the fake feed contiguous only inside one month, so these use one.
     fn history() -> DriverHistory {
         DriverHistory::from_days(&feed(28), FIELD.storm(), 16).unwrap()
+    }
+
+    /// A cosine flux of period `P` days with its lowest days at `low + nP`.
+    fn cosine(days: usize, period: f64, low: f64) -> Vec<f64> {
+        (0..days)
+            .map(|d| 150.0 - 70.0 * (core::f64::consts::TAU * (d as f64 - low) / period).cos())
+            .collect()
+    }
+
+    /// G3: the centred mean of a cosine is the cosine times a positive factor, so its lowest points
+    /// are the cosine's. Each minimum found lies within the half step of one, and every one past the
+    /// first sample's half step with six samples after its own is found once; a history that opens
+    /// on the rising branch (`low = 100`, before the first sample at day 180) names no minimum there.
+    #[test]
+    fn the_cycle_minima_of_a_cosine_are_its_lowest_days() {
+        let (days, period) = (12_000, 4_018.0);
+        let samples = (180..days - 180).step_by(30).count() as f64;
+        for low in [100.0, 300.0, 1_234.5, 2_900.0] {
+            let found = cycle_minima(&cosine(days, period, low));
+            let lowest: Vec<f64> = (0..4)
+                .map(|n| low + f64::from(n) * period)
+                .filter(|&m| m > 195.0 && ((m - 180.0) / 30.0).round() <= samples - 7.0)
+                .collect();
+            assert_ne!(lowest, Vec::<f64>::new());
+            assert_eq!(found.len(), lowest.len(), "{low}: {found:?}");
+            for (&k, &m) in found.iter().zip(&lowest) {
+                assert!((k as f64 - m).abs() <= 15.0, "{low}: {k} against {m}");
+                assert_eq!((k - 180) % 30, 0);
+            }
+        }
+    }
+
+    /// The rule's edges: a history of 361 days or fewer, or with a value that is not finite, names
+    /// none; a flat history, no sample of it lower than the one before, names none; a minimum with
+    /// fewer than six samples after it is not named yet.
+    #[test]
+    fn the_cycle_minima_refuse_what_names_no_cycle() {
+        assert_eq!(cycle_minima(&[150.0; 361]), Vec::<usize>::new());
+        let mut flux = cosine(12_000, 4_018.0, 300.0);
+        assert_ne!(cycle_minima(&flux), Vec::<usize>::new());
+        flux[5_000] = f64::NAN;
+        assert_eq!(cycle_minima(&flux), Vec::<usize>::new());
+        assert_eq!(cycle_minima(&vec![150.0; 6_000]), Vec::<usize>::new());
+        // The lowest point at day 9 000 of 9 300: 120 days after it, fewer than six samples.
+        let late = cosine(9_300, 4_018.0, 9_000.0);
+        assert!(
+            cycle_minima(&late).iter().all(|&k| k < 8_000),
+            "{:?}",
+            cycle_minima(&late)
+        );
     }
 
     #[test]

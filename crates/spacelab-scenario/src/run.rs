@@ -164,7 +164,16 @@
 //! decay reads the history only where it is measured: from the table's first day to the end of the
 //! 40th day before the last observed one, the last day whose centred 81-day mean holds no forecast.
 //! A start whose span `[start, start + HORIZON]` leaves that is [`Refusal::SpaceWeather`] at the
-//! first instant it leaves it, never the history's held end value. `EXPONENTIAL_CYCLE` reads no
+//! first instant it leaves it, never the history's held end value. Under `FORECAST =
+//! ANALOG_CYCLES` no start reads the history as measured: the forecast stands at the last observed
+//! day, `lifetime_drivers::cycle_minima` names the cycle minima of the observed F10.7, and each
+//! start runs once per earlier minimum as `Scenario::Analog`, shifted back by the last minimum less
+//! that one, its flux ratio the 81-day trailing means at the present and at the shifted present,
+//! relaxed from the present to the start at `ANALOG_RELAXATION`; a cycle whose shifted present or
+//! shifted span of any start leaves the readable history is not drawn on, and with none the output
+//! is [`Refusal::NoAnalogCycle`] at the first start. The members are screened as the sweep is, each
+//! window end `SAMPLED`; each start also runs once under `Scenario::Persistence` at the present, the
+//! baseline, which is reported and not screened. `EXPONENTIAL_CYCLE` reads no
 //! file: the library test's toy cycle, `ρ₀ (1 + A sin(2π(t₀ + t)/P)) exp(−(r − R − h₀)/H)` with
 //! `t₀` the start's offset and `P = CYCLE`. An input the library refuses is [`Refusal::Domain`]
 //! with its name and the member's index.
@@ -209,11 +218,12 @@ use spacelab_propagation::eclipse::{
 use spacelab_propagation::ephemeris::{AnalyticSun, Ephemeris};
 use spacelab_propagation::launch::J2Field;
 use spacelab_propagation::lifetime::{
-    DEFAULT_REENTRY_ALTITUDE, DecayAtmosphere, DecayModel, LifetimeError,
+    DEFAULT_REENTRY_ALTITUDE, DecayAtmosphere, DecayModel, LifetimeEnsemble, LifetimeError,
+    ensemble_lifetime,
 };
 use spacelab_propagation::lifetime_drivers::{
-    DriverHistory, SCENARIO_TOLERANCE, Scenario as DriverScenario, ScenarioAtmosphere,
-    decay_envelope,
+    ANALOG_RELAXATION, DriverHistory, SCENARIO_TOLERANCE, Scenario as DriverScenario,
+    ScenarioAtmosphere, cycle_minima, decay_envelope,
 };
 use spacelab_propagation::lifetime_screening::{
     self as screening, ScreeningError, Undetermined, cycle_start_epochs, screen_ensemble,
@@ -243,19 +253,19 @@ use spacelab_sensors::{And, Cone, Constraint, CullBody, ElevationMask, OrbitBoun
 
 use crate::model::{
     Breach, CollisionRisk, DeltaVItem, DeltaVKind, EarthOrientation, Faces, FieldOfView,
-    ForceModel, GroundPoint, LifetimeAtmosphere, LifetimeRule, LifetimeScreening, OpticalDesign,
-    PanelAttitude, PowerBudget, Request, SarDesign, Scenario, Sensor, Shadow, ThermalBalance,
-    ThermalCase, TimeSystem, WalkerPattern, WalkerShell, ZoneAccess,
+    ForceModel, GroundPoint, LifetimeAtmosphere, LifetimeForecast, LifetimeRule, LifetimeScreening,
+    OpticalDesign, PanelAttitude, PowerBudget, Request, SarDesign, Scenario, Sensor, Shadow,
+    ThermalBalance, ThermalCase, TimeSystem, WalkerPattern, WalkerShell, ZoneAccess,
 };
 use crate::results::{
-    BetaSample, BetaTrack, CollisionRiskResult, DeltaVBudgetResult, DeltaVDetail, DeltaVItemResult,
-    Evidence, EvidenceClass, Footprint, GroundRole, GroundTrack, InputRecord, Integrator,
-    KfoldCoverage, Kind, LifetimeResult, LifetimeWindow, OpticalDesignResult, OutputResult,
-    PairWindows, Payload, Record, Refusal, Revision, RevolutionPower, RuleScreening,
-    SarDesignResult, SarTiming, SatelliteCollision, SatelliteEclipse, SatelliteElements,
-    SatelliteOptical, SatellitePower, SatelliteSar, SatelliteThermal, ScreeningVerdict,
-    ShellSeparation, Status, Study, ThermalCaseResult, TrackSample, Value, WindowValue,
-    ZoneWindows,
+    AnalogCycle, BetaSample, BetaTrack, CollisionRiskResult, DeltaVBudgetResult, DeltaVDetail,
+    DeltaVItemResult, Evidence, EvidenceClass, Footprint, GroundRole, GroundTrack, InputRecord,
+    Integrator, KfoldCoverage, Kind, LifetimeForecastResult, LifetimeResult, LifetimeWindow,
+    OpticalDesignResult, OutputResult, PairWindows, Payload, Record, Refusal, Revision,
+    RevolutionPower, RuleScreening, SarDesignResult, SarTiming, SatelliteCollision,
+    SatelliteEclipse, SatelliteElements, SatelliteOptical, SatellitePower, SatelliteSar,
+    SatelliteThermal, ScreeningVerdict, ShellSeparation, Status, Study, ThermalCaseResult,
+    TrackSample, Value, WindowValue, ZoneWindows,
 };
 
 /// The factor on an access scan's rate bound: ten per cent over the rotation the bound states,
@@ -902,6 +912,10 @@ struct Drivers {
     history: DriverHistory,
     from_unix: f64,
     to_unix: f64,
+    /// The last observed day, days since 1970-01-01: the present a forecast stands on.
+    present_day: i64,
+    /// The solar-cycle minima the observed flux names, days since 1970-01-01, oldest first.
+    minima_days: Vec<i64>,
 }
 
 /// The day number since 1970-01-01 of a space-weather row and its date, or `None` for a date the
@@ -999,10 +1013,17 @@ fn space_weather_input(bytes: &[u8]) -> Result<(Option<Drivers>, InputRecord), I
                 reason = "a day number, far below 2^53 seconds when times 86 400"
             )]
             let (from_unix, to_unix) = (from as f64 * SECONDS_PER_DAY, to as f64 * SECONDS_PER_DAY);
-            (from_unix < to_unix).then_some(Drivers {
+            let flux: Vec<f64> = days.iter().map(|d| d.f107_observed).collect();
+            let present_day = measured.last()?.number;
+            (from_unix < to_unix).then(|| Drivers {
                 history,
                 from_unix,
                 to_unix,
+                present_day,
+                minima_days: cycle_minima(&flux)
+                    .into_iter()
+                    .map(|k| measured[k].number)
+                    .collect(),
             })
         });
     Ok((drivers, record))
@@ -1350,15 +1371,22 @@ const DELTA_V_EVIDENCE: Evidence = Evidence {
     limitations: &["docs/limitations.md#lim-delta-v-budget"],
 };
 
-/// The assumptions every lifetime screening shares, whatever its atmosphere.
+/// The assumptions every lifetime screening shares, whatever its atmosphere, with the sentence on
+/// its window, `WINDOW` unless the screening is a forecast.
 macro_rules! lifetime_assumptions {
     ($($atmosphere:literal),* $(,)?) => {
+        lifetime_assumptions![
+            window: "WINDOW encloses [T exp(-r), T exp(r)], T the percentile's lifetime and r the request's CONFORMAL_RADIUS from CONFORMAL_SOURCE, valued at T; its coverage at the rule's horizon and percentile is the caller's assumption, not a measurement; a percentile past the survivors is censored, its window [HORIZON exp(-r), infinity), written as its lower end under CENSORED; an unresolved member leaves the percentile, and the window, undetermined.",
+            $($atmosphere),*
+        ]
+    };
+    (window: $window:literal, $($atmosphere:literal),* $(,)?) => {
         &[
             "SCREENING, not a certificate (D-48): each VERDICT judges the window's conservative end against the rule's limit read as n*365 to n*366 days, and only the lifetime part of each clause is screened.",
             "The MEAN_* elements are mean elements on the force model's zonal field (J2 on its reference radius under J2_SECULAR, none under TWO_BODY), turned into the mean equinoctial state [a, e cos(raan + argp), e sin(raan + argp), tan(i/2) cos raan, tan(i/2) sin raan, M + raan + argp]; the decay integrates the DSST zonal and cannonball drag mean-element rates with DOP853 (spacelab_propagation::lifetime), no third body, no radiation pressure, no short-period terms; drag is neglected 1000 km above WGS 84's a.",
             "A member has re-entered when its mean perigee altitude a(1 - e) - R, R WGS 84's a, falls to 120 km; each LIFETIME is that epoch from the member's own start, a bisection root within TOLERANCE of the integrated crossing, ascending over the members that re-entered; the integration's own error is not in that bound.",
             "The STARTS starts are FIRST_START + j CYCLE/STARTS, j = 0 .. STARTS - 1 (START_OFFSET), every member the same orbit and spacecraft, so the spread is the atmosphere's alone; the end-of-life eccentricity is MEAN_ECCENTRICITY, which picks the 50th percentile below 0.3 and the 90th at and above it (ESSB-ST-U-007 6.2 g), the nearest rank over all members, survivors and unresolved ones counted.",
-            "WINDOW encloses [T exp(-r), T exp(r)], T the percentile's lifetime and r the request's CONFORMAL_RADIUS from CONFORMAL_SOURCE, valued at T; its coverage at the rule's horizon and percentile is the caller's assumption, not a measurement; a percentile past the survivors is censored, its window [HORIZON exp(-r), infinity), written as its lower end under CENSORED; an unresolved member leaves the percentile, and the window, undetermined.",
+            $window,
             $($atmosphere),*
         ]
     };
@@ -1398,10 +1426,38 @@ const LIFETIME_MEASURED_EVIDENCE: Evidence = Evidence {
     ],
     assumptions: lifetime_assumptions![
         "NRLMSISE00 is NRLMSISE-00 alone and SDTM1 is SDTM-1's shipped field inside decay_envelope (down to 120 km, its fitted altitude and 81-day flux above) blended over its outer 10 km into NRLMSISE-00 outside; both co-rotate, read geodetic altitude on WGS 84 and the Earth Rotation Angle with UTC for UT1, on the SPACE_WEATHER file's measured history (lifetime_drivers::Scenario::Observed) from each start, warmed up over SDTM-1's HISTORY.",
-        "A decay reads the history only from the table's first day to the end of the 40th day before the last observed one, the last day whose centred 81-day mean holds no forecast day; a start whose span runs outside is refused SPACE_WEATHER, never read at the history's held end value. Past the measured history no scenario of the Sun is chosen: a forward-looking sweep is not supported.",
+        "A decay reads the history only from the table's first day to the end of the 40th day before the last observed one, the last day whose centred 81-day mean holds no forecast day; a start whose span runs outside is refused SPACE_WEATHER, never read at the history's held end value. Past the measured history no scenario of the Sun is chosen unless FORECAST = ANALOG_CYCLES asks for one.",
         "Interpolated (INT) rows inside the measured history are read as the file states them; a blank 3-hourly ap is the day's average and a missing 81-day mean the other one, as parse_space_weather reads them.",
     ],
     limitations: &["docs/limitations.md#lim-lifetime-screening"],
+};
+
+const LIFETIME_FORECAST_EVIDENCE: Evidence = Evidence {
+    class: EvidenceClass::Fit,
+    gates: &[
+        "derivations/lifetime_exponential_decay.mac",
+        "derivations/lifetime_exponential_decay.gp",
+        "derivations/split_conformal_coverage.mac",
+        "crates/spacelab-propagation/src/lifetime.rs",
+        "crates/spacelab-propagation/src/lifetime_screening.rs",
+        "crates/spacelab-propagation/src/lifetime_drivers.rs",
+        "crates/spacelab-propagation/tests/nrlmsise00_atmosphere.rs",
+        "crates/spacelab-propagation/tests/sdtm_reference.rs",
+        "crates/spacelab-scenario/tests/lifetime.rs",
+        "tools/lifetime-campaign.py",
+    ],
+    assumptions: lifetime_assumptions![
+        window: "WINDOW_LOWER and WINDOW_UPPER are T exp(-r) and T exp(r), T the percentile's lifetime over the analog members and r the request's CONFORMAL_RADIUS from CONFORMAL_SOURCE; each is SAMPLED within TOLERANCE exp(-r) or TOLERANCE exp(r), because T is one member of a sample of past cycles: the window encloses neither the members' spread nor the future lifetime, and its coverage is the caller's assumption; a percentile past the survivors is censored, its window [HORIZON exp(-r), infinity), written as its lower end under CENSORED; an unresolved member leaves the percentile, and the window, undetermined.",
+        "NRLMSISE00 is NRLMSISE-00 alone and SDTM1 is SDTM-1's shipped field inside decay_envelope (down to 120 km, its fitted altitude and 81-day flux above) blended over its outer 10 km into NRLMSISE-00 outside; both co-rotate, read geodetic altitude on WGS 84 and the Earth Rotation Angle with UTC for UT1, on the SPACE_WEATHER file's measured history, warmed up over SDTM-1's HISTORY.",
+        "FORECAST = ANALOG_CYCLES is a guess at the Sun, not a measurement: the forecast stands at PRESENT, the last observed day, and knows nothing after it. Its cycle minima are lifetime_drivers::cycle_minima of the observed daily F10.7: the 361-day centred mean every 30 days from the history's 181st day, a minimum the lowest within 48 samples either side, after at least one sample and before at least 6. Each earlier minimum is a past cycle, ANALOG_SHIFT the last minimum less it, so a start replays the history ANALOG_SHIFT earlier, at the same time from its cycle's minimum as the start is from the last one (lifetime_drivers::Scenario::Analog).",
+        "An analog scales F10.7 and both 81-day means by 1 + (rho - 1) exp(-s/RELAXATION), rho = ANALOG_RATIO the 81-day trailing mean at PRESENT over the one ANALOG_SHIFT before it, s the time from PRESENT, 0 before it; Ap and SDTM-1's storm state are the analog's own; RELAXATION is the 730 days tools/lifetime-campaign.py chose on flux before 1990 (docs/verification.md 10.37). A cycle is drawn on only when its shifted PRESENT and every start's shifted span lie in the readable history, from the table's first day to the end of the 40th day before the last observed one; none is NO_ANALOG_CYCLE at the first start.",
+        "The members are every start under every past cycle, start by start, so each start weighs the same in the percentile; PERSISTENCE_* is the baseline, each start under the indices of PRESENT held (lifetime_drivers::Scenario::Persistence), and is not screened.",
+        "Interpolated (INT) rows inside the measured history are read as the file states them; a blank 3-hourly ap is the day's average and a missing 81-day mean the other one, as parse_space_weather reads them.",
+    ],
+    limitations: &[
+        "docs/limitations.md#lim-lifetime-screening",
+        "docs/limitations.md#lim-lifetime-forecast",
+    ],
 };
 
 const COLLISION_EVIDENCE: Evidence = Evidence {
@@ -1540,10 +1596,10 @@ fn output(
             Ok(r) => Outcome::Done(Payload::Lifetime(r)),
             Err(r) => Outcome::Refused(r),
         }
-        .with(if l.atmosphere.reads_space_weather() {
-            LIFETIME_MEASURED_EVIDENCE
-        } else {
-            LIFETIME_CYCLE_EVIDENCE
+        .with(match (l.atmosphere.reads_space_weather(), l.forecast) {
+            (true, Some(LifetimeForecast::AnalogCycles)) => LIFETIME_FORECAST_EVIDENCE,
+            (true, None) => LIFETIME_MEASURED_EVIDENCE,
+            (false, _) => LIFETIME_CYCLE_EVIDENCE,
         }),
         Request::KfoldCoverage { sensor } => {
             // `validate` has checked that the sensor exists.
@@ -2613,6 +2669,56 @@ fn uncovered(drivers: &Drivers, first_unix: f64, offsets: &[f64], horizon: f64) 
     })
 }
 
+/// The past cycles of an analog-cycle forecast, each with its shift and flux ratio. A cycle is
+/// drawn on when its shifted present and every start's shifted span lie in the measured history.
+fn analog_cycles(
+    d: &Drivers,
+    first_unix: f64,
+    offsets: &[f64],
+    horizon: f64,
+    epoch_unix: f64,
+) -> Result<Vec<AnalogCycle>, Refusal> {
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "day numbers and their differences are far below 2^53"
+    )]
+    let seconds = |day: i64| day as f64 * SECONDS_PER_DAY;
+    let present = seconds(d.present_day);
+    let now = d.history.state(present).f107a_trailing;
+    let Some((&last, past)) = d.minima_days.split_last() else {
+        return Err(Refusal::NoAnalogCycle {
+            at_s: first_unix - epoch_unix,
+        });
+    };
+    let mut cycles = Vec::new();
+    for &minimum in past {
+        let shift = seconds(last - minimum);
+        let inside = |start: f64| start >= d.from_unix && start + horizon < d.to_unix;
+        if present - shift < d.from_unix || !offsets.iter().all(|o| inside(first_unix + o - shift))
+        {
+            continue;
+        }
+        let ratio = now / d.history.state(present - shift).f107a_trailing;
+        if !(ratio.is_finite() && ratio > 0.0) {
+            return Err(Refusal::Domain {
+                index: 0,
+                quantity: "ANALOG_RATIO",
+            });
+        }
+        cycles.push(AnalogCycle {
+            minimum_s: Value::exact(seconds(minimum) - epoch_unix),
+            shift_s: Value::exact(shift),
+            ratio: Value::exact(ratio),
+        });
+    }
+    if cycles.is_empty() {
+        return Err(Refusal::NoAnalogCycle {
+            at_s: first_unix - epoch_unix,
+        });
+    }
+    Ok(cycles)
+}
+
 #[allow(
     clippy::too_many_lines,
     reason = "the model, the sweep under one of three atmospheres and the screenings: one chain"
@@ -2647,6 +2753,7 @@ fn lifetime(
     let offsets =
         cycle_start_epochs(0.0, l.cycle_s, count).map_err(|e| domain(0, screening_quantity(e)))?;
     let (horizon, chunk, tolerance) = (l.horizon_s, l.chunk_s, l.tolerance_s);
+    let mut forecast = None;
     let ensemble = match l.atmosphere {
         LifetimeAtmosphere::ExponentialCycle {
             reference_density_kg_m3,
@@ -2666,24 +2773,83 @@ fn lifetime(
         }
         LifetimeAtmosphere::Nrlmsise00 | LifetimeAtmosphere::Sdtm1 => {
             let first_unix = unix_seconds(l.first_start.naive_ns_since_j2000());
+            let epoch_unix = unix_seconds(clock.start_naive_ns);
             let refused = |unix: f64| Refusal::SpaceWeather {
-                at_s: unix - unix_seconds(clock.start_naive_ns),
+                at_s: unix - epoch_unix,
             };
             // A history too short to warm up covers nothing, from the first start on.
             let d = drivers.ok_or_else(|| refused(first_unix))?;
-            if let Some(at) = uncovered(d, first_unix, &offsets, horizon) {
-                return Err(refused(at));
-            }
             let field = matches!(l.atmosphere, LifetimeAtmosphere::Sdtm1)
                 .then_some((&SDTM_FIELD, &SDTM_ENVELOPE));
-            let member = |offset| ScenarioAtmosphere {
+            let member = |scenario, offset| ScenarioAtmosphere {
                 history: &d.history,
-                scenario: DriverScenario::Observed,
+                scenario,
                 epoch: first_unix + offset,
                 field,
                 tolerance: SCENARIO_TOLERANCE,
             };
-            solar_cycle_sweep(&model, member, &offsets, initial, horizon, chunk, tolerance)
+            match l.forecast {
+                None => {
+                    if let Some(at) = uncovered(d, first_unix, &offsets, horizon) {
+                        return Err(refused(at));
+                    }
+                    solar_cycle_sweep(
+                        &model,
+                        |offset| member(DriverScenario::Observed, offset),
+                        &offsets,
+                        initial,
+                        horizon,
+                        chunk,
+                        tolerance,
+                    )
+                }
+                Some(LifetimeForecast::AnalogCycles) => {
+                    let cycles = analog_cycles(d, first_unix, &offsets, horizon, epoch_unix)?;
+                    #[expect(
+                        clippy::cast_precision_loss,
+                        reason = "a day number, far below 2^53 seconds when times 86 400"
+                    )]
+                    let present = d.present_day as f64 * SECONDS_PER_DAY;
+                    // The start's ratio has relaxed from the present to the start already.
+                    let analog = |i: usize| {
+                        let (offset, cycle) = (offsets[i / cycles.len()], cycles[i % cycles.len()]);
+                        let (shift, ratio) = (cycle.shift_s.value, cycle.ratio.value);
+                        let since = (first_unix + offset - present).max(0.0);
+                        let scenario = DriverScenario::Analog {
+                            shift_days: shift / SECONDS_PER_DAY,
+                            ratio: 1.0 + (ratio - 1.0) * libm::exp(-since / ANALOG_RELAXATION),
+                            tau: ANALOG_RELAXATION,
+                        };
+                        member(scenario, offset)
+                    };
+                    let members = offsets.len() * cycles.len();
+                    let ensemble = ensemble_lifetime(
+                        &model, analog, members, initial, horizon, chunk, tolerance,
+                    );
+                    if ensemble.is_ok() {
+                        let held = DriverScenario::Persistence(d.history.state(present));
+                        let persistence = solar_cycle_sweep(
+                            &model,
+                            |offset| member(held, offset),
+                            &offsets,
+                            initial,
+                            horizon,
+                            chunk,
+                            tolerance,
+                        )
+                        .map_err(|(index, e)| domain(index, lifetime_quantity(e)))?;
+                        forecast = Some(LifetimeForecastResult {
+                            present_s: Value::exact(present - epoch_unix),
+                            relaxation_s: Value::exact(ANALOG_RELAXATION),
+                            cycles,
+                            persistence_lifetimes_s: sampled(&persistence, tolerance),
+                            persistence_survivors: persistence.survivors(),
+                            persistence_unresolved: persistence.unresolved(),
+                        });
+                    }
+                    ensemble
+                }
+            }
         }
     }
     .map_err(|(index, e)| domain(index, lifetime_quantity(e)))?;
@@ -2704,13 +2870,26 @@ fn lifetime(
             },
             (Some(i), Some(point)) => {
                 figure(0, "WINDOW", i.upper())?;
-                LifetimeWindow::Bounded(Value {
-                    value: point,
-                    kind: Kind::Enclosure {
-                        lower: i.lower(),
-                        upper: i.upper(),
-                    },
-                })
+                if forecast.is_some() {
+                    let end = |value: f64, sign: f64| Value {
+                        value,
+                        kind: Kind::Sampled {
+                            error: tolerance * libm::exp(sign * l.conformal_radius),
+                        },
+                    };
+                    LifetimeWindow::Sampled {
+                        lower_s: end(i.lower(), -1.0),
+                        upper_s: end(i.upper(), 1.0),
+                    }
+                } else {
+                    LifetimeWindow::Bounded(Value {
+                        value: point,
+                        kind: Kind::Enclosure {
+                            lower: i.lower(),
+                            upper: i.upper(),
+                        },
+                    })
+                }
             }
         };
         screenings.push(RuleScreening {
@@ -2721,19 +2900,25 @@ fn lifetime(
         });
     }
     Ok(LifetimeResult {
+        forecast,
         start_offsets_s: offsets.iter().map(|&t| Value::exact(t)).collect(),
-        lifetimes_s: ensemble
-            .reentry_times()
-            .iter()
-            .map(|&t| Value {
-                value: t,
-                kind: Kind::Sampled { error: tolerance },
-            })
-            .collect(),
+        lifetimes_s: sampled(&ensemble, tolerance),
         survivors: ensemble.survivors(),
         unresolved: ensemble.unresolved(),
         screenings,
     })
+}
+
+/// An ensemble's re-entry epochs, ascending, each a bisection root within `tolerance`.
+fn sampled(ensemble: &LifetimeEnsemble, tolerance: f64) -> Vec<Value> {
+    ensemble
+        .reentry_times()
+        .iter()
+        .map(|&t| Value {
+            value: t,
+            kind: Kind::Sampled { error: tolerance },
+        })
+        .collect()
 }
 
 /// The name a Δv item's refusal gives: the library error's in upper case.

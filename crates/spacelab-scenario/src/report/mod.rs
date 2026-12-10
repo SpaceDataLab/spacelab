@@ -57,10 +57,11 @@ use crate::model::{
     CollisionRisk, GroundPoint, LifetimeAtmosphere, LifetimeScreening, Request, Scenario,
 };
 use crate::results::{
-    BetaTrack, CollisionRiskResult, DeltaVBudgetResult, DeltaVDetail, Evidence, Integrator,
-    KfoldCoverage, Kind, LifetimeResult, LifetimeWindow, OpticalDesignResult, Payload, Refusal,
-    Revision, RevolutionPower, SarDesignResult, SarTiming, SatelliteEclipse, SatellitePower,
-    SatelliteThermal, Status, Study, ThermalCaseResult, Value, WindowValue,
+    AnalogCycle, BetaTrack, CollisionRiskResult, DeltaVBudgetResult, DeltaVDetail, Evidence,
+    Integrator, KfoldCoverage, Kind, LifetimeForecastResult, LifetimeResult, LifetimeWindow,
+    OpticalDesignResult, Payload, Refusal, Revision, RevolutionPower, SarDesignResult, SarTiming,
+    SatelliteEclipse, SatellitePower, SatelliteThermal, Status, Study, ThermalCaseResult, Value,
+    WindowValue,
 };
 use figure::{Figure, Layer, Map, Row};
 use spacelab_core::Vec3;
@@ -688,6 +689,9 @@ fn lifetime_fields(l: &LifetimeScreening) -> Result<Vec<(&'static str, Vec<Inlin
             ("Cycle amplitude", vec![exact(cycle_amplitude, None)?]),
         ]);
     }
+    if let Some(forecast) = l.forecast {
+        f.push(("Forecast", vec![Code(forecast.keyword().into())]));
+    }
     let mut start = String::new();
     kvn::write_epoch(&mut start, l.first_start);
     f.extend([
@@ -785,7 +789,8 @@ fn refusal(r: Refusal) -> Result<Vec<Inline>, ExportError> {
         | Refusal::EarthOrientation { at_s }
         | Refusal::BelowSurface { at_s }
         | Refusal::SunSpan { at_s }
-        | Refusal::SpaceWeather { at_s } => at(word, at_s),
+        | Refusal::SpaceWeather { at_s }
+        | Refusal::NoAnalogCycle { at_s } => at(word, at_s),
         Refusal::Footprint { satellite } | Refusal::NotCircular { satellite } => {
             index(word, ", satellite index ", satellite)
         }
@@ -1181,12 +1186,68 @@ fn collision_blocks(b: &mut Vec<Block>, c: &CollisionRiskResult) -> Result<(), E
     Ok(())
 }
 
+/// A forecast's present, relaxation, past cycles and persistence baseline.
+fn forecast_blocks(b: &mut Vec<Block>, f: &LifetimeForecastResult) -> Result<(), ExportError> {
+    b.push(Block::Para(vec![Prose(
+        "FORECAST, not a measurement: each member replays an earlier solar cycle at the same phase, its flux scaled to meet the present one; the window is sampled across them.",
+    )]));
+    let numbers = |pick: fn(&AnalogCycle) -> Value, unit| {
+        f.cycles
+            .iter()
+            .map(|c| num(pick(c), unit))
+            .collect::<Result<Vec<_>, _>>()
+            .map(lines)
+    };
+    b.push(Block::Fields(vec![
+        ("Forecast", vec![Code("ANALOG_CYCLES".into())]),
+        (
+            "Present, from the epoch",
+            vec![num(f.present_s, Some("s"))?],
+        ),
+        (
+            "Flux ratio relaxation",
+            vec![num(f.relaxation_s, Some("s"))?],
+        ),
+        ("Past cycles", vec![count(f.cycles.len())?]),
+        (
+            "Cycle minima, from the epoch",
+            numbers(|c| c.minimum_s, Some("s"))?,
+        ),
+        ("Analog shifts", numbers(|c| c.shift_s, Some("s"))?),
+        ("Analog flux ratios", numbers(|c| c.ratio, None)?),
+        (
+            "Persistence lifetimes",
+            lines(
+                f.persistence_lifetimes_s
+                    .iter()
+                    .map(|&v| num(v, Some("s")))
+                    .collect::<Result<Vec<_>, _>>()?,
+            ),
+        ),
+        (
+            "Persistence survivors at the horizon",
+            vec![count(f.persistence_survivors)?],
+        ),
+        (
+            "Persistence unresolved members",
+            vec![count(f.persistence_unresolved)?],
+        ),
+    ]));
+    Ok(())
+}
+
 fn lifetime_blocks(b: &mut Vec<Block>, l: &LifetimeResult) -> Result<(), ExportError> {
     b.push(Block::Para(vec![Prose(
         "SCREENING, not a certificate (D-48): each verdict judges the window's conservative end against the rule's limit. Lifetimes are seconds from each member's own start.",
     )]));
+    if let Some(f) = &l.forecast {
+        forecast_blocks(b, f)?;
+    }
     b.push(Block::Fields(vec![
-        ("Members", vec![count(l.start_offsets_s.len())?]),
+        (
+            "Members",
+            vec![count(l.lifetimes_s.len() + l.survivors + l.unresolved)?],
+        ),
         (
             "Start offsets from the first start",
             lines(
@@ -1212,6 +1273,11 @@ fn lifetime_blocks(b: &mut Vec<Block>, l: &LifetimeResult) -> Result<(), ExportE
     for s in &l.screenings {
         let window = match s.window {
             LifetimeWindow::Bounded(v) => vec![num(v, Some("s"))?],
+            LifetimeWindow::Sampled { lower_s, upper_s } => vec![
+                num(lower_s, Some("s"))?,
+                Prose(" to "),
+                num(upper_s, Some("s"))?,
+            ],
             LifetimeWindow::Censored { lower_s } => vec![
                 Code("CENSORED".into()),
                 Prose(" from "),

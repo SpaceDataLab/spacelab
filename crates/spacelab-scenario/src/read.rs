@@ -20,10 +20,10 @@ use spacelab_ndm::kvn::{self, Item};
 use crate::error::ScenarioError;
 use crate::model::{
     Breach, CollisionRisk, DeltaVItem, DeltaVKind, EarthOrientation, FORMAT_VERSION, Faces,
-    FieldOfView, ForceModel, GroundPoint, LifetimeAtmosphere, LifetimeRule, LifetimeScreening,
-    OpticalDesign, Orbit, Output, PanelAttitude, PowerBudget, Request, SarDesign, Scenario,
-    Section, Sensor, Shadow, ThermalBalance, ThermalCase, TimeSystem, VERSION_KEYWORD,
-    WalkerPattern, WalkerShell, Zone, ZoneAccess,
+    FieldOfView, ForceModel, GroundPoint, LifetimeAtmosphere, LifetimeForecast, LifetimeRule,
+    LifetimeScreening, OpticalDesign, Orbit, Output, PanelAttitude, PowerBudget, Request,
+    SarDesign, Scenario, Section, Sensor, Shadow, ThermalBalance, ThermalCase, TimeSystem,
+    VERSION_KEYWORD, WalkerPattern, WalkerShell, Zone, ZoneAccess,
 };
 
 /// A keyword of a section's table and the unit the format gives it.
@@ -242,6 +242,7 @@ pub(crate) const REQUESTS: &[(&str, &[Field])] = &[
             field("REFERENCE_ALTITUDE", KM),
             field("SCALE_HEIGHT", KM),
             field("CYCLE_AMPLITUDE", None),
+            field("FORECAST", None),
             field("FIRST_START", None),
             field("STARTS", None),
             field("CYCLE", S),
@@ -1112,8 +1113,8 @@ const CYCLE_ATMOSPHERE: [&str; 4] = [
 ];
 
 /// A `LIFETIME` request: the cycle atmosphere's four numbers are required by `EXPONENTIAL_CYCLE`
-/// and refused by the atmospheres that read the space weather; `RULE` once per rule, in the file's
-/// order.
+/// and refused by the atmospheres that read the space weather, `FORECAST` optional for those and
+/// refused by `EXPONENTIAL_CYCLE`; `RULE` once per rule, in the file's order.
 fn lifetime(raw: &Raw<'_>) -> Result<LifetimeScreening, ScenarioError> {
     let r = |keyword| raw.real(keyword);
     let elements = [
@@ -1137,16 +1138,29 @@ fn lifetime(raw: &Raw<'_>) -> Result<LifetimeScreening, ScenarioError> {
                 LifetimeAtmosphere::Nrlmsise00
             }
         }
-        "EXPONENTIAL_CYCLE" => LifetimeAtmosphere::ExponentialCycle {
-            reference_density_kg_m3: r("REFERENCE_DENSITY")?,
-            reference_altitude_km: r("REFERENCE_ALTITUDE")?,
-            scale_height_km: r("SCALE_HEIGHT")?,
-            cycle_amplitude: r("CYCLE_AMPLITUDE")?,
-        },
+        "EXPONENTIAL_CYCLE" => {
+            raw.forbid("FORECAST")?;
+            LifetimeAtmosphere::ExponentialCycle {
+                reference_density_kg_m3: r("REFERENCE_DENSITY")?,
+                reference_altitude_km: r("REFERENCE_ALTITUDE")?,
+                scale_height_km: r("SCALE_HEIGHT")?,
+                cycle_amplitude: r("CYCLE_AMPLITUDE")?,
+            }
+        }
         _ => {
             return Err(ScenarioError::MalformedValue {
                 line,
                 keyword: "ATMOSPHERE",
+            });
+        }
+    };
+    let forecast = match raw.get("FORECAST") {
+        None => None,
+        Some((_, "ANALOG_CYCLES")) => Some(LifetimeForecast::AnalogCycles),
+        Some((line, _)) => {
+            return Err(ScenarioError::MalformedValue {
+                line,
+                keyword: "FORECAST",
             });
         }
     };
@@ -1184,6 +1198,7 @@ fn lifetime(raw: &Raw<'_>) -> Result<LifetimeScreening, ScenarioError> {
         drag_coefficient,
         area_to_mass_m2_kg,
         atmosphere,
+        forecast,
         first_start,
         starts,
         cycle_s,

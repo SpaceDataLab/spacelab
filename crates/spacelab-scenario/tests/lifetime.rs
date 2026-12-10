@@ -21,6 +21,14 @@
 //! first instant it leaves it, a history too short to warm up at the first start; a sweep the
 //! library refuses is `DOMAIN` with the member's index and the library error's name. A file that is
 //! missing, not text, unreadable at a line, or given to a run that reads none is an input error.
+//!
+//! **The forecast** (`FORECAST = ANALOG_CYCLES`) runs on a second synthetic file, 1975 to 2005, whose
+//! F10.7 is a cosine of period 4 018 days with its lowest days known in closed form: the analog
+//! members, the persistence baseline and the screening are the library's, rebuilt here with the
+//! minima from `cycle_minima` (themselves held to the cosine's lowest days) and each ratio read from
+//! the file's own `F10.7_OBS_LAST81` column. A start past the history is forecast where the measured
+//! route refuses it; a start no past cycle reaches, or a history with one minimum, is
+//! `NO_ANALOG_CYCLE`.
 
 #![allow(
     clippy::unwrap_used,
@@ -29,6 +37,7 @@
     clippy::cast_precision_loss
 )]
 
+use std::fmt::Write as _;
 use std::time::Instant;
 
 use spacelab_core::calendar::{civil_from_days, days_from_civil};
@@ -36,11 +45,11 @@ use spacelab_core::{Angle, UtcDateTime};
 use spacelab_propagation::dsst::drag::DsstAtmosphericDrag;
 use spacelab_propagation::dsst::zonal::DsstZonal;
 use spacelab_propagation::lifetime::{
-    DEFAULT_REENTRY_ALTITUDE, DecayAtmosphere, DecayModel, LifetimeEnsemble,
+    DEFAULT_REENTRY_ALTITUDE, DecayAtmosphere, DecayModel, LifetimeEnsemble, ensemble_lifetime,
 };
 use spacelab_propagation::lifetime_drivers::{
-    DriverHistory, SCENARIO_TOLERANCE, Scenario as DriverScenario, ScenarioAtmosphere,
-    decay_envelope,
+    ANALOG_RELAXATION, DriverHistory, SCENARIO_TOLERANCE, Scenario as DriverScenario,
+    ScenarioAtmosphere, cycle_minima, decay_envelope,
 };
 use spacelab_propagation::lifetime_screening::{
     self as screening, Undetermined, cycle_start_epochs, screen_ensemble, solar_cycle_sweep,
@@ -49,10 +58,10 @@ use spacelab_propagation::sdtm::Envelope;
 use spacelab_propagation::sdtm::coefficients::{ENVELOPE, FIELD, HISTORY};
 use spacelab_propagation::space_weather::parse_space_weather;
 use spacelab_scenario::{
-    DataFiles, ForceModel, InputError, InputRecord, Inputs, Kind, LifetimeAtmosphere,
-    LifetimeResult, LifetimeRule, LifetimeScreening, LifetimeWindow, Payload, RecordMismatch,
-    Refusal, Request, RuleScreening, RunError, Scenario, ScreeningVerdict, Status, Study, Value,
-    parse_scenario, run_with_data, sha256, write_results,
+    AnalogCycle, DataFiles, ForceModel, InputError, InputRecord, Inputs, Kind, LifetimeAtmosphere,
+    LifetimeForecast, LifetimeForecastResult, LifetimeResult, LifetimeRule, LifetimeScreening,
+    LifetimeWindow, Payload, RecordMismatch, Refusal, Request, RuleScreening, RunError, Scenario,
+    ScreeningVerdict, Status, Study, Value, parse_scenario, run_with_data, sha256, write_results,
 };
 
 const FEASIBILITY_RUN: &str = include_str!("golden/feasibility_run.scn");
@@ -267,6 +276,7 @@ fn expected(l: &LifetimeScreening, offsets: &[f64], ensemble: &LifetimeEnsemble)
         })
         .collect();
     LifetimeResult {
+        forecast: None,
         start_offsets_s: offsets.iter().map(|&t| exact(t)).collect(),
         lifetimes_s: ensemble
             .reentry_times()
@@ -461,6 +471,277 @@ fn every_sdtm1_figure_is_the_library_s_bit_for_bit() {
     let got = lifetime_of(&study);
     assert_same(got, &measured_expected(&s, &rows, true));
     assert_eq!((got.lifetimes_s.len(), got.survivors), (2, 0));
+}
+
+// ── The forecast ────────────────────────────────────────────────────────────────────────────────
+
+/// The forecast file's cosine: its lowest days are `LOWEST + n·PERIOD`, days since 1970-01-01.
+const PERIOD: f64 = 4_018.0;
+/// 1976-06-01.
+const LOWEST: f64 = 2_343.0;
+
+/// F10.7 on day `d` of the forecast file: `150 − 70 cos(2π(d − LOWEST)/PERIOD)`.
+fn cosine_flux(day: i64) -> f64 {
+    150.0 - 70.0 * libm::cos(core::f64::consts::TAU * (day as f64 - LOWEST) / PERIOD)
+}
+
+/// Observed days from `first` to `last`: F10.7 the cosine, its 81-day trailing mean the cosine 40
+/// days earlier (a column of its own, so a ratio read from the wrong one shows), the centred mean
+/// the cosine, `Ap` 7.
+fn cycle_feed(first: (i32, u8, u8), last: (i32, u8, u8)) -> String {
+    let (from, to) = (
+        days_from_civil(first.0, first.1, first.2),
+        days_from_civil(last.0, last.1, last.2),
+    );
+    let mut text = String::from(
+        "DATE,BSRN,ND,KP1,KP2,KP3,KP4,KP5,KP6,KP7,KP8,KP_SUM,AP1,AP2,AP3,AP4,AP5,AP6,AP7,AP8,AP_AVG,CP,C9,ISN,F10.7_OBS,F10.7_ADJ,F10.7_DATA_TYPE,F10.7_OBS_CENTER81,F10.7_OBS_LAST81,F10.7_ADJ_CENTER81,F10.7_ADJ_LAST81\n",
+    );
+    for day in from..=to {
+        let (y, m, d) = civil_from_days(day).unwrap();
+        let (f, trailing) = (cosine_flux(day), cosine_flux(day - 40));
+        writeln!(
+            text,
+            "{y:04}-{m:02}-{d:02},2340,1,20,20,20,20,20,20,20,20,160,7,7,7,7,7,7,7,7,7,0.3,1,50,{f:?},{f:?},OBS,{f:?},{trailing:?},{f:?},{trailing:?}"
+        )
+        .unwrap();
+    }
+    assert_eq!(
+        parse_space_weather(&text).len(),
+        usize::try_from(to - from + 1).unwrap()
+    );
+    text
+}
+
+/// The pinned lifetime request at 180 km under NRLMSISE-00, forecast from 2006-03-01, after the
+/// file's last day: two starts 20 days apart, a 30-day horizon, the study's epoch the first start.
+fn forecast_scenario() -> Scenario {
+    let mut s = measured_scenario(LifetimeAtmosphere::Nrlmsise00);
+    let start = UtcDateTime::new(2006, 3, 1, 0, 0, 0.0).unwrap();
+    s.epoch = start;
+    let l = request_mut(&mut s);
+    l.mean_semi_major_axis_km = 6558.137;
+    l.forecast = Some(LifetimeForecast::AnalogCycles);
+    l.first_start = start;
+    s
+}
+
+/// A forecast's windows: each bounded one's ends, the conformal window around the percentile's
+/// lifetime, `SAMPLED` within the tolerance carried through `e^{∓r}`.
+fn sample_windows(want: &mut LifetimeResult, l: &LifetimeScreening) {
+    let end = |value: f64, sign: f64| Value {
+        value,
+        kind: Kind::Sampled {
+            error: l.tolerance_s * libm::exp(sign * l.conformal_radius),
+        },
+    };
+    for r in &mut want.screenings {
+        if let LifetimeWindow::Bounded(Value {
+            kind: Kind::Enclosure { lower, upper },
+            ..
+        }) = r.window
+        {
+            r.window = LifetimeWindow::Sampled {
+                lower_s: end(lower, -1.0),
+                upper_s: end(upper, 1.0),
+            };
+        }
+    }
+}
+
+/// The library's analog ensemble and persistence baseline on `rows`, rebuilt by hand: the minima
+/// by `cycle_minima` on the observed flux, each ratio from the rows' trailing-mean column.
+fn forecast_expected(s: &Scenario, rows: &str) -> LifetimeResult {
+    let l = request(s);
+    let days = parse_space_weather(rows);
+    let history = DriverHistory::from_days(&days, FIELD.storm(), HISTORY).unwrap();
+    let (mu, zonal) = zonal(s);
+    let model = DecayModel {
+        zonal: &zonal,
+        drag: DsstAtmosphericDrag::new(l.drag_coefficient, l.area_to_mass_m2_kg, mu),
+        mu,
+        body_radius: BODY,
+        reentry_altitude: DEFAULT_REENTRY_ALTITUDE,
+    };
+    let number = |k: usize| {
+        let (m, d) = (days[k].month, days[k].day);
+        days_from_civil(days[k].year, m.try_into().unwrap(), d.try_into().unwrap())
+    };
+    let flux: Vec<f64> = days.iter().map(|d| d.f107_observed).collect();
+    let minima = cycle_minima(&flux);
+    let present = days.len() - 1;
+    let last = *minima.last().unwrap();
+    let first = unix(2006, 3, 1);
+    let cycles: Vec<AnalogCycle> = minima[..minima.len() - 1]
+        .iter()
+        .map(|&k| AnalogCycle {
+            minimum_s: exact(number(k) as f64 * DAY - first),
+            shift_s: exact((last - k) as f64 * DAY),
+            ratio: exact(days[present].f107_last81 / days[present - (last - k)].f107_last81),
+        })
+        .collect();
+    let offsets = cycle_start_epochs(0.0, l.cycle_s, l.starts as usize).unwrap();
+    let present_unix = number(present) as f64 * DAY;
+    // NRLMSISE-00 alone: no field.
+    let field = false.then_some((&FIELD, &DECAY_ENVELOPE));
+    let atmosphere = |scenario, offset: f64| ScenarioAtmosphere {
+        history: &history,
+        scenario,
+        epoch: first + offset,
+        field,
+        tolerance: SCENARIO_TOLERANCE,
+    };
+    let analog = |i: usize| {
+        let (offset, c) = (offsets[i / cycles.len()], cycles[i % cycles.len()]);
+        let since = (first + offset - present_unix).max(0.0);
+        atmosphere(
+            DriverScenario::Analog {
+                shift_days: c.shift_s.value / DAY,
+                ratio: 1.0 + (c.ratio.value - 1.0) * libm::exp(-since / ANALOG_RELAXATION),
+                tau: ANALOG_RELAXATION,
+            },
+            offset,
+        )
+    };
+    let ensemble = ensemble_lifetime(
+        &model,
+        analog,
+        offsets.len() * cycles.len(),
+        initial(l),
+        l.horizon_s,
+        l.chunk_s,
+        l.tolerance_s,
+    )
+    .unwrap();
+    let held = DriverScenario::Persistence(history.state(present_unix));
+    let persistence = solar_cycle_sweep(
+        &model,
+        |offset| atmosphere(held, offset),
+        &offsets,
+        initial(l),
+        l.horizon_s,
+        l.chunk_s,
+        l.tolerance_s,
+    )
+    .unwrap();
+    let mut want = expected(l, &offsets, &ensemble);
+    sample_windows(&mut want, l);
+    want.forecast = Some(LifetimeForecastResult {
+        present_s: exact(present_unix - first),
+        relaxation_s: exact(730.0 * DAY),
+        cycles,
+        persistence_lifetimes_s: persistence
+            .reentry_times()
+            .iter()
+            .map(|&t| Value {
+                value: t,
+                kind: Kind::Sampled {
+                    error: l.tolerance_s,
+                },
+            })
+            .collect(),
+        persistence_survivors: persistence.survivors(),
+        persistence_unresolved: persistence.unresolved(),
+    });
+    want
+}
+
+/// A start past the measured history is refused under the measured route and forecast under
+/// `ANALOG_CYCLES`: one member per start and past cycle, the analog ensemble, the persistence
+/// baseline and every screening the library's, bit for bit, the windows `SAMPLED`. G3: the file's
+/// minima are the cosine's lowest days to the 15-day half step, so the two past cycles sit one and
+/// two periods back.
+#[test]
+fn a_start_past_the_history_is_forecast_from_the_past_cycles() {
+    let rows = cycle_feed((1975, 1, 1), (2005, 12, 31));
+    let mut s = forecast_scenario();
+    request_mut(&mut s).forecast = None;
+    // The history closes on 2005-11-22, before the start: refused at the start itself.
+    assert_eq!(
+        refusal_of(&run(&s, Some(rows.as_bytes())).unwrap()),
+        Refusal::SpaceWeather { at_s: 0.0 }
+    );
+
+    let s = forecast_scenario();
+    let clock = Instant::now();
+    let study = run(&s, Some(rows.as_bytes())).unwrap();
+    eprintln!("forecast run: {:?}", clock.elapsed());
+    let got = lifetime_of(&study);
+    assert_same(got, &forecast_expected(&s, &rows));
+
+    let f = got.forecast.as_ref().unwrap();
+    assert_eq!(f.cycles.len(), 2);
+    let first = unix(2006, 3, 1);
+    for (c, periods) in f.cycles.iter().zip([2.0, 1.0]) {
+        let minimum = (c.minimum_s.value + first) / DAY;
+        let lowest = LOWEST + (2.0 - periods) * PERIOD;
+        assert!(
+            (minimum - lowest).abs() <= 15.0,
+            "{minimum} against {lowest}"
+        );
+        assert!((c.shift_s.value / DAY - periods * PERIOD).abs() <= 30.0);
+    }
+    assert_eq!(f.present_s.value, unix(2005, 12, 31) - first);
+    assert_eq!(
+        got.lifetimes_s.len() + got.survivors + got.unresolved,
+        2 * 2
+    );
+    assert_eq!(
+        f.persistence_lifetimes_s.len() + f.persistence_survivors + f.persistence_unresolved,
+        2
+    );
+    assert!(
+        got.screenings
+            .iter()
+            .any(|r| matches!(r.window, LifetimeWindow::Sampled { .. }))
+    );
+    let text = write_results(&study);
+    for line in [
+        "\nFORECAST = ANALOG_CYCLES\n",
+        "\nRELAXATION = 63072000 EXACT [s]\n",
+        "\nANALOG_CYCLES = 2 EXACT\n",
+        "\nMEMBERS = 4 EXACT\n",
+        "\nPERSISTENCE_SURVIVORS = ",
+        "\nWINDOW_UPPER = ",
+        "\nEVIDENCE = FIT\n",
+    ] {
+        assert!(text.contains(line), "{line}: {text}");
+    }
+    assert!(!text.contains("\nWINDOW = "), "{text}");
+}
+
+/// A start whose span no past cycle places inside the history, and a history that names one
+/// minimum only, are `NO_ANALOG_CYCLE` at the first start; `FORECAST` on the toy cycle, which reads
+/// no history, is refused by the scenario's own rules.
+#[test]
+fn a_start_with_no_complete_past_cycle_is_refused_by_type() {
+    let rows = cycle_feed((1975, 1, 1), (2005, 12, 31));
+    let mut s = forecast_scenario();
+    request_mut(&mut s).first_start = UtcDateTime::new(2040, 1, 1, 0, 0, 0.0).unwrap();
+    let study = run(&s, Some(rows.as_bytes())).unwrap();
+    assert_eq!(
+        refusal_of(&study),
+        Refusal::NoAnalogCycle {
+            at_s: unix(2040, 1, 1) - unix(2006, 3, 1)
+        }
+    );
+    assert!(
+        write_results(&study).contains("\nREASON = NO_ANALOG_CYCLE\nAT = "),
+        "{}",
+        write_results(&study)
+    );
+
+    let one = cycle_feed((1993, 1, 1), (2005, 12, 31));
+    let days = parse_space_weather(&one);
+    let flux: Vec<f64> = days.iter().map(|d| d.f107_observed).collect();
+    assert_eq!(cycle_minima(&flux).len(), 1);
+    assert_eq!(
+        refusal_of(&run(&forecast_scenario(), Some(one.as_bytes())).unwrap()),
+        Refusal::NoAnalogCycle { at_s: 0.0 }
+    );
+
+    let mut toy = cycle_scenario();
+    request_mut(&mut toy).forecast = Some(LifetimeForecast::AnalogCycles);
+    assert!(matches!(run(&toy, None), Err(RunError::Invalid(_))));
 }
 
 // ── Refusals ────────────────────────────────────────────────────────────────────────────────────

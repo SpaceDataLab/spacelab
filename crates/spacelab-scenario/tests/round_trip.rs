@@ -12,17 +12,21 @@ use proptest::prelude::*;
 use spacelab_core::UtcDateTime;
 use spacelab_scenario::{
     CollisionRisk, DeltaVItem, DeltaVKind, EarthOrientation, Faces, FieldOfView, ForceModel,
-    GroundPoint, LifetimeAtmosphere, LifetimeRule, LifetimeScreening, OpticalDesign, Orbit, Output,
-    PanelAttitude, PowerBudget, Request, Rule, SarDesign, Scenario, ScenarioError, Section, Sensor,
-    Shadow, ThermalBalance, ThermalCase, TimeSystem, WalkerPattern, WalkerShell, Zone, ZoneAccess,
-    format_real, parse_scenario, write_scenario,
+    GroundPoint, LifetimeAtmosphere, LifetimeForecast, LifetimeRule, LifetimeScreening,
+    OpticalDesign, Orbit, Output, PanelAttitude, PowerBudget, Request, Rule, SarDesign, Scenario,
+    ScenarioError, Section, Sensor, Shadow, ThermalBalance, ThermalCase, TimeSystem, WalkerPattern,
+    WalkerShell, Zone, ZoneAccess, format_real, parse_scenario, write_scenario,
 };
 
-const GOLDEN: [(&str, &str); 4] = [
+const GOLDEN: [(&str, &str); 5] = [
     ("leo_imaging", include_str!("golden/leo_imaging.scn")),
     ("j2_tt", include_str!("golden/j2_tt.scn")),
     ("minimal", include_str!("golden/minimal.scn")),
     ("small_run", include_str!("golden/small_run.scn")),
+    (
+        "lifetime_forecast",
+        include_str!("golden/lifetime_forecast.scn"),
+    ),
 ];
 
 /// Every golden file is canonical: read and written back, it is the same bytes (G1, the converse
@@ -577,16 +581,25 @@ fn lifetime() -> impl Strategy<Value = Request> {
         finite(),
         finite(),
     );
+    let forecast = prop::option::of(Just(LifetimeForecast::AnalogCycles));
     let atmosphere = prop_oneof![
-        Just(LifetimeAtmosphere::Nrlmsise00),
-        Just(LifetimeAtmosphere::Sdtm1),
+        (
+            prop_oneof![
+                Just(LifetimeAtmosphere::Nrlmsise00),
+                Just(LifetimeAtmosphere::Sdtm1)
+            ],
+            forecast
+        ),
         (positive(), finite(), positive(), 0.0_f64..1.0).prop_map(
-            |(density, altitude, scale, amplitude)| LifetimeAtmosphere::ExponentialCycle {
-                reference_density_kg_m3: density,
-                reference_altitude_km: altitude,
-                scale_height_km: scale,
-                cycle_amplitude: amplitude,
-            }
+            |(density, altitude, scale, amplitude)| (
+                LifetimeAtmosphere::ExponentialCycle {
+                    reference_density_kg_m3: density,
+                    reference_altitude_km: altitude,
+                    scale_height_km: scale,
+                    cycle_amplitude: amplitude,
+                },
+                None
+            )
         ),
     ];
     let sweep = (
@@ -610,7 +623,7 @@ fn lifetime() -> impl Strategy<Value = Request> {
             |(
                 (a, e, i, raan, argp, anomaly),
                 (cd, area_to_mass),
-                atmosphere,
+                (atmosphere, forecast),
                 (first_start, starts, (cycle, horizon, chunk, tolerance)),
                 (radius, source, rules),
             )| {
@@ -624,6 +637,7 @@ fn lifetime() -> impl Strategy<Value = Request> {
                     drag_coefficient: cd,
                     area_to_mass_m2_kg: area_to_mass,
                     atmosphere,
+                    forecast,
                     first_start,
                     starts,
                     cycle_s: cycle,
@@ -782,7 +796,7 @@ proptest! {
                 Just("DELTA_V_STOP".to_owned()),
                 Just("OUTPUT_START".to_owned()),
                 Just("OUTPUT_STOP".to_owned()),
-                "(NAME|EPOCH|TIME_SYSTEM|DURATION|FORCE_MODEL|GM|J2|VERTEX|TYPE|SENSOR|STEP|TOLERANCE|PLANES|LATITUDE|SHADOW|ATTITUDE|PANEL_NORMAL|CAPACITY|RADIATOR_NORMAL|FACES|HOT_BETA|COLD_SUN_DISTANCE|ITEM|MARGIN|REVOLUTIONS|FROM_RADIUS|DELTA_V|LOOK_ANGLE|PIXEL_PITCH|PRF|LOSSES|FLUX|MEAN_ECCENTRICITY|ATMOSPHERE|FIRST_START|STARTS|CONFORMAL_SOURCE|RULE) = [ -~]{0,20}",
+                "(NAME|EPOCH|TIME_SYSTEM|DURATION|FORCE_MODEL|GM|J2|VERTEX|TYPE|SENSOR|STEP|TOLERANCE|PLANES|LATITUDE|SHADOW|ATTITUDE|PANEL_NORMAL|CAPACITY|RADIATOR_NORMAL|FACES|HOT_BETA|COLD_SUN_DISTANCE|ITEM|MARGIN|REVOLUTIONS|FROM_RADIUS|DELTA_V|LOOK_ANGLE|PIXEL_PITCH|PRF|LOSSES|FLUX|MEAN_ECCENTRICITY|ATMOSPHERE|FORECAST|FIRST_START|STARTS|CONFORMAL_SOURCE|RULE) = [ -~]{0,20}",
                 "COMMENT[ -~]{0,10}",
                 "[ -~]{0,30}",
             ],
@@ -1940,6 +1954,28 @@ fn every_malformed_file_is_a_typed_error_at_its_line() {
             ScenarioError::Inapplicable {
                 line: 20,
                 keyword: "REFERENCE_DENSITY",
+            },
+        ),
+        (
+            design_with(
+                LIFETIME_OK,
+                "CYCLE_AMPLITUDE = 0.5\n",
+                "CYCLE_AMPLITUDE = 0.5\nFORECAST = ANALOG_CYCLES\n",
+            ),
+            ScenarioError::Inapplicable {
+                line: 24,
+                keyword: "FORECAST",
+            },
+        ),
+        (
+            design_with(
+                LIFETIME_OK,
+                "ATMOSPHERE = EXPONENTIAL_CYCLE\nREFERENCE_DENSITY = 2e-11 [kg/m**3]\nREFERENCE_ALTITUDE = 400 [km]\nSCALE_HEIGHT = 60 [km]\nCYCLE_AMPLITUDE = 0.5\n",
+                "ATMOSPHERE = SDTM1\nFORECAST = PERSISTENCE\n",
+            ),
+            ScenarioError::MalformedValue {
+                line: 20,
+                keyword: "FORECAST",
             },
         ),
         (

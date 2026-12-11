@@ -175,14 +175,15 @@ fn flown(s: &Scenario) -> Vec<Flown> {
         .collect()
 }
 
-/// Every edge strictly inside the study is a sign change of `g` within the error its kind states,
-/// rising at a rise and falling at a set (G2); the elevation there is the mask to within the
-/// distance the error allows.
-fn edges_are_roots(s: &Scenario, study: &Study, eop: EopSource<'_>) -> usize {
+/// Every edge the scan located is a sign change of `g` within the error its kind states, rising at
+/// a rise and falling at a set (G2); the elevation there is the mask to within the distance the
+/// error allows. An edge at the study's start or end where the window holds is that end, `EXACT`.
+/// Returns the located edges checked and the cut ones.
+fn edges_are_roots(s: &Scenario, study: &Study, eop: EopSource<'_>) -> (usize, usize) {
     let sats = flown(s);
     let ground: Vec<&GroundPoint> = s.stations.iter().chain(&s.targets).collect();
     let start = study.record.epoch_utc;
-    let mut checked = 0;
+    let (mut checked, mut cut) = (0, 0);
     for pair in access(study) {
         let (_, elements, rates) = sats.iter().find(|x| x.0 == pair.satellite).unwrap();
         let point = ground.iter().find(|p| p.name == pair.ground).unwrap();
@@ -190,13 +191,23 @@ fn edges_are_roots(s: &Scenario, study: &Study, eop: EopSource<'_>) -> usize {
         let g = |t: f64| st.g(&mask, itrf(elements, *rates, start, eop, t));
         for w in &pair.windows {
             for (edge, rising) in [(w.rise_s, true), (w.set_s, false)] {
-                let Kind::Sampled { error } = edge.kind else {
-                    panic!("an edge is sampled");
-                };
                 let t = edge.value;
-                if t <= 0.0 || t >= s.duration_s {
-                    continue; // clamped to the study, not a root
+                let end = if rising { 0.0 } else { s.duration_s };
+                if edge.kind == Kind::Exact {
+                    // Cut at the study's own end, where the window holds: not a root.
+                    assert!(
+                        t == end && g(t) >= 0.0,
+                        "{} over {}: {edge:?}",
+                        pair.satellite,
+                        pair.ground
+                    );
+                    cut += 1;
+                    continue;
                 }
+                let Kind::Sampled { error } = edge.kind else {
+                    panic!("an edge is exact or sampled");
+                };
+                assert!(t != end || g(t) < 0.0, "a cut edge is EXACT: {edge:?}");
                 let (before, after) = (g(t - error), g(t + error));
                 assert!(
                     if rising {
@@ -218,7 +229,7 @@ fn edges_are_roots(s: &Scenario, study: &Study, eop: EopSource<'_>) -> usize {
             }
         }
     }
-    checked
+    (checked, cut)
 }
 
 /// The access edges of the pinned scenario are roots of the elevation constraint (G2).
@@ -226,8 +237,9 @@ fn edges_are_roots(s: &Scenario, study: &Study, eop: EopSource<'_>) -> usize {
 fn every_access_edge_is_a_root_of_the_elevation_constraint() {
     let s = parse_scenario(SMALL).unwrap();
     let study = run(&s).unwrap();
-    let checked = edges_are_roots(&s, &study, EopSource::NoEop);
+    let (checked, cut) = edges_are_roots(&s, &study, EopSource::NoEop);
     assert!(checked >= 8, "only {checked} edges");
+    eprintln!("cut edges: {cut}");
 }
 
 /// The same under the secular `J2` rates, whose rate bound adds the node's and the perigee's
@@ -242,7 +254,7 @@ fn every_access_edge_is_a_root_under_the_secular_j2_rates() {
         request: Request::AccessWindows { tolerance_s: 1e-3 },
     });
     let study = run(&s).unwrap();
-    assert!(edges_are_roots(&s, &study, EopSource::NoEop) >= 4);
+    assert!(edges_are_roots(&s, &study, EopSource::NoEop).0 >= 4);
 }
 
 /// The dense-scan checker: the samples every `step` seconds at which `g > 0` and no window holds
@@ -466,7 +478,7 @@ fn every_access_edge_is_a_root_on_the_supplied_series() {
     let study = run_with(&s, &Inputs { eop: Some(FINALS) }).unwrap();
     let series = EopSeries::parse_finals2000a(std::str::from_utf8(FINALS).unwrap()).unwrap();
     let eop = EopSource::Series(&series);
-    assert!(edges_are_roots(&s, &study, eop) >= 2);
+    assert!(edges_are_roots(&s, &study, eop).0 >= 2);
     assert_eq!(missed(&s, &study, eop, 20.0), 0);
 }
 

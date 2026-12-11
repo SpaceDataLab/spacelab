@@ -84,7 +84,7 @@ use spacelab_propagation::delta_v::{
 };
 use spacelab_propagation::eclipse::{
     CircularOrbit, Enclosure, SUN_DIRECTION_RATE, beta_at, conical_eclipse, critical_beta,
-    eclipse_fraction, eclipse_seasons,
+    eclipse_fraction, eclipse_seasons, in_eclipse_season,
 };
 use spacelab_propagation::ephemeris::{AnalyticSun, Ephemeris};
 use spacelab_propagation::launch::J2Field;
@@ -421,7 +421,8 @@ fn every_beta_is_the_library_s_bit_for_bit() {
 /// epoch, `eclipse_fraction` and the duration it gives, `conical_eclipse`'s fractions, and
 /// `eclipse_seasons`' windows (mapped to the naive UTC coordinate), least β and longest eclipse;
 /// under the secular `J2` rates and under two-body motion. An edge the scan cut at the study's start
-/// or end is that end, `EXACT`; every other edge is `SAMPLED`.
+/// or end, where `in_eclipse_season` says its interval holds there, is that end, `EXACT`; every other
+/// edge is `SAMPLED`.
 #[test]
 fn every_eclipse_number_is_the_library_s_bit_for_bit() {
     let (mut seasons, mut full_sun, mut cut_edges) = (0, 0, 0);
@@ -435,15 +436,6 @@ fn every_eclipse_number_is_the_library_s_bit_for_bit() {
         let span = s.duration_s;
         let end = tai_seconds(&s, span);
         let error = tolerance_s + 4.0 * f64::EPSILON * end + 1e-9;
-        let edge = |dt: f64| {
-            if dt == 0.0 {
-                0.0
-            } else if dt == end {
-                span
-            } else {
-                naive_seconds(&s, dt)
-            }
-        };
         let orbits = circular_orbits(&s);
         let got = eclipses(&study);
         assert_eq!(got.len(), orbits.len());
@@ -493,15 +485,26 @@ fn every_eclipse_number_is_the_library_s_bit_for_bit() {
                 longest.lower,
                 longest.upper,
             );
-            for (mine, theirs) in [
-                (&e.seasons, &library.seasons),
-                (&e.full_sun, &library.full_sun),
+            let held = |dt| in_eclipse_season(orbit, BODY, sun, dt).unwrap();
+            let (at_start, at_end) = (held(0.0), held(end));
+            for (mine, theirs, holds) in [
+                (&e.seasons, &library.seasons, (at_start, at_end)),
+                (&e.full_sun, &library.full_sun, (!at_start, !at_end)),
             ] {
                 assert_eq!(mine.len(), theirs.len(), "{name}");
                 for (w, l) in mine.iter().zip(theirs) {
-                    for (v, dt) in [(w.rise_s, l.rise), (w.set_s, l.set)] {
-                        assert!(same(v.value, edge(dt)), "{name}: {v:?} {dt}");
-                        let cut = dt == 0.0 || dt == end;
+                    for (v, dt, cut) in [
+                        (w.rise_s, l.rise, holds.0 && l.rise == 0.0),
+                        (w.set_s, l.set, holds.1 && l.set == end),
+                    ] {
+                        // A cut edge is the study's own end; a located one maps back, even where it
+                        // rounds to an end.
+                        let expected = match (cut, dt == 0.0) {
+                            (true, true) => 0.0,
+                            (true, false) => span,
+                            (false, _) => naive_seconds(&s, dt),
+                        };
+                        assert!(same(v.value, expected), "{name}: {v:?} {dt}");
                         let kind = if cut {
                             Kind::Exact
                         } else {

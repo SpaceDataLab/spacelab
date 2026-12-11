@@ -21,6 +21,7 @@ GATE = derivations/ellipsoid_geodesic.mac
 GATE = derivations/root_reference_roots.mac
 GATE = crates/spacelab-scenario/tests/zones.rs
 ASSUMPTION = Times are seconds past the epoch on the naive UTC coordinate.
+ASSUMPTION = A window edge cut at the study's start or end is that end, EXACT.
 ASSUMPTION = The elevation is geometric: no refraction.
 ASSUMPTION = No Earth orientation data: UT1 = UTC, xp = yp = 0.
 ASSUMPTION = Zone edges are the shortest geodesics on WGS 84; a point within 1e-6 m of an edge is in the zone.

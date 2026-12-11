@@ -153,11 +153,12 @@ fn windows_of<'a>(
         .2
 }
 
+/// The error of a window's located edge; an edge cut at the study's start or end is `EXACT`.
 fn error_of(w: &WindowValue) -> f64 {
-    let Kind::Sampled { error } = w.rise_s.kind else {
-        panic!("a zone-access edge is sampled");
-    };
-    error
+    match (w.rise_s.kind, w.set_s.kind) {
+        (Kind::Sampled { error }, _) | (_, Kind::Sampled { error }) => error,
+        _ => panic!("a window cut at both ends has no located edge: {w:?}"),
+    }
 }
 
 /// The pinned scenario with only its zone output and without its Walker pair, for the tests that
@@ -191,19 +192,26 @@ fn every_zone_edge_is_a_root_of_the_zone_function() {
         .unwrap();
         let g = |t: f64| c.g(itrf(elements, start, t)).unwrap();
         for w in &windows {
-            let error = error_of(w);
-            for (t, rising) in [(w.rise_s.value, true), (w.set_s.value, false)] {
-                if t <= 0.0 || t >= s.duration_s {
+            for (edge, rising) in [(w.rise_s, true), (w.set_s, false)] {
+                let at = edge.value;
+                let end = if rising { 0.0 } else { s.duration_s };
+                let Kind::Sampled { error } = edge.kind else {
+                    // Cut at the study's own end, where the window holds: not a root.
+                    assert!(
+                        edge.kind == Kind::Exact && at == end && g(at) >= 0.0,
+                        "{edge:?}"
+                    );
                     continue;
-                }
-                let (before, after) = (g(t - error), g(t + error));
+                };
+                assert!(at != end || g(at) < 0.0, "a cut edge is EXACT: {edge:?}");
+                let (before, after) = (g(at - error), g(at + error));
                 assert!(
                     if rising {
                         before <= 0.0 && after >= 0.0
                     } else {
                         before >= 0.0 && after <= 0.0
                     },
-                    "{sat} over {name} at {t}: g = {before}, {after}"
+                    "{sat} over {name} at {at}: g = {before}, {after}"
                 );
                 checked += 1;
             }
@@ -295,12 +303,13 @@ fn masked(text: &str) -> String {
         .collect()
 }
 
-/// Every number in the pinned outputs carries exactly one kind, and every window edge is SAMPLED;
-/// every cited limitation is an anchor of `docs/limitations.md` and every gate a file.
+/// Every number in the pinned outputs carries exactly one kind, and every window edge is SAMPLED but
+/// one cut at the study's start or end, which is EXACT; every cited limitation is an anchor of `docs/limitations.md` and every gate a file.
 #[test]
 fn every_zone_number_carries_its_kind_and_every_citation_exists() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let doc = std::fs::read_to_string(root.join("docs/limitations.md")).unwrap();
+    let span = parse_scenario(ZONE_RUN).unwrap().duration_s;
     let (mut numeric, mut cited, mut inside) = (0, 0, false);
     for line in ZONE_RESULTS.lines() {
         match line {
@@ -342,7 +351,9 @@ fn every_zone_number_carries_its_kind_and_every_citation_exists() {
             .collect();
         assert_eq!(kinds.len(), 1, "{line}");
         if matches!(key, "RISE" | "SET") {
-            assert_eq!(*kinds[0], "SAMPLED", "{line}");
+            let t: f64 = tokens[0].parse().unwrap();
+            let cut = (key == "RISE" && t == 0.0) || (key == "SET" && t == span);
+            assert_eq!(*kinds[0], if cut { "EXACT" } else { "SAMPLED" }, "{line}");
         }
     }
     assert_eq!((numeric, cited), (17, 6));
@@ -375,6 +386,12 @@ fn the_world_but_a_hole_is_in_any_access_always_and_in_all_access_never() {
         let w = windows_of(&pairs, "PASS", name);
         assert_eq!(w.len(), 1, "{name}: {w:?}");
         assert_eq!((w[0].rise_s.value, w[0].set_s.value), (0.0, s.duration_s));
+        // Both ends are the study's own, cut there: no root was located.
+        assert_eq!(
+            (w[0].rise_s.kind, w[0].set_s.kind),
+            (Kind::Exact, Kind::Exact),
+            "{name}"
+        );
     }
     assert_eq!(windows_of(&pairs, "PASS", "ALL-0"), []);
 }

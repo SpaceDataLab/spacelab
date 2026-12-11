@@ -33,7 +33,10 @@
 //! |ω̇|` to the frame rate. [`RATE_MARGIN`] then covers what `ω = ω⊕` leaves out: the CIP's
 //! precession–nutation rate, under `10⁻¹⁰` rad/s, against `ω⊕ = 7.3·10⁻⁵` rad/s. Each edge is a
 //! Brent root within `tol + 4ε·T` of a zero of the computed `g` (`spacelab_coverage::Bracket`), the
-//! [`Kind::Sampled`] error the results carry.
+//! [`Kind::Sampled`] error the results carry. An edge the scan cut at the study's start or end is
+//! that end, [`Kind::Exact`]: the scan cuts a window there only where `g ≥ 0` holds at it, and a
+//! root it located can round to an end bit for bit, so the edge's value alone does not tell them
+//! apart; `g` is evaluated once more at each end to tell.
 //!
 //! **k-fold coverage.** At the epoch, each satellite's footprint on a sphere of radius WGS 84's `a`
 //! is the cap whose half-angle, at the orbit radius `p/(1 + e cos ν)` of its elements (a circular
@@ -52,7 +55,8 @@
 //! ITRF positions of the station scan. Its function is a Lipschitz `H` whose rate is at most
 //! `(1 + |sin ε_min|)·|ṙ|` for `ANY` and `|ṙ|` for `ALL` (`derivations/access_zone_elevation.mac`),
 //! so the scan's bound is the satellite's speed bound above, at the horizon, times
-//! `ZoneConstraint::rate_factor`. Each edge is [`Kind::Sampled`] with the station scan's error. A
+//! `ZoneConstraint::rate_factor`. Each edge is [`Kind::Sampled`] with the station scan's error, or
+//! [`Kind::Exact`] where the scan cut it at the study's start or end, as for stations. A
 //! zone the geometry refuses (an edge whose geodesic is not unique, or edges that cross) refuses the
 //! output, as does an instant at which the satellite is not above the ellipsoid.
 //!
@@ -83,7 +87,8 @@
 //! quadrature, given as the enclosure its umbra and penumbra fractions make. The seasons are the
 //! library's scan on TAI seconds, their edges mapped back to the naive UTC coordinate at the
 //! nanosecond, each [`Kind::Sampled`] within the tolerance, the scan's floor and that nanosecond;
-//! an edge the scan cut at the study's start or end is that end, [`Kind::Exact`].
+//! an edge the scan cut at the study's start or end is that end, [`Kind::Exact`], told from a located
+//! edge that rounds to an end by `spacelab_propagation::eclipse::in_eclipse_season` there.
 //! The body is WGS 84's `a`, the Sun's distance its distance at the epoch.
 //!
 //! **Power budget** (Ф31.K, `spacelab_propagation::power`). The same circular orbits, the same Sun
@@ -188,6 +193,7 @@
 //! and the same scenario gives the same [`crate::write_results`] bytes on every run.
 
 use core::cell::Cell;
+use core::convert::Infallible;
 use core::fmt;
 
 use spacelab::access::{Station, ZoneConstraint, elevation_mask};
@@ -219,7 +225,7 @@ use spacelab_propagation::dsst::drag::DsstAtmosphericDrag;
 use spacelab_propagation::dsst::zonal::DsstZonal;
 use spacelab_propagation::eclipse::{
     CircularOrbit, EclipseError, SUN_DIRECTION_RATE, beta_at, conical_eclipse, critical_beta,
-    eclipse_fraction, eclipse_seasons,
+    eclipse_fraction, eclipse_seasons, in_eclipse_season,
 };
 use spacelab_propagation::ephemeris::{AnalyticSun, Ephemeris};
 use spacelab_propagation::launch::J2Field;
@@ -1150,6 +1156,7 @@ const ACCESS_EVIDENCE: Evidence = Evidence {
     gates: ACCESS_GATES,
     assumptions: &[
         "Times are seconds past the epoch on the naive UTC coordinate.",
+        "A window edge cut at the study's start or end is that end, EXACT.",
         "The elevation is geometric: no refraction.",
         "No Earth orientation data: UT1 = UTC, xp = yp = 0.",
     ],
@@ -1166,6 +1173,7 @@ const ACCESS_EOP_EVIDENCE: Evidence = Evidence {
     gates: ACCESS_GATES,
     assumptions: &[
         "Times are seconds past the epoch on the naive UTC coordinate.",
+        "A window edge cut at the study's start or end is that end, EXACT.",
         "The elevation is geometric: no refraction.",
         "UT1 - UTC, the pole and LOD are interpolated from the supplied IERS series; the celestial-pole offsets dX, dY are not applied.",
     ],
@@ -1207,6 +1215,7 @@ const ZONE_EVIDENCE: Evidence = Evidence {
     gates: ZONE_GATES,
     assumptions: &[
         "Times are seconds past the epoch on the naive UTC coordinate.",
+        "A window edge cut at the study's start or end is that end, EXACT.",
         "The elevation is geometric: no refraction.",
         "No Earth orientation data: UT1 = UTC, xp = yp = 0.",
         "Zone edges are the shortest geodesics on WGS 84; a point within 1e-6 m of an edge is in the zone.",
@@ -1225,6 +1234,7 @@ const ZONE_EOP_EVIDENCE: Evidence = Evidence {
     gates: ZONE_GATES,
     assumptions: &[
         "Times are seconds past the epoch on the naive UTC coordinate.",
+        "A window edge cut at the study's start or end is that end, EXACT.",
         "The elevation is geometric: no refraction.",
         "UT1 - UTC, the pole and LOD are interpolated from the supplied IERS series; the celestial-pole offsets dX, dY are not applied.",
         "Zone edges are the shortest geodesics on WGS 84; a point within 1e-6 m of an edge is in the zone.",
@@ -1677,10 +1687,6 @@ fn access(scenario: &Scenario, clock: &Clock<'_>, sats: &[Satellite], tol: f64) 
     let ground: Vec<(GroundRole, &GroundPoint)> = ground.collect();
     let span = scenario.duration_s;
     let error = tol + 4.0 * f64::EPSILON * span;
-    let edge = |t| Value {
-        value: t,
-        kind: Kind::Sampled { error },
-    };
     let mut pairs = Vec::new();
     for sat in sats {
         for &(role, point) in &ground {
@@ -1705,13 +1711,12 @@ fn access(scenario: &Scenario, clock: &Clock<'_>, sats: &[Satellite], tol: f64) 
                     f64::NEG_INFINITY
                 }
             };
-            let mut windows = Vec::new();
-            spacelab_coverage::windows(g, sat.rate_bound(mask), 0.0, span, tol, |w| {
-                windows.push(WindowValue {
-                    rise_s: edge(w.rise),
-                    set_s: edge(w.set),
-                });
-            });
+            let mut raw = Vec::new();
+            spacelab_coverage::windows(g, sat.rate_bound(mask), 0.0, span, tol, |w| raw.push(w));
+            if let Some(refusal) = refusal(fault.take()) {
+                return Outcome::Refused(refusal);
+            }
+            let holds = (g(0.0) >= 0.0, g(span) >= 0.0);
             if let Some(refusal) = refusal(fault.into_inner()) {
                 return Outcome::Refused(refusal);
             }
@@ -1719,11 +1724,60 @@ fn access(scenario: &Scenario, clock: &Clock<'_>, sats: &[Satellite], tol: f64) 
                 satellite: sat.name.clone(),
                 role,
                 ground: point.name.clone(),
-                windows,
+                windows: naive_windows(&raw, span, holds, error),
             });
         }
     }
     Outcome::Done(Payload::AccessWindows(pairs))
+}
+
+/// The windows of a scan on the naive coordinate over `[0, span]`, given whether the scanned
+/// condition holds at each end: an edge the scan cut at an end is that end, EXACT; one it located is
+/// SAMPLED within `error`. The scan cuts a window at an end only where the condition holds there,
+/// and a located root can round to an end bit for bit, so the value alone does not tell them apart.
+fn naive_windows(
+    raw: &[spacelab_coverage::Window],
+    span: f64,
+    holds: (bool, bool),
+    error: f64,
+) -> Vec<WindowValue> {
+    raw.iter()
+        .map(|w| {
+            let Ok((rise_s, set_s)) = window_ends(w, (0.0, span), holds, span, |t| {
+                Ok::<_, Infallible>(Value {
+                    value: t,
+                    kind: Kind::Sampled { error },
+                })
+            });
+            WindowValue { rise_s, set_s }
+        })
+        .collect()
+}
+
+/// A scanned window's two ends: one the scan cut at `ends` where the condition `holds` there is
+/// that end of the study, `0` or `span`, EXACT; any other is `located(t)`.
+#[expect(
+    clippy::float_cmp,
+    reason = "the scan cuts a window to the ends it was given, bit for bit"
+)]
+fn window_ends<E>(
+    w: &spacelab_coverage::Window,
+    ends: (f64, f64),
+    holds: (bool, bool),
+    span: f64,
+    mut located: impl FnMut(f64) -> Result<Value, E>,
+) -> Result<(Value, Value), E> {
+    let rise = if holds.0 && w.rise == ends.0 {
+        Value::exact(0.0)
+    } else {
+        located(w.rise)?
+    };
+    let set = if holds.1 && w.set == ends.1 {
+        Value::exact(span)
+    } else {
+        located(w.set)?
+    };
+    Ok((rise, set))
 }
 
 /// The refusal for the first fault of a scan, if there was one.
@@ -1757,11 +1811,8 @@ fn zone_access(scenario: &Scenario, clock: &Clock<'_>, sats: &[Satellite], tol: 
         };
         zones.push(zone);
     }
-    let error = tol + 4.0 * f64::EPSILON * scenario.duration_s;
-    let edge = |t| Value {
-        value: t,
-        kind: Kind::Sampled { error },
-    };
+    let span = scenario.duration_s;
+    let error = tol + 4.0 * f64::EPSILON * span;
     let mut pairs = Vec::new();
     for sat in sats {
         let speed = sat.rate_bound(ElevationMask::HORIZON);
@@ -1791,27 +1842,21 @@ fn zone_access(scenario: &Scenario, clock: &Clock<'_>, sats: &[Satellite], tol: 
                     .unwrap_or_else(|| record(Fault::BelowSurface, t)),
                 Err(f) => record(f, t),
             };
-            let mut windows = Vec::new();
-            spacelab_coverage::windows(
-                g,
-                constraint.rate_factor() * speed,
-                0.0,
-                scenario.duration_s,
-                tol,
-                |w| {
-                    windows.push(WindowValue {
-                        rise_s: edge(w.rise),
-                        set_s: edge(w.set),
-                    });
-                },
-            );
+            let mut raw = Vec::new();
+            spacelab_coverage::windows(g, constraint.rate_factor() * speed, 0.0, span, tol, |w| {
+                raw.push(w);
+            });
+            if let Some(refusal) = refusal(fault.take()) {
+                return Outcome::Refused(refusal);
+            }
+            let holds = (g(0.0) >= 0.0, g(span) >= 0.0);
             if let Some(refusal) = refusal(fault.into_inner()) {
                 return Outcome::Refused(refusal);
             }
             pairs.push(ZoneWindows {
                 satellite: sat.name.clone(),
                 zone: z.name.clone(),
-                windows,
+                windows: naive_windows(&raw, span, holds, error),
             });
         }
     }
@@ -1966,32 +2011,20 @@ fn eclipse(scenario: &Scenario, clock: &Clock<'_>, sats: &[Satellite], tol: f64)
     let [x, y, z] = clock.sun.position(0.0);
     let sun_distance = Vec3::new(x, y, z).norm();
     let error = tol + 4.0 * f64::EPSILON * end + NS_MAPPING;
-    // A window's ends on the naive coordinate: the study's own ends, exact, where the scan clamped
-    // to them; a root the scan located elsewhere.
-    #[expect(
-        clippy::float_cmp,
-        reason = "the scan clamps a window to the ends it was given, bit for bit"
-    )]
-    let edge = |dt: f64| -> Result<Value, Refusal> {
-        if dt == 0.0 {
-            return Ok(Value::exact(0.0));
-        }
-        if dt == end {
-            return Ok(Value::exact(span));
-        }
+    let located = |dt: f64| -> Result<Value, Refusal> {
         Ok(Value {
             value: clock.naive(dt).map_err(|f| refused(f, dt))?,
             kind: Kind::Sampled { error },
         })
     };
-    let mapped = |windows: &[spacelab_coverage::Window]| -> Result<Vec<WindowValue>, Refusal> {
+    let mapped = |windows: &[spacelab_coverage::Window],
+                  holds: (bool, bool)|
+     -> Result<Vec<WindowValue>, Refusal> {
         windows
             .iter()
             .map(|w| {
-                Ok(WindowValue {
-                    rise_s: edge(w.rise)?,
-                    set_s: edge(w.set)?,
-                })
+                let (rise_s, set_s) = window_ends(w, (0.0, end), holds, span, located)?;
+                Ok(WindowValue { rise_s, set_s })
             })
             .collect()
     };
@@ -2009,6 +2042,11 @@ fn eclipse(scenario: &Scenario, clock: &Clock<'_>, sats: &[Satellite], tol: f64)
             // The epoch passed the Sun's span above, so a span refusal here is the study's end.
             let seasons = eclipse_seasons(&orbit, body, clock.sun, 0.0, end, tol)
                 .map_err(|e| eclipse_refusal(e, i, span))?;
+            let in_season = |dt: f64, at_s: f64| {
+                in_eclipse_season(&orbit, body, clock.sun, dt)
+                    .map_err(|e| eclipse_refusal(e, i, at_s))
+            };
+            let season_holds = (in_season(0.0, 0.0)?, in_season(end, span)?);
             Ok(SatelliteEclipse {
                 satellite: sat.name.clone(),
                 critical_beta_rad: Value::exact(critical),
@@ -2024,8 +2062,8 @@ fn eclipse(scenario: &Scenario, clock: &Clock<'_>, sats: &[Satellite], tol: f64)
                         upper: cones.penumbra,
                     },
                 },
-                seasons: mapped(&seasons.seasons)?,
-                full_sun: mapped(&seasons.full_sun)?,
+                seasons: mapped(&seasons.seasons, season_holds)?,
+                full_sun: mapped(&seasons.full_sun, (!season_holds.0, !season_holds.1))?,
                 least_beta_rad: Value {
                     value: seasons.least_beta.lower,
                     kind: Kind::Enclosure {

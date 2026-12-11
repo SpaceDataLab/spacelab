@@ -1,0 +1,937 @@
+\documentclass[a4paper,10pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2cm]{geometry}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usepackage{longtable}
+\usepackage[hidelinks]{hyperref}
+\ifdefined\pdfvariable
+  \pdfvariable trailerid {}
+  \pdfvariable suppressoptionalinfo 1023
+\else
+  \ifdefined\pdftrailerid
+    \pdftrailerid{}
+    \pdfinfoomitdate=1
+    \pdfsuppressptexinfo=-1
+  \fi
+\fi
+\definecolor{slzone}{HTML}{257DE0}
+\definecolor{slfootprint}{HTML}{00B894}
+\definecolor{sltrack}{HTML}{F47230}
+\definecolor{slstation}{HTML}{191919}
+\definecolor{sltarget}{HTML}{6A4CE2}
+\definecolor{slrule}{HTML}{D9D9D9}
+\definecolor{slmuted}{HTML}{666666}
+\newcommand{\sltt}[1]{\texttt{#1}}
+\newcommand{\slname}[1]{\texttt{#1}}
+\newcommand{\slquote}[1]{\emph{#1}}
+\newcommand{\slchar}[1]{\textsf{\footnotesize U+#1}}
+\newcommand{\slnum}[4]{\texttt{#2}#3 {\footnotesize\color{slmuted}\textsf{#1}#4}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlength{\LTpre}{2pt}
+\setlength{\LTpost}{6pt}
+\raggedright
+\begin{document}
+{\Large\bfseries \slname{Six X-{}band SAR satellites phased evenly in one dawn-{}dusk sun-{}synchronous plane, one year from the June solstice}\par}\medskip
+A feasibility study run by \sltt{spacelab-{}scenario} \sltt{0.4.1}. Every number carries its kind: \sltt{EXACT} is a closed form or a finite exact procedure evaluated in binary64, \sltt{ENCLOSURE} an interval that holds the value, \sltt{SAMPLED} a root a scan located within the stated error. Times are seconds past the epoch on the naive UTC coordinate. Links are repository-{}relative: they resolve from the root of a checkout at the recorded revision.\par
+\hypertarget{record}{}\section*{Record}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Scenario SHA-{}256} & \sltt{009234eea38a4107d8d79688a443a9474721625a2b4bf52fc0c8394292b119f9}\\
+\textbf{Library} & \sltt{spacelab-{}scenario} \sltt{0.4.1}\\
+\textbf{Library revision} & \sltt{*}\\
+\textbf{Library tree} & \sltt{*}\\
+\textbf{Epoch, UTC} & \sltt{2026-{}06-{}21T00:00:00}\\
+\textbf{Leap-{}second table} & updated \sltt{2026-{}07-{}06}, expires \sltt{2027-{}06-{}28}\\
+\textbf{Earth orientation} & \sltt{NONE}\\
+\textbf{Integrator} & \sltt{NONE}: \slquote{Each satellite moves by Kepler\textquotesingle{}s equation at its epoch elements, advanced at the secular J2 rates when the force model has them, solved in closed form at each instant.}\\
+\end{longtable}}
+The run read no data file.\par
+\hypertarget{scenario}{}\section*{Scenario}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Name} & \slname{Six X-{}band SAR satellites phased evenly in one dawn-{}dusk sun-{}synchronous plane, one year from the June solstice}\\
+\textbf{Epoch} & \sltt{2026-{}06-{}21T00:00:00} \sltt{UTC}\\
+\textbf{Duration} & \slnum{EXACT}{31536000}{\,s}{}\\
+\textbf{Force model} & \sltt{J2\_SECULAR}\\
+\textbf{Satellites} & \slname{SAR-{}1-{}1}\newline \slname{SAR-{}1-{}2}\newline \slname{SAR-{}1-{}3}\newline \slname{SAR-{}1-{}4}\newline \slname{SAR-{}1-{}5}\newline \slname{SAR-{}1-{}6}\\
+\end{longtable}}
+\subsection*{Delta-{}v items}
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}@{}}
+\textbf{Name} & \textbf{Item} & \textbf{Parameters} & \textbf{Margin}\\
+\hline
+\endhead
+\slname{PHASE-{}TO-{}SLOT} & \sltt{PHASING} & \sltt{SEMI\_MAJOR\_AXIS} \slnum{EXACT}{6928.137}{\,km}{}\newline \sltt{PHASE} \slnum{EXACT}{180}{\,deg}{}\newline \sltt{REVOLUTIONS} \slnum{EXACT}{300}{}{}\newline \sltt{FLOOR\_RADIUS} \slnum{EXACT}{6728.137}{\,km}{} & \slnum{EXACT}{0.1}{}{}\\
+\slname{DRAG} & \sltt{DRAG\_MAKEUP} & \sltt{SEMI\_MAJOR\_AXIS} \slnum{EXACT}{6928.137}{\,km}{}\newline \sltt{DENSITY} \slnum{EXACT}{3.18e-13}{\,kg/m**3}{}\newline \sltt{BALLISTIC\_COEFFICIENT} \slnum{EXACT}{0.0388}{\,m**2/kg}{}\newline \sltt{DURATION} \slnum{EXACT}{157788000}{\,s}{} & \slnum{EXACT}{0.5}{}{}\\
+\slname{AVOID} & \sltt{AVOIDANCE} & \sltt{MANOEUVRES\_PER\_YEAR} \slnum{EXACT}{2}{}{}\newline \sltt{PER\_MANOEUVRE} \slnum{EXACT}{0.5}{\,m/s}{}\newline \sltt{DURATION} \slnum{EXACT}{157788000}{\,s}{} & \slnum{EXACT}{0}{}{}\\
+\slname{DISPOSAL} & \sltt{DEORBIT} & \sltt{SEMI\_MAJOR\_AXIS} \slnum{EXACT}{6928.137}{\,km}{}\newline \sltt{PERIGEE\_RADIUS} \slnum{EXACT}{6678.137}{\,km}{} & \slnum{EXACT}{0.05}{}{}\\
+\end{longtable}}
+\hypertarget{figures}{}\section*{Figures}
+\begin{center}
+\begin{tikzpicture}[x=0.045cm,y=0.045cm]
+\fill[white] (-180,-90) rectangle (180,90);
+\draw[slrule] (-150.00,-90) -- (-150.00,90);
+\draw[slrule] (-120.00,-90) -- (-120.00,90);
+\draw[slrule] (-90.00,-90) -- (-90.00,90);
+\draw[slrule] (-60.00,-90) -- (-60.00,90);
+\draw[slrule] (-30.00,-90) -- (-30.00,90);
+\draw[slrule] (0.00,-90) -- (0.00,90);
+\draw[slrule] (30.00,-90) -- (30.00,90);
+\draw[slrule] (60.00,-90) -- (60.00,90);
+\draw[slrule] (90.00,-90) -- (90.00,90);
+\draw[slrule] (120.00,-90) -- (120.00,90);
+\draw[slrule] (150.00,-90) -- (150.00,90);
+\draw[slrule] (-180,-60.00) -- (180,-60.00);
+\draw[slrule] (-180,-30.00) -- (180,-30.00);
+\draw[slrule] (-180,0.00) -- (180,0.00);
+\draw[slrule] (-180,30.00) -- (180,30.00);
+\draw[slrule] (-180,60.00) -- (180,60.00);
+\begin{scope}
+\clip (-180,-90) rectangle (180,90);
+\end{scope}
+\draw (-180,-90) rectangle (180,90);
+\fill[slzone] (-180.00,-104.00) rectangle (-174.00,-100.00);\node[anchor=west,font=\scriptsize] at (-173.00,-102.00) {zone};
+\fill[slfootprint] (-151.60,-104.00) rectangle (-145.60,-100.00);\node[anchor=west,font=\scriptsize] at (-144.60,-102.00) {footprint at the epoch};
+\fill[sltrack] (-58.40,-104.00) rectangle (-52.40,-100.00);\node[anchor=west,font=\scriptsize] at (-51.40,-102.00) {ground track};
+\fill[slstation] (-1.20,-104.00) rectangle (4.80,-100.00);\node[anchor=west,font=\scriptsize] at (5.80,-102.00) {station};
+\fill[sltarget] (38.00,-104.00) rectangle (44.00,-100.00);\node[anchor=west,font=\scriptsize] at (45.00,-102.00) {target};
+\end{tikzpicture}
+\end{center}
+{\small Zones, footprints at the epoch, ground tracks, stations and targets on an equirectangular map of geodetic longitude, east to the right, and latitude; graticule every \slnum{EXACT}{30}{\,deg}{}. A drawing, not a result: its coordinates are rounded for drawing and carry no kind, and its lines are straight between their points. The numbers are in the outputs below; the drawing\textquotesingle{}s limits are \href{docs/limitations.md\#lim-report-drawing}{\sltt{docs/limitations.md\#lim-{}report-{}drawing}}.\par}
+No access or zone windows were computed, so there is no timeline.\par
+\hypertarget{output-{}1}{}\section*{\sltt{output/1} \sltt{ORBITS}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Status} & \sltt{DONE}\\
+\textbf{Evidence class} & \sltt{MATHEMATICAL\_GATE}\\
+\textbf{Gates} & \href{derivations/keplerian_elements.mac}{\sltt{derivations/keplerian\_elements.mac}}\newline \href{derivations/walker_phasing.mac}{\sltt{derivations/walker\_phasing.mac}}\newline \href{crates/spacelab-scenario/tests/run.rs}{\sltt{crates/spacelab-{}scenario/tests/run.rs}}\\
+\textbf{Assumptions} & \slquote{The elements are osculating in GCRF at the epoch, as the scenario states them.}\\
+\textbf{Limitations} & none\\
+\end{longtable}}
+\subsection*{\slname{SAR-{}1-{}1}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Semi-{}major axis} & \slnum{EXACT}{6928137}{\,m}{}\\
+\textbf{Eccentricity} & \slnum{EXACT}{0}{}{}\\
+\textbf{Inclination} & \slnum{EXACT}{1.703319176898826}{\,rad}{}\\
+\textbf{Right ascension of the node} & \slnum{EXACT}{0}{\,rad}{}\\
+\textbf{Argument of pericentre} & \slnum{EXACT}{0}{\,rad}{}\\
+\textbf{True anomaly} & \slnum{EXACT}{0}{\,rad}{}\\
+\textbf{Period} & \slnum{EXACT}{5738.992815014798}{\,s}{}\\
+\end{longtable}}
+\subsection*{\slname{SAR-{}1-{}2}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Semi-{}major axis} & \slnum{EXACT}{6928137}{\,m}{}\\
+\textbf{Eccentricity} & \slnum{EXACT}{0}{}{}\\
+\textbf{Inclination} & \slnum{EXACT}{1.703319176898826}{\,rad}{}\\
+\textbf{Right ascension of the node} & \slnum{EXACT}{0}{\,rad}{}\\
+\textbf{Argument of pericentre} & \slnum{EXACT}{0}{\,rad}{}\\
+\textbf{True anomaly} & \slnum{EXACT}{1.0471975511965976}{\,rad}{}\\
+\textbf{Period} & \slnum{EXACT}{5738.992815014798}{\,s}{}\\
+\end{longtable}}
+\subsection*{\slname{SAR-{}1-{}3}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Semi-{}major axis} & \slnum{EXACT}{6928137}{\,m}{}\\
+\textbf{Eccentricity} & \slnum{EXACT}{0}{}{}\\
+\textbf{Inclination} & \slnum{EXACT}{1.703319176898826}{\,rad}{}\\
+\textbf{Right ascension of the node} & \slnum{EXACT}{0}{\,rad}{}\\
+\textbf{Argument of pericentre} & \slnum{EXACT}{0}{\,rad}{}\\
+\textbf{True anomaly} & \slnum{EXACT}{2.0943951023931953}{\,rad}{}\\
+\textbf{Period} & \slnum{EXACT}{5738.992815014798}{\,s}{}\\
+\end{longtable}}
+\subsection*{\slname{SAR-{}1-{}4}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Semi-{}major axis} & \slnum{EXACT}{6928137}{\,m}{}\\
+\textbf{Eccentricity} & \slnum{EXACT}{0}{}{}\\
+\textbf{Inclination} & \slnum{EXACT}{1.703319176898826}{\,rad}{}\\
+\textbf{Right ascension of the node} & \slnum{EXACT}{0}{\,rad}{}\\
+\textbf{Argument of pericentre} & \slnum{EXACT}{0}{\,rad}{}\\
+\textbf{True anomaly} & \slnum{EXACT}{3.141592653589793}{\,rad}{}\\
+\textbf{Period} & \slnum{EXACT}{5738.992815014798}{\,s}{}\\
+\end{longtable}}
+\subsection*{\slname{SAR-{}1-{}5}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Semi-{}major axis} & \slnum{EXACT}{6928137}{\,m}{}\\
+\textbf{Eccentricity} & \slnum{EXACT}{0}{}{}\\
+\textbf{Inclination} & \slnum{EXACT}{1.703319176898826}{\,rad}{}\\
+\textbf{Right ascension of the node} & \slnum{EXACT}{0}{\,rad}{}\\
+\textbf{Argument of pericentre} & \slnum{EXACT}{0}{\,rad}{}\\
+\textbf{True anomaly} & \slnum{EXACT}{4.1887902047863905}{\,rad}{}\\
+\textbf{Period} & \slnum{EXACT}{5738.992815014798}{\,s}{}\\
+\end{longtable}}
+\subsection*{\slname{SAR-{}1-{}6}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Semi-{}major axis} & \slnum{EXACT}{6928137}{\,m}{}\\
+\textbf{Eccentricity} & \slnum{EXACT}{0}{}{}\\
+\textbf{Inclination} & \slnum{EXACT}{1.703319176898826}{\,rad}{}\\
+\textbf{Right ascension of the node} & \slnum{EXACT}{0}{\,rad}{}\\
+\textbf{Argument of pericentre} & \slnum{EXACT}{0}{\,rad}{}\\
+\textbf{True anomaly} & \slnum{EXACT}{5.235987755982989}{\,rad}{}\\
+\textbf{Period} & \slnum{EXACT}{5738.992815014798}{\,s}{}\\
+\end{longtable}}
+\hypertarget{output-{}2}{}\section*{\sltt{output/2} \sltt{MINIMUM\_SEPARATION}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Status} & \sltt{DONE}\\
+\textbf{Evidence class} & \sltt{MATHEMATICAL\_GATE}\\
+\textbf{Gates} & \href{derivations/walker_min_separation.mac}{\sltt{derivations/walker\_min\_separation.mac}}\newline \href{crates/spacelab-scenario/tests/zones.rs}{\sltt{crates/spacelab-{}scenario/tests/zones.rs}}\\
+\textbf{Assumptions} & \slquote{Every node and every argument of latitude of a shell turns at common rates, as two-{}body and secular J2 motion turn them.}\newline \slquote{The enclosures carry a first-{}order round-{}off allowance under H-{}libm, not outward rounding; each value is its enclosure\textquotesingle{}s midpoint.}\\
+\textbf{Limitations} & \href{docs/limitations.md\#lim-separation-scope}{\sltt{docs/limitations.md\#lim-{}separation-{}scope}}\\
+\end{longtable}}
+\subsection*{Shell \slname{SAR}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Least angle} & \slnum{ENCLOSURE}{1.0471975511965979}{\,rad}{ [\texttt{1.047197551196581}, \texttt{1.0471975511966145}]\,rad}\\
+\textbf{Least chord} & \slnum{ENCLOSURE}{6928137}{\,m}{ [\texttt{6928136.999999899}, \texttt{6928137.0000001}]\,m}\\
+\textbf{Plane offset} & \slnum{EXACT}{0}{}{}\\
+\end{longtable}}
+\hypertarget{output-{}3}{}\section*{\sltt{output/3} \sltt{BETA\_ANGLE}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Step} & \slnum{EXACT}{864000}{\,s}{}\\
+\textbf{Status} & \sltt{DONE}\\
+\textbf{Evidence class} & \sltt{MATHEMATICAL\_GATE}\\
+\textbf{Gates} & \href{derivations/eclipse_beta.mac}{\sltt{derivations/eclipse\_beta.mac}}\newline \href{derivations/eclipse_beta.gp}{\sltt{derivations/eclipse\_beta.gp}}\newline \href{derivations/analytic_ephemeris.mac}{\sltt{derivations/analytic\_ephemeris.mac}}\newline \href{crates/spacelab-propagation/tests/eclipse.rs}{\sltt{crates/spacelab-{}propagation/tests/eclipse.rs}}\newline \href{crates/spacelab-scenario/tests/feasibility.rs}{\sltt{crates/spacelab-{}scenario/tests/feasibility.rs}}\\
+\textbf{Assumptions} & \slquote{Times are seconds past the epoch on the naive UTC coordinate; the Sun and the orbit plane are evaluated at the TAI seconds past the epoch.}\newline \slquote{Each orbit is circular; its plane turns about the pole of date at the epoch at the force model\textquotesingle{}s secular node rate, zero under TWO\_BODY.}\newline \slquote{The node and the inclination are read as J2000 mean equator and equinox values; the frame bias, under 0.03 arcsec, is left out.}\newline \slquote{The Sun is the analytic series AnalyticSun, good to 0.0132 deg, on TT seconds past J2000.}\newline \slquote{Every value is under H-{}libm, not outward-{}rounded.}\\
+\textbf{Limitations} & \href{docs/limitations.md\#lim-eclipse-beta}{\sltt{docs/limitations.md\#lim-{}eclipse-{}beta}}\\
+\end{longtable}}
+\subsection*{\slname{SAR-{}1-{}1}}
+Samples: \slnum{EXACT}{38}{}{}\par
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}@{}}
+\textbf{Time} & \textbf{Beta angle}\\
+\hline
+\endhead
+\slnum{EXACT}{0}{\,s}{} & \slnum{EXACT}{-1.2940254250984111}{\,rad}{}\\
+\slnum{EXACT}{864000}{\,s}{} & \slnum{EXACT}{-1.2998406630459716}{\,rad}{}\\
+\slnum{EXACT}{1728000}{\,s}{} & \slnum{EXACT}{-1.317129013830428}{\,rad}{}\\
+\slnum{EXACT}{2592000}{\,s}{} & \slnum{EXACT}{-1.3453481677649013}{\,rad}{}\\
+\slnum{EXACT}{3456000}{\,s}{} & \slnum{EXACT}{-1.3836265524172635}{\,rad}{}\\
+\slnum{EXACT}{4320000}{\,s}{} & \slnum{EXACT}{-1.4307488470234695}{\,rad}{}\\
+\slnum{EXACT}{5184000}{\,s}{} & \slnum{EXACT}{-1.4849355312148347}{\,rad}{}\\
+\slnum{EXACT}{6048000}{\,s}{} & \slnum{EXACT}{-1.540249692924376}{\,rad}{}\\
+\slnum{EXACT}{6912000}{\,s}{} & \slnum{EXACT}{-1.5215021119396444}{\,rad}{}\\
+\slnum{EXACT}{7776000}{\,s}{} & \slnum{EXACT}{-1.4557294346311729}{\,rad}{}\\
+\slnum{EXACT}{8640000}{\,s}{} & \slnum{EXACT}{-1.3869778985932202}{\,rad}{}\\
+\slnum{EXACT}{9504000}{\,s}{} & \slnum{EXACT}{-1.318933483387147}{\,rad}{}\\
+\slnum{EXACT}{10368000}{\,s}{} & \slnum{EXACT}{-1.2538488635593756}{\,rad}{}\\
+\slnum{EXACT}{11232000}{\,s}{} & \slnum{EXACT}{-1.1937718866325597}{\,rad}{}\\
+\slnum{EXACT}{12096000}{\,s}{} & \slnum{EXACT}{-1.1406327029054566}{\,rad}{}\\
+\slnum{EXACT}{12960000}{\,s}{} & \slnum{EXACT}{-1.0962072139268257}{\,rad}{}\\
+\slnum{EXACT}{13824000}{\,s}{} & \slnum{EXACT}{-1.0620470609266377}{\,rad}{}\\
+\slnum{EXACT}{14688000}{\,s}{} & \slnum{EXACT}{-1.0393980513592755}{\,rad}{}\\
+\slnum{EXACT}{15552000}{\,s}{} & \slnum{EXACT}{-1.0291213942337816}{\,rad}{}\\
+\slnum{EXACT}{16416000}{\,s}{} & \slnum{EXACT}{-1.0316316746706247}{\,rad}{}\\
+\slnum{EXACT}{17280000}{\,s}{} & \slnum{EXACT}{-1.0468635840626124}{\,rad}{}\\
+\slnum{EXACT}{18144000}{\,s}{} & \slnum{EXACT}{-1.0742742991531808}{\,rad}{}\\
+\slnum{EXACT}{19008000}{\,s}{} & \slnum{EXACT}{-1.11288107969492}{\,rad}{}\\
+\slnum{EXACT}{19872000}{\,s}{} & \slnum{EXACT}{-1.1613265826810166}{\,rad}{}\\
+\slnum{EXACT}{20736000}{\,s}{} & \slnum{EXACT}{-1.2179599205859566}{\,rad}{}\\
+\slnum{EXACT}{21600000}{\,s}{} & \slnum{EXACT}{-1.2809204592020789}{\,rad}{}\\
+\slnum{EXACT}{22464000}{\,s}{} & \slnum{EXACT}{-1.3482121782280037}{\,rad}{}\\
+\slnum{EXACT}{23328000}{\,s}{} & \slnum{EXACT}{-1.4177516693588124}{\,rad}{}\\
+\slnum{EXACT}{24192000}{\,s}{} & \slnum{EXACT}{-1.4873030587385945}{\,rad}{}\\
+\slnum{EXACT}{25056000}{\,s}{} & \slnum{EXACT}{-1.5517225579935967}{\,rad}{}\\
+\slnum{EXACT}{25920000}{\,s}{} & \slnum{EXACT}{-1.5187777970594336}{\,rad}{}\\
+\slnum{EXACT}{26784000}{\,s}{} & \slnum{EXACT}{-1.4603553493342527}{\,rad}{}\\
+\slnum{EXACT}{27648000}{\,s}{} & \slnum{EXACT}{-1.408379671352468}{\,rad}{}\\
+\slnum{EXACT}{28512000}{\,s}{} & \slnum{EXACT}{-1.3647789667908239}{\,rad}{}\\
+\slnum{EXACT}{29376000}{\,s}{} & \slnum{EXACT}{-1.3308556351538963}{\,rad}{}\\
+\slnum{EXACT}{30240000}{\,s}{} & \slnum{EXACT}{-1.3075881438998542}{\,rad}{}\\
+\slnum{EXACT}{31104000}{\,s}{} & \slnum{EXACT}{-1.2956368920377623}{\,rad}{}\\
+\slnum{EXACT}{31536000}{\,s}{} & \slnum{EXACT}{-1.2940200346982609}{\,rad}{}\\
+\end{longtable}}
+\subsection*{\slname{SAR-{}1-{}2}}
+Samples: \slnum{EXACT}{38}{}{}\par
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}@{}}
+\textbf{Time} & \textbf{Beta angle}\\
+\hline
+\endhead
+\slnum{EXACT}{0}{\,s}{} & \slnum{EXACT}{-1.2940254250984111}{\,rad}{}\\
+\slnum{EXACT}{864000}{\,s}{} & \slnum{EXACT}{-1.2998406630459716}{\,rad}{}\\
+\slnum{EXACT}{1728000}{\,s}{} & \slnum{EXACT}{-1.317129013830428}{\,rad}{}\\
+\slnum{EXACT}{2592000}{\,s}{} & \slnum{EXACT}{-1.3453481677649013}{\,rad}{}\\
+\slnum{EXACT}{3456000}{\,s}{} & \slnum{EXACT}{-1.3836265524172635}{\,rad}{}\\
+\slnum{EXACT}{4320000}{\,s}{} & \slnum{EXACT}{-1.4307488470234695}{\,rad}{}\\
+\slnum{EXACT}{5184000}{\,s}{} & \slnum{EXACT}{-1.4849355312148347}{\,rad}{}\\
+\slnum{EXACT}{6048000}{\,s}{} & \slnum{EXACT}{-1.540249692924376}{\,rad}{}\\
+\slnum{EXACT}{6912000}{\,s}{} & \slnum{EXACT}{-1.5215021119396444}{\,rad}{}\\
+\slnum{EXACT}{7776000}{\,s}{} & \slnum{EXACT}{-1.4557294346311729}{\,rad}{}\\
+\slnum{EXACT}{8640000}{\,s}{} & \slnum{EXACT}{-1.3869778985932202}{\,rad}{}\\
+\slnum{EXACT}{9504000}{\,s}{} & \slnum{EXACT}{-1.318933483387147}{\,rad}{}\\
+\slnum{EXACT}{10368000}{\,s}{} & \slnum{EXACT}{-1.2538488635593756}{\,rad}{}\\
+\slnum{EXACT}{11232000}{\,s}{} & \slnum{EXACT}{-1.1937718866325597}{\,rad}{}\\
+\slnum{EXACT}{12096000}{\,s}{} & \slnum{EXACT}{-1.1406327029054566}{\,rad}{}\\
+\slnum{EXACT}{12960000}{\,s}{} & \slnum{EXACT}{-1.0962072139268257}{\,rad}{}\\
+\slnum{EXACT}{13824000}{\,s}{} & \slnum{EXACT}{-1.0620470609266377}{\,rad}{}\\
+\slnum{EXACT}{14688000}{\,s}{} & \slnum{EXACT}{-1.0393980513592755}{\,rad}{}\\
+\slnum{EXACT}{15552000}{\,s}{} & \slnum{EXACT}{-1.0291213942337816}{\,rad}{}\\
+\slnum{EXACT}{16416000}{\,s}{} & \slnum{EXACT}{-1.0316316746706247}{\,rad}{}\\
+\slnum{EXACT}{17280000}{\,s}{} & \slnum{EXACT}{-1.0468635840626124}{\,rad}{}\\
+\slnum{EXACT}{18144000}{\,s}{} & \slnum{EXACT}{-1.0742742991531808}{\,rad}{}\\
+\slnum{EXACT}{19008000}{\,s}{} & \slnum{EXACT}{-1.11288107969492}{\,rad}{}\\
+\slnum{EXACT}{19872000}{\,s}{} & \slnum{EXACT}{-1.1613265826810166}{\,rad}{}\\
+\slnum{EXACT}{20736000}{\,s}{} & \slnum{EXACT}{-1.2179599205859566}{\,rad}{}\\
+\slnum{EXACT}{21600000}{\,s}{} & \slnum{EXACT}{-1.2809204592020789}{\,rad}{}\\
+\slnum{EXACT}{22464000}{\,s}{} & \slnum{EXACT}{-1.3482121782280037}{\,rad}{}\\
+\slnum{EXACT}{23328000}{\,s}{} & \slnum{EXACT}{-1.4177516693588124}{\,rad}{}\\
+\slnum{EXACT}{24192000}{\,s}{} & \slnum{EXACT}{-1.4873030587385945}{\,rad}{}\\
+\slnum{EXACT}{25056000}{\,s}{} & \slnum{EXACT}{-1.5517225579935967}{\,rad}{}\\
+\slnum{EXACT}{25920000}{\,s}{} & \slnum{EXACT}{-1.5187777970594336}{\,rad}{}\\
+\slnum{EXACT}{26784000}{\,s}{} & \slnum{EXACT}{-1.4603553493342527}{\,rad}{}\\
+\slnum{EXACT}{27648000}{\,s}{} & \slnum{EXACT}{-1.408379671352468}{\,rad}{}\\
+\slnum{EXACT}{28512000}{\,s}{} & \slnum{EXACT}{-1.3647789667908239}{\,rad}{}\\
+\slnum{EXACT}{29376000}{\,s}{} & \slnum{EXACT}{-1.3308556351538963}{\,rad}{}\\
+\slnum{EXACT}{30240000}{\,s}{} & \slnum{EXACT}{-1.3075881438998542}{\,rad}{}\\
+\slnum{EXACT}{31104000}{\,s}{} & \slnum{EXACT}{-1.2956368920377623}{\,rad}{}\\
+\slnum{EXACT}{31536000}{\,s}{} & \slnum{EXACT}{-1.2940200346982609}{\,rad}{}\\
+\end{longtable}}
+\subsection*{\slname{SAR-{}1-{}3}}
+Samples: \slnum{EXACT}{38}{}{}\par
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}@{}}
+\textbf{Time} & \textbf{Beta angle}\\
+\hline
+\endhead
+\slnum{EXACT}{0}{\,s}{} & \slnum{EXACT}{-1.2940254250984111}{\,rad}{}\\
+\slnum{EXACT}{864000}{\,s}{} & \slnum{EXACT}{-1.2998406630459716}{\,rad}{}\\
+\slnum{EXACT}{1728000}{\,s}{} & \slnum{EXACT}{-1.317129013830428}{\,rad}{}\\
+\slnum{EXACT}{2592000}{\,s}{} & \slnum{EXACT}{-1.3453481677649013}{\,rad}{}\\
+\slnum{EXACT}{3456000}{\,s}{} & \slnum{EXACT}{-1.3836265524172635}{\,rad}{}\\
+\slnum{EXACT}{4320000}{\,s}{} & \slnum{EXACT}{-1.4307488470234695}{\,rad}{}\\
+\slnum{EXACT}{5184000}{\,s}{} & \slnum{EXACT}{-1.4849355312148347}{\,rad}{}\\
+\slnum{EXACT}{6048000}{\,s}{} & \slnum{EXACT}{-1.540249692924376}{\,rad}{}\\
+\slnum{EXACT}{6912000}{\,s}{} & \slnum{EXACT}{-1.5215021119396444}{\,rad}{}\\
+\slnum{EXACT}{7776000}{\,s}{} & \slnum{EXACT}{-1.4557294346311729}{\,rad}{}\\
+\slnum{EXACT}{8640000}{\,s}{} & \slnum{EXACT}{-1.3869778985932202}{\,rad}{}\\
+\slnum{EXACT}{9504000}{\,s}{} & \slnum{EXACT}{-1.318933483387147}{\,rad}{}\\
+\slnum{EXACT}{10368000}{\,s}{} & \slnum{EXACT}{-1.2538488635593756}{\,rad}{}\\
+\slnum{EXACT}{11232000}{\,s}{} & \slnum{EXACT}{-1.1937718866325597}{\,rad}{}\\
+\slnum{EXACT}{12096000}{\,s}{} & \slnum{EXACT}{-1.1406327029054566}{\,rad}{}\\
+\slnum{EXACT}{12960000}{\,s}{} & \slnum{EXACT}{-1.0962072139268257}{\,rad}{}\\
+\slnum{EXACT}{13824000}{\,s}{} & \slnum{EXACT}{-1.0620470609266377}{\,rad}{}\\
+\slnum{EXACT}{14688000}{\,s}{} & \slnum{EXACT}{-1.0393980513592755}{\,rad}{}\\
+\slnum{EXACT}{15552000}{\,s}{} & \slnum{EXACT}{-1.0291213942337816}{\,rad}{}\\
+\slnum{EXACT}{16416000}{\,s}{} & \slnum{EXACT}{-1.0316316746706247}{\,rad}{}\\
+\slnum{EXACT}{17280000}{\,s}{} & \slnum{EXACT}{-1.0468635840626124}{\,rad}{}\\
+\slnum{EXACT}{18144000}{\,s}{} & \slnum{EXACT}{-1.0742742991531808}{\,rad}{}\\
+\slnum{EXACT}{19008000}{\,s}{} & \slnum{EXACT}{-1.11288107969492}{\,rad}{}\\
+\slnum{EXACT}{19872000}{\,s}{} & \slnum{EXACT}{-1.1613265826810166}{\,rad}{}\\
+\slnum{EXACT}{20736000}{\,s}{} & \slnum{EXACT}{-1.2179599205859566}{\,rad}{}\\
+\slnum{EXACT}{21600000}{\,s}{} & \slnum{EXACT}{-1.2809204592020789}{\,rad}{}\\
+\slnum{EXACT}{22464000}{\,s}{} & \slnum{EXACT}{-1.3482121782280037}{\,rad}{}\\
+\slnum{EXACT}{23328000}{\,s}{} & \slnum{EXACT}{-1.4177516693588124}{\,rad}{}\\
+\slnum{EXACT}{24192000}{\,s}{} & \slnum{EXACT}{-1.4873030587385945}{\,rad}{}\\
+\slnum{EXACT}{25056000}{\,s}{} & \slnum{EXACT}{-1.5517225579935967}{\,rad}{}\\
+\slnum{EXACT}{25920000}{\,s}{} & \slnum{EXACT}{-1.5187777970594336}{\,rad}{}\\
+\slnum{EXACT}{26784000}{\,s}{} & \slnum{EXACT}{-1.4603553493342527}{\,rad}{}\\
+\slnum{EXACT}{27648000}{\,s}{} & \slnum{EXACT}{-1.408379671352468}{\,rad}{}\\
+\slnum{EXACT}{28512000}{\,s}{} & \slnum{EXACT}{-1.3647789667908239}{\,rad}{}\\
+\slnum{EXACT}{29376000}{\,s}{} & \slnum{EXACT}{-1.3308556351538963}{\,rad}{}\\
+\slnum{EXACT}{30240000}{\,s}{} & \slnum{EXACT}{-1.3075881438998542}{\,rad}{}\\
+\slnum{EXACT}{31104000}{\,s}{} & \slnum{EXACT}{-1.2956368920377623}{\,rad}{}\\
+\slnum{EXACT}{31536000}{\,s}{} & \slnum{EXACT}{-1.2940200346982609}{\,rad}{}\\
+\end{longtable}}
+\subsection*{\slname{SAR-{}1-{}4}}
+Samples: \slnum{EXACT}{38}{}{}\par
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}@{}}
+\textbf{Time} & \textbf{Beta angle}\\
+\hline
+\endhead
+\slnum{EXACT}{0}{\,s}{} & \slnum{EXACT}{-1.2940254250984111}{\,rad}{}\\
+\slnum{EXACT}{864000}{\,s}{} & \slnum{EXACT}{-1.2998406630459716}{\,rad}{}\\
+\slnum{EXACT}{1728000}{\,s}{} & \slnum{EXACT}{-1.317129013830428}{\,rad}{}\\
+\slnum{EXACT}{2592000}{\,s}{} & \slnum{EXACT}{-1.3453481677649013}{\,rad}{}\\
+\slnum{EXACT}{3456000}{\,s}{} & \slnum{EXACT}{-1.3836265524172635}{\,rad}{}\\
+\slnum{EXACT}{4320000}{\,s}{} & \slnum{EXACT}{-1.4307488470234695}{\,rad}{}\\
+\slnum{EXACT}{5184000}{\,s}{} & \slnum{EXACT}{-1.4849355312148347}{\,rad}{}\\
+\slnum{EXACT}{6048000}{\,s}{} & \slnum{EXACT}{-1.540249692924376}{\,rad}{}\\
+\slnum{EXACT}{6912000}{\,s}{} & \slnum{EXACT}{-1.5215021119396444}{\,rad}{}\\
+\slnum{EXACT}{7776000}{\,s}{} & \slnum{EXACT}{-1.4557294346311729}{\,rad}{}\\
+\slnum{EXACT}{8640000}{\,s}{} & \slnum{EXACT}{-1.3869778985932202}{\,rad}{}\\
+\slnum{EXACT}{9504000}{\,s}{} & \slnum{EXACT}{-1.318933483387147}{\,rad}{}\\
+\slnum{EXACT}{10368000}{\,s}{} & \slnum{EXACT}{-1.2538488635593756}{\,rad}{}\\
+\slnum{EXACT}{11232000}{\,s}{} & \slnum{EXACT}{-1.1937718866325597}{\,rad}{}\\
+\slnum{EXACT}{12096000}{\,s}{} & \slnum{EXACT}{-1.1406327029054566}{\,rad}{}\\
+\slnum{EXACT}{12960000}{\,s}{} & \slnum{EXACT}{-1.0962072139268257}{\,rad}{}\\
+\slnum{EXACT}{13824000}{\,s}{} & \slnum{EXACT}{-1.0620470609266377}{\,rad}{}\\
+\slnum{EXACT}{14688000}{\,s}{} & \slnum{EXACT}{-1.0393980513592755}{\,rad}{}\\
+\slnum{EXACT}{15552000}{\,s}{} & \slnum{EXACT}{-1.0291213942337816}{\,rad}{}\\
+\slnum{EXACT}{16416000}{\,s}{} & \slnum{EXACT}{-1.0316316746706247}{\,rad}{}\\
+\slnum{EXACT}{17280000}{\,s}{} & \slnum{EXACT}{-1.0468635840626124}{\,rad}{}\\
+\slnum{EXACT}{18144000}{\,s}{} & \slnum{EXACT}{-1.0742742991531808}{\,rad}{}\\
+\slnum{EXACT}{19008000}{\,s}{} & \slnum{EXACT}{-1.11288107969492}{\,rad}{}\\
+\slnum{EXACT}{19872000}{\,s}{} & \slnum{EXACT}{-1.1613265826810166}{\,rad}{}\\
+\slnum{EXACT}{20736000}{\,s}{} & \slnum{EXACT}{-1.2179599205859566}{\,rad}{}\\
+\slnum{EXACT}{21600000}{\,s}{} & \slnum{EXACT}{-1.2809204592020789}{\,rad}{}\\
+\slnum{EXACT}{22464000}{\,s}{} & \slnum{EXACT}{-1.3482121782280037}{\,rad}{}\\
+\slnum{EXACT}{23328000}{\,s}{} & \slnum{EXACT}{-1.4177516693588124}{\,rad}{}\\
+\slnum{EXACT}{24192000}{\,s}{} & \slnum{EXACT}{-1.4873030587385945}{\,rad}{}\\
+\slnum{EXACT}{25056000}{\,s}{} & \slnum{EXACT}{-1.5517225579935967}{\,rad}{}\\
+\slnum{EXACT}{25920000}{\,s}{} & \slnum{EXACT}{-1.5187777970594336}{\,rad}{}\\
+\slnum{EXACT}{26784000}{\,s}{} & \slnum{EXACT}{-1.4603553493342527}{\,rad}{}\\
+\slnum{EXACT}{27648000}{\,s}{} & \slnum{EXACT}{-1.408379671352468}{\,rad}{}\\
+\slnum{EXACT}{28512000}{\,s}{} & \slnum{EXACT}{-1.3647789667908239}{\,rad}{}\\
+\slnum{EXACT}{29376000}{\,s}{} & \slnum{EXACT}{-1.3308556351538963}{\,rad}{}\\
+\slnum{EXACT}{30240000}{\,s}{} & \slnum{EXACT}{-1.3075881438998542}{\,rad}{}\\
+\slnum{EXACT}{31104000}{\,s}{} & \slnum{EXACT}{-1.2956368920377623}{\,rad}{}\\
+\slnum{EXACT}{31536000}{\,s}{} & \slnum{EXACT}{-1.2940200346982609}{\,rad}{}\\
+\end{longtable}}
+\subsection*{\slname{SAR-{}1-{}5}}
+Samples: \slnum{EXACT}{38}{}{}\par
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}@{}}
+\textbf{Time} & \textbf{Beta angle}\\
+\hline
+\endhead
+\slnum{EXACT}{0}{\,s}{} & \slnum{EXACT}{-1.2940254250984111}{\,rad}{}\\
+\slnum{EXACT}{864000}{\,s}{} & \slnum{EXACT}{-1.2998406630459716}{\,rad}{}\\
+\slnum{EXACT}{1728000}{\,s}{} & \slnum{EXACT}{-1.317129013830428}{\,rad}{}\\
+\slnum{EXACT}{2592000}{\,s}{} & \slnum{EXACT}{-1.3453481677649013}{\,rad}{}\\
+\slnum{EXACT}{3456000}{\,s}{} & \slnum{EXACT}{-1.3836265524172635}{\,rad}{}\\
+\slnum{EXACT}{4320000}{\,s}{} & \slnum{EXACT}{-1.4307488470234695}{\,rad}{}\\
+\slnum{EXACT}{5184000}{\,s}{} & \slnum{EXACT}{-1.4849355312148347}{\,rad}{}\\
+\slnum{EXACT}{6048000}{\,s}{} & \slnum{EXACT}{-1.540249692924376}{\,rad}{}\\
+\slnum{EXACT}{6912000}{\,s}{} & \slnum{EXACT}{-1.5215021119396444}{\,rad}{}\\
+\slnum{EXACT}{7776000}{\,s}{} & \slnum{EXACT}{-1.4557294346311729}{\,rad}{}\\
+\slnum{EXACT}{8640000}{\,s}{} & \slnum{EXACT}{-1.3869778985932202}{\,rad}{}\\
+\slnum{EXACT}{9504000}{\,s}{} & \slnum{EXACT}{-1.318933483387147}{\,rad}{}\\
+\slnum{EXACT}{10368000}{\,s}{} & \slnum{EXACT}{-1.2538488635593756}{\,rad}{}\\
+\slnum{EXACT}{11232000}{\,s}{} & \slnum{EXACT}{-1.1937718866325597}{\,rad}{}\\
+\slnum{EXACT}{12096000}{\,s}{} & \slnum{EXACT}{-1.1406327029054566}{\,rad}{}\\
+\slnum{EXACT}{12960000}{\,s}{} & \slnum{EXACT}{-1.0962072139268257}{\,rad}{}\\
+\slnum{EXACT}{13824000}{\,s}{} & \slnum{EXACT}{-1.0620470609266377}{\,rad}{}\\
+\slnum{EXACT}{14688000}{\,s}{} & \slnum{EXACT}{-1.0393980513592755}{\,rad}{}\\
+\slnum{EXACT}{15552000}{\,s}{} & \slnum{EXACT}{-1.0291213942337816}{\,rad}{}\\
+\slnum{EXACT}{16416000}{\,s}{} & \slnum{EXACT}{-1.0316316746706247}{\,rad}{}\\
+\slnum{EXACT}{17280000}{\,s}{} & \slnum{EXACT}{-1.0468635840626124}{\,rad}{}\\
+\slnum{EXACT}{18144000}{\,s}{} & \slnum{EXACT}{-1.0742742991531808}{\,rad}{}\\
+\slnum{EXACT}{19008000}{\,s}{} & \slnum{EXACT}{-1.11288107969492}{\,rad}{}\\
+\slnum{EXACT}{19872000}{\,s}{} & \slnum{EXACT}{-1.1613265826810166}{\,rad}{}\\
+\slnum{EXACT}{20736000}{\,s}{} & \slnum{EXACT}{-1.2179599205859566}{\,rad}{}\\
+\slnum{EXACT}{21600000}{\,s}{} & \slnum{EXACT}{-1.2809204592020789}{\,rad}{}\\
+\slnum{EXACT}{22464000}{\,s}{} & \slnum{EXACT}{-1.3482121782280037}{\,rad}{}\\
+\slnum{EXACT}{23328000}{\,s}{} & \slnum{EXACT}{-1.4177516693588124}{\,rad}{}\\
+\slnum{EXACT}{24192000}{\,s}{} & \slnum{EXACT}{-1.4873030587385945}{\,rad}{}\\
+\slnum{EXACT}{25056000}{\,s}{} & \slnum{EXACT}{-1.5517225579935967}{\,rad}{}\\
+\slnum{EXACT}{25920000}{\,s}{} & \slnum{EXACT}{-1.5187777970594336}{\,rad}{}\\
+\slnum{EXACT}{26784000}{\,s}{} & \slnum{EXACT}{-1.4603553493342527}{\,rad}{}\\
+\slnum{EXACT}{27648000}{\,s}{} & \slnum{EXACT}{-1.408379671352468}{\,rad}{}\\
+\slnum{EXACT}{28512000}{\,s}{} & \slnum{EXACT}{-1.3647789667908239}{\,rad}{}\\
+\slnum{EXACT}{29376000}{\,s}{} & \slnum{EXACT}{-1.3308556351538963}{\,rad}{}\\
+\slnum{EXACT}{30240000}{\,s}{} & \slnum{EXACT}{-1.3075881438998542}{\,rad}{}\\
+\slnum{EXACT}{31104000}{\,s}{} & \slnum{EXACT}{-1.2956368920377623}{\,rad}{}\\
+\slnum{EXACT}{31536000}{\,s}{} & \slnum{EXACT}{-1.2940200346982609}{\,rad}{}\\
+\end{longtable}}
+\subsection*{\slname{SAR-{}1-{}6}}
+Samples: \slnum{EXACT}{38}{}{}\par
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}@{}}
+\textbf{Time} & \textbf{Beta angle}\\
+\hline
+\endhead
+\slnum{EXACT}{0}{\,s}{} & \slnum{EXACT}{-1.2940254250984111}{\,rad}{}\\
+\slnum{EXACT}{864000}{\,s}{} & \slnum{EXACT}{-1.2998406630459716}{\,rad}{}\\
+\slnum{EXACT}{1728000}{\,s}{} & \slnum{EXACT}{-1.317129013830428}{\,rad}{}\\
+\slnum{EXACT}{2592000}{\,s}{} & \slnum{EXACT}{-1.3453481677649013}{\,rad}{}\\
+\slnum{EXACT}{3456000}{\,s}{} & \slnum{EXACT}{-1.3836265524172635}{\,rad}{}\\
+\slnum{EXACT}{4320000}{\,s}{} & \slnum{EXACT}{-1.4307488470234695}{\,rad}{}\\
+\slnum{EXACT}{5184000}{\,s}{} & \slnum{EXACT}{-1.4849355312148347}{\,rad}{}\\
+\slnum{EXACT}{6048000}{\,s}{} & \slnum{EXACT}{-1.540249692924376}{\,rad}{}\\
+\slnum{EXACT}{6912000}{\,s}{} & \slnum{EXACT}{-1.5215021119396444}{\,rad}{}\\
+\slnum{EXACT}{7776000}{\,s}{} & \slnum{EXACT}{-1.4557294346311729}{\,rad}{}\\
+\slnum{EXACT}{8640000}{\,s}{} & \slnum{EXACT}{-1.3869778985932202}{\,rad}{}\\
+\slnum{EXACT}{9504000}{\,s}{} & \slnum{EXACT}{-1.318933483387147}{\,rad}{}\\
+\slnum{EXACT}{10368000}{\,s}{} & \slnum{EXACT}{-1.2538488635593756}{\,rad}{}\\
+\slnum{EXACT}{11232000}{\,s}{} & \slnum{EXACT}{-1.1937718866325597}{\,rad}{}\\
+\slnum{EXACT}{12096000}{\,s}{} & \slnum{EXACT}{-1.1406327029054566}{\,rad}{}\\
+\slnum{EXACT}{12960000}{\,s}{} & \slnum{EXACT}{-1.0962072139268257}{\,rad}{}\\
+\slnum{EXACT}{13824000}{\,s}{} & \slnum{EXACT}{-1.0620470609266377}{\,rad}{}\\
+\slnum{EXACT}{14688000}{\,s}{} & \slnum{EXACT}{-1.0393980513592755}{\,rad}{}\\
+\slnum{EXACT}{15552000}{\,s}{} & \slnum{EXACT}{-1.0291213942337816}{\,rad}{}\\
+\slnum{EXACT}{16416000}{\,s}{} & \slnum{EXACT}{-1.0316316746706247}{\,rad}{}\\
+\slnum{EXACT}{17280000}{\,s}{} & \slnum{EXACT}{-1.0468635840626124}{\,rad}{}\\
+\slnum{EXACT}{18144000}{\,s}{} & \slnum{EXACT}{-1.0742742991531808}{\,rad}{}\\
+\slnum{EXACT}{19008000}{\,s}{} & \slnum{EXACT}{-1.11288107969492}{\,rad}{}\\
+\slnum{EXACT}{19872000}{\,s}{} & \slnum{EXACT}{-1.1613265826810166}{\,rad}{}\\
+\slnum{EXACT}{20736000}{\,s}{} & \slnum{EXACT}{-1.2179599205859566}{\,rad}{}\\
+\slnum{EXACT}{21600000}{\,s}{} & \slnum{EXACT}{-1.2809204592020789}{\,rad}{}\\
+\slnum{EXACT}{22464000}{\,s}{} & \slnum{EXACT}{-1.3482121782280037}{\,rad}{}\\
+\slnum{EXACT}{23328000}{\,s}{} & \slnum{EXACT}{-1.4177516693588124}{\,rad}{}\\
+\slnum{EXACT}{24192000}{\,s}{} & \slnum{EXACT}{-1.4873030587385945}{\,rad}{}\\
+\slnum{EXACT}{25056000}{\,s}{} & \slnum{EXACT}{-1.5517225579935967}{\,rad}{}\\
+\slnum{EXACT}{25920000}{\,s}{} & \slnum{EXACT}{-1.5187777970594336}{\,rad}{}\\
+\slnum{EXACT}{26784000}{\,s}{} & \slnum{EXACT}{-1.4603553493342527}{\,rad}{}\\
+\slnum{EXACT}{27648000}{\,s}{} & \slnum{EXACT}{-1.408379671352468}{\,rad}{}\\
+\slnum{EXACT}{28512000}{\,s}{} & \slnum{EXACT}{-1.3647789667908239}{\,rad}{}\\
+\slnum{EXACT}{29376000}{\,s}{} & \slnum{EXACT}{-1.3308556351538963}{\,rad}{}\\
+\slnum{EXACT}{30240000}{\,s}{} & \slnum{EXACT}{-1.3075881438998542}{\,rad}{}\\
+\slnum{EXACT}{31104000}{\,s}{} & \slnum{EXACT}{-1.2956368920377623}{\,rad}{}\\
+\slnum{EXACT}{31536000}{\,s}{} & \slnum{EXACT}{-1.2940200346982609}{\,rad}{}\\
+\end{longtable}}
+\hypertarget{output-{}4}{}\section*{\sltt{output/4} \sltt{ECLIPSE}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Edge tolerance} & \slnum{EXACT}{1}{\,s}{}\\
+\textbf{Status} & \sltt{DONE}\\
+\textbf{Evidence class} & \sltt{MATHEMATICAL\_GATE}\\
+\textbf{Gates} & \href{derivations/eclipse_beta.mac}{\sltt{derivations/eclipse\_beta.mac}}\newline \href{derivations/eclipse_beta.gp}{\sltt{derivations/eclipse\_beta.gp}}\newline \href{derivations/analytic_ephemeris.mac}{\sltt{derivations/analytic\_ephemeris.mac}}\newline \href{crates/spacelab-propagation/tests/eclipse.rs}{\sltt{crates/spacelab-{}propagation/tests/eclipse.rs}}\newline \href{crates/spacelab-scenario/tests/feasibility.rs}{\sltt{crates/spacelab-{}scenario/tests/feasibility.rs}}\\
+\textbf{Assumptions} & \slquote{Times are seconds past the epoch on the naive UTC coordinate; the Sun and the orbit plane are evaluated at the TAI seconds past the epoch.}\newline \slquote{Each orbit is circular; its plane turns about the pole of date at the epoch at the force model\textquotesingle{}s secular node rate, zero under TWO\_BODY.}\newline \slquote{A revolution is one turn of the argument of latitude: 2 pi/n under TWO\_BODY, 2 pi/(Mdot + omegadot) under J2\_SECULAR.}\newline \slquote{The node and the inclination are read as J2000 mean equator and equinox values; the frame bias, under 0.03 arcsec, is left out.}\newline \slquote{The Sun is the analytic series AnalyticSun, good to 0.0132 deg, on TT seconds past J2000; the cones take its distance at the epoch.}\newline \slquote{The Earth is a sphere of radius 6378137 m: a cylinder of that radius, and the umbra and penumbra cones of that sphere and the Sun.}\newline \slquote{MEAN\_SHADOW is the library\textquotesingle{}s 40-{}point quadrature, given as the enclosure of the umbra and penumbra fractions it lies between; it has no error bound of its own.}\newline \slquote{Season edges are scanned on TAI seconds past the epoch and mapped back to the naive UTC coordinate at the nanosecond; their error adds 1e-{}9 s for that mapping.}\newline \slquote{LEAST\_BETA\textquotesingle{}s value is its lower end and LONGEST\_ECLIPSE\textquotesingle{}s its upper end: the safe side for a battery.}\newline \slquote{Every value is under H-{}libm, not outward-{}rounded.}\\
+\textbf{Limitations} & \href{docs/limitations.md\#lim-eclipse-beta}{\sltt{docs/limitations.md\#lim-{}eclipse-{}beta}}\\
+\end{longtable}}
+\subsection*{\slname{SAR-{}1-{}1}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Critical beta angle} & \slnum{EXACT}{1.1696489521391462}{\,rad}{}\\
+\textbf{Beta angle at the epoch} & \slnum{EXACT}{-1.2940254250984111}{\,rad}{}\\
+\textbf{Fraction in the cylinder\textquotesingle{}s shadow} & \slnum{EXACT}{0}{}{}\\
+\textbf{Eclipse duration} & \slnum{EXACT}{0}{\,s}{}\\
+\textbf{Fraction in the umbra} & \slnum{EXACT}{0}{}{}\\
+\textbf{Fraction in the penumbra} & \slnum{EXACT}{0}{}{}\\
+\textbf{Mean hidden part of the Sun\textquotesingle{}s disc} & \slnum{ENCLOSURE}{0}{}{ [\texttt{0}, \texttt{0}]}\\
+\textbf{Least absolute beta angle} & \slnum{ENCLOSURE}{1.0282411332879557}{\,rad}{ [\texttt{1.0282411332879557}, \texttt{1.0285252796020965}]\,rad}\\
+\textbf{Longest eclipse in the study} & \slnum{ENCLOSURE}{1304.5716600743738}{\,s}{ [\texttt{1303.5743722149728}, \texttt{1304.5716600743738}]\,s}\\
+\end{longtable}}
+Eclipse seasons: \slnum{EXACT}{1}{}{}\par
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}@{}}
+\textbf{Start} & \textbf{End}\\
+\hline
+\endhead
+\slnum{SAMPLED}{11608582.955804173}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s} & \slnum{SAMPLED}{20006487.432012327}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s}\\
+\end{longtable}}
+Full-{}sun intervals: \slnum{EXACT}{2}{}{}\par
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}@{}}
+\textbf{Start} & \textbf{End}\\
+\hline
+\endhead
+\slnum{SAMPLED}{0}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s} & \slnum{SAMPLED}{11608582.955804173}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s}\\
+\slnum{SAMPLED}{20006487.432012327}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s} & \slnum{SAMPLED}{31536000}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s}\\
+\end{longtable}}
+\subsection*{\slname{SAR-{}1-{}2}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Critical beta angle} & \slnum{EXACT}{1.1696489521391462}{\,rad}{}\\
+\textbf{Beta angle at the epoch} & \slnum{EXACT}{-1.2940254250984111}{\,rad}{}\\
+\textbf{Fraction in the cylinder\textquotesingle{}s shadow} & \slnum{EXACT}{0}{}{}\\
+\textbf{Eclipse duration} & \slnum{EXACT}{0}{\,s}{}\\
+\textbf{Fraction in the umbra} & \slnum{EXACT}{0}{}{}\\
+\textbf{Fraction in the penumbra} & \slnum{EXACT}{0}{}{}\\
+\textbf{Mean hidden part of the Sun\textquotesingle{}s disc} & \slnum{ENCLOSURE}{0}{}{ [\texttt{0}, \texttt{0}]}\\
+\textbf{Least absolute beta angle} & \slnum{ENCLOSURE}{1.0282411332879557}{\,rad}{ [\texttt{1.0282411332879557}, \texttt{1.0285252796020965}]\,rad}\\
+\textbf{Longest eclipse in the study} & \slnum{ENCLOSURE}{1304.5716600743738}{\,s}{ [\texttt{1303.5743722149728}, \texttt{1304.5716600743738}]\,s}\\
+\end{longtable}}
+Eclipse seasons: \slnum{EXACT}{1}{}{}\par
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}@{}}
+\textbf{Start} & \textbf{End}\\
+\hline
+\endhead
+\slnum{SAMPLED}{11608582.955804173}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s} & \slnum{SAMPLED}{20006487.432012327}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s}\\
+\end{longtable}}
+Full-{}sun intervals: \slnum{EXACT}{2}{}{}\par
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}@{}}
+\textbf{Start} & \textbf{End}\\
+\hline
+\endhead
+\slnum{SAMPLED}{0}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s} & \slnum{SAMPLED}{11608582.955804173}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s}\\
+\slnum{SAMPLED}{20006487.432012327}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s} & \slnum{SAMPLED}{31536000}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s}\\
+\end{longtable}}
+\subsection*{\slname{SAR-{}1-{}3}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Critical beta angle} & \slnum{EXACT}{1.1696489521391462}{\,rad}{}\\
+\textbf{Beta angle at the epoch} & \slnum{EXACT}{-1.2940254250984111}{\,rad}{}\\
+\textbf{Fraction in the cylinder\textquotesingle{}s shadow} & \slnum{EXACT}{0}{}{}\\
+\textbf{Eclipse duration} & \slnum{EXACT}{0}{\,s}{}\\
+\textbf{Fraction in the umbra} & \slnum{EXACT}{0}{}{}\\
+\textbf{Fraction in the penumbra} & \slnum{EXACT}{0}{}{}\\
+\textbf{Mean hidden part of the Sun\textquotesingle{}s disc} & \slnum{ENCLOSURE}{0}{}{ [\texttt{0}, \texttt{0}]}\\
+\textbf{Least absolute beta angle} & \slnum{ENCLOSURE}{1.0282411332879557}{\,rad}{ [\texttt{1.0282411332879557}, \texttt{1.0285252796020965}]\,rad}\\
+\textbf{Longest eclipse in the study} & \slnum{ENCLOSURE}{1304.5716600743738}{\,s}{ [\texttt{1303.5743722149728}, \texttt{1304.5716600743738}]\,s}\\
+\end{longtable}}
+Eclipse seasons: \slnum{EXACT}{1}{}{}\par
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}@{}}
+\textbf{Start} & \textbf{End}\\
+\hline
+\endhead
+\slnum{SAMPLED}{11608582.955804173}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s} & \slnum{SAMPLED}{20006487.432012327}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s}\\
+\end{longtable}}
+Full-{}sun intervals: \slnum{EXACT}{2}{}{}\par
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}@{}}
+\textbf{Start} & \textbf{End}\\
+\hline
+\endhead
+\slnum{SAMPLED}{0}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s} & \slnum{SAMPLED}{11608582.955804173}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s}\\
+\slnum{SAMPLED}{20006487.432012327}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s} & \slnum{SAMPLED}{31536000}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s}\\
+\end{longtable}}
+\subsection*{\slname{SAR-{}1-{}4}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Critical beta angle} & \slnum{EXACT}{1.1696489521391462}{\,rad}{}\\
+\textbf{Beta angle at the epoch} & \slnum{EXACT}{-1.2940254250984111}{\,rad}{}\\
+\textbf{Fraction in the cylinder\textquotesingle{}s shadow} & \slnum{EXACT}{0}{}{}\\
+\textbf{Eclipse duration} & \slnum{EXACT}{0}{\,s}{}\\
+\textbf{Fraction in the umbra} & \slnum{EXACT}{0}{}{}\\
+\textbf{Fraction in the penumbra} & \slnum{EXACT}{0}{}{}\\
+\textbf{Mean hidden part of the Sun\textquotesingle{}s disc} & \slnum{ENCLOSURE}{0}{}{ [\texttt{0}, \texttt{0}]}\\
+\textbf{Least absolute beta angle} & \slnum{ENCLOSURE}{1.0282411332879557}{\,rad}{ [\texttt{1.0282411332879557}, \texttt{1.0285252796020965}]\,rad}\\
+\textbf{Longest eclipse in the study} & \slnum{ENCLOSURE}{1304.5716600743738}{\,s}{ [\texttt{1303.5743722149728}, \texttt{1304.5716600743738}]\,s}\\
+\end{longtable}}
+Eclipse seasons: \slnum{EXACT}{1}{}{}\par
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}@{}}
+\textbf{Start} & \textbf{End}\\
+\hline
+\endhead
+\slnum{SAMPLED}{11608582.955804173}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s} & \slnum{SAMPLED}{20006487.432012327}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s}\\
+\end{longtable}}
+Full-{}sun intervals: \slnum{EXACT}{2}{}{}\par
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}@{}}
+\textbf{Start} & \textbf{End}\\
+\hline
+\endhead
+\slnum{SAMPLED}{0}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s} & \slnum{SAMPLED}{11608582.955804173}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s}\\
+\slnum{SAMPLED}{20006487.432012327}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s} & \slnum{SAMPLED}{31536000}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s}\\
+\end{longtable}}
+\subsection*{\slname{SAR-{}1-{}5}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Critical beta angle} & \slnum{EXACT}{1.1696489521391462}{\,rad}{}\\
+\textbf{Beta angle at the epoch} & \slnum{EXACT}{-1.2940254250984111}{\,rad}{}\\
+\textbf{Fraction in the cylinder\textquotesingle{}s shadow} & \slnum{EXACT}{0}{}{}\\
+\textbf{Eclipse duration} & \slnum{EXACT}{0}{\,s}{}\\
+\textbf{Fraction in the umbra} & \slnum{EXACT}{0}{}{}\\
+\textbf{Fraction in the penumbra} & \slnum{EXACT}{0}{}{}\\
+\textbf{Mean hidden part of the Sun\textquotesingle{}s disc} & \slnum{ENCLOSURE}{0}{}{ [\texttt{0}, \texttt{0}]}\\
+\textbf{Least absolute beta angle} & \slnum{ENCLOSURE}{1.0282411332879557}{\,rad}{ [\texttt{1.0282411332879557}, \texttt{1.0285252796020965}]\,rad}\\
+\textbf{Longest eclipse in the study} & \slnum{ENCLOSURE}{1304.5716600743738}{\,s}{ [\texttt{1303.5743722149728}, \texttt{1304.5716600743738}]\,s}\\
+\end{longtable}}
+Eclipse seasons: \slnum{EXACT}{1}{}{}\par
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}@{}}
+\textbf{Start} & \textbf{End}\\
+\hline
+\endhead
+\slnum{SAMPLED}{11608582.955804173}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s} & \slnum{SAMPLED}{20006487.432012327}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s}\\
+\end{longtable}}
+Full-{}sun intervals: \slnum{EXACT}{2}{}{}\par
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}@{}}
+\textbf{Start} & \textbf{End}\\
+\hline
+\endhead
+\slnum{SAMPLED}{0}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s} & \slnum{SAMPLED}{11608582.955804173}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s}\\
+\slnum{SAMPLED}{20006487.432012327}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s} & \slnum{SAMPLED}{31536000}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s}\\
+\end{longtable}}
+\subsection*{\slname{SAR-{}1-{}6}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Critical beta angle} & \slnum{EXACT}{1.1696489521391462}{\,rad}{}\\
+\textbf{Beta angle at the epoch} & \slnum{EXACT}{-1.2940254250984111}{\,rad}{}\\
+\textbf{Fraction in the cylinder\textquotesingle{}s shadow} & \slnum{EXACT}{0}{}{}\\
+\textbf{Eclipse duration} & \slnum{EXACT}{0}{\,s}{}\\
+\textbf{Fraction in the umbra} & \slnum{EXACT}{0}{}{}\\
+\textbf{Fraction in the penumbra} & \slnum{EXACT}{0}{}{}\\
+\textbf{Mean hidden part of the Sun\textquotesingle{}s disc} & \slnum{ENCLOSURE}{0}{}{ [\texttt{0}, \texttt{0}]}\\
+\textbf{Least absolute beta angle} & \slnum{ENCLOSURE}{1.0282411332879557}{\,rad}{ [\texttt{1.0282411332879557}, \texttt{1.0285252796020965}]\,rad}\\
+\textbf{Longest eclipse in the study} & \slnum{ENCLOSURE}{1304.5716600743738}{\,s}{ [\texttt{1303.5743722149728}, \texttt{1304.5716600743738}]\,s}\\
+\end{longtable}}
+Eclipse seasons: \slnum{EXACT}{1}{}{}\par
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}@{}}
+\textbf{Start} & \textbf{End}\\
+\hline
+\endhead
+\slnum{SAMPLED}{11608582.955804173}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s} & \slnum{SAMPLED}{20006487.432012327}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s}\\
+\end{longtable}}
+Full-{}sun intervals: \slnum{EXACT}{2}{}{}\par
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}@{}}
+\textbf{Start} & \textbf{End}\\
+\hline
+\endhead
+\slnum{SAMPLED}{0}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s} & \slnum{SAMPLED}{11608582.955804173}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s}\\
+\slnum{SAMPLED}{20006487.432012327}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s} & \slnum{SAMPLED}{31536000}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s}\\
+\end{longtable}}
+\hypertarget{output-{}5}{}\section*{\sltt{output/5} \sltt{POWER\_BUDGET}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Shadow} & \sltt{CONES}\\
+\textbf{Attitude} & \sltt{ORBIT\_FIXED}\\
+\textbf{Panel normal} & \slnum{EXACT}{0}{}{}, \slnum{EXACT}{0}{}{}, \slnum{EXACT}{-1}{}{}\\
+\textbf{Array area} & \slnum{EXACT}{0.65}{\,m**2}{}\\
+\textbf{Efficiency} & \slnum{EXACT}{0.295}{}{}\\
+\textbf{Loss per year} & \slnum{EXACT}{0.0275}{}{}\\
+\textbf{Years} & \slnum{EXACT}{5}{}{}\\
+\textbf{Temperature coefficient} & \slnum{EXACT}{-0.0022}{\,1/K}{}\\
+\textbf{Temperature offset} & \slnum{EXACT}{35}{\,K}{}\\
+\textbf{Load} & \slnum{EXACT}{118}{\,W}{}\\
+\textbf{Capacity} & \slnum{EXACT}{500}{\,W*h}{}\\
+\textbf{Charge efficiency} & \slnum{EXACT}{0.95}{}{}\\
+\textbf{Discharge efficiency} & \slnum{EXACT}{0.95}{}{}\\
+\textbf{Step} & \slnum{EXACT}{86400}{\,s}{}\\
+\textbf{Status} & \sltt{DONE}\\
+\textbf{Evidence class} & \sltt{MATHEMATICAL\_GATE}\\
+\textbf{Gates} & \href{derivations/power_budget.mac}{\sltt{derivations/power\_budget.mac}}\newline \href{derivations/power_budget.gp}{\sltt{derivations/power\_budget.gp}}\newline \href{derivations/power_margin_floor.mac}{\sltt{derivations/power\_margin\_floor.mac}}\newline \href{derivations/power_margin_floor.gp}{\sltt{derivations/power\_margin\_floor.gp}}\newline \href{derivations/eclipse_beta.mac}{\sltt{derivations/eclipse\_beta.mac}}\newline \href{derivations/eclipse_beta.gp}{\sltt{derivations/eclipse\_beta.gp}}\newline \href{derivations/analytic_ephemeris.mac}{\sltt{derivations/analytic\_ephemeris.mac}}\newline \href{crates/spacelab-propagation/tests/power.rs}{\sltt{crates/spacelab-{}propagation/tests/power.rs}}\newline \href{crates/spacelab-propagation/tests/eclipse.rs}{\sltt{crates/spacelab-{}propagation/tests/eclipse.rs}}\newline \href{crates/spacelab-scenario/tests/feasibility.rs}{\sltt{crates/spacelab-{}scenario/tests/feasibility.rs}}\\
+\textbf{Assumptions} & \slquote{Times are seconds past the epoch on the naive UTC coordinate; the Sun and the orbit plane are evaluated at the TAI seconds past the epoch.}\newline \slquote{Each orbit is circular; its plane turns about the pole of date at the epoch at the force model\textquotesingle{}s secular node rate, zero under TWO\_BODY.}\newline \slquote{A revolution is one turn of the argument of latitude: 2 pi/n under TWO\_BODY, 2 pi/(Mdot + omegadot) under J2\_SECULAR.}\newline \slquote{The node and the inclination are read as J2000 mean equator and equinox values; the frame bias, under 0.03 arcsec, is left out.}\newline \slquote{The Sun is the analytic series AnalyticSun, good to 0.0132 deg, on TT seconds past J2000; the irradiance is 1361 W/m**2 at 1 au over the square of its distance in au.}\newline \slquote{Over each revolution the orbit plane, the Sun and the load are fixed; one flat panel, unshadowed by the body, with no albedo or Earth infrared on it.}\newline \slquote{The Earth is a sphere of radius 6378137 m; under CONES each figure is the enclosure of the umbra and the penumbra taken as sharp shadows, under CYLINDER its ends coincide.}\newline \slquote{Each value is its enclosure\textquotesingle{}s safe end: the lower end of MEAN\_COSINE, MEAN\_ARRAY\_POWER, ARRAY\_ENERGY and MARGIN, the upper end of ECLIPSE\_HALF\_ANGLE, ECLIPSE\_DURATION and DEPTH\_OF\_DISCHARGE.}\newline \slquote{The worst sample is the least lower end of MARGIN over the samples and the first of equals; the study\textquotesingle{}s worst may lie between samples, and is bounded below by STUDY\_MARGIN\_FLOOR.}\newline \slquote{Every instant of the study is within half the longest TAI gap between samples of one sample: its beta is within BETA\_NET\_RADIUS of that sample\textquotesingle{}s, (|Omegadot| + 37300 deg per Julian century) times the half gap, and its Sun\textquotesingle{}s distance within SUN\_DISTANCE\_NET\_RADIUS, 510 m/s times the half gap, the rate of AnalyticSun\textquotesingle{}s distance series bounded by its coefficients.}\newline \slquote{STUDY\_MARGIN\_FLOOR is at or below the lower end of MARGIN at every instant of the study: the least over the samples of that lower end less the library\textquotesingle{}s bound of its change over the two nets, T/(2 pi eta\_d) [(k+ -{} k) 2 pi mu + k+ (Lambda h + 2 de (c + h))], the sum rounded upward and the difference downward; the eclipse onset\textquotesingle{}s square root enters through de, the half-{}angle\textquotesingle{}s change taken at the net\textquotesingle{}s corners, and no monotonicity in beta is assumed. The study\textquotesingle{}s least lower end of MARGIN lies between STUDY\_MARGIN\_FLOOR and WORST\_MARGIN.}\newline \slquote{CAPACITY is taken at 3600 J per W*h.}\newline \slquote{Every value is under H-{}libm, not outward-{}rounded.}\\
+\textbf{Limitations} & \href{docs/limitations.md\#lim-power-budget}{\sltt{docs/limitations.md\#lim-{}power-{}budget}}\newline \href{docs/limitations.md\#lim-eclipse-beta}{\sltt{docs/limitations.md\#lim-{}eclipse-{}beta}}\\
+\end{longtable}}
+\subsection*{\slname{SAR-{}1-{}1}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Revolution} & \slnum{EXACT}{5746.349377361256}{\,s}{}\\
+\textbf{Samples} & \slnum{EXACT}{366}{}{}\\
+\textbf{Every beta angle within} & \slnum{EXACT}{0.017513257731512133}{\,rad}{}\\
+\textbf{Every Sun\textquotesingle{}s distance within} & \slnum{EXACT}{22032000}{\,m}{}\\
+\textbf{Margin at every instant at least} & \slnum{EXACT}{87682.16835156667}{\,J}{}\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}@{}}
+\textbf{Figure} & \textbf{At the epoch} & \textbf{At the worst sample}\\
+\hline
+\endhead
+Time & the epoch & \slnum{EXACT}{15724800}{\,s}{}\\
+Beta angle & \slnum{EXACT}{-1.2940254250984111}{\,rad}{} & \slnum{EXACT}{-1.028595579943016}{\,rad}{}\\
+Sun\textquotesingle{}s distance & \slnum{EXACT}{152023992930.63724}{\,m}{} & \slnum{EXACT}{147183772904.70395}{\,m}{}\\
+Eclipse half-{}angle & \slnum{ENCLOSURE}{0}{\,rad}{ [\texttt{0}, \texttt{0}]\,rad} & \slnum{ENCLOSURE}{0.7254773226601726}{\,rad}{ [\texttt{0.6996794006520135}, \texttt{0.7254773226601726}]\,rad}\\
+Eclipse duration & \slnum{ENCLOSURE}{0}{\,s}{ [\texttt{0}, \texttt{0}]\,s} & \slnum{ENCLOSURE}{1326.9849471395958}{\,s}{ [\texttt{1279.797456775622}, \texttt{1326.9849471395958}]\,s}\\
+Mean incidence cosine & \slnum{ENCLOSURE}{0.9619428058212748}{}{ [\texttt{0.9619428058212748}, \texttt{0.9619428058212748}]} & \slnum{ENCLOSURE}{0.6587691380387088}{}{ [\texttt{0.6587691380387088}, \texttt{0.6658031047649436}]}\\
+Mean array power & \slnum{ENCLOSURE}{195.17269256833595}{\,W}{ [\texttt{195.17269256833595}, \texttt{195.17269256833595}]\,W} & \slnum{ENCLOSURE}{142.59603680391575}{\,W}{ [\texttt{142.59603680391575}, \texttt{144.11859716725922}]\,W}\\
+Array energy per revolution & \slnum{ENCLOSURE}{1121530.480417977}{\,J}{ [\texttt{1121530.480417977}, \texttt{1121530.480417977}]\,J} & \slnum{ENCLOSURE}{819406.647302364}{\,J}{ [\texttt{819406.647302364}, \texttt{828155.8110982579}]\,J}\\
+Battery margin per revolution & \slnum{ENCLOSURE}{421288.19119488134}{\,J}{ [\texttt{421288.19119488134}, \texttt{421288.19119488134}]\,J} & \slnum{ENCLOSURE}{118200.06361205838}{\,J}{ [\texttt{118200.06361205838}, \texttt{127083.23456198652}]\,J}\\
+Depth of discharge & \slnum{ENCLOSURE}{3.4039567785653453e-17}{}{ [\texttt{3.4039567785653453e-17}, \texttt{3.4039567785653453e-17}]} & \slnum{ENCLOSURE}{0.09156972149852183}{}{ [\texttt{0.08831350871317152}, \texttt{0.09156972149852183}]}\\
+\end{longtable}}
+\subsection*{\slname{SAR-{}1-{}2}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Revolution} & \slnum{EXACT}{5746.349377361256}{\,s}{}\\
+\textbf{Samples} & \slnum{EXACT}{366}{}{}\\
+\textbf{Every beta angle within} & \slnum{EXACT}{0.017513257731512133}{\,rad}{}\\
+\textbf{Every Sun\textquotesingle{}s distance within} & \slnum{EXACT}{22032000}{\,m}{}\\
+\textbf{Margin at every instant at least} & \slnum{EXACT}{87682.16835156667}{\,J}{}\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}@{}}
+\textbf{Figure} & \textbf{At the epoch} & \textbf{At the worst sample}\\
+\hline
+\endhead
+Time & the epoch & \slnum{EXACT}{15724800}{\,s}{}\\
+Beta angle & \slnum{EXACT}{-1.2940254250984111}{\,rad}{} & \slnum{EXACT}{-1.028595579943016}{\,rad}{}\\
+Sun\textquotesingle{}s distance & \slnum{EXACT}{152023992930.63724}{\,m}{} & \slnum{EXACT}{147183772904.70395}{\,m}{}\\
+Eclipse half-{}angle & \slnum{ENCLOSURE}{0}{\,rad}{ [\texttt{0}, \texttt{0}]\,rad} & \slnum{ENCLOSURE}{0.7254773226601726}{\,rad}{ [\texttt{0.6996794006520135}, \texttt{0.7254773226601726}]\,rad}\\
+Eclipse duration & \slnum{ENCLOSURE}{0}{\,s}{ [\texttt{0}, \texttt{0}]\,s} & \slnum{ENCLOSURE}{1326.9849471395958}{\,s}{ [\texttt{1279.797456775622}, \texttt{1326.9849471395958}]\,s}\\
+Mean incidence cosine & \slnum{ENCLOSURE}{0.9619428058212748}{}{ [\texttt{0.9619428058212748}, \texttt{0.9619428058212748}]} & \slnum{ENCLOSURE}{0.6587691380387088}{}{ [\texttt{0.6587691380387088}, \texttt{0.6658031047649436}]}\\
+Mean array power & \slnum{ENCLOSURE}{195.17269256833595}{\,W}{ [\texttt{195.17269256833595}, \texttt{195.17269256833595}]\,W} & \slnum{ENCLOSURE}{142.59603680391575}{\,W}{ [\texttt{142.59603680391575}, \texttt{144.11859716725922}]\,W}\\
+Array energy per revolution & \slnum{ENCLOSURE}{1121530.480417977}{\,J}{ [\texttt{1121530.480417977}, \texttt{1121530.480417977}]\,J} & \slnum{ENCLOSURE}{819406.647302364}{\,J}{ [\texttt{819406.647302364}, \texttt{828155.8110982579}]\,J}\\
+Battery margin per revolution & \slnum{ENCLOSURE}{421288.19119488134}{\,J}{ [\texttt{421288.19119488134}, \texttt{421288.19119488134}]\,J} & \slnum{ENCLOSURE}{118200.06361205838}{\,J}{ [\texttt{118200.06361205838}, \texttt{127083.23456198652}]\,J}\\
+Depth of discharge & \slnum{ENCLOSURE}{3.4039567785653453e-17}{}{ [\texttt{3.4039567785653453e-17}, \texttt{3.4039567785653453e-17}]} & \slnum{ENCLOSURE}{0.09156972149852183}{}{ [\texttt{0.08831350871317152}, \texttt{0.09156972149852183}]}\\
+\end{longtable}}
+\subsection*{\slname{SAR-{}1-{}3}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Revolution} & \slnum{EXACT}{5746.349377361256}{\,s}{}\\
+\textbf{Samples} & \slnum{EXACT}{366}{}{}\\
+\textbf{Every beta angle within} & \slnum{EXACT}{0.017513257731512133}{\,rad}{}\\
+\textbf{Every Sun\textquotesingle{}s distance within} & \slnum{EXACT}{22032000}{\,m}{}\\
+\textbf{Margin at every instant at least} & \slnum{EXACT}{87682.16835156667}{\,J}{}\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}@{}}
+\textbf{Figure} & \textbf{At the epoch} & \textbf{At the worst sample}\\
+\hline
+\endhead
+Time & the epoch & \slnum{EXACT}{15724800}{\,s}{}\\
+Beta angle & \slnum{EXACT}{-1.2940254250984111}{\,rad}{} & \slnum{EXACT}{-1.028595579943016}{\,rad}{}\\
+Sun\textquotesingle{}s distance & \slnum{EXACT}{152023992930.63724}{\,m}{} & \slnum{EXACT}{147183772904.70395}{\,m}{}\\
+Eclipse half-{}angle & \slnum{ENCLOSURE}{0}{\,rad}{ [\texttt{0}, \texttt{0}]\,rad} & \slnum{ENCLOSURE}{0.7254773226601726}{\,rad}{ [\texttt{0.6996794006520135}, \texttt{0.7254773226601726}]\,rad}\\
+Eclipse duration & \slnum{ENCLOSURE}{0}{\,s}{ [\texttt{0}, \texttt{0}]\,s} & \slnum{ENCLOSURE}{1326.9849471395958}{\,s}{ [\texttt{1279.797456775622}, \texttt{1326.9849471395958}]\,s}\\
+Mean incidence cosine & \slnum{ENCLOSURE}{0.9619428058212748}{}{ [\texttt{0.9619428058212748}, \texttt{0.9619428058212748}]} & \slnum{ENCLOSURE}{0.6587691380387088}{}{ [\texttt{0.6587691380387088}, \texttt{0.6658031047649436}]}\\
+Mean array power & \slnum{ENCLOSURE}{195.17269256833595}{\,W}{ [\texttt{195.17269256833595}, \texttt{195.17269256833595}]\,W} & \slnum{ENCLOSURE}{142.59603680391575}{\,W}{ [\texttt{142.59603680391575}, \texttt{144.11859716725922}]\,W}\\
+Array energy per revolution & \slnum{ENCLOSURE}{1121530.480417977}{\,J}{ [\texttt{1121530.480417977}, \texttt{1121530.480417977}]\,J} & \slnum{ENCLOSURE}{819406.647302364}{\,J}{ [\texttt{819406.647302364}, \texttt{828155.8110982579}]\,J}\\
+Battery margin per revolution & \slnum{ENCLOSURE}{421288.19119488134}{\,J}{ [\texttt{421288.19119488134}, \texttt{421288.19119488134}]\,J} & \slnum{ENCLOSURE}{118200.06361205838}{\,J}{ [\texttt{118200.06361205838}, \texttt{127083.23456198652}]\,J}\\
+Depth of discharge & \slnum{ENCLOSURE}{3.4039567785653453e-17}{}{ [\texttt{3.4039567785653453e-17}, \texttt{3.4039567785653453e-17}]} & \slnum{ENCLOSURE}{0.09156972149852183}{}{ [\texttt{0.08831350871317152}, \texttt{0.09156972149852183}]}\\
+\end{longtable}}
+\subsection*{\slname{SAR-{}1-{}4}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Revolution} & \slnum{EXACT}{5746.349377361256}{\,s}{}\\
+\textbf{Samples} & \slnum{EXACT}{366}{}{}\\
+\textbf{Every beta angle within} & \slnum{EXACT}{0.017513257731512133}{\,rad}{}\\
+\textbf{Every Sun\textquotesingle{}s distance within} & \slnum{EXACT}{22032000}{\,m}{}\\
+\textbf{Margin at every instant at least} & \slnum{EXACT}{87682.16835156667}{\,J}{}\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}@{}}
+\textbf{Figure} & \textbf{At the epoch} & \textbf{At the worst sample}\\
+\hline
+\endhead
+Time & the epoch & \slnum{EXACT}{15724800}{\,s}{}\\
+Beta angle & \slnum{EXACT}{-1.2940254250984111}{\,rad}{} & \slnum{EXACT}{-1.028595579943016}{\,rad}{}\\
+Sun\textquotesingle{}s distance & \slnum{EXACT}{152023992930.63724}{\,m}{} & \slnum{EXACT}{147183772904.70395}{\,m}{}\\
+Eclipse half-{}angle & \slnum{ENCLOSURE}{0}{\,rad}{ [\texttt{0}, \texttt{0}]\,rad} & \slnum{ENCLOSURE}{0.7254773226601726}{\,rad}{ [\texttt{0.6996794006520135}, \texttt{0.7254773226601726}]\,rad}\\
+Eclipse duration & \slnum{ENCLOSURE}{0}{\,s}{ [\texttt{0}, \texttt{0}]\,s} & \slnum{ENCLOSURE}{1326.9849471395958}{\,s}{ [\texttt{1279.797456775622}, \texttt{1326.9849471395958}]\,s}\\
+Mean incidence cosine & \slnum{ENCLOSURE}{0.9619428058212748}{}{ [\texttt{0.9619428058212748}, \texttt{0.9619428058212748}]} & \slnum{ENCLOSURE}{0.6587691380387088}{}{ [\texttt{0.6587691380387088}, \texttt{0.6658031047649436}]}\\
+Mean array power & \slnum{ENCLOSURE}{195.17269256833595}{\,W}{ [\texttt{195.17269256833595}, \texttt{195.17269256833595}]\,W} & \slnum{ENCLOSURE}{142.59603680391575}{\,W}{ [\texttt{142.59603680391575}, \texttt{144.11859716725922}]\,W}\\
+Array energy per revolution & \slnum{ENCLOSURE}{1121530.480417977}{\,J}{ [\texttt{1121530.480417977}, \texttt{1121530.480417977}]\,J} & \slnum{ENCLOSURE}{819406.647302364}{\,J}{ [\texttt{819406.647302364}, \texttt{828155.8110982579}]\,J}\\
+Battery margin per revolution & \slnum{ENCLOSURE}{421288.19119488134}{\,J}{ [\texttt{421288.19119488134}, \texttt{421288.19119488134}]\,J} & \slnum{ENCLOSURE}{118200.06361205838}{\,J}{ [\texttt{118200.06361205838}, \texttt{127083.23456198652}]\,J}\\
+Depth of discharge & \slnum{ENCLOSURE}{3.4039567785653453e-17}{}{ [\texttt{3.4039567785653453e-17}, \texttt{3.4039567785653453e-17}]} & \slnum{ENCLOSURE}{0.09156972149852183}{}{ [\texttt{0.08831350871317152}, \texttt{0.09156972149852183}]}\\
+\end{longtable}}
+\subsection*{\slname{SAR-{}1-{}5}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Revolution} & \slnum{EXACT}{5746.349377361256}{\,s}{}\\
+\textbf{Samples} & \slnum{EXACT}{366}{}{}\\
+\textbf{Every beta angle within} & \slnum{EXACT}{0.017513257731512133}{\,rad}{}\\
+\textbf{Every Sun\textquotesingle{}s distance within} & \slnum{EXACT}{22032000}{\,m}{}\\
+\textbf{Margin at every instant at least} & \slnum{EXACT}{87682.16835156667}{\,J}{}\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}@{}}
+\textbf{Figure} & \textbf{At the epoch} & \textbf{At the worst sample}\\
+\hline
+\endhead
+Time & the epoch & \slnum{EXACT}{15724800}{\,s}{}\\
+Beta angle & \slnum{EXACT}{-1.2940254250984111}{\,rad}{} & \slnum{EXACT}{-1.028595579943016}{\,rad}{}\\
+Sun\textquotesingle{}s distance & \slnum{EXACT}{152023992930.63724}{\,m}{} & \slnum{EXACT}{147183772904.70395}{\,m}{}\\
+Eclipse half-{}angle & \slnum{ENCLOSURE}{0}{\,rad}{ [\texttt{0}, \texttt{0}]\,rad} & \slnum{ENCLOSURE}{0.7254773226601726}{\,rad}{ [\texttt{0.6996794006520135}, \texttt{0.7254773226601726}]\,rad}\\
+Eclipse duration & \slnum{ENCLOSURE}{0}{\,s}{ [\texttt{0}, \texttt{0}]\,s} & \slnum{ENCLOSURE}{1326.9849471395958}{\,s}{ [\texttt{1279.797456775622}, \texttt{1326.9849471395958}]\,s}\\
+Mean incidence cosine & \slnum{ENCLOSURE}{0.9619428058212748}{}{ [\texttt{0.9619428058212748}, \texttt{0.9619428058212748}]} & \slnum{ENCLOSURE}{0.6587691380387088}{}{ [\texttt{0.6587691380387088}, \texttt{0.6658031047649436}]}\\
+Mean array power & \slnum{ENCLOSURE}{195.17269256833595}{\,W}{ [\texttt{195.17269256833595}, \texttt{195.17269256833595}]\,W} & \slnum{ENCLOSURE}{142.59603680391575}{\,W}{ [\texttt{142.59603680391575}, \texttt{144.11859716725922}]\,W}\\
+Array energy per revolution & \slnum{ENCLOSURE}{1121530.480417977}{\,J}{ [\texttt{1121530.480417977}, \texttt{1121530.480417977}]\,J} & \slnum{ENCLOSURE}{819406.647302364}{\,J}{ [\texttt{819406.647302364}, \texttt{828155.8110982579}]\,J}\\
+Battery margin per revolution & \slnum{ENCLOSURE}{421288.19119488134}{\,J}{ [\texttt{421288.19119488134}, \texttt{421288.19119488134}]\,J} & \slnum{ENCLOSURE}{118200.06361205838}{\,J}{ [\texttt{118200.06361205838}, \texttt{127083.23456198652}]\,J}\\
+Depth of discharge & \slnum{ENCLOSURE}{3.4039567785653453e-17}{}{ [\texttt{3.4039567785653453e-17}, \texttt{3.4039567785653453e-17}]} & \slnum{ENCLOSURE}{0.09156972149852183}{}{ [\texttt{0.08831350871317152}, \texttt{0.09156972149852183}]}\\
+\end{longtable}}
+\subsection*{\slname{SAR-{}1-{}6}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Revolution} & \slnum{EXACT}{5746.349377361256}{\,s}{}\\
+\textbf{Samples} & \slnum{EXACT}{366}{}{}\\
+\textbf{Every beta angle within} & \slnum{EXACT}{0.017513257731512133}{\,rad}{}\\
+\textbf{Every Sun\textquotesingle{}s distance within} & \slnum{EXACT}{22032000}{\,m}{}\\
+\textbf{Margin at every instant at least} & \slnum{EXACT}{87682.16835156667}{\,J}{}\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}@{}}
+\textbf{Figure} & \textbf{At the epoch} & \textbf{At the worst sample}\\
+\hline
+\endhead
+Time & the epoch & \slnum{EXACT}{15724800}{\,s}{}\\
+Beta angle & \slnum{EXACT}{-1.2940254250984111}{\,rad}{} & \slnum{EXACT}{-1.028595579943016}{\,rad}{}\\
+Sun\textquotesingle{}s distance & \slnum{EXACT}{152023992930.63724}{\,m}{} & \slnum{EXACT}{147183772904.70395}{\,m}{}\\
+Eclipse half-{}angle & \slnum{ENCLOSURE}{0}{\,rad}{ [\texttt{0}, \texttt{0}]\,rad} & \slnum{ENCLOSURE}{0.7254773226601726}{\,rad}{ [\texttt{0.6996794006520135}, \texttt{0.7254773226601726}]\,rad}\\
+Eclipse duration & \slnum{ENCLOSURE}{0}{\,s}{ [\texttt{0}, \texttt{0}]\,s} & \slnum{ENCLOSURE}{1326.9849471395958}{\,s}{ [\texttt{1279.797456775622}, \texttt{1326.9849471395958}]\,s}\\
+Mean incidence cosine & \slnum{ENCLOSURE}{0.9619428058212748}{}{ [\texttt{0.9619428058212748}, \texttt{0.9619428058212748}]} & \slnum{ENCLOSURE}{0.6587691380387088}{}{ [\texttt{0.6587691380387088}, \texttt{0.6658031047649436}]}\\
+Mean array power & \slnum{ENCLOSURE}{195.17269256833595}{\,W}{ [\texttt{195.17269256833595}, \texttt{195.17269256833595}]\,W} & \slnum{ENCLOSURE}{142.59603680391575}{\,W}{ [\texttt{142.59603680391575}, \texttt{144.11859716725922}]\,W}\\
+Array energy per revolution & \slnum{ENCLOSURE}{1121530.480417977}{\,J}{ [\texttt{1121530.480417977}, \texttt{1121530.480417977}]\,J} & \slnum{ENCLOSURE}{819406.647302364}{\,J}{ [\texttt{819406.647302364}, \texttt{828155.8110982579}]\,J}\\
+Battery margin per revolution & \slnum{ENCLOSURE}{421288.19119488134}{\,J}{ [\texttt{421288.19119488134}, \texttt{421288.19119488134}]\,J} & \slnum{ENCLOSURE}{118200.06361205838}{\,J}{ [\texttt{118200.06361205838}, \texttt{127083.23456198652}]\,J}\\
+Depth of discharge & \slnum{ENCLOSURE}{3.4039567785653453e-17}{}{ [\texttt{3.4039567785653453e-17}, \texttt{3.4039567785653453e-17}]} & \slnum{ENCLOSURE}{0.09156972149852183}{}{ [\texttt{0.08831350871317152}, \texttt{0.09156972149852183}]}\\
+\end{longtable}}
+\hypertarget{output-{}6}{}\section*{\sltt{output/6} \sltt{DELTA\_V\_BUDGET}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Capacity} & \slnum{EXACT}{200}{\,m/s}{}\\
+\textbf{Status} & \sltt{DONE}\\
+\textbf{Evidence class} & \sltt{MATHEMATICAL\_GATE}\\
+\textbf{Gates} & \href{derivations/delta_v_budget.mac}{\sltt{derivations/delta\_v\_budget.mac}}\newline \href{derivations/delta_v_budget.gp}{\sltt{derivations/delta\_v\_budget.gp}}\newline \href{crates/spacelab-propagation/tests/delta_v.rs}{\sltt{crates/spacelab-{}propagation/tests/delta\_v.rs}}\newline \href{crates/spacelab-astro/src/lowthrust.rs}{\sltt{crates/spacelab-{}astro/src/lowthrust.rs}}\newline \href{crates/spacelab-scenario/tests/feasibility.rs}{\sltt{crates/spacelab-{}scenario/tests/feasibility.rs}}\\
+\textbf{Assumptions} & \slquote{Each item is the library\textquotesingle{}s at its inputs in SI: kilometres times 1000, degrees through Angle::from\_degrees, GM in km**3/s**2 times 1e9.}\newline \slquote{Impulsive burns between circular orbits and the transfer and phasing ellipses that join them, about a point mass; no launch-{}vehicle performance, finite-{}burn loss or mass ratio.}\newline \slquote{Plane spreading takes GM, J2 and its reference radius from the force model, with the first-{}order secular node rate only; under TWO\_BODY J2 is 0 on a radius of 6378137 m, the node does not precess and the item is refused (NO\_PRECESSION).}\newline \slquote{EDELBAUM\textquotesingle{}s circular speeds are sqrt(GM/r) at its two radii; the spiral is the averaged optimum at constant acceleration.}\newline \slquote{A DRAG\_MAKEUP or AVOIDANCE item is a rate, RATE, spent over its DURATION: its DELTA\_V is the product rounded to nearest, and TOTAL adds the product rounded upward.}\newline \slquote{TOTAL is the sum of (1 + MARGIN) DELTA\_V over the items with every sum and product rounded upward: at or above the exact sum of the items as stored. FITS = YES only when TOTAL is at most CAPACITY, so the verdict errs on the refusing side.}\newline \slquote{Every item is under H-{}libm, not outward-{}rounded.}\\
+\textbf{Limitations} & \href{docs/limitations.md\#lim-delta-v-budget}{\sltt{docs/limitations.md\#lim-{}delta-{}v-{}budget}}\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}@{}}
+\textbf{Item} & \textbf{Kind} & \textbf{Delta-{}v} & \textbf{Margin} & \textbf{Details}\\
+\hline
+\endhead
+\slname{PHASE-{}TO-{}SLOT} & \sltt{PHASING} & \slnum{EXACT}{8.441947802381486}{\,m/s}{} & \slnum{EXACT}{0.1}{}{} & phasing orbit \slnum{EXACT}{6920436.930100633}{\,m}{}\newline other apsis \slnum{EXACT}{6912736.860201266}{\,m}{}\newline phasing time \slnum{EXACT}{1718828.348096932}{\,s}{}\\
+\slname{DRAG} & \sltt{DRAG\_MAKEUP} & \slnum{EXACT}{56.004655490797504}{\,m/s}{} & \slnum{EXACT}{0.5}{}{} & rate \slnum{EXACT}{3.5493608823736597e-7}{\,m/s**2}{}\\
+\slname{AVOID} & \sltt{AVOIDANCE} & \slnum{EXACT}{4.999999999999999}{\,m/s}{} & \slnum{EXACT}{0}{}{} & rate \slnum{EXACT}{3.168808781402895e-8}{\,m/s**2}{}\\
+\slname{DISPOSAL} & \sltt{DEORBIT} & \slnum{EXACT}{70.00680549356771}{\,m/s}{} & \slnum{EXACT}{0.05}{}{} & none\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Total} & \slnum{EXACT}{171.800271587062}{\,m/s}{}\\
+\textbf{Fits the capacity} & \sltt{YES}\\
+\end{longtable}}
+\hypertarget{output-{}7}{}\section*{\sltt{output/7} \sltt{SAR\_DESIGN}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Look angle} & \slnum{EXACT}{30}{\,deg}{}\\
+\textbf{Wavelength} & \slnum{EXACT}{0.031067}{\,m}{}\\
+\textbf{Bandwidth} & \slnum{EXACT}{100000000}{\,Hz}{}\\
+\textbf{Antenna length} & \slnum{EXACT}{3.2}{\,m}{}\\
+\textbf{Average power} & \slnum{EXACT}{400}{\,W}{}\\
+\textbf{Antenna gain} & \slnum{EXACT}{12500}{}{}\\
+\textbf{System temperature} & \slnum{EXACT}{500}{\,K}{}\\
+\textbf{Losses} & \slnum{EXACT}{2}{}{}\\
+\textbf{Target sigma zero} & \slnum{EXACT}{0.0316}{}{}\\
+\textbf{Near look angle} & \slnum{EXACT}{29}{\,deg}{}\\
+\textbf{Far look angle} & \slnum{EXACT}{31}{\,deg}{}\\
+\textbf{Pulse length} & \slnum{EXACT}{0.000025}{\,s}{}\\
+\textbf{Nadir return length} & \slnum{EXACT}{0.00001}{\,s}{}\\
+\textbf{Pulse repetition frequency} & \slnum{EXACT}{5460}{\,Hz}{}\\
+\textbf{Status} & \sltt{DONE}\\
+\textbf{Evidence class} & \sltt{MATHEMATICAL\_GATE}\\
+\textbf{Gates} & \href{derivations/sar_design.mac}{\sltt{derivations/sar\_design.mac}}\newline \href{derivations/sar_design.gp}{\sltt{derivations/sar\_design.gp}}\newline \href{derivations/sar_incidence.mac}{\sltt{derivations/sar\_incidence.mac}}\newline \href{derivations/sar_incidence.gp}{\sltt{derivations/sar\_incidence.gp}}\newline \href{crates/spacelab-sensors/tests/design_gates.rs}{\sltt{crates/spacelab-{}sensors/tests/design\_gates.rs}}\newline \href{crates/spacelab-scenario/tests/feasibility.rs}{\sltt{crates/spacelab-{}scenario/tests/feasibility.rs}}\\
+\textbf{Assumptions} & \slquote{Each orbit is circular; the altitude is a -{} 6378137 m over a sphere of that radius that does not turn, the platform speed sqrt(GM/a), the look broadside in the plane of nadir.}\newline \slquote{The request comes to SI by one correctly rounded operation each, degrees through Angle::from\_degrees; the beam is WAVELENGTH over ANTENNA\_LENGTH.}\newline \slquote{The resolutions are the inverse bandwidths of ideal rectangular spectra, no weighting window; stripmap only.}\newline \slquote{NESZ is the processed image\textquotesingle{}s noise-{}equivalent sigma zero from the range equation with the chirp\textquotesingle{}s compression gain and the aperture\textquotesingle{}s pulses, ANTENNA\_GAIN one-{}way towards the cell; TARGET\_SNR is SIGMA0 over NESZ.}\newline \slquote{TIMING places the echo between the pulses at PRF and clear of every earlier pulse\textquotesingle{}s nadir echo, deciding with a margin of 8u(t\_f + tau) that refuses a PRF that close to a band\textquotesingle{}s edge; PRF\_BAND is the band of the same pulses in flight; the azimuth ambiguity PRF \textgreater{}= DOPPLER\_BANDWIDTH and the ambiguity-{}to-{}signal ratios are not checked.}\newline \slquote{Every value is under H-{}libm, not outward-{}rounded.}\\
+\textbf{Limitations} & \href{docs/limitations.md\#lim-sensor-calculators}{\sltt{docs/limitations.md\#lim-{}sensor-{}calculators}}\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Slant-{}range resolution} & \slnum{EXACT}{1.49896229}{\,m}{}\\
+\end{longtable}}
+\subsection*{\slname{SAR-{}1-{}1}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Altitude} & \slnum{EXACT}{550000}{\,m}{}\\
+\textbf{Platform speed} & \slnum{EXACT}{7585.088535158763}{\,m/s}{}\\
+\textbf{Ground-{}range resolution} & \slnum{EXACT}{2.759930077437479}{\,m}{}\\
+\textbf{Azimuth resolution} & \slnum{EXACT}{1.4711063212380573}{\,m}{}\\
+\textbf{Doppler bandwidth} & \slnum{EXACT}{4740.6617167069835}{\,Hz}{}\\
+\textbf{NESZ} & \slnum{EXACT}{0.021511876140173202}{}{}\\
+\textbf{Distributed-{}target SNR} & \slnum{EXACT}{1.4689560219709212}{}{}\\
+\textbf{Echo onset} & \slnum{EXACT}{0.004252335242951078}{\,s}{}\\
+\textbf{End of reception} & \slnum{EXACT}{0.004374458858380738}{\,s}{}\\
+\textbf{Nadir echo onset} & \slnum{EXACT}{0.0036692050471796725}{\,s}{}\\
+\textbf{Timing} & \sltt{CLEAR}\\
+\textbf{Pulses in flight} & \slnum{EXACT}{23}{}{}\\
+\textbf{PRF band} & \slnum{EXACT}{5440.779753238552}{\,Hz}{} to \slnum{EXACT}{5486.39289497945}{\,Hz}{}\\
+\end{longtable}}
+\subsection*{\slname{SAR-{}1-{}2}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Altitude} & \slnum{EXACT}{550000}{\,m}{}\\
+\textbf{Platform speed} & \slnum{EXACT}{7585.088535158763}{\,m/s}{}\\
+\textbf{Ground-{}range resolution} & \slnum{EXACT}{2.759930077437479}{\,m}{}\\
+\textbf{Azimuth resolution} & \slnum{EXACT}{1.4711063212380573}{\,m}{}\\
+\textbf{Doppler bandwidth} & \slnum{EXACT}{4740.6617167069835}{\,Hz}{}\\
+\textbf{NESZ} & \slnum{EXACT}{0.021511876140173202}{}{}\\
+\textbf{Distributed-{}target SNR} & \slnum{EXACT}{1.4689560219709212}{}{}\\
+\textbf{Echo onset} & \slnum{EXACT}{0.004252335242951078}{\,s}{}\\
+\textbf{End of reception} & \slnum{EXACT}{0.004374458858380738}{\,s}{}\\
+\textbf{Nadir echo onset} & \slnum{EXACT}{0.0036692050471796725}{\,s}{}\\
+\textbf{Timing} & \sltt{CLEAR}\\
+\textbf{Pulses in flight} & \slnum{EXACT}{23}{}{}\\
+\textbf{PRF band} & \slnum{EXACT}{5440.779753238552}{\,Hz}{} to \slnum{EXACT}{5486.39289497945}{\,Hz}{}\\
+\end{longtable}}
+\subsection*{\slname{SAR-{}1-{}3}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Altitude} & \slnum{EXACT}{550000}{\,m}{}\\
+\textbf{Platform speed} & \slnum{EXACT}{7585.088535158763}{\,m/s}{}\\
+\textbf{Ground-{}range resolution} & \slnum{EXACT}{2.759930077437479}{\,m}{}\\
+\textbf{Azimuth resolution} & \slnum{EXACT}{1.4711063212380573}{\,m}{}\\
+\textbf{Doppler bandwidth} & \slnum{EXACT}{4740.6617167069835}{\,Hz}{}\\
+\textbf{NESZ} & \slnum{EXACT}{0.021511876140173202}{}{}\\
+\textbf{Distributed-{}target SNR} & \slnum{EXACT}{1.4689560219709212}{}{}\\
+\textbf{Echo onset} & \slnum{EXACT}{0.004252335242951078}{\,s}{}\\
+\textbf{End of reception} & \slnum{EXACT}{0.004374458858380738}{\,s}{}\\
+\textbf{Nadir echo onset} & \slnum{EXACT}{0.0036692050471796725}{\,s}{}\\
+\textbf{Timing} & \sltt{CLEAR}\\
+\textbf{Pulses in flight} & \slnum{EXACT}{23}{}{}\\
+\textbf{PRF band} & \slnum{EXACT}{5440.779753238552}{\,Hz}{} to \slnum{EXACT}{5486.39289497945}{\,Hz}{}\\
+\end{longtable}}
+\subsection*{\slname{SAR-{}1-{}4}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Altitude} & \slnum{EXACT}{550000}{\,m}{}\\
+\textbf{Platform speed} & \slnum{EXACT}{7585.088535158763}{\,m/s}{}\\
+\textbf{Ground-{}range resolution} & \slnum{EXACT}{2.759930077437479}{\,m}{}\\
+\textbf{Azimuth resolution} & \slnum{EXACT}{1.4711063212380573}{\,m}{}\\
+\textbf{Doppler bandwidth} & \slnum{EXACT}{4740.6617167069835}{\,Hz}{}\\
+\textbf{NESZ} & \slnum{EXACT}{0.021511876140173202}{}{}\\
+\textbf{Distributed-{}target SNR} & \slnum{EXACT}{1.4689560219709212}{}{}\\
+\textbf{Echo onset} & \slnum{EXACT}{0.004252335242951078}{\,s}{}\\
+\textbf{End of reception} & \slnum{EXACT}{0.004374458858380738}{\,s}{}\\
+\textbf{Nadir echo onset} & \slnum{EXACT}{0.0036692050471796725}{\,s}{}\\
+\textbf{Timing} & \sltt{CLEAR}\\
+\textbf{Pulses in flight} & \slnum{EXACT}{23}{}{}\\
+\textbf{PRF band} & \slnum{EXACT}{5440.779753238552}{\,Hz}{} to \slnum{EXACT}{5486.39289497945}{\,Hz}{}\\
+\end{longtable}}
+\subsection*{\slname{SAR-{}1-{}5}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Altitude} & \slnum{EXACT}{550000}{\,m}{}\\
+\textbf{Platform speed} & \slnum{EXACT}{7585.088535158763}{\,m/s}{}\\
+\textbf{Ground-{}range resolution} & \slnum{EXACT}{2.759930077437479}{\,m}{}\\
+\textbf{Azimuth resolution} & \slnum{EXACT}{1.4711063212380573}{\,m}{}\\
+\textbf{Doppler bandwidth} & \slnum{EXACT}{4740.6617167069835}{\,Hz}{}\\
+\textbf{NESZ} & \slnum{EXACT}{0.021511876140173202}{}{}\\
+\textbf{Distributed-{}target SNR} & \slnum{EXACT}{1.4689560219709212}{}{}\\
+\textbf{Echo onset} & \slnum{EXACT}{0.004252335242951078}{\,s}{}\\
+\textbf{End of reception} & \slnum{EXACT}{0.004374458858380738}{\,s}{}\\
+\textbf{Nadir echo onset} & \slnum{EXACT}{0.0036692050471796725}{\,s}{}\\
+\textbf{Timing} & \sltt{CLEAR}\\
+\textbf{Pulses in flight} & \slnum{EXACT}{23}{}{}\\
+\textbf{PRF band} & \slnum{EXACT}{5440.779753238552}{\,Hz}{} to \slnum{EXACT}{5486.39289497945}{\,Hz}{}\\
+\end{longtable}}
+\subsection*{\slname{SAR-{}1-{}6}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Altitude} & \slnum{EXACT}{550000}{\,m}{}\\
+\textbf{Platform speed} & \slnum{EXACT}{7585.088535158763}{\,m/s}{}\\
+\textbf{Ground-{}range resolution} & \slnum{EXACT}{2.759930077437479}{\,m}{}\\
+\textbf{Azimuth resolution} & \slnum{EXACT}{1.4711063212380573}{\,m}{}\\
+\textbf{Doppler bandwidth} & \slnum{EXACT}{4740.6617167069835}{\,Hz}{}\\
+\textbf{NESZ} & \slnum{EXACT}{0.021511876140173202}{}{}\\
+\textbf{Distributed-{}target SNR} & \slnum{EXACT}{1.4689560219709212}{}{}\\
+\textbf{Echo onset} & \slnum{EXACT}{0.004252335242951078}{\,s}{}\\
+\textbf{End of reception} & \slnum{EXACT}{0.004374458858380738}{\,s}{}\\
+\textbf{Nadir echo onset} & \slnum{EXACT}{0.0036692050471796725}{\,s}{}\\
+\textbf{Timing} & \sltt{CLEAR}\\
+\textbf{Pulses in flight} & \slnum{EXACT}{23}{}{}\\
+\textbf{PRF band} & \slnum{EXACT}{5440.779753238552}{\,Hz}{} to \slnum{EXACT}{5486.39289497945}{\,Hz}{}\\
+\end{longtable}}
+\end{document}

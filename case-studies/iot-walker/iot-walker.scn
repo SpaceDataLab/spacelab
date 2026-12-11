@@ -1,0 +1,181 @@
+SCENARIO_VERS = 1.0
+COMMENT Case study 2 (plan 18 Ф31.S): a 24-satellite Walker constellation for store-and-forward IoT.
+COMMENT Every input is an assumption of this study, not a real mission's; case-studies/iot-walker/article.md
+COMMENT states the source or the reasoning of each. `just case-studies` regenerates the results, HTML and LaTeX.
+NAME = A 24-satellite Walker 24/6/1 constellation at 600 km for store-and-forward IoT, one day
+EPOCH = 2026-06-21T00:00:00
+TIME_SYSTEM = UTC
+DURATION = 86400 [s]
+FORCE_MODEL = J2_SECULAR
+GM = 398600.4418 [km**3/s**2]
+J2 = 0.00108262668
+J2_REFERENCE_RADIUS = 6378.137 [km]
+EARTH_ORIENTATION = NONE
+
+WALKER_START
+NAME = IOT
+PATTERN = DELTA
+PLANES = 6
+PER_PLANE = 4
+PHASING = 1
+SEMI_MAJOR_AXIS = 6978.137 [km]
+INCLINATION = 60 [deg]
+WALKER_STOP
+
+SENSOR_START
+COMMENT The UHF link's reach: a wide antenna, and a terminal that needs the satellite 10 deg above its horizon.
+NAME = IOT-LINK
+FOV = CONE
+HALF_ANGLE = 65 [deg]
+MIN_ELEVATION = 10 [deg]
+SENSOR_STOP
+
+STATION_START
+NAME = LIMASSOL
+LATITUDE = 34.68 [deg]
+LONGITUDE = 33.04 [deg]
+HEIGHT = 0.02 [km]
+ELEVATION_MASK = 5 [deg]
+STATION_STOP
+
+STATION_START
+NAME = SINGAPORE
+LATITUDE = 1.35 [deg]
+LONGITUDE = 103.82 [deg]
+HEIGHT = 0.015 [km]
+ELEVATION_MASK = 5 [deg]
+STATION_STOP
+
+STATION_START
+NAME = HARTEBEESTHOEK
+LATITUDE = -25.89 [deg]
+LONGITUDE = 27.69 [deg]
+HEIGHT = 1.4 [km]
+ELEVATION_MASK = 5 [deg]
+STATION_STOP
+
+ZONE_START
+COMMENT A maritime box around Cyprus whose buoys and vessels report through the constellation.
+NAME = EAST-MED
+ACCESS = ANY
+ELEVATION_MASK = 10 [deg]
+VERTEX = 33.5 31.5 [deg]
+VERTEX = 33.5 35.5 [deg]
+VERTEX = 36 35.5 [deg]
+VERTEX = 36 31.5 [deg]
+ZONE_STOP
+
+DELTA_V_START
+COMMENT Three launches each put two adjacent planes in orbit; the second plane's node is opened 60 deg westward
+COMMENT by a lower drift orbit in 270 days.
+NAME = PLANE-SPREAD
+ITEM = PLANE_SPREAD_BY_TIME
+SEMI_MAJOR_AXIS = 6978.137 [km]
+INCLINATION = 60 [deg]
+DELTA_RA_OF_ASC_NODE = -60 [deg]
+DRIFT_TIME = 23328000 [s]
+FLOOR_RADIUS = 6728.137 [km]
+MARGIN = 0.1
+DELTA_V_STOP
+
+DELTA_V_START
+COMMENT Four slots a plane, 90 deg apart; the farthest slot reached in 300 phasing revolutions.
+NAME = PHASE-TO-SLOT
+ITEM = PHASING
+SEMI_MAJOR_AXIS = 6978.137 [km]
+PHASE = 180 [deg]
+REVOLUTIONS = 300
+FLOOR_RADIUS = 6778.137 [km]
+MARGIN = 0.1
+DELTA_V_STOP
+
+DELTA_V_START
+COMMENT Five years at 600 km: Vallado's exponential density (Table 8-4, 600 km base), B = 2.2 x 0.06 m**2 / 12 kg.
+NAME = DRAG
+ITEM = DRAG_MAKEUP
+SEMI_MAJOR_AXIS = 6978.137 [km]
+DENSITY = 1.454e-13 [kg/m**3]
+BALLISTIC_COEFFICIENT = 0.011 [m**2/kg]
+DURATION = 157788000 [s]
+MARGIN = 0.5
+DELTA_V_STOP
+
+DELTA_V_START
+COMMENT End of mission: one burn lowers the perigee to 350 km.
+NAME = DISPOSAL
+ITEM = DEORBIT
+SEMI_MAJOR_AXIS = 6978.137 [km]
+PERIGEE_RADIUS = 6728.137 [km]
+MARGIN = 0.05
+DELTA_V_STOP
+
+OUTPUT_START
+TYPE = ORBITS
+OUTPUT_STOP
+
+OUTPUT_START
+TYPE = KFOLD_COVERAGE
+SENSOR = IOT-LINK
+OUTPUT_STOP
+
+OUTPUT_START
+TYPE = ACCESS_WINDOWS
+TOLERANCE = 0.001 [s]
+OUTPUT_STOP
+
+OUTPUT_START
+TYPE = ZONE_ACCESS
+TOLERANCE = 0.001 [s]
+OUTPUT_STOP
+
+OUTPUT_START
+TYPE = MINIMUM_SEPARATION
+OUTPUT_STOP
+
+OUTPUT_START
+TYPE = ECLIPSE
+TOLERANCE = 1 [s]
+OUTPUT_STOP
+
+OUTPUT_START
+COMMENT Design A: a 6U on a nadir-pointing body, the cells of its zenith face, 0.06 m**2.
+TYPE = POWER_BUDGET
+SHADOW = CONES
+ATTITUDE = ORBIT_FIXED
+PANEL_NORMAL = 1 0 0
+ARRAY_AREA = 0.06 [m**2]
+EFFICIENCY = 0.295
+LOSS_PER_YEAR = 0.0275
+YEARS = 5
+TEMPERATURE_COEFFICIENT = -0.0022 [1/K]
+TEMPERATURE_OFFSET = 35 [K]
+LOAD = 5 [W]
+CAPACITY = 77 [W*h]
+CHARGE_EFFICIENCY = 0.95
+DISCHARGE_EFFICIENCY = 0.95
+STEP = 43200 [s]
+OUTPUT_STOP
+
+OUTPUT_START
+COMMENT Design B: the same cells on two deployed wings that track the Sun on two axes.
+TYPE = POWER_BUDGET
+SHADOW = CONES
+ATTITUDE = TWO_AXIS
+ARRAY_AREA = 0.06 [m**2]
+EFFICIENCY = 0.295
+LOSS_PER_YEAR = 0.0275
+YEARS = 5
+TEMPERATURE_COEFFICIENT = -0.0022 [1/K]
+TEMPERATURE_OFFSET = 35 [K]
+LOAD = 5 [W]
+CAPACITY = 77 [W*h]
+CHARGE_EFFICIENCY = 0.95
+DISCHARGE_EFFICIENCY = 0.95
+STEP = 43200 [s]
+OUTPUT_STOP
+
+OUTPUT_START
+COMMENT An assumed electric propulsion module of 250 m/s.
+TYPE = DELTA_V_BUDGET
+CAPACITY = 250 [m/s]
+OUTPUT_STOP

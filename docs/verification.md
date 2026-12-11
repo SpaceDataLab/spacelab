@@ -13941,15 +13941,16 @@ The oracle-generating code is vendored so every number here is regenerable:
   the default six months plus 66 MB of Hpo, into gitignored `data/validation/density/`.
 
 Run the whole suite with `cargo test --workspace`; every non-`#[ignore]` row above is enforced on each
-run. 20 tests carry an `#[ignore]` that does not park a comparator (§12.1 parks those), and
+run. 22 tests carry an `#[ignore]` that does not park a comparator (§12.1 parks those), and
 `.github/workflows/weekly.yml` runs 14 of them in 6 independent jobs (`eop`, `orbit-fit`, `density`,
 `wind`, `broadcast-nav`, `long-integrations`), so that one dead upstream cannot hide the others. It
 runs on request, not on a schedule (§8). Each job runs its own `tools/fetch-*.sh` first and fails on
 a download that does not arrive: a rotted URL is the finding this workflow exists to surface, not a
 condition to skip past. `lambda`'s timing table stays out deliberately — its own doc comment says it
 is a measurement and not a check, and a timing assertion on a shared runner turns contention into a
-red build. The other five, in `ocean_tide_orbit_sensitivity`, `operational_path` and
-`wam_ipe_product`, are run by hand.
+red build. The other seven, in `case_studies`, `ocean_tide_orbit_sensitivity`, `operational_path`
+and `wam_ipe_product`, are run by hand; `case_studies`' two by `just case-studies` (Ф31.S), which
+builds them optimised because unoptimised they take minutes.
 
 The gap the workflow closed was **silent, not red**. Nothing ran those tests before: they are gated on
 downloads `ci.yml` deliberately does not make, so the gate never opened, and a fetch script whose

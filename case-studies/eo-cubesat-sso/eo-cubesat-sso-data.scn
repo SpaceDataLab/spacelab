@@ -1,0 +1,64 @@
+SCENARIO_VERS = 1.0
+COMMENT Case study 1 (plan 18 Ф31.S), the part that reads data files: the collision exposure on a tracked
+COMMENT catalogue and the lifetime forecast on the measured space weather. `just case-studies` runs it on
+COMMENT data/supgp/gp-active.tle and data/validation/density/SW-All.csv when both are present and says so when not.
+NAME = The 3U Earth-observation CubeSat: collision exposure and a lifetime forecast on measured data
+EPOCH = 2026-09-01T00:00:00
+TIME_SYSTEM = UTC
+DURATION = 86400 [s]
+FORCE_MODEL = J2_SECULAR
+GM = 398600.4418 [km**3/s**2]
+J2 = 0.00108262668
+J2_REFERENCE_RADIUS = 6378.137 [km]
+EARTH_ORIENTATION = NONE
+
+ORBIT_START
+NAME = EO-3U
+SEMI_MAJOR_AXIS = 6928.137 [km]
+ECCENTRICITY = 0
+INCLINATION = 97.593 [deg]
+RA_OF_ASC_NODE = 247.5 [deg]
+ARG_OF_PERICENTER = 0 [deg]
+TRUE_ANOMALY = 0 [deg]
+ORBIT_STOP
+
+OUTPUT_START
+COMMENT Three one-year segments of an assumed flux of 1e-5 per m**2 per year; not a MASTER or ORDEM output.
+TYPE = COLLISION_RISK
+FLUX_SEGMENT_DURATION = 31557600 [s]
+FLUX = 3.17e-13 [1/(m**2*s)]
+FLUX = 3.17e-13 [1/(m**2*s)]
+FLUX = 3.17e-13 [1/(m**2*s)]
+CROSS_SECTION = 0.03 [m**2]
+PROBABILITY_LIMIT = 0.001
+SHELL_HALF_WIDTH = 25 [km]
+HARD_BODY_RADIUS = 5 [m]
+POSITION_SIGMA = 200 [m]
+PC_THRESHOLD = 0.0001
+OUTPUT_STOP
+
+OUTPUT_START
+COMMENT Natural decay from the operational orbit, forecast by the past solar cycles of SW-All.csv.
+TYPE = LIFETIME
+MEAN_SEMI_MAJOR_AXIS = 6928.137 [km]
+MEAN_ECCENTRICITY = 0
+MEAN_INCLINATION = 97.593 [deg]
+MEAN_RA_OF_ASC_NODE = 247.5 [deg]
+MEAN_ARG_OF_PERICENTER = 0 [deg]
+MEAN_ANOMALY = 0 [deg]
+DRAG_COEFFICIENT = 2.2
+AREA_TO_MASS = 0.0075 [m**2/kg]
+ATMOSPHERE = NRLMSISE00
+FORECAST = ANALOG_CYCLES
+FIRST_START = 2026-09-01T00:00:00
+STARTS = 1
+CYCLE = 347133600 [s]
+HORIZON = 946728000 [s]
+CHUNK = 2592000 [s]
+TOLERANCE = 3600 [s]
+CONFORMAL_RADIUS = 0.3
+CONFORMAL_SOURCE = An illustrative radius, not a calibration
+RULE = FCC_FIVE_YEAR
+RULE = IADC_LEO_DISPOSAL
+RULE = ESA_LEO_CLEARANCE
+OUTPUT_STOP

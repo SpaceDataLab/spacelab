@@ -1,0 +1,196 @@
+\documentclass[a4paper,10pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2cm]{geometry}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usepackage{longtable}
+\usepackage[hidelinks]{hyperref}
+\ifdefined\pdfvariable
+  \pdfvariable trailerid {}
+  \pdfvariable suppressoptionalinfo 1023
+\else
+  \ifdefined\pdftrailerid
+    \pdftrailerid{}
+    \pdfinfoomitdate=1
+    \pdfsuppressptexinfo=-1
+  \fi
+\fi
+\definecolor{slzone}{HTML}{257DE0}
+\definecolor{slfootprint}{HTML}{00B894}
+\definecolor{sltrack}{HTML}{F47230}
+\definecolor{slstation}{HTML}{191919}
+\definecolor{sltarget}{HTML}{6A4CE2}
+\definecolor{slrule}{HTML}{D9D9D9}
+\definecolor{slmuted}{HTML}{666666}
+\newcommand{\sltt}[1]{\texttt{#1}}
+\newcommand{\slname}[1]{\texttt{#1}}
+\newcommand{\slquote}[1]{\emph{#1}}
+\newcommand{\slchar}[1]{\textsf{\footnotesize U+#1}}
+\newcommand{\slnum}[4]{\texttt{#2}#3 {\footnotesize\color{slmuted}\textsf{#1}#4}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlength{\LTpre}{2pt}
+\setlength{\LTpost}{6pt}
+\raggedright
+\begin{document}
+{\Large\bfseries \slname{The 3U Earth-{}observation CubeSat: collision exposure and a lifetime forecast on measured data}\par}\medskip
+A feasibility study run by \sltt{spacelab-{}scenario} \sltt{0.4.1}. Every number carries its kind: \sltt{EXACT} is a closed form or a finite exact procedure evaluated in binary64, \sltt{ENCLOSURE} an interval that holds the value, \sltt{SAMPLED} a root a scan located within the stated error. Times are seconds past the epoch on the naive UTC coordinate. Links are repository-{}relative: they resolve from the root of a checkout at the recorded revision.\par
+\hypertarget{record}{}\section*{Record}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Scenario SHA-{}256} & \sltt{267c1e706cb4a5ccee38a1ea700248e53a077c32f37972876de8ff3858a6d8ca}\\
+\textbf{Library} & \sltt{spacelab-{}scenario} \sltt{0.4.1}\\
+\textbf{Library revision} & \sltt{*}\\
+\textbf{Library tree} & \sltt{*}\\
+\textbf{Epoch, UTC} & \sltt{2026-{}09-{}01T00:00:00}\\
+\textbf{Leap-{}second table} & updated \sltt{2026-{}07-{}06}, expires \sltt{2027-{}06-{}28}\\
+\textbf{Earth orientation} & \sltt{NONE}\\
+\textbf{Integrator} & \sltt{NONE}: \slquote{Each satellite moves by Kepler\textquotesingle{}s equation at its epoch elements, advanced at the secular J2 rates when the force model has them, solved in closed form at each instant.}\\
+\end{longtable}}
+\subsection*{Data file \sltt{SPACE\_WEATHER}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Format} & \sltt{CELESTRAK\_SW\_CSV}\\
+\textbf{SHA-{}256} & \sltt{be232576e1d99d258e7a550d9faeeb02edae5b88419a9a0d19ed73c02dbd9670}\\
+\textbf{First day} & \sltt{1957-{}10-{}01}\\
+\textbf{Last day} & \sltt{2041-{}10-{}01}\\
+\textbf{Last observed day} & \sltt{2026-{}08-{}08}\\
+\end{longtable}}
+\subsection*{Data file \sltt{CATALOGUE}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Format} & \sltt{TLE}\\
+\textbf{SHA-{}256} & \sltt{63df19aefed743c549d0779f12712dd3c9b256c8b4410ccaa1388a55988b27b3}\\
+\textbf{First day} & \sltt{2026-{}07-{}16}\\
+\textbf{Last day} & \sltt{2026-{}08-{}18}\\
+\textbf{Last observed day} & \sltt{2026-{}08-{}18}\\
+\end{longtable}}
+\hypertarget{scenario}{}\section*{Scenario}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Name} & \slname{The 3U Earth-{}observation CubeSat: collision exposure and a lifetime forecast on measured data}\\
+\textbf{Epoch} & \sltt{2026-{}09-{}01T00:00:00} \sltt{UTC}\\
+\textbf{Duration} & \slnum{EXACT}{86400}{\,s}{}\\
+\textbf{Force model} & \sltt{J2\_SECULAR}\\
+\textbf{Satellites} & \slname{EO-{}3U}\\
+\end{longtable}}
+\hypertarget{figures}{}\section*{Figures}
+\begin{center}
+\begin{tikzpicture}[x=0.045cm,y=0.045cm]
+\fill[white] (-180,-90) rectangle (180,90);
+\draw[slrule] (-150.00,-90) -- (-150.00,90);
+\draw[slrule] (-120.00,-90) -- (-120.00,90);
+\draw[slrule] (-90.00,-90) -- (-90.00,90);
+\draw[slrule] (-60.00,-90) -- (-60.00,90);
+\draw[slrule] (-30.00,-90) -- (-30.00,90);
+\draw[slrule] (0.00,-90) -- (0.00,90);
+\draw[slrule] (30.00,-90) -- (30.00,90);
+\draw[slrule] (60.00,-90) -- (60.00,90);
+\draw[slrule] (90.00,-90) -- (90.00,90);
+\draw[slrule] (120.00,-90) -- (120.00,90);
+\draw[slrule] (150.00,-90) -- (150.00,90);
+\draw[slrule] (-180,-60.00) -- (180,-60.00);
+\draw[slrule] (-180,-30.00) -- (180,-30.00);
+\draw[slrule] (-180,0.00) -- (180,0.00);
+\draw[slrule] (-180,30.00) -- (180,30.00);
+\draw[slrule] (-180,60.00) -- (180,60.00);
+\begin{scope}
+\clip (-180,-90) rectangle (180,90);
+\end{scope}
+\draw (-180,-90) rectangle (180,90);
+\fill[slzone] (-180.00,-104.00) rectangle (-174.00,-100.00);\node[anchor=west,font=\scriptsize] at (-173.00,-102.00) {zone};
+\fill[slfootprint] (-151.60,-104.00) rectangle (-145.60,-100.00);\node[anchor=west,font=\scriptsize] at (-144.60,-102.00) {footprint at the epoch};
+\fill[sltrack] (-58.40,-104.00) rectangle (-52.40,-100.00);\node[anchor=west,font=\scriptsize] at (-51.40,-102.00) {ground track};
+\fill[slstation] (-1.20,-104.00) rectangle (4.80,-100.00);\node[anchor=west,font=\scriptsize] at (5.80,-102.00) {station};
+\fill[sltarget] (38.00,-104.00) rectangle (44.00,-100.00);\node[anchor=west,font=\scriptsize] at (45.00,-102.00) {target};
+\end{tikzpicture}
+\end{center}
+{\small Zones, footprints at the epoch, ground tracks, stations and targets on an equirectangular map of geodetic longitude, east to the right, and latitude; graticule every \slnum{EXACT}{30}{\,deg}{}. A drawing, not a result: its coordinates are rounded for drawing and carry no kind, and its lines are straight between their points. The numbers are in the outputs below; the drawing\textquotesingle{}s limits are \href{docs/limitations.md\#lim-report-drawing}{\sltt{docs/limitations.md\#lim-{}report-{}drawing}}.\par}
+No access or zone windows were computed, so there is no timeline.\par
+\hypertarget{output-{}1}{}\section*{\sltt{output/1} \sltt{COLLISION\_RISK}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Flux segment duration} & \slnum{EXACT}{31557600}{\,s}{}\\
+\textbf{Fluxes} & \slnum{EXACT}{3.17e-13}{\,1/(m**2*s)}{}\newline \slnum{EXACT}{3.17e-13}{\,1/(m**2*s)}{}\newline \slnum{EXACT}{3.17e-13}{\,1/(m**2*s)}{}\\
+\textbf{Cross-{}section} & \slnum{EXACT}{0.03}{\,m**2}{}\\
+\textbf{Probability limit} & \slnum{EXACT}{0.001}{}{}\\
+\textbf{Shell half-{}width} & \slnum{EXACT}{25}{\,km}{}\\
+\textbf{Hard-{}body radius} & \slnum{EXACT}{5}{\,m}{}\\
+\textbf{Position standard deviation} & \slnum{EXACT}{200}{\,m}{}\\
+\textbf{Manoeuvre threshold} & \slnum{EXACT}{0.0001}{}{}\\
+\textbf{Status} & \sltt{DONE}\\
+\textbf{Evidence class} & \sltt{MATHEMATICAL\_GATE}\\
+\textbf{Gates} & \href{derivations/collision_exposure.mac}{\sltt{derivations/collision\_exposure.mac}}\newline \href{derivations/collision_exposure.gp}{\sltt{derivations/collision\_exposure.gp}}\newline \href{crates/spacelab-estimation/tests/collision_exposure.rs}{\sltt{crates/spacelab-{}estimation/tests/collision\_exposure.rs}}\newline \href{crates/spacelab-scenario/tests/feasibility.rs}{\sltt{crates/spacelab-{}scenario/tests/feasibility.rs}}\\
+\textbf{Assumptions} & \slquote{The flux table is the request\textquotesingle{}s: FLUX\_SEGMENT\_DURATION seconds at each FLUX through CROSS\_SECTION, impacts a Poisson process, PROBABILITY = 1 -{} exp(-{}EXPECTED\_IMPACTS); no debris population model is shipped.}\newline \slquote{EXPECTED\_IMPACTS rounds every product and sum upward and PROBABILITY widens 1 -{} exp(-{}lambda) upward by 2**-{}49 relative, so both err high; VERDICT = BELOW only when PROBABILITY is below PROBABILITY\_LIMIT.}\newline \slquote{The catalogue is read as mean elements at each set\textquotesingle{}s own epoch: apsides a(1 -{}/+ e) with a = (GM/n**2)**(1/3) from the Kozai mean motion n the set prints and the scenario\textquotesingle{}s GM; no SGP4 propagation, no decay.}\newline \slquote{Each satellite is a circular orbit of radius a; its shell is [a -{} SHELL\_HALF\_WIDTH, a + SHELL\_HALF\_WIDTH], SPATIAL\_DENSITY the catalogue\textquotesingle{}s time-{}averaged number density there, averaged over latitude and longitude.}\newline \slquote{RELATIVE\_SPEED is (4/pi) sqrt(GM/a), the mean between circular orbits whose normals are uniform on the sphere; COLLISION\_RATE is SPATIAL\_DENSITY times pi HARD\_BODY\_RADIUS**2 times RELATIVE\_SPEED, a kinetic gas, rounded upward.}\newline \slquote{MISS\_DISTANCE encloses the boundary of the miss distances at which an isotropic Gaussian error of POSITION\_SIGMA in the encounter plane gives PC\_THRESHOLD on the hard-{}body disc; MANOEUVRE\_RATE\textquotesingle{}s ends are the encounter rates at pi times its ends squared, and each value is its upper end.}\newline \slquote{SHELL\_INNER and SHELL\_OUTER are rounded to nearest; RELATIVE\_SPEED and SPATIAL\_DENSITY (under H-{}libm) are the library\textquotesingle{}s floating-{}point forms, not enclosures; the rates are rounded upward and MISS\_DISTANCE outward, but MANOEUVRE\_RATE\textquotesingle{}s lower end is not rounded downward.}\\
+\textbf{Limitations} & \href{docs/limitations.md\#lim-collision-exposure}{\sltt{docs/limitations.md\#lim-{}collision-{}exposure}}\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Expected impacts} & \slnum{EXACT}{9.003383280000002e-7}{}{}\\
+\textbf{Cumulative probability} & \slnum{EXACT}{9.003379226955711e-7}{}{}\\
+\textbf{Against the limit} & \sltt{BELOW}\\
+\textbf{Miss distance at the manoeuvre threshold} & \slnum{ENCLOSURE}{306.91843709033327}{\,m}{ [\texttt{296.9184370903322}, \texttt{306.91843709033327}]\,m}\\
+\textbf{Catalogue element sets} & \slnum{EXACT}{16085}{}{}\\
+\end{longtable}}
+\subsection*{\slname{EO-{}3U}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Shell\textquotesingle{}s inner radius} & \slnum{EXACT}{6903137}{\,m}{}\\
+\textbf{Shell\textquotesingle{}s outer radius} & \slnum{EXACT}{6953137}{\,m}{}\\
+\textbf{Objects in the shell} & \slnum{EXACT}{1544.6128290838053}{}{}\\
+\textbf{Spatial density} & \slnum{EXACT}{5.1215916676152323e-17}{\,1/m**3}{}\\
+\textbf{Mean relative speed} & \slnum{EXACT}{9657.634673281445}{\,m/s}{}\\
+\textbf{Collision rate} & \slnum{EXACT}{3.884772623979295e-11}{\,1/s}{}\\
+\textbf{Manoeuvre rate} & \slnum{ENCLOSURE}{1.4637656516748912e-7}{\,1/s}{ [\texttt{1.3699348933482298e-7}, \texttt{1.4637656516748912e-7}]\,1/s}\\
+\end{longtable}}
+\hypertarget{output-{}2}{}\section*{\sltt{output/2} \sltt{LIFETIME}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Mean semi-{}major axis} & \slnum{EXACT}{6928.137}{\,km}{}\\
+\textbf{Mean eccentricity} & \slnum{EXACT}{0}{}{}\\
+\textbf{Mean inclination} & \slnum{EXACT}{97.593}{\,deg}{}\\
+\textbf{Mean right ascension of the node} & \slnum{EXACT}{247.5}{\,deg}{}\\
+\textbf{Mean argument of pericentre} & \slnum{EXACT}{0}{\,deg}{}\\
+\textbf{Mean anomaly} & \slnum{EXACT}{0}{\,deg}{}\\
+\textbf{Drag coefficient} & \slnum{EXACT}{2.2}{}{}\\
+\textbf{Area-{}to-{}mass ratio} & \slnum{EXACT}{0.0075}{\,m**2/kg}{}\\
+\textbf{Atmosphere} & \sltt{NRLMSISE00}\\
+\textbf{Forecast} & \sltt{ANALOG\_CYCLES}\\
+\textbf{First start (UTC)} & \sltt{2026-{}09-{}01T00:00:00}\\
+\textbf{Starts} & \slnum{EXACT}{1}{}{}\\
+\textbf{Cycle} & \slnum{EXACT}{347133600}{\,s}{}\\
+\textbf{Horizon} & \slnum{EXACT}{946728000}{\,s}{}\\
+\textbf{Chunk} & \slnum{EXACT}{2592000}{\,s}{}\\
+\textbf{Re-{}entry tolerance} & \slnum{EXACT}{3600}{\,s}{}\\
+\textbf{Conformal radius} & \slnum{EXACT}{0.3}{}{}\\
+\textbf{Conformal source} & \slname{An illustrative radius, not a calibration}\\
+\textbf{Rules} & \sltt{FCC\_FIVE\_YEAR}\newline \sltt{IADC\_LEO\_DISPOSAL}\newline \sltt{ESA\_LEO\_CLEARANCE}\\
+\textbf{Status} & \sltt{DONE}\\
+\textbf{Evidence class} & \sltt{FIT}\\
+\textbf{Gates} & \href{derivations/lifetime_exponential_decay.mac}{\sltt{derivations/lifetime\_exponential\_decay.mac}}\newline \href{derivations/lifetime_exponential_decay.gp}{\sltt{derivations/lifetime\_exponential\_decay.gp}}\newline \href{derivations/split_conformal_coverage.mac}{\sltt{derivations/split\_conformal\_coverage.mac}}\newline \href{crates/spacelab-propagation/src/lifetime.rs}{\sltt{crates/spacelab-{}propagation/src/lifetime.rs}}\newline \href{crates/spacelab-propagation/src/lifetime_screening.rs}{\sltt{crates/spacelab-{}propagation/src/lifetime\_screening.rs}}\newline \href{crates/spacelab-propagation/src/lifetime_drivers.rs}{\sltt{crates/spacelab-{}propagation/src/lifetime\_drivers.rs}}\newline \href{crates/spacelab-propagation/tests/nrlmsise00_atmosphere.rs}{\sltt{crates/spacelab-{}propagation/tests/nrlmsise00\_atmosphere.rs}}\newline \href{crates/spacelab-propagation/tests/sdtm_reference.rs}{\sltt{crates/spacelab-{}propagation/tests/sdtm\_reference.rs}}\newline \href{crates/spacelab-scenario/tests/lifetime.rs}{\sltt{crates/spacelab-{}scenario/tests/lifetime.rs}}\newline \href{tools/lifetime-campaign.py}{\sltt{tools/lifetime-{}campaign.py}}\\
+\textbf{Assumptions} & \slquote{SCREENING, not a certificate (D-{}48): each VERDICT judges the window\textquotesingle{}s conservative end against the rule\textquotesingle{}s limit read as n*365 to n*366 days, and only the lifetime part of each clause is screened.}\newline \slquote{The MEAN\_* elements are mean elements on the force model\textquotesingle{}s zonal field (J2 on its reference radius under J2\_SECULAR, none under TWO\_BODY), turned into the mean equinoctial state [a, e cos(raan + argp), e sin(raan + argp), tan(i/2) cos raan, tan(i/2) sin raan, M + raan + argp]; the decay integrates the DSST zonal and cannonball drag mean-{}element rates with DOP853 (spacelab\_propagation::lifetime), no third body, no radiation pressure, no short-{}period terms; drag is neglected 1000 km above WGS 84\textquotesingle{}s a.}\newline \slquote{A member has re-{}entered when its mean perigee altitude a(1 -{} e) -{} R, R WGS 84\textquotesingle{}s a, falls to 120 km; each LIFETIME is that epoch from the member\textquotesingle{}s own start, a bisection root within TOLERANCE of the integrated crossing, ascending over the members that re-{}entered; the integration\textquotesingle{}s own error is not in that bound.}\newline \slquote{The STARTS starts are FIRST\_START + j CYCLE/STARTS, j = 0 .. STARTS -{} 1 (START\_OFFSET), every member the same orbit and spacecraft, so the spread is the atmosphere\textquotesingle{}s alone; the end-{}of-{}life eccentricity is MEAN\_ECCENTRICITY, which picks the 50th percentile below 0.3 and the 90th at and above it (ESSB-{}ST-{}U-{}007 6.2 g), the nearest rank over all members, survivors and unresolved ones counted.}\newline \slquote{WINDOW\_LOWER and WINDOW\_UPPER are T exp(-{}r) and T exp(r), T the percentile\textquotesingle{}s lifetime over the analog members and r the request\textquotesingle{}s CONFORMAL\_RADIUS from CONFORMAL\_SOURCE; each is SAMPLED within TOLERANCE exp(-{}r) or TOLERANCE exp(r), because T is one member of a sample of past cycles: the window encloses neither the members\textquotesingle{} spread nor the future lifetime, and its coverage is the caller\textquotesingle{}s assumption; a percentile past the survivors is censored, its window [HORIZON exp(-{}r), infinity), written as its lower end under CENSORED; an unresolved member leaves the percentile, and the window, undetermined.}\newline \slquote{NRLMSISE00 is NRLMSISE-{}00 alone and SDTM1 is SDTM-{}1\textquotesingle{}s shipped field inside decay\_envelope (down to 120 km, its fitted altitude and 81-{}day flux above) blended over its outer 10 km into NRLMSISE-{}00 outside; both co-{}rotate, read geodetic altitude on WGS 84 and the Earth Rotation Angle with UTC for UT1, on the SPACE\_WEATHER file\textquotesingle{}s measured history, warmed up over SDTM-{}1\textquotesingle{}s HISTORY.}\newline \slquote{FORECAST = ANALOG\_CYCLES is a guess at the Sun, not a measurement: the forecast stands at PRESENT, the last observed day, and knows nothing after it. Its cycle minima are lifetime\_drivers::cycle\_minima of the observed daily F10.7: the 361-{}day centred mean every 30 days from the history\textquotesingle{}s 181st day, a minimum the lowest within 48 samples either side, after at least one sample and before at least 6. Each earlier minimum is a past cycle, ANALOG\_SHIFT the last minimum less it, so a start replays the history ANALOG\_SHIFT earlier, at the same time from its cycle\textquotesingle{}s minimum as the start is from the last one (lifetime\_drivers::Scenario::Analog).}\newline \slquote{An analog scales F10.7 and both 81-{}day means by 1 + (rho -{} 1) exp(-{}s/RELAXATION), rho = ANALOG\_RATIO the 81-{}day trailing mean at PRESENT over the one ANALOG\_SHIFT before it, s the time from PRESENT, 0 before it; Ap and SDTM-{}1\textquotesingle{}s storm state are the analog\textquotesingle{}s own; RELAXATION is the 730 days tools/lifetime-{}campaign.py chose on flux before 1990 (docs/verification.md 10.37). A cycle is drawn on only when its shifted PRESENT and every start\textquotesingle{}s shifted span lie in the readable history, from the table\textquotesingle{}s first day to the end of the 40th day before the last observed one; none is NO\_ANALOG\_CYCLE at the first start.}\newline \slquote{The members are every start under every past cycle, start by start, so each start weighs the same in the percentile; PERSISTENCE\_* is the baseline, each start under the indices of PRESENT held (lifetime\_drivers::Scenario::Persistence), and is not screened.}\newline \slquote{Interpolated (INT) rows inside the measured history are read as the file states them; a blank 3-{}hourly ap is the day\textquotesingle{}s average and a missing 81-{}day mean the other one, as parse\_space\_weather reads them.}\\
+\textbf{Limitations} & \href{docs/limitations.md\#lim-lifetime-screening}{\sltt{docs/limitations.md\#lim-{}lifetime-{}screening}}\newline \href{docs/limitations.md\#lim-lifetime-forecast}{\sltt{docs/limitations.md\#lim-{}lifetime-{}forecast}}\\
+\end{longtable}}
+SCREENING, not a certificate (D-{}48): each verdict judges the window\textquotesingle{}s conservative end against the rule\textquotesingle{}s limit. Lifetimes are seconds from each member\textquotesingle{}s own start.\par
+FORECAST, not a measurement: each member replays an earlier solar cycle at the same phase, its flux scaled to meet the present one; the window is sampled across them.\par
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Forecast} & \sltt{ANALOG\_CYCLES}\\
+\textbf{Present, from the epoch} & \slnum{EXACT}{-2073600}{\,s}{}\\
+\textbf{Flux ratio relaxation} & \slnum{EXACT}{63072000}{\,s}{}\\
+\textbf{Past cycles} & \slnum{EXACT}{3}{}{}\\
+\textbf{Cycle minima, from the epoch} & \slnum{EXACT}{-1962316800}{\,s}{}\newline \slnum{EXACT}{-1586476800}{\,s}{}\newline \slnum{EXACT}{-1259884800}{\,s}{}\\
+\textbf{Analog shifts} & \slnum{EXACT}{1749600000}{\,s}{}\newline \slnum{EXACT}{1373760000}{\,s}{}\newline \slnum{EXACT}{1047168000}{\,s}{}\\
+\textbf{Analog flux ratios} & \slnum{EXACT}{0.8967355096602265}{}{}\newline \slnum{EXACT}{0.7816492450638792}{}{}\newline \slnum{EXACT}{1.1484641638225255}{}{}\\
+\textbf{Persistence lifetimes} & \slnum{SAMPLED}{540252281.25}{\,s}{ $\pm$ \texttt{3600}\,s}\\
+\textbf{Persistence survivors at the horizon} & \slnum{EXACT}{0}{}{}\\
+\textbf{Persistence unresolved members} & \slnum{EXACT}{0}{}{}\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Members} & \slnum{EXACT}{3}{}{}\\
+\textbf{Start offsets from the first start} & \slnum{EXACT}{0}{\,s}{}\\
+\textbf{Lifetimes of the members that re-{}entered} & \slnum{SAMPLED}{287015906.25}{\,s}{ $\pm$ \texttt{3600}\,s}\newline \slnum{SAMPLED}{347383687.5}{\,s}{ $\pm$ \texttt{3600}\,s}\newline \slnum{SAMPLED}{362781281.25}{\,s}{ $\pm$ \texttt{3600}\,s}\\
+\textbf{Survivors at the horizon} & \slnum{EXACT}{0}{}{}\\
+\textbf{Unresolved members} & \slnum{EXACT}{0}{}{}\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}@{}}
+\textbf{Rule} & \textbf{Percentile} & \textbf{Window} & \textbf{Screening verdict}\\
+\hline
+\endhead
+\sltt{FCC\_FIVE\_YEAR} & \slnum{EXACT}{0.5}{}{} & \slnum{SAMPLED}{257348165.26760393}{\,s}{ $\pm$ \texttt{2666.945594454184}\,s} to \slnum{SAMPLED}{468918930.1801049}{\,s}{ $\pm$ \texttt{4859.491707273612}\,s} & \sltt{SCREENING\_FAIL}\\
+\sltt{IADC\_LEO\_DISPOSAL} & \slnum{EXACT}{0.5}{}{} & \slnum{SAMPLED}{257348165.26760393}{\,s}{ $\pm$ \texttt{2666.945594454184}\,s} to \slnum{SAMPLED}{468918930.1801049}{\,s}{ $\pm$ \texttt{4859.491707273612}\,s} & \sltt{SCREENING\_PASS}\\
+\sltt{ESA\_LEO\_CLEARANCE} & \slnum{EXACT}{0.5}{}{} & \slnum{SAMPLED}{257348165.26760393}{\,s}{ $\pm$ \texttt{2666.945594454184}\,s} to \slnum{SAMPLED}{468918930.1801049}{\,s}{ $\pm$ \texttt{4859.491707273612}\,s} & \sltt{SCREENING\_FAIL}\\
+\end{longtable}}
+\end{document}

@@ -1,0 +1,204 @@
+SCENARIO_VERS = 1.0
+COMMENT Case study 1 (plan 18 Ф31.S): a 3U Earth-observation CubeSat in a 550 km sun-synchronous orbit.
+COMMENT Every input is an assumption of this study, not a real mission's; case-studies/eo-cubesat-sso/article.md
+COMMENT states the source or the reasoning of each. `just case-studies` regenerates the results, HTML and LaTeX.
+NAME = A 3U Earth-observation CubeSat in a 550 km sun-synchronous orbit, one year from the June solstice
+EPOCH = 2026-06-21T00:00:00
+TIME_SYSTEM = UTC
+DURATION = 31536000 [s]
+FORCE_MODEL = J2_SECULAR
+GM = 398600.4418 [km**3/s**2]
+J2 = 0.00108262668
+J2_REFERENCE_RADIUS = 6378.137 [km]
+EARTH_ORIENTATION = NONE
+
+ORBIT_START
+COMMENT 550 km circular; 97.593 deg makes the J2 node rate one turn per tropical year (Maxima, derivation in the article).
+COMMENT The node puts the descending node near 10:30 local time at the epoch, the Sun's right ascension being near 90 deg.
+NAME = EO-3U
+SEMI_MAJOR_AXIS = 6928.137 [km]
+ECCENTRICITY = 0
+INCLINATION = 97.593 [deg]
+RA_OF_ASC_NODE = 247.5 [deg]
+ARG_OF_PERICENTER = 0 [deg]
+TRUE_ANOMALY = 0 [deg]
+ORBIT_STOP
+
+DELTA_V_START
+COMMENT A rideshare injection 10 km off the target altitude.
+NAME = INJECTION
+ITEM = SEMI_MAJOR_AXIS_CORRECTION
+SEMI_MAJOR_AXIS = 6928.137 [km]
+DELTA_SEMI_MAJOR_AXIS = 10 [km]
+MARGIN = 0.1
+DELTA_V_STOP
+
+DELTA_V_START
+COMMENT Three years at 550 km: Vallado's exponential density (Table 8-4, 500 km base), B = 2.2 x 0.03 m**2 / 4 kg.
+NAME = DRAG
+ITEM = DRAG_MAKEUP
+SEMI_MAJOR_AXIS = 6928.137 [km]
+DENSITY = 3.18e-13 [kg/m**3]
+BALLISTIC_COEFFICIENT = 0.0165 [m**2/kg]
+DURATION = 94672800 [s]
+MARGIN = 0.25
+DELTA_V_STOP
+
+DELTA_V_START
+NAME = AVOID
+ITEM = AVOIDANCE
+MANOEUVRES_PER_YEAR = 1
+PER_MANOEUVRE = 0.2 [m/s]
+DURATION = 94672800 [s]
+MARGIN = 0
+DELTA_V_STOP
+
+DELTA_V_START
+COMMENT End of mission: one burn lowers the perigee to 450 km.
+NAME = DISPOSAL
+ITEM = DEORBIT
+SEMI_MAJOR_AXIS = 6928.137 [km]
+PERIGEE_RADIUS = 6828.137 [km]
+MARGIN = 0.05
+DELTA_V_STOP
+
+OUTPUT_START
+TYPE = ORBITS
+OUTPUT_STOP
+
+OUTPUT_START
+TYPE = BETA_ANGLE
+STEP = 864000 [s]
+OUTPUT_STOP
+
+OUTPUT_START
+TYPE = ECLIPSE
+TOLERANCE = 1 [s]
+OUTPUT_STOP
+
+OUTPUT_START
+COMMENT Two deployed wings facing zenith on a nadir-pointing body: four faces of seven triple-junction cells.
+TYPE = POWER_BUDGET
+SHADOW = CONES
+ATTITUDE = NADIR_BODY_FIXED
+PANEL_NORMAL = 0 0 -1
+ARRAY_AREA = 0.085 [m**2]
+EFFICIENCY = 0.295
+LOSS_PER_YEAR = 0.0275
+YEARS = 3
+TEMPERATURE_COEFFICIENT = -0.0022 [1/K]
+TEMPERATURE_OFFSET = 35 [K]
+LOAD = 6 [W]
+CAPACITY = 36 [W*h]
+CHARGE_EFFICIENCY = 0.95
+DISCHARGE_EFFICIENCY = 0.95
+STEP = 86400 [s]
+OUTPUT_STOP
+
+OUTPUT_START
+COMMENT The node is the 3U body; its plate is the two long side faces, normal along the orbit normal.
+COMMENT The hot and the cold beta bracket the range of this study's own BETA_ANGLE output, 16 to 26 deg.
+TYPE = THERMAL_BALANCE
+RADIATOR_NORMAL = 0 0 1
+FACES = TWO
+EMITTANCE = 0.85
+ABSORPTANCE = 0.6
+DRAWN_OFF = 0
+RADIATOR_AREA = 0.034 [m**2]
+HEAT_CAPACITY = 3600 [J/K]
+INTERNAL_HEAT = 6 [W]
+SHADOW = CONES
+HOT_ALBEDO = 0.35
+HOT_EARTH_INFRARED = 260 [W/m**2]
+HOT_BETA = 30 [deg]
+HOT_SUN_DISTANCE = 147100000 [km]
+COLD_ALBEDO = 0.25
+COLD_EARTH_INFRARED = 200 [W/m**2]
+COLD_BETA = 15 [deg]
+COLD_SUN_DISTANCE = 152100000 [km]
+OUTPUT_STOP
+
+OUTPUT_START
+TYPE = DELTA_V_BUDGET
+CAPACITY = 60 [m/s]
+OUTPUT_STOP
+
+OUTPUT_START
+COMMENT A nadir push-broom: 4096 pixels of 5.5 um behind 580 mm at f/6; Nyquist is 90.91 cycles per mm.
+COMMENT The radiance is a reflectance-0.3 scene at 45 deg solar zenith in a 100 nm red band, atmosphere ignored.
+TYPE = OPTICAL_DESIGN
+LOOK_ANGLE = 0 [deg]
+HALF_FIELD_OF_VIEW = 1.11 [deg]
+FOCAL_LENGTH = 580 [mm]
+PIXEL_PITCH = 5.5 [um]
+F_NUMBER = 6
+WAVELENGTH = 650 [nm]
+DETECTOR_WIDTH = 5.5 [um]
+SMEAR_LENGTH = 5.5 [um]
+JITTER_SIGMA = 1 [um]
+FREQUENCY = 90.9 [1/mm]
+RADIANCE = 10 [W/m**2/sr]
+TRANSMISSION = 0.8
+QUANTUM_EFFICIENCY = 0.6
+INTEGRATION_TIME = 0.0007 [s]
+DARK_CURRENT = 50 [1/s]
+READ_NOISE = 10
+OUTPUT_STOP
+
+OUTPUT_START
+COMMENT Natural decay from the operational orbit with no disposal burn, under the toy cycle atmosphere.
+TYPE = LIFETIME
+MEAN_SEMI_MAJOR_AXIS = 6928.137 [km]
+MEAN_ECCENTRICITY = 0
+MEAN_INCLINATION = 97.593 [deg]
+MEAN_RA_OF_ASC_NODE = 247.5 [deg]
+MEAN_ARG_OF_PERICENTER = 0 [deg]
+MEAN_ANOMALY = 0 [deg]
+DRAG_COEFFICIENT = 2.2
+AREA_TO_MASS = 0.0075 [m**2/kg]
+ATMOSPHERE = EXPONENTIAL_CYCLE
+REFERENCE_DENSITY = 6.967e-13 [kg/m**3]
+REFERENCE_ALTITUDE = 500 [km]
+SCALE_HEIGHT = 63.822 [km]
+CYCLE_AMPLITUDE = 0.8
+FIRST_START = 2026-06-21T00:00:00
+STARTS = 6
+CYCLE = 347133600 [s]
+HORIZON = 946728000 [s]
+CHUNK = 2592000 [s]
+TOLERANCE = 3600 [s]
+CONFORMAL_RADIUS = 0.3
+CONFORMAL_SOURCE = An illustrative radius, not a calibration
+RULE = FCC_FIVE_YEAR
+RULE = IADC_LEO_DISPOSAL
+RULE = ESA_LEO_CLEARANCE
+OUTPUT_STOP
+
+OUTPUT_START
+COMMENT After the disposal burn: perigee near 450 km, apogee at 550 km, the same toy cycle.
+TYPE = LIFETIME
+MEAN_SEMI_MAJOR_AXIS = 6878.137 [km]
+MEAN_ECCENTRICITY = 0.00727
+MEAN_INCLINATION = 97.593 [deg]
+MEAN_RA_OF_ASC_NODE = 247.5 [deg]
+MEAN_ARG_OF_PERICENTER = 0 [deg]
+MEAN_ANOMALY = 0 [deg]
+DRAG_COEFFICIENT = 2.2
+AREA_TO_MASS = 0.0075 [m**2/kg]
+ATMOSPHERE = EXPONENTIAL_CYCLE
+REFERENCE_DENSITY = 6.967e-13 [kg/m**3]
+REFERENCE_ALTITUDE = 500 [km]
+SCALE_HEIGHT = 63.822 [km]
+CYCLE_AMPLITUDE = 0.8
+FIRST_START = 2026-06-21T00:00:00
+STARTS = 6
+CYCLE = 347133600 [s]
+HORIZON = 946728000 [s]
+CHUNK = 2592000 [s]
+TOLERANCE = 3600 [s]
+CONFORMAL_RADIUS = 0.3
+CONFORMAL_SOURCE = An illustrative radius, not a calibration
+RULE = FCC_FIVE_YEAR
+RULE = IADC_LEO_DISPOSAL
+RULE = ESA_LEO_CLEARANCE
+OUTPUT_STOP

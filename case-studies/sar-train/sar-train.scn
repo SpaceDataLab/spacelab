@@ -1,0 +1,128 @@
+SCENARIO_VERS = 1.0
+COMMENT Case study 3 (plan 18 Ф31.S): six small X-band SAR satellites phased evenly in one dawn-dusk plane.
+COMMENT Every input is an assumption of this study, not a real mission's; case-studies/sar-train/article.md
+COMMENT states the source or the reasoning of each. `just case-studies` regenerates the results, HTML and LaTeX.
+NAME = Six X-band SAR satellites phased evenly in one dawn-dusk sun-synchronous plane, one year from the June solstice
+EPOCH = 2026-06-21T00:00:00
+TIME_SYSTEM = UTC
+DURATION = 31536000 [s]
+FORCE_MODEL = J2_SECULAR
+GM = 398600.4418 [km**3/s**2]
+J2 = 0.00108262668
+J2_REFERENCE_RADIUS = 6378.137 [km]
+EARTH_ORIENTATION = NONE
+
+WALKER_START
+COMMENT One plane of six, 60 deg apart. The generator puts the plane's node at 0 deg, which at the
+COMMENT June solstice (the Sun near 90 deg of right ascension) is the dawn-dusk plane, ascending node near 06:00.
+NAME = SAR
+PATTERN = DELTA
+PLANES = 1
+PER_PLANE = 6
+PHASING = 0
+SEMI_MAJOR_AXIS = 6928.137 [km]
+INCLINATION = 97.593 [deg]
+WALKER_STOP
+
+DELTA_V_START
+COMMENT All six leave one launcher together; the farthest slot is half a turn away, reached in 300 phasing revolutions.
+NAME = PHASE-TO-SLOT
+ITEM = PHASING
+SEMI_MAJOR_AXIS = 6928.137 [km]
+PHASE = 180 [deg]
+REVOLUTIONS = 300
+FLOOR_RADIUS = 6728.137 [km]
+MARGIN = 0.1
+DELTA_V_STOP
+
+DELTA_V_START
+COMMENT Five years at 550 km: Vallado's exponential density (Table 8-4, 500 km base), B = 2.2 x 1.5 m**2 / 85 kg.
+NAME = DRAG
+ITEM = DRAG_MAKEUP
+SEMI_MAJOR_AXIS = 6928.137 [km]
+DENSITY = 3.18e-13 [kg/m**3]
+BALLISTIC_COEFFICIENT = 0.0388 [m**2/kg]
+DURATION = 157788000 [s]
+MARGIN = 0.5
+DELTA_V_STOP
+
+DELTA_V_START
+NAME = AVOID
+ITEM = AVOIDANCE
+MANOEUVRES_PER_YEAR = 2
+PER_MANOEUVRE = 0.5 [m/s]
+DURATION = 157788000 [s]
+MARGIN = 0
+DELTA_V_STOP
+
+DELTA_V_START
+COMMENT End of mission: one burn lowers the perigee to 300 km.
+NAME = DISPOSAL
+ITEM = DEORBIT
+SEMI_MAJOR_AXIS = 6928.137 [km]
+PERIGEE_RADIUS = 6678.137 [km]
+MARGIN = 0.05
+DELTA_V_STOP
+
+OUTPUT_START
+TYPE = ORBITS
+OUTPUT_STOP
+
+OUTPUT_START
+TYPE = MINIMUM_SEPARATION
+OUTPUT_STOP
+
+OUTPUT_START
+TYPE = BETA_ANGLE
+STEP = 864000 [s]
+OUTPUT_STOP
+
+OUTPUT_START
+TYPE = ECLIPSE
+TOLERANCE = 1 [s]
+OUTPUT_STOP
+
+OUTPUT_START
+COMMENT A wing fixed towards the orbit normal on the Sun's side; the load is the orbit average of an 80 W bus
+COMMENT and a 1200 W radar on for three minutes of each revolution.
+TYPE = POWER_BUDGET
+SHADOW = CONES
+ATTITUDE = ORBIT_FIXED
+PANEL_NORMAL = 0 0 -1
+ARRAY_AREA = 0.65 [m**2]
+EFFICIENCY = 0.295
+LOSS_PER_YEAR = 0.0275
+YEARS = 5
+TEMPERATURE_COEFFICIENT = -0.0022 [1/K]
+TEMPERATURE_OFFSET = 35 [K]
+LOAD = 118 [W]
+CAPACITY = 500 [W*h]
+CHARGE_EFFICIENCY = 0.95
+DISCHARGE_EFFICIENCY = 0.95
+STEP = 86400 [s]
+OUTPUT_STOP
+
+OUTPUT_START
+TYPE = DELTA_V_BUDGET
+CAPACITY = 200 [m/s]
+OUTPUT_STOP
+
+OUTPUT_START
+COMMENT X band at 9.65 GHz; a 3.2 m by 0.5 m antenna of aperture efficiency 0.6; 100 MHz chirp; stripmap.
+COMMENT The PRF lies in the clear band of this swath above 1.15 times the Doppler bandwidth (the article's search).
+TYPE = SAR_DESIGN
+LOOK_ANGLE = 30 [deg]
+WAVELENGTH = 0.031067 [m]
+BANDWIDTH = 100000000 [Hz]
+ANTENNA_LENGTH = 3.2 [m]
+AVERAGE_POWER = 400 [W]
+ANTENNA_GAIN = 12500
+SYSTEM_TEMPERATURE = 500 [K]
+LOSSES = 2
+SIGMA0 = 0.0316
+NEAR_LOOK_ANGLE = 29 [deg]
+FAR_LOOK_ANGLE = 31 [deg]
+PULSE_LENGTH = 0.000025 [s]
+NADIR_LENGTH = 0.00001 [s]
+PRF = 5460 [Hz]
+OUTPUT_STOP

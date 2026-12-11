@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The 3U Earth-observation CubeSat: collision exposure and a lifetime forecast on measured data</title>
+<style>
+:root{--text:#191919;--muted:#666666;--rule:#d9d9d9}
+body{font:15px/1.5 system-ui,sans-serif;color:var(--text);background:#ffffff;max-width:62rem;margin:2rem auto;padding:0 1rem}
+h1{font-size:1.6rem;margin:0 0 .5rem}
+h2{font-size:1.25rem;margin:2rem 0 .5rem;border-bottom:1px solid var(--rule)}
+h3{font-size:1.05rem;margin:1.2rem 0 .4rem}
+table{border-collapse:collapse;margin:.4rem 0 1rem}
+th,td{text-align:left;vertical-align:top;padding:.2rem .7rem .2rem 0;border-bottom:1px solid var(--rule)}
+table.fields th{font-weight:600;white-space:nowrap}
+code,.n,.id{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9em}
+.k{font-style:normal;font-size:.78em;color:var(--muted)}
+.t{font-style:italic}
+figure{margin:1rem 0}
+figure svg{max-width:100%;height:auto}
+figcaption{color:var(--muted);font-size:.9em}
+</style>
+</head>
+<body>
+<main>
+<h1><span class="id">The 3U Earth-observation CubeSat: collision exposure and a lifetime forecast on measured data</span></h1>
+<p>A feasibility study run by <code>spacelab-scenario</code> <code>0.4.1</code>. Every number carries its kind: <code>EXACT</code> is a closed form or a finite exact procedure evaluated in binary64, <code>ENCLOSURE</code> an interval that holds the value, <code>SAMPLED</code> a root a scan located within the stated error. Times are seconds past the epoch on the naive UTC coordinate. Links are repository-relative: they resolve from the root of a checkout at the recorded revision.</p>
+<h2 id="record">Record</h2>
+<table class="fields">
+<tr><th>Scenario SHA-256</th><td><code>267c1e706cb4a5ccee38a1ea700248e53a077c32f37972876de8ff3858a6d8ca</code></td></tr>
+<tr><th>Library</th><td><code>spacelab-scenario</code> <code>0.4.1</code></td></tr>
+<tr><th>Library revision</th><td><code>*</code></td></tr>
+<tr><th>Library tree</th><td><code>*</code></td></tr>
+<tr><th>Epoch, UTC</th><td><code>2026-09-01T00:00:00</code></td></tr>
+<tr><th>Leap-second table</th><td>updated <code>2026-07-06</code>, expires <code>2027-06-28</code></td></tr>
+<tr><th>Earth orientation</th><td><code>NONE</code></td></tr>
+<tr><th>Integrator</th><td><code>NONE</code>: <span class="t">Each satellite moves by Kepler&#39;s equation at its epoch elements, advanced at the secular J2 rates when the force model has them, solved in closed form at each instant.</span></td></tr>
+</table>
+<h3>Data file <code>SPACE_WEATHER</code></h3>
+<table class="fields">
+<tr><th>Format</th><td><code>CELESTRAK_SW_CSV</code></td></tr>
+<tr><th>SHA-256</th><td><code>be232576e1d99d258e7a550d9faeeb02edae5b88419a9a0d19ed73c02dbd9670</code></td></tr>
+<tr><th>First day</th><td><code>1957-10-01</code></td></tr>
+<tr><th>Last day</th><td><code>2041-10-01</code></td></tr>
+<tr><th>Last observed day</th><td><code>2026-08-08</code></td></tr>
+</table>
+<h3>Data file <code>CATALOGUE</code></h3>
+<table class="fields">
+<tr><th>Format</th><td><code>TLE</code></td></tr>
+<tr><th>SHA-256</th><td><code>63df19aefed743c549d0779f12712dd3c9b256c8b4410ccaa1388a55988b27b3</code></td></tr>
+<tr><th>First day</th><td><code>2026-07-16</code></td></tr>
+<tr><th>Last day</th><td><code>2026-08-18</code></td></tr>
+<tr><th>Last observed day</th><td><code>2026-08-18</code></td></tr>
+</table>
+<h2 id="scenario">Scenario</h2>
+<table class="fields">
+<tr><th>Name</th><td><span class="id">The 3U Earth-observation CubeSat: collision exposure and a lifetime forecast on measured data</span></td></tr>
+<tr><th>Epoch</th><td><code>2026-09-01T00:00:00</code> <code>UTC</code></td></tr>
+<tr><th>Duration</th><td><span class="n" data-kind="EXACT">86400 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Force model</th><td><code>J2_SECULAR</code></td></tr>
+<tr><th>Satellites</th><td><span class="id">EO-3U</span></td></tr>
+</table>
+<h2 id="figures">Figures</h2>
+<figure>
+<svg xmlns="http://www.w3.org/2000/svg" width="720.00" height="388.00" viewBox="0 0 720.00 388.00" role="img" aria-label="ground-track map"><rect width="720.00" height="360.00" fill="#FFFFFF" stroke="#191919"/><line x1="60.00" y1="0.00" x2="60.00" y2="360.00" stroke="#D9D9D9"/><line x1="120.00" y1="0.00" x2="120.00" y2="360.00" stroke="#D9D9D9"/><line x1="180.00" y1="0.00" x2="180.00" y2="360.00" stroke="#D9D9D9"/><line x1="240.00" y1="0.00" x2="240.00" y2="360.00" stroke="#D9D9D9"/><line x1="300.00" y1="0.00" x2="300.00" y2="360.00" stroke="#D9D9D9"/><line x1="360.00" y1="0.00" x2="360.00" y2="360.00" stroke="#D9D9D9"/><line x1="420.00" y1="0.00" x2="420.00" y2="360.00" stroke="#D9D9D9"/><line x1="480.00" y1="0.00" x2="480.00" y2="360.00" stroke="#D9D9D9"/><line x1="540.00" y1="0.00" x2="540.00" y2="360.00" stroke="#D9D9D9"/><line x1="600.00" y1="0.00" x2="600.00" y2="360.00" stroke="#D9D9D9"/><line x1="660.00" y1="0.00" x2="660.00" y2="360.00" stroke="#D9D9D9"/><line x1="0.00" y1="300.00" x2="720.00" y2="300.00" stroke="#D9D9D9"/><line x1="0.00" y1="240.00" x2="720.00" y2="240.00" stroke="#D9D9D9"/><line x1="0.00" y1="180.00" x2="720.00" y2="180.00" stroke="#D9D9D9"/><line x1="0.00" y1="120.00" x2="720.00" y2="120.00" stroke="#D9D9D9"/><line x1="0.00" y1="60.00" x2="720.00" y2="60.00" stroke="#D9D9D9"/><rect x="8.00" y="370.00" width="14" height="10" fill="#257DE0"/><text x="26.00" y="379.00" font-size="11" fill="#191919">zone</text><rect x="62.00" y="370.00" width="14" height="10" fill="#00B894"/><text x="80.00" y="379.00" font-size="11" fill="#191919">footprint at the epoch</text><rect x="233.00" y="370.00" width="14" height="10" fill="#F47230"/><text x="251.00" y="379.00" font-size="11" fill="#191919">ground track</text><rect x="339.00" y="370.00" width="14" height="10" fill="#191919"/><text x="357.00" y="379.00" font-size="11" fill="#191919">station</text><rect x="412.50" y="370.00" width="14" height="10" fill="#6A4CE2"/><text x="430.50" y="379.00" font-size="11" fill="#191919">target</text></svg>
+<figcaption>Zones, footprints at the epoch, ground tracks, stations and targets on an equirectangular map of geodetic longitude, east to the right, and latitude; graticule every <span class="n" data-kind="EXACT">30 deg <em class="k">EXACT</em></span>. A drawing, not a result: its coordinates are rounded for drawing and carry no kind, and its lines are straight between their points. The numbers are in the outputs below; the drawing&#39;s limits are <a href="docs/limitations.md#lim-report-drawing"><code>docs/limitations.md#lim-report-drawing</code></a>.</figcaption>
+</figure>
+<p>No access or zone windows were computed, so there is no timeline.</p>
+<h2 id="output-1"><code>output/1</code> <code>COLLISION_RISK</code></h2>
+<table class="fields">
+<tr><th>Flux segment duration</th><td><span class="n" data-kind="EXACT">31557600 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Fluxes</th><td><span class="n" data-kind="EXACT">3.17e-13 1/(m**2*s) <em class="k">EXACT</em></span><br><span class="n" data-kind="EXACT">3.17e-13 1/(m**2*s) <em class="k">EXACT</em></span><br><span class="n" data-kind="EXACT">3.17e-13 1/(m**2*s) <em class="k">EXACT</em></span></td></tr>
+<tr><th>Cross-section</th><td><span class="n" data-kind="EXACT">0.03 m**2 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Probability limit</th><td><span class="n" data-kind="EXACT">0.001 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Shell half-width</th><td><span class="n" data-kind="EXACT">25 km <em class="k">EXACT</em></span></td></tr>
+<tr><th>Hard-body radius</th><td><span class="n" data-kind="EXACT">5 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Position standard deviation</th><td><span class="n" data-kind="EXACT">200 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Manoeuvre threshold</th><td><span class="n" data-kind="EXACT">0.0001 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Status</th><td><code>DONE</code></td></tr>
+<tr><th>Evidence class</th><td><code>MATHEMATICAL_GATE</code></td></tr>
+<tr><th>Gates</th><td><a href="derivations/collision_exposure.mac"><code>derivations/collision_exposure.mac</code></a><br><a href="derivations/collision_exposure.gp"><code>derivations/collision_exposure.gp</code></a><br><a href="crates/spacelab-estimation/tests/collision_exposure.rs"><code>crates/spacelab-estimation/tests/collision_exposure.rs</code></a><br><a href="crates/spacelab-scenario/tests/feasibility.rs"><code>crates/spacelab-scenario/tests/feasibility.rs</code></a></td></tr>
+<tr><th>Assumptions</th><td><span class="t">The flux table is the request&#39;s: FLUX_SEGMENT_DURATION seconds at each FLUX through CROSS_SECTION, impacts a Poisson process, PROBABILITY = 1 - exp(-EXPECTED_IMPACTS); no debris population model is shipped.</span><br><span class="t">EXPECTED_IMPACTS rounds every product and sum upward and PROBABILITY widens 1 - exp(-lambda) upward by 2**-49 relative, so both err high; VERDICT = BELOW only when PROBABILITY is below PROBABILITY_LIMIT.</span><br><span class="t">The catalogue is read as mean elements at each set&#39;s own epoch: apsides a(1 -/+ e) with a = (GM/n**2)**(1/3) from the Kozai mean motion n the set prints and the scenario&#39;s GM; no SGP4 propagation, no decay.</span><br><span class="t">Each satellite is a circular orbit of radius a; its shell is [a - SHELL_HALF_WIDTH, a + SHELL_HALF_WIDTH], SPATIAL_DENSITY the catalogue&#39;s time-averaged number density there, averaged over latitude and longitude.</span><br><span class="t">RELATIVE_SPEED is (4/pi) sqrt(GM/a), the mean between circular orbits whose normals are uniform on the sphere; COLLISION_RATE is SPATIAL_DENSITY times pi HARD_BODY_RADIUS**2 times RELATIVE_SPEED, a kinetic gas, rounded upward.</span><br><span class="t">MISS_DISTANCE encloses the boundary of the miss distances at which an isotropic Gaussian error of POSITION_SIGMA in the encounter plane gives PC_THRESHOLD on the hard-body disc; MANOEUVRE_RATE&#39;s ends are the encounter rates at pi times its ends squared, and each value is its upper end.</span><br><span class="t">SHELL_INNER and SHELL_OUTER are rounded to nearest; RELATIVE_SPEED and SPATIAL_DENSITY (under H-libm) are the library&#39;s floating-point forms, not enclosures; the rates are rounded upward and MISS_DISTANCE outward, but MANOEUVRE_RATE&#39;s lower end is not rounded downward.</span></td></tr>
+<tr><th>Limitations</th><td><a href="docs/limitations.md#lim-collision-exposure"><code>docs/limitations.md#lim-collision-exposure</code></a></td></tr>
+</table>
+<table class="fields">
+<tr><th>Expected impacts</th><td><span class="n" data-kind="EXACT">9.003383280000002e-7 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Cumulative probability</th><td><span class="n" data-kind="EXACT">9.003379226955711e-7 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Against the limit</th><td><code>BELOW</code></td></tr>
+<tr><th>Miss distance at the manoeuvre threshold</th><td><span class="n" data-kind="ENCLOSURE">306.91843709033327 m <em class="k">ENCLOSURE [296.9184370903322, 306.91843709033327] m</em></span></td></tr>
+<tr><th>Catalogue element sets</th><td><span class="n" data-kind="EXACT">16085 <em class="k">EXACT</em></span></td></tr>
+</table>
+<h3><span class="id">EO-3U</span></h3>
+<table class="fields">
+<tr><th>Shell&#39;s inner radius</th><td><span class="n" data-kind="EXACT">6903137 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Shell&#39;s outer radius</th><td><span class="n" data-kind="EXACT">6953137 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Objects in the shell</th><td><span class="n" data-kind="EXACT">1544.6128290838053 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Spatial density</th><td><span class="n" data-kind="EXACT">5.1215916676152323e-17 1/m**3 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Mean relative speed</th><td><span class="n" data-kind="EXACT">9657.634673281445 m/s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Collision rate</th><td><span class="n" data-kind="EXACT">3.884772623979295e-11 1/s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Manoeuvre rate</th><td><span class="n" data-kind="ENCLOSURE">1.4637656516748912e-7 1/s <em class="k">ENCLOSURE [1.3699348933482298e-7, 1.4637656516748912e-7] 1/s</em></span></td></tr>
+</table>
+<h2 id="output-2"><code>output/2</code> <code>LIFETIME</code></h2>
+<table class="fields">
+<tr><th>Mean semi-major axis</th><td><span class="n" data-kind="EXACT">6928.137 km <em class="k">EXACT</em></span></td></tr>
+<tr><th>Mean eccentricity</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Mean inclination</th><td><span class="n" data-kind="EXACT">97.593 deg <em class="k">EXACT</em></span></td></tr>
+<tr><th>Mean right ascension of the node</th><td><span class="n" data-kind="EXACT">247.5 deg <em class="k">EXACT</em></span></td></tr>
+<tr><th>Mean argument of pericentre</th><td><span class="n" data-kind="EXACT">0 deg <em class="k">EXACT</em></span></td></tr>
+<tr><th>Mean anomaly</th><td><span class="n" data-kind="EXACT">0 deg <em class="k">EXACT</em></span></td></tr>
+<tr><th>Drag coefficient</th><td><span class="n" data-kind="EXACT">2.2 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Area-to-mass ratio</th><td><span class="n" data-kind="EXACT">0.0075 m**2/kg <em class="k">EXACT</em></span></td></tr>
+<tr><th>Atmosphere</th><td><code>NRLMSISE00</code></td></tr>
+<tr><th>Forecast</th><td><code>ANALOG_CYCLES</code></td></tr>
+<tr><th>First start (UTC)</th><td><code>2026-09-01T00:00:00</code></td></tr>
+<tr><th>Starts</th><td><span class="n" data-kind="EXACT">1 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Cycle</th><td><span class="n" data-kind="EXACT">347133600 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Horizon</th><td><span class="n" data-kind="EXACT">946728000 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Chunk</th><td><span class="n" data-kind="EXACT">2592000 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Re-entry tolerance</th><td><span class="n" data-kind="EXACT">3600 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Conformal radius</th><td><span class="n" data-kind="EXACT">0.3 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Conformal source</th><td><span class="id">An illustrative radius, not a calibration</span></td></tr>
+<tr><th>Rules</th><td><code>FCC_FIVE_YEAR</code><br><code>IADC_LEO_DISPOSAL</code><br><code>ESA_LEO_CLEARANCE</code></td></tr>
+<tr><th>Status</th><td><code>DONE</code></td></tr>
+<tr><th>Evidence class</th><td><code>FIT</code></td></tr>
+<tr><th>Gates</th><td><a href="derivations/lifetime_exponential_decay.mac"><code>derivations/lifetime_exponential_decay.mac</code></a><br><a href="derivations/lifetime_exponential_decay.gp"><code>derivations/lifetime_exponential_decay.gp</code></a><br><a href="derivations/split_conformal_coverage.mac"><code>derivations/split_conformal_coverage.mac</code></a><br><a href="crates/spacelab-propagation/src/lifetime.rs"><code>crates/spacelab-propagation/src/lifetime.rs</code></a><br><a href="crates/spacelab-propagation/src/lifetime_screening.rs"><code>crates/spacelab-propagation/src/lifetime_screening.rs</code></a><br><a href="crates/spacelab-propagation/src/lifetime_drivers.rs"><code>crates/spacelab-propagation/src/lifetime_drivers.rs</code></a><br><a href="crates/spacelab-propagation/tests/nrlmsise00_atmosphere.rs"><code>crates/spacelab-propagation/tests/nrlmsise00_atmosphere.rs</code></a><br><a href="crates/spacelab-propagation/tests/sdtm_reference.rs"><code>crates/spacelab-propagation/tests/sdtm_reference.rs</code></a><br><a href="crates/spacelab-scenario/tests/lifetime.rs"><code>crates/spacelab-scenario/tests/lifetime.rs</code></a><br><a href="tools/lifetime-campaign.py"><code>tools/lifetime-campaign.py</code></a></td></tr>
+<tr><th>Assumptions</th><td><span class="t">SCREENING, not a certificate (D-48): each VERDICT judges the window&#39;s conservative end against the rule&#39;s limit read as n*365 to n*366 days, and only the lifetime part of each clause is screened.</span><br><span class="t">The MEAN_* elements are mean elements on the force model&#39;s zonal field (J2 on its reference radius under J2_SECULAR, none under TWO_BODY), turned into the mean equinoctial state [a, e cos(raan + argp), e sin(raan + argp), tan(i/2) cos raan, tan(i/2) sin raan, M + raan + argp]; the decay integrates the DSST zonal and cannonball drag mean-element rates with DOP853 (spacelab_propagation::lifetime), no third body, no radiation pressure, no short-period terms; drag is neglected 1000 km above WGS 84&#39;s a.</span><br><span class="t">A member has re-entered when its mean perigee altitude a(1 - e) - R, R WGS 84&#39;s a, falls to 120 km; each LIFETIME is that epoch from the member&#39;s own start, a bisection root within TOLERANCE of the integrated crossing, ascending over the members that re-entered; the integration&#39;s own error is not in that bound.</span><br><span class="t">The STARTS starts are FIRST_START + j CYCLE/STARTS, j = 0 .. STARTS - 1 (START_OFFSET), every member the same orbit and spacecraft, so the spread is the atmosphere&#39;s alone; the end-of-life eccentricity is MEAN_ECCENTRICITY, which picks the 50th percentile below 0.3 and the 90th at and above it (ESSB-ST-U-007 6.2 g), the nearest rank over all members, survivors and unresolved ones counted.</span><br><span class="t">WINDOW_LOWER and WINDOW_UPPER are T exp(-r) and T exp(r), T the percentile&#39;s lifetime over the analog members and r the request&#39;s CONFORMAL_RADIUS from CONFORMAL_SOURCE; each is SAMPLED within TOLERANCE exp(-r) or TOLERANCE exp(r), because T is one member of a sample of past cycles: the window encloses neither the members&#39; spread nor the future lifetime, and its coverage is the caller&#39;s assumption; a percentile past the survivors is censored, its window [HORIZON exp(-r), infinity), written as its lower end under CENSORED; an unresolved member leaves the percentile, and the window, undetermined.</span><br><span class="t">NRLMSISE00 is NRLMSISE-00 alone and SDTM1 is SDTM-1&#39;s shipped field inside decay_envelope (down to 120 km, its fitted altitude and 81-day flux above) blended over its outer 10 km into NRLMSISE-00 outside; both co-rotate, read geodetic altitude on WGS 84 and the Earth Rotation Angle with UTC for UT1, on the SPACE_WEATHER file&#39;s measured history, warmed up over SDTM-1&#39;s HISTORY.</span><br><span class="t">FORECAST = ANALOG_CYCLES is a guess at the Sun, not a measurement: the forecast stands at PRESENT, the last observed day, and knows nothing after it. Its cycle minima are lifetime_drivers::cycle_minima of the observed daily F10.7: the 361-day centred mean every 30 days from the history&#39;s 181st day, a minimum the lowest within 48 samples either side, after at least one sample and before at least 6. Each earlier minimum is a past cycle, ANALOG_SHIFT the last minimum less it, so a start replays the history ANALOG_SHIFT earlier, at the same time from its cycle&#39;s minimum as the start is from the last one (lifetime_drivers::Scenario::Analog).</span><br><span class="t">An analog scales F10.7 and both 81-day means by 1 + (rho - 1) exp(-s/RELAXATION), rho = ANALOG_RATIO the 81-day trailing mean at PRESENT over the one ANALOG_SHIFT before it, s the time from PRESENT, 0 before it; Ap and SDTM-1&#39;s storm state are the analog&#39;s own; RELAXATION is the 730 days tools/lifetime-campaign.py chose on flux before 1990 (docs/verification.md 10.37). A cycle is drawn on only when its shifted PRESENT and every start&#39;s shifted span lie in the readable history, from the table&#39;s first day to the end of the 40th day before the last observed one; none is NO_ANALOG_CYCLE at the first start.</span><br><span class="t">The members are every start under every past cycle, start by start, so each start weighs the same in the percentile; PERSISTENCE_* is the baseline, each start under the indices of PRESENT held (lifetime_drivers::Scenario::Persistence), and is not screened.</span><br><span class="t">Interpolated (INT) rows inside the measured history are read as the file states them; a blank 3-hourly ap is the day&#39;s average and a missing 81-day mean the other one, as parse_space_weather reads them.</span></td></tr>
+<tr><th>Limitations</th><td><a href="docs/limitations.md#lim-lifetime-screening"><code>docs/limitations.md#lim-lifetime-screening</code></a><br><a href="docs/limitations.md#lim-lifetime-forecast"><code>docs/limitations.md#lim-lifetime-forecast</code></a></td></tr>
+</table>
+<p>SCREENING, not a certificate (D-48): each verdict judges the window&#39;s conservative end against the rule&#39;s limit. Lifetimes are seconds from each member&#39;s own start.</p>
+<p>FORECAST, not a measurement: each member replays an earlier solar cycle at the same phase, its flux scaled to meet the present one; the window is sampled across them.</p>
+<table class="fields">
+<tr><th>Forecast</th><td><code>ANALOG_CYCLES</code></td></tr>
+<tr><th>Present, from the epoch</th><td><span class="n" data-kind="EXACT">-2073600 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Flux ratio relaxation</th><td><span class="n" data-kind="EXACT">63072000 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Past cycles</th><td><span class="n" data-kind="EXACT">3 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Cycle minima, from the epoch</th><td><span class="n" data-kind="EXACT">-1962316800 s <em class="k">EXACT</em></span><br><span class="n" data-kind="EXACT">-1586476800 s <em class="k">EXACT</em></span><br><span class="n" data-kind="EXACT">-1259884800 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Analog shifts</th><td><span class="n" data-kind="EXACT">1749600000 s <em class="k">EXACT</em></span><br><span class="n" data-kind="EXACT">1373760000 s <em class="k">EXACT</em></span><br><span class="n" data-kind="EXACT">1047168000 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Analog flux ratios</th><td><span class="n" data-kind="EXACT">0.8967355096602265 <em class="k">EXACT</em></span><br><span class="n" data-kind="EXACT">0.7816492450638792 <em class="k">EXACT</em></span><br><span class="n" data-kind="EXACT">1.1484641638225255 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Persistence lifetimes</th><td><span class="n" data-kind="SAMPLED">540252281.25 s <em class="k">SAMPLED ± 3600 s</em></span></td></tr>
+<tr><th>Persistence survivors at the horizon</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Persistence unresolved members</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+</table>
+<table class="fields">
+<tr><th>Members</th><td><span class="n" data-kind="EXACT">3 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Start offsets from the first start</th><td><span class="n" data-kind="EXACT">0 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Lifetimes of the members that re-entered</th><td><span class="n" data-kind="SAMPLED">287015906.25 s <em class="k">SAMPLED ± 3600 s</em></span><br><span class="n" data-kind="SAMPLED">347383687.5 s <em class="k">SAMPLED ± 3600 s</em></span><br><span class="n" data-kind="SAMPLED">362781281.25 s <em class="k">SAMPLED ± 3600 s</em></span></td></tr>
+<tr><th>Survivors at the horizon</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Unresolved members</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+</table>
+<table>
+<thead><tr><th>Rule</th><th>Percentile</th><th>Window</th><th>Screening verdict</th></tr></thead>
+<tbody>
+<tr><td><code>FCC_FIVE_YEAR</code></td><td><span class="n" data-kind="EXACT">0.5 <em class="k">EXACT</em></span></td><td><span class="n" data-kind="SAMPLED">257348165.26760393 s <em class="k">SAMPLED ± 2666.945594454184 s</em></span> to <span class="n" data-kind="SAMPLED">468918930.1801049 s <em class="k">SAMPLED ± 4859.491707273612 s</em></span></td><td><code>SCREENING_FAIL</code></td></tr>
+<tr><td><code>IADC_LEO_DISPOSAL</code></td><td><span class="n" data-kind="EXACT">0.5 <em class="k">EXACT</em></span></td><td><span class="n" data-kind="SAMPLED">257348165.26760393 s <em class="k">SAMPLED ± 2666.945594454184 s</em></span> to <span class="n" data-kind="SAMPLED">468918930.1801049 s <em class="k">SAMPLED ± 4859.491707273612 s</em></span></td><td><code>SCREENING_PASS</code></td></tr>
+<tr><td><code>ESA_LEO_CLEARANCE</code></td><td><span class="n" data-kind="EXACT">0.5 <em class="k">EXACT</em></span></td><td><span class="n" data-kind="SAMPLED">257348165.26760393 s <em class="k">SAMPLED ± 2666.945594454184 s</em></span> to <span class="n" data-kind="SAMPLED">468918930.1801049 s <em class="k">SAMPLED ± 4859.491707273612 s</em></span></td><td><code>SCREENING_FAIL</code></td></tr>
+</tbody>
+</table>
+</main>
+</body>
+</html>

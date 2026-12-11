@@ -1,0 +1,127 @@
+SCENARIO_RESULTS_VERS = 1.0
+SCENARIO_SHA256 = 267c1e706cb4a5ccee38a1ea700248e53a077c32f37972876de8ff3858a6d8ca
+LIBRARY = spacelab-scenario
+LIBRARY_VERSION = 0.4.1
+LIBRARY_REVISION = *
+LIBRARY_TREE = *
+EPOCH_UTC = 2026-09-01T00:00:00
+LEAP_SECONDS_UPDATED = 2026-07-06
+LEAP_SECONDS_EXPIRES = 2027-06-28
+EARTH_ORIENTATION = NONE
+INTEGRATOR = NONE
+INTEGRATOR_REASON = Each satellite moves by Kepler's equation at its epoch elements, advanced at the secular J2 rates when the force model has them, solved in closed form at each instant.
+
+INPUT_START
+ROLE = SPACE_WEATHER
+FORMAT = CELESTRAK_SW_CSV
+SHA256 = be232576e1d99d258e7a550d9faeeb02edae5b88419a9a0d19ed73c02dbd9670
+FIRST_DAY = 1957-10-01
+LAST_DAY = 2041-10-01
+LAST_OBSERVED_DAY = 2026-08-08
+INPUT_STOP
+
+INPUT_START
+ROLE = CATALOGUE
+FORMAT = TLE
+SHA256 = 63df19aefed743c549d0779f12712dd3c9b256c8b4410ccaa1388a55988b27b3
+FIRST_DAY = 2026-07-16
+LAST_DAY = 2026-08-18
+LAST_OBSERVED_DAY = 2026-08-18
+INPUT_STOP
+
+OUTPUT_START
+TYPE = COLLISION_RISK
+EVIDENCE = MATHEMATICAL_GATE
+GATE = derivations/collision_exposure.mac
+GATE = derivations/collision_exposure.gp
+GATE = crates/spacelab-estimation/tests/collision_exposure.rs
+GATE = crates/spacelab-scenario/tests/feasibility.rs
+ASSUMPTION = The flux table is the request's: FLUX_SEGMENT_DURATION seconds at each FLUX through CROSS_SECTION, impacts a Poisson process, PROBABILITY = 1 - exp(-EXPECTED_IMPACTS); no debris population model is shipped.
+ASSUMPTION = EXPECTED_IMPACTS rounds every product and sum upward and PROBABILITY widens 1 - exp(-lambda) upward by 2**-49 relative, so both err high; VERDICT = BELOW only when PROBABILITY is below PROBABILITY_LIMIT.
+ASSUMPTION = The catalogue is read as mean elements at each set's own epoch: apsides a(1 -/+ e) with a = (GM/n**2)**(1/3) from the Kozai mean motion n the set prints and the scenario's GM; no SGP4 propagation, no decay.
+ASSUMPTION = Each satellite is a circular orbit of radius a; its shell is [a - SHELL_HALF_WIDTH, a + SHELL_HALF_WIDTH], SPATIAL_DENSITY the catalogue's time-averaged number density there, averaged over latitude and longitude.
+ASSUMPTION = RELATIVE_SPEED is (4/pi) sqrt(GM/a), the mean between circular orbits whose normals are uniform on the sphere; COLLISION_RATE is SPATIAL_DENSITY times pi HARD_BODY_RADIUS**2 times RELATIVE_SPEED, a kinetic gas, rounded upward.
+ASSUMPTION = MISS_DISTANCE encloses the boundary of the miss distances at which an isotropic Gaussian error of POSITION_SIGMA in the encounter plane gives PC_THRESHOLD on the hard-body disc; MANOEUVRE_RATE's ends are the encounter rates at pi times its ends squared, and each value is its upper end.
+ASSUMPTION = SHELL_INNER and SHELL_OUTER are rounded to nearest; RELATIVE_SPEED and SPATIAL_DENSITY (under H-libm) are the library's floating-point forms, not enclosures; the rates are rounded upward and MISS_DISTANCE outward, but MANOEUVRE_RATE's lower end is not rounded downward.
+LIMITATION = docs/limitations.md#lim-collision-exposure
+STATUS = DONE
+EXPECTED_IMPACTS = 9.003383280000002e-7 EXACT
+PROBABILITY = 9.003379226955711e-7 EXACT
+VERDICT = BELOW
+MISS_DISTANCE = 306.91843709033327 ENCLOSURE 296.9184370903322 306.91843709033327 [m]
+CATALOGUE_OBJECTS = 16085 EXACT
+SATELLITE = EO-3U
+SHELL_INNER = 6903137 EXACT [m]
+SHELL_OUTER = 6953137 EXACT [m]
+OBJECTS_IN_SHELL = 1544.6128290838053 EXACT
+SPATIAL_DENSITY = 5.1215916676152323e-17 EXACT [1/m**3]
+RELATIVE_SPEED = 9657.634673281445 EXACT [m/s]
+COLLISION_RATE = 3.884772623979295e-11 EXACT [1/s]
+MANOEUVRE_RATE = 1.4637656516748912e-7 ENCLOSURE 1.3699348933482298e-7 1.4637656516748912e-7 [1/s]
+OUTPUT_STOP
+
+OUTPUT_START
+TYPE = LIFETIME
+EVIDENCE = FIT
+GATE = derivations/lifetime_exponential_decay.mac
+GATE = derivations/lifetime_exponential_decay.gp
+GATE = derivations/split_conformal_coverage.mac
+GATE = crates/spacelab-propagation/src/lifetime.rs
+GATE = crates/spacelab-propagation/src/lifetime_screening.rs
+GATE = crates/spacelab-propagation/src/lifetime_drivers.rs
+GATE = crates/spacelab-propagation/tests/nrlmsise00_atmosphere.rs
+GATE = crates/spacelab-propagation/tests/sdtm_reference.rs
+GATE = crates/spacelab-scenario/tests/lifetime.rs
+GATE = tools/lifetime-campaign.py
+ASSUMPTION = SCREENING, not a certificate (D-48): each VERDICT judges the window's conservative end against the rule's limit read as n*365 to n*366 days, and only the lifetime part of each clause is screened.
+ASSUMPTION = The MEAN_* elements are mean elements on the force model's zonal field (J2 on its reference radius under J2_SECULAR, none under TWO_BODY), turned into the mean equinoctial state [a, e cos(raan + argp), e sin(raan + argp), tan(i/2) cos raan, tan(i/2) sin raan, M + raan + argp]; the decay integrates the DSST zonal and cannonball drag mean-element rates with DOP853 (spacelab_propagation::lifetime), no third body, no radiation pressure, no short-period terms; drag is neglected 1000 km above WGS 84's a.
+ASSUMPTION = A member has re-entered when its mean perigee altitude a(1 - e) - R, R WGS 84's a, falls to 120 km; each LIFETIME is that epoch from the member's own start, a bisection root within TOLERANCE of the integrated crossing, ascending over the members that re-entered; the integration's own error is not in that bound.
+ASSUMPTION = The STARTS starts are FIRST_START + j CYCLE/STARTS, j = 0 .. STARTS - 1 (START_OFFSET), every member the same orbit and spacecraft, so the spread is the atmosphere's alone; the end-of-life eccentricity is MEAN_ECCENTRICITY, which picks the 50th percentile below 0.3 and the 90th at and above it (ESSB-ST-U-007 6.2 g), the nearest rank over all members, survivors and unresolved ones counted.
+ASSUMPTION = WINDOW_LOWER and WINDOW_UPPER are T exp(-r) and T exp(r), T the percentile's lifetime over the analog members and r the request's CONFORMAL_RADIUS from CONFORMAL_SOURCE; each is SAMPLED within TOLERANCE exp(-r) or TOLERANCE exp(r), because T is one member of a sample of past cycles: the window encloses neither the members' spread nor the future lifetime, and its coverage is the caller's assumption; a percentile past the survivors is censored, its window [HORIZON exp(-r), infinity), written as its lower end under CENSORED; an unresolved member leaves the percentile, and the window, undetermined.
+ASSUMPTION = NRLMSISE00 is NRLMSISE-00 alone and SDTM1 is SDTM-1's shipped field inside decay_envelope (down to 120 km, its fitted altitude and 81-day flux above) blended over its outer 10 km into NRLMSISE-00 outside; both co-rotate, read geodetic altitude on WGS 84 and the Earth Rotation Angle with UTC for UT1, on the SPACE_WEATHER file's measured history, warmed up over SDTM-1's HISTORY.
+ASSUMPTION = FORECAST = ANALOG_CYCLES is a guess at the Sun, not a measurement: the forecast stands at PRESENT, the last observed day, and knows nothing after it. Its cycle minima are lifetime_drivers::cycle_minima of the observed daily F10.7: the 361-day centred mean every 30 days from the history's 181st day, a minimum the lowest within 48 samples either side, after at least one sample and before at least 6. Each earlier minimum is a past cycle, ANALOG_SHIFT the last minimum less it, so a start replays the history ANALOG_SHIFT earlier, at the same time from its cycle's minimum as the start is from the last one (lifetime_drivers::Scenario::Analog).
+ASSUMPTION = An analog scales F10.7 and both 81-day means by 1 + (rho - 1) exp(-s/RELAXATION), rho = ANALOG_RATIO the 81-day trailing mean at PRESENT over the one ANALOG_SHIFT before it, s the time from PRESENT, 0 before it; Ap and SDTM-1's storm state are the analog's own; RELAXATION is the 730 days tools/lifetime-campaign.py chose on flux before 1990 (docs/verification.md 10.37). A cycle is drawn on only when its shifted PRESENT and every start's shifted span lie in the readable history, from the table's first day to the end of the 40th day before the last observed one; none is NO_ANALOG_CYCLE at the first start.
+ASSUMPTION = The members are every start under every past cycle, start by start, so each start weighs the same in the percentile; PERSISTENCE_* is the baseline, each start under the indices of PRESENT held (lifetime_drivers::Scenario::Persistence), and is not screened.
+ASSUMPTION = Interpolated (INT) rows inside the measured history are read as the file states them; a blank 3-hourly ap is the day's average and a missing 81-day mean the other one, as parse_space_weather reads them.
+LIMITATION = docs/limitations.md#lim-lifetime-screening
+LIMITATION = docs/limitations.md#lim-lifetime-forecast
+STATUS = DONE
+FORECAST = ANALOG_CYCLES
+PRESENT = -2073600 EXACT [s]
+RELAXATION = 63072000 EXACT [s]
+ANALOG_CYCLES = 3 EXACT
+CYCLE_MINIMUM = -1962316800 EXACT [s]
+ANALOG_SHIFT = 1749600000 EXACT [s]
+ANALOG_RATIO = 0.8967355096602265 EXACT
+CYCLE_MINIMUM = -1586476800 EXACT [s]
+ANALOG_SHIFT = 1373760000 EXACT [s]
+ANALOG_RATIO = 0.7816492450638792 EXACT
+CYCLE_MINIMUM = -1259884800 EXACT [s]
+ANALOG_SHIFT = 1047168000 EXACT [s]
+ANALOG_RATIO = 1.1484641638225255 EXACT
+MEMBERS = 3 EXACT
+START_OFFSET = 0 EXACT [s]
+LIFETIME = 287015906.25 SAMPLED 3600 [s]
+LIFETIME = 347383687.5 SAMPLED 3600 [s]
+LIFETIME = 362781281.25 SAMPLED 3600 [s]
+SURVIVORS = 0 EXACT
+UNRESOLVED = 0 EXACT
+PERSISTENCE_LIFETIME = 540252281.25 SAMPLED 3600 [s]
+PERSISTENCE_SURVIVORS = 0 EXACT
+PERSISTENCE_UNRESOLVED = 0 EXACT
+RULE = FCC_FIVE_YEAR
+PERCENTILE = 0.5 EXACT
+WINDOW_LOWER = 257348165.26760393 SAMPLED 2666.945594454184 [s]
+WINDOW_UPPER = 468918930.1801049 SAMPLED 4859.491707273612 [s]
+VERDICT = SCREENING_FAIL
+RULE = IADC_LEO_DISPOSAL
+PERCENTILE = 0.5 EXACT
+WINDOW_LOWER = 257348165.26760393 SAMPLED 2666.945594454184 [s]
+WINDOW_UPPER = 468918930.1801049 SAMPLED 4859.491707273612 [s]
+VERDICT = SCREENING_PASS
+RULE = ESA_LEO_CLEARANCE
+PERCENTILE = 0.5 EXACT
+WINDOW_LOWER = 257348165.26760393 SAMPLED 2666.945594454184 [s]
+WINDOW_UPPER = 468918930.1801049 SAMPLED 4859.491707273612 [s]
+VERDICT = SCREENING_FAIL
+OUTPUT_STOP

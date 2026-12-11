@@ -1,0 +1,449 @@
+\documentclass[a4paper,10pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2cm]{geometry}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usepackage{longtable}
+\usepackage[hidelinks]{hyperref}
+\ifdefined\pdfvariable
+  \pdfvariable trailerid {}
+  \pdfvariable suppressoptionalinfo 1023
+\else
+  \ifdefined\pdftrailerid
+    \pdftrailerid{}
+    \pdfinfoomitdate=1
+    \pdfsuppressptexinfo=-1
+  \fi
+\fi
+\definecolor{slzone}{HTML}{257DE0}
+\definecolor{slfootprint}{HTML}{00B894}
+\definecolor{sltrack}{HTML}{F47230}
+\definecolor{slstation}{HTML}{191919}
+\definecolor{sltarget}{HTML}{6A4CE2}
+\definecolor{slrule}{HTML}{D9D9D9}
+\definecolor{slmuted}{HTML}{666666}
+\newcommand{\sltt}[1]{\texttt{#1}}
+\newcommand{\slname}[1]{\texttt{#1}}
+\newcommand{\slquote}[1]{\emph{#1}}
+\newcommand{\slchar}[1]{\textsf{\footnotesize U+#1}}
+\newcommand{\slnum}[4]{\texttt{#2}#3 {\footnotesize\color{slmuted}\textsf{#1}#4}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlength{\LTpre}{2pt}
+\setlength{\LTpost}{6pt}
+\raggedright
+\begin{document}
+{\Large\bfseries \slname{A 3U Earth-{}observation CubeSat in a 550 km sun-{}synchronous orbit, one year from the June solstice}\par}\medskip
+A feasibility study run by \sltt{spacelab-{}scenario} \sltt{0.4.1}. Every number carries its kind: \sltt{EXACT} is a closed form or a finite exact procedure evaluated in binary64, \sltt{ENCLOSURE} an interval that holds the value, \sltt{SAMPLED} a root a scan located within the stated error. Times are seconds past the epoch on the naive UTC coordinate. Links are repository-{}relative: they resolve from the root of a checkout at the recorded revision.\par
+\hypertarget{record}{}\section*{Record}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Scenario SHA-{}256} & \sltt{2e8f9a5c29533ddeadf7ad3ca167439d494bdc280117ec0437791d7f717b3188}\\
+\textbf{Library} & \sltt{spacelab-{}scenario} \sltt{0.4.1}\\
+\textbf{Library revision} & \sltt{*}\\
+\textbf{Library tree} & \sltt{*}\\
+\textbf{Epoch, UTC} & \sltt{2026-{}06-{}21T00:00:00}\\
+\textbf{Leap-{}second table} & updated \sltt{2026-{}07-{}06}, expires \sltt{2027-{}06-{}28}\\
+\textbf{Earth orientation} & \sltt{NONE}\\
+\textbf{Integrator} & \sltt{NONE}: \slquote{Each satellite moves by Kepler\textquotesingle{}s equation at its epoch elements, advanced at the secular J2 rates when the force model has them, solved in closed form at each instant.}\\
+\end{longtable}}
+The run read no data file.\par
+\hypertarget{scenario}{}\section*{Scenario}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Name} & \slname{A 3U Earth-{}observation CubeSat in a 550 km sun-{}synchronous orbit, one year from the June solstice}\\
+\textbf{Epoch} & \sltt{2026-{}06-{}21T00:00:00} \sltt{UTC}\\
+\textbf{Duration} & \slnum{EXACT}{31536000}{\,s}{}\\
+\textbf{Force model} & \sltt{J2\_SECULAR}\\
+\textbf{Satellites} & \slname{EO-{}3U}\\
+\end{longtable}}
+\subsection*{Delta-{}v items}
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}@{}}
+\textbf{Name} & \textbf{Item} & \textbf{Parameters} & \textbf{Margin}\\
+\hline
+\endhead
+\slname{INJECTION} & \sltt{SEMI\_MAJOR\_AXIS\_CORRECTION} & \sltt{SEMI\_MAJOR\_AXIS} \slnum{EXACT}{6928.137}{\,km}{}\newline \sltt{DELTA\_SEMI\_MAJOR\_AXIS} \slnum{EXACT}{10}{\,km}{} & \slnum{EXACT}{0.1}{}{}\\
+\slname{DRAG} & \sltt{DRAG\_MAKEUP} & \sltt{SEMI\_MAJOR\_AXIS} \slnum{EXACT}{6928.137}{\,km}{}\newline \sltt{DENSITY} \slnum{EXACT}{3.18e-13}{\,kg/m**3}{}\newline \sltt{BALLISTIC\_COEFFICIENT} \slnum{EXACT}{0.0165}{\,m**2/kg}{}\newline \sltt{DURATION} \slnum{EXACT}{94672800}{\,s}{} & \slnum{EXACT}{0.25}{}{}\\
+\slname{AVOID} & \sltt{AVOIDANCE} & \sltt{MANOEUVRES\_PER\_YEAR} \slnum{EXACT}{1}{}{}\newline \sltt{PER\_MANOEUVRE} \slnum{EXACT}{0.2}{\,m/s}{}\newline \sltt{DURATION} \slnum{EXACT}{94672800}{\,s}{} & \slnum{EXACT}{0}{}{}\\
+\slname{DISPOSAL} & \sltt{DEORBIT} & \sltt{SEMI\_MAJOR\_AXIS} \slnum{EXACT}{6928.137}{\,km}{}\newline \sltt{PERIGEE\_RADIUS} \slnum{EXACT}{6828.137}{\,km}{} & \slnum{EXACT}{0.05}{}{}\\
+\end{longtable}}
+\hypertarget{figures}{}\section*{Figures}
+\begin{center}
+\begin{tikzpicture}[x=0.045cm,y=0.045cm]
+\fill[white] (-180,-90) rectangle (180,90);
+\draw[slrule] (-150.00,-90) -- (-150.00,90);
+\draw[slrule] (-120.00,-90) -- (-120.00,90);
+\draw[slrule] (-90.00,-90) -- (-90.00,90);
+\draw[slrule] (-60.00,-90) -- (-60.00,90);
+\draw[slrule] (-30.00,-90) -- (-30.00,90);
+\draw[slrule] (0.00,-90) -- (0.00,90);
+\draw[slrule] (30.00,-90) -- (30.00,90);
+\draw[slrule] (60.00,-90) -- (60.00,90);
+\draw[slrule] (90.00,-90) -- (90.00,90);
+\draw[slrule] (120.00,-90) -- (120.00,90);
+\draw[slrule] (150.00,-90) -- (150.00,90);
+\draw[slrule] (-180,-60.00) -- (180,-60.00);
+\draw[slrule] (-180,-30.00) -- (180,-30.00);
+\draw[slrule] (-180,0.00) -- (180,0.00);
+\draw[slrule] (-180,30.00) -- (180,30.00);
+\draw[slrule] (-180,60.00) -- (180,60.00);
+\begin{scope}
+\clip (-180,-90) rectangle (180,90);
+\end{scope}
+\draw (-180,-90) rectangle (180,90);
+\fill[slzone] (-180.00,-104.00) rectangle (-174.00,-100.00);\node[anchor=west,font=\scriptsize] at (-173.00,-102.00) {zone};
+\fill[slfootprint] (-151.60,-104.00) rectangle (-145.60,-100.00);\node[anchor=west,font=\scriptsize] at (-144.60,-102.00) {footprint at the epoch};
+\fill[sltrack] (-58.40,-104.00) rectangle (-52.40,-100.00);\node[anchor=west,font=\scriptsize] at (-51.40,-102.00) {ground track};
+\fill[slstation] (-1.20,-104.00) rectangle (4.80,-100.00);\node[anchor=west,font=\scriptsize] at (5.80,-102.00) {station};
+\fill[sltarget] (38.00,-104.00) rectangle (44.00,-100.00);\node[anchor=west,font=\scriptsize] at (45.00,-102.00) {target};
+\end{tikzpicture}
+\end{center}
+{\small Zones, footprints at the epoch, ground tracks, stations and targets on an equirectangular map of geodetic longitude, east to the right, and latitude; graticule every \slnum{EXACT}{30}{\,deg}{}. A drawing, not a result: its coordinates are rounded for drawing and carry no kind, and its lines are straight between their points. The numbers are in the outputs below; the drawing\textquotesingle{}s limits are \href{docs/limitations.md\#lim-report-drawing}{\sltt{docs/limitations.md\#lim-{}report-{}drawing}}.\par}
+No access or zone windows were computed, so there is no timeline.\par
+\hypertarget{output-{}1}{}\section*{\sltt{output/1} \sltt{ORBITS}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Status} & \sltt{DONE}\\
+\textbf{Evidence class} & \sltt{MATHEMATICAL\_GATE}\\
+\textbf{Gates} & \href{derivations/keplerian_elements.mac}{\sltt{derivations/keplerian\_elements.mac}}\newline \href{derivations/walker_phasing.mac}{\sltt{derivations/walker\_phasing.mac}}\newline \href{crates/spacelab-scenario/tests/run.rs}{\sltt{crates/spacelab-{}scenario/tests/run.rs}}\\
+\textbf{Assumptions} & \slquote{The elements are osculating in GCRF at the epoch, as the scenario states them.}\\
+\textbf{Limitations} & none\\
+\end{longtable}}
+\subsection*{\slname{EO-{}3U}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Semi-{}major axis} & \slnum{EXACT}{6928137}{\,m}{}\\
+\textbf{Eccentricity} & \slnum{EXACT}{0}{}{}\\
+\textbf{Inclination} & \slnum{EXACT}{1.703319176898826}{\,rad}{}\\
+\textbf{Right ascension of the node} & \slnum{EXACT}{4.319689898685966}{\,rad}{}\\
+\textbf{Argument of pericentre} & \slnum{EXACT}{0}{\,rad}{}\\
+\textbf{True anomaly} & \slnum{EXACT}{0}{\,rad}{}\\
+\textbf{Period} & \slnum{EXACT}{5738.992815014798}{\,s}{}\\
+\end{longtable}}
+\hypertarget{output-{}2}{}\section*{\sltt{output/2} \sltt{BETA\_ANGLE}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Step} & \slnum{EXACT}{864000}{\,s}{}\\
+\textbf{Status} & \sltt{DONE}\\
+\textbf{Evidence class} & \sltt{MATHEMATICAL\_GATE}\\
+\textbf{Gates} & \href{derivations/eclipse_beta.mac}{\sltt{derivations/eclipse\_beta.mac}}\newline \href{derivations/eclipse_beta.gp}{\sltt{derivations/eclipse\_beta.gp}}\newline \href{derivations/analytic_ephemeris.mac}{\sltt{derivations/analytic\_ephemeris.mac}}\newline \href{crates/spacelab-propagation/tests/eclipse.rs}{\sltt{crates/spacelab-{}propagation/tests/eclipse.rs}}\newline \href{crates/spacelab-scenario/tests/feasibility.rs}{\sltt{crates/spacelab-{}scenario/tests/feasibility.rs}}\\
+\textbf{Assumptions} & \slquote{Times are seconds past the epoch on the naive UTC coordinate; the Sun and the orbit plane are evaluated at the TAI seconds past the epoch.}\newline \slquote{Each orbit is circular; its plane turns about the pole of date at the epoch at the force model\textquotesingle{}s secular node rate, zero under TWO\_BODY.}\newline \slquote{The node and the inclination are read as J2000 mean equator and equinox values; the frame bias, under 0.03 arcsec, is left out.}\newline \slquote{The Sun is the analytic series AnalyticSun, good to 0.0132 deg, on TT seconds past J2000.}\newline \slquote{Every value is under H-{}libm, not outward-{}rounded.}\\
+\textbf{Limitations} & \href{docs/limitations.md\#lim-eclipse-beta}{\sltt{docs/limitations.md\#lim-{}eclipse-{}beta}}\\
+\end{longtable}}
+\subsection*{\slname{EO-{}3U}}
+Samples: \slnum{EXACT}{38}{}{}\par
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}@{}}
+\textbf{Time} & \textbf{Beta angle}\\
+\hline
+\endhead
+\slnum{EXACT}{0}{\,s}{} & \slnum{EXACT}{0.28828823116086105}{\,rad}{}\\
+\slnum{EXACT}{864000}{\,s}{} & \slnum{EXACT}{0.2979037556898257}{\,rad}{}\\
+\slnum{EXACT}{1728000}{\,s}{} & \slnum{EXACT}{0.30926451695962326}{\,rad}{}\\
+\slnum{EXACT}{2592000}{\,s}{} & \slnum{EXACT}{0.32084633650941985}{\,rad}{}\\
+\slnum{EXACT}{3456000}{\,s}{} & \slnum{EXACT}{0.33121842827667847}{\,rad}{}\\
+\slnum{EXACT}{4320000}{\,s}{} & \slnum{EXACT}{0.3392075995252455}{\,rad}{}\\
+\slnum{EXACT}{5184000}{\,s}{} & \slnum{EXACT}{0.3440387576689565}{\,rad}{}\\
+\slnum{EXACT}{6048000}{\,s}{} & \slnum{EXACT}{0.3454316937442594}{\,rad}{}\\
+\slnum{EXACT}{6912000}{\,s}{} & \slnum{EXACT}{0.34363704006948986}{\,rad}{}\\
+\slnum{EXACT}{7776000}{\,s}{} & \slnum{EXACT}{0.3394028373784544}{\,rad}{}\\
+\slnum{EXACT}{8640000}{\,s}{} & \slnum{EXACT}{0.33387505867366757}{\,rad}{}\\
+\slnum{EXACT}{9504000}{\,s}{} & \slnum{EXACT}{0.3284463395545228}{\,rad}{}\\
+\slnum{EXACT}{10368000}{\,s}{} & \slnum{EXACT}{0.3245736546519995}{\,rad}{}\\
+\slnum{EXACT}{11232000}{\,s}{} & \slnum{EXACT}{0.32358738021111505}{\,rad}{}\\
+\slnum{EXACT}{12096000}{\,s}{} & \slnum{EXACT}{0.3265129617835704}{\,rad}{}\\
+\slnum{EXACT}{12960000}{\,s}{} & \slnum{EXACT}{0.3339240745238544}{\,rad}{}\\
+\slnum{EXACT}{13824000}{\,s}{} & \slnum{EXACT}{0.3458431329087146}{\,rad}{}\\
+\slnum{EXACT}{14688000}{\,s}{} & \slnum{EXACT}{0.3617008571574355}{\,rad}{}\\
+\slnum{EXACT}{15552000}{\,s}{} & \slnum{EXACT}{0.3803614414734496}{\,rad}{}\\
+\slnum{EXACT}{16416000}{\,s}{} & \slnum{EXACT}{0.40021471417524096}{\,rad}{}\\
+\slnum{EXACT}{17280000}{\,s}{} & \slnum{EXACT}{0.41933224551595544}{\,rad}{}\\
+\slnum{EXACT}{18144000}{\,s}{} & \slnum{EXACT}{0.4356793938867974}{\,rad}{}\\
+\slnum{EXACT}{19008000}{\,s}{} & \slnum{EXACT}{0.4473666517559517}{\,rad}{}\\
+\slnum{EXACT}{19872000}{\,s}{} & \slnum{EXACT}{0.45290957441072904}{\,rad}{}\\
+\slnum{EXACT}{20736000}{\,s}{} & \slnum{EXACT}{0.45145143952886396}{\,rad}{}\\
+\slnum{EXACT}{21600000}{\,s}{} & \slnum{EXACT}{0.4428980793917588}{\,rad}{}\\
+\slnum{EXACT}{22464000}{\,s}{} & \slnum{EXACT}{0.4279304981267902}{\,rad}{}\\
+\slnum{EXACT}{23328000}{\,s}{} & \slnum{EXACT}{0.4078950043524178}{\,rad}{}\\
+\slnum{EXACT}{24192000}{\,s}{} & \slnum{EXACT}{0.384604702936171}{\,rad}{}\\
+\slnum{EXACT}{25056000}{\,s}{} & \slnum{EXACT}{0.36010198883299815}{\,rad}{}\\
+\slnum{EXACT}{25920000}{\,s}{} & \slnum{EXACT}{0.33642575865385915}{\,rad}{}\\
+\slnum{EXACT}{26784000}{\,s}{} & \slnum{EXACT}{0.31541016795106563}{\,rad}{}\\
+\slnum{EXACT}{27648000}{\,s}{} & \slnum{EXACT}{0.29852657455996046}{\,rad}{}\\
+\slnum{EXACT}{28512000}{\,s}{} & \slnum{EXACT}{0.2867724081791449}{\,rad}{}\\
+\slnum{EXACT}{29376000}{\,s}{} & \slnum{EXACT}{0.2806085863703698}{\,rad}{}\\
+\slnum{EXACT}{30240000}{\,s}{} & \slnum{EXACT}{0.27994665171849703}{\,rad}{}\\
+\slnum{EXACT}{31104000}{\,s}{} & \slnum{EXACT}{0.28418515855140125}{\,rad}{}\\
+\slnum{EXACT}{31536000}{\,s}{} & \slnum{EXACT}{0.28783319647774885}{\,rad}{}\\
+\end{longtable}}
+\hypertarget{output-{}3}{}\section*{\sltt{output/3} \sltt{ECLIPSE}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Edge tolerance} & \slnum{EXACT}{1}{\,s}{}\\
+\textbf{Status} & \sltt{DONE}\\
+\textbf{Evidence class} & \sltt{MATHEMATICAL\_GATE}\\
+\textbf{Gates} & \href{derivations/eclipse_beta.mac}{\sltt{derivations/eclipse\_beta.mac}}\newline \href{derivations/eclipse_beta.gp}{\sltt{derivations/eclipse\_beta.gp}}\newline \href{derivations/analytic_ephemeris.mac}{\sltt{derivations/analytic\_ephemeris.mac}}\newline \href{crates/spacelab-propagation/tests/eclipse.rs}{\sltt{crates/spacelab-{}propagation/tests/eclipse.rs}}\newline \href{crates/spacelab-scenario/tests/feasibility.rs}{\sltt{crates/spacelab-{}scenario/tests/feasibility.rs}}\\
+\textbf{Assumptions} & \slquote{Times are seconds past the epoch on the naive UTC coordinate; the Sun and the orbit plane are evaluated at the TAI seconds past the epoch.}\newline \slquote{Each orbit is circular; its plane turns about the pole of date at the epoch at the force model\textquotesingle{}s secular node rate, zero under TWO\_BODY.}\newline \slquote{A revolution is one turn of the argument of latitude: 2 pi/n under TWO\_BODY, 2 pi/(Mdot + omegadot) under J2\_SECULAR.}\newline \slquote{The node and the inclination are read as J2000 mean equator and equinox values; the frame bias, under 0.03 arcsec, is left out.}\newline \slquote{The Sun is the analytic series AnalyticSun, good to 0.0132 deg, on TT seconds past J2000; the cones take its distance at the epoch.}\newline \slquote{The Earth is a sphere of radius 6378137 m: a cylinder of that radius, and the umbra and penumbra cones of that sphere and the Sun.}\newline \slquote{MEAN\_SHADOW is the library\textquotesingle{}s 40-{}point quadrature, given as the enclosure of the umbra and penumbra fractions it lies between; it has no error bound of its own.}\newline \slquote{Season edges are scanned on TAI seconds past the epoch and mapped back to the naive UTC coordinate at the nanosecond; their error adds 1e-{}9 s for that mapping.}\newline \slquote{LEAST\_BETA\textquotesingle{}s value is its lower end and LONGEST\_ECLIPSE\textquotesingle{}s its upper end: the safe side for a battery.}\newline \slquote{Every value is under H-{}libm, not outward-{}rounded.}\\
+\textbf{Limitations} & \href{docs/limitations.md\#lim-eclipse-beta}{\sltt{docs/limitations.md\#lim-{}eclipse-{}beta}}\\
+\end{longtable}}
+\subsection*{\slname{EO-{}3U}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Critical beta angle} & \slnum{EXACT}{1.1696489521391462}{\,rad}{}\\
+\textbf{Beta angle at the epoch} & \slnum{EXACT}{0.28828823116086105}{\,rad}{}\\
+\textbf{Fraction in the cylinder\textquotesingle{}s shadow} & \slnum{EXACT}{0.3664763955428423}{}{}\\
+\textbf{Eclipse duration} & \slnum{EXACT}{2105.901407345209}{\,s}{}\\
+\textbf{Fraction in the umbra} & \slnum{EXACT}{0.36495874599018985}{}{}\\
+\textbf{Fraction in the penumbra} & \slnum{EXACT}{0.3680218139578123}{}{}\\
+\textbf{Mean hidden part of the Sun\textquotesingle{}s disc} & \slnum{ENCLOSURE}{0.3664896483722168}{}{ [\texttt{0.36495874599018985}, \texttt{0.3680218139578123}]}\\
+\textbf{Least absolute beta angle} & \slnum{ENCLOSURE}{0.2752900887937477}{\,rad}{ [\texttt{0.2752900887937477}, \texttt{0.27957796783155286}]\,rad}\\
+\textbf{Longest eclipse in the study} & \slnum{ENCLOSURE}{2108.9638639726118}{\,s}{ [\texttt{2107.971585998371}, \texttt{2108.9638639726118}]\,s}\\
+\end{longtable}}
+Eclipse seasons: \slnum{EXACT}{1}{}{}\par
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}@{}}
+\textbf{Start} & \textbf{End}\\
+\hline
+\endhead
+\slnum{SAMPLED}{0}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s} & \slnum{SAMPLED}{31536000}{\,s}{ $\pm$ \texttt{1.0000000290095947}\,s}\\
+\end{longtable}}
+Full-{}sun intervals: \slnum{EXACT}{0}{}{}\par
+\hypertarget{output-{}4}{}\section*{\sltt{output/4} \sltt{POWER\_BUDGET}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Shadow} & \sltt{CONES}\\
+\textbf{Attitude} & \sltt{NADIR\_BODY\_FIXED}\\
+\textbf{Panel normal} & \slnum{EXACT}{0}{}{}, \slnum{EXACT}{0}{}{}, \slnum{EXACT}{-1}{}{}\\
+\textbf{Array area} & \slnum{EXACT}{0.085}{\,m**2}{}\\
+\textbf{Efficiency} & \slnum{EXACT}{0.295}{}{}\\
+\textbf{Loss per year} & \slnum{EXACT}{0.0275}{}{}\\
+\textbf{Years} & \slnum{EXACT}{3}{}{}\\
+\textbf{Temperature coefficient} & \slnum{EXACT}{-0.0022}{\,1/K}{}\\
+\textbf{Temperature offset} & \slnum{EXACT}{35}{\,K}{}\\
+\textbf{Load} & \slnum{EXACT}{6}{\,W}{}\\
+\textbf{Capacity} & \slnum{EXACT}{36}{\,W*h}{}\\
+\textbf{Charge efficiency} & \slnum{EXACT}{0.95}{}{}\\
+\textbf{Discharge efficiency} & \slnum{EXACT}{0.95}{}{}\\
+\textbf{Step} & \slnum{EXACT}{86400}{\,s}{}\\
+\textbf{Status} & \sltt{DONE}\\
+\textbf{Evidence class} & \sltt{MATHEMATICAL\_GATE}\\
+\textbf{Gates} & \href{derivations/power_budget.mac}{\sltt{derivations/power\_budget.mac}}\newline \href{derivations/power_budget.gp}{\sltt{derivations/power\_budget.gp}}\newline \href{derivations/power_margin_floor.mac}{\sltt{derivations/power\_margin\_floor.mac}}\newline \href{derivations/power_margin_floor.gp}{\sltt{derivations/power\_margin\_floor.gp}}\newline \href{derivations/eclipse_beta.mac}{\sltt{derivations/eclipse\_beta.mac}}\newline \href{derivations/eclipse_beta.gp}{\sltt{derivations/eclipse\_beta.gp}}\newline \href{derivations/analytic_ephemeris.mac}{\sltt{derivations/analytic\_ephemeris.mac}}\newline \href{crates/spacelab-propagation/tests/power.rs}{\sltt{crates/spacelab-{}propagation/tests/power.rs}}\newline \href{crates/spacelab-propagation/tests/eclipse.rs}{\sltt{crates/spacelab-{}propagation/tests/eclipse.rs}}\newline \href{crates/spacelab-scenario/tests/feasibility.rs}{\sltt{crates/spacelab-{}scenario/tests/feasibility.rs}}\\
+\textbf{Assumptions} & \slquote{Times are seconds past the epoch on the naive UTC coordinate; the Sun and the orbit plane are evaluated at the TAI seconds past the epoch.}\newline \slquote{Each orbit is circular; its plane turns about the pole of date at the epoch at the force model\textquotesingle{}s secular node rate, zero under TWO\_BODY.}\newline \slquote{A revolution is one turn of the argument of latitude: 2 pi/n under TWO\_BODY, 2 pi/(Mdot + omegadot) under J2\_SECULAR.}\newline \slquote{The node and the inclination are read as J2000 mean equator and equinox values; the frame bias, under 0.03 arcsec, is left out.}\newline \slquote{The Sun is the analytic series AnalyticSun, good to 0.0132 deg, on TT seconds past J2000; the irradiance is 1361 W/m**2 at 1 au over the square of its distance in au.}\newline \slquote{Over each revolution the orbit plane, the Sun and the load are fixed; one flat panel, unshadowed by the body, with no albedo or Earth infrared on it.}\newline \slquote{The Earth is a sphere of radius 6378137 m; under CONES each figure is the enclosure of the umbra and the penumbra taken as sharp shadows, under CYLINDER its ends coincide.}\newline \slquote{Each value is its enclosure\textquotesingle{}s safe end: the lower end of MEAN\_COSINE, MEAN\_ARRAY\_POWER, ARRAY\_ENERGY and MARGIN, the upper end of ECLIPSE\_HALF\_ANGLE, ECLIPSE\_DURATION and DEPTH\_OF\_DISCHARGE.}\newline \slquote{The worst sample is the least lower end of MARGIN over the samples and the first of equals; the study\textquotesingle{}s worst may lie between samples, and is bounded below by STUDY\_MARGIN\_FLOOR.}\newline \slquote{Every instant of the study is within half the longest TAI gap between samples of one sample: its beta is within BETA\_NET\_RADIUS of that sample\textquotesingle{}s, (|Omegadot| + 37300 deg per Julian century) times the half gap, and its Sun\textquotesingle{}s distance within SUN\_DISTANCE\_NET\_RADIUS, 510 m/s times the half gap, the rate of AnalyticSun\textquotesingle{}s distance series bounded by its coefficients.}\newline \slquote{STUDY\_MARGIN\_FLOOR is at or below the lower end of MARGIN at every instant of the study: the least over the samples of that lower end less the library\textquotesingle{}s bound of its change over the two nets, T/(2 pi eta\_d) [(k+ -{} k) 2 pi mu + k+ (Lambda h + 2 de (c + h))], the sum rounded upward and the difference downward; the eclipse onset\textquotesingle{}s square root enters through de, the half-{}angle\textquotesingle{}s change taken at the net\textquotesingle{}s corners, and no monotonicity in beta is assumed. The study\textquotesingle{}s least lower end of MARGIN lies between STUDY\_MARGIN\_FLOOR and WORST\_MARGIN.}\newline \slquote{CAPACITY is taken at 3600 J per W*h.}\newline \slquote{Every value is under H-{}libm, not outward-{}rounded.}\\
+\textbf{Limitations} & \href{docs/limitations.md\#lim-power-budget}{\sltt{docs/limitations.md\#lim-{}power-{}budget}}\newline \href{docs/limitations.md\#lim-eclipse-beta}{\sltt{docs/limitations.md\#lim-{}eclipse-{}beta}}\\
+\end{longtable}}
+\subsection*{\slname{EO-{}3U}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Revolution} & \slnum{EXACT}{5746.349377361256}{\,s}{}\\
+\textbf{Samples} & \slnum{EXACT}{366}{}{}\\
+\textbf{Every beta angle within} & \slnum{EXACT}{0.017513257731512133}{\,rad}{}\\
+\textbf{Every Sun\textquotesingle{}s distance within} & \slnum{EXACT}{22032000}{\,m}{}\\
+\textbf{Margin at every instant at least} & \slnum{EXACT}{9623.437294182462}{\,J}{}\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}@{}}
+\textbf{Figure} & \textbf{At the epoch} & \textbf{At the worst sample}\\
+\hline
+\endhead
+Time & the epoch & \slnum{EXACT}{3888000}{\,s}{}\\
+Beta angle & \slnum{EXACT}{0.28828823116086105}{\,rad}{} & \slnum{EXACT}{0.3355700483888737}{\,rad}{}\\
+Sun\textquotesingle{}s distance & \slnum{EXACT}{152023992930.63724}{\,m}{} & \slnum{EXACT}{151769574852.81937}{\,m}{}\\
+Eclipse half-{}angle & \slnum{ENCLOSURE}{1.1561746270906528}{\,rad}{ [\texttt{1.1465517152661238}, \texttt{1.1561746270906528}]\,rad} & \slnum{ENCLOSURE}{1.1494094868275377}{\,rad}{ [\texttt{1.1395920541451319}, \texttt{1.1494094868275377}]\,rad}\\
+Eclipse duration & \slnum{ENCLOSURE}{2114.781921491835}{\,s}{ [\texttt{2097.180462783272}, \texttt{2114.781921491835}]\,s} & \slnum{ENCLOSURE}{2102.4076693766565}{\,s}{ [\texttt{2084.4504087122714}, \texttt{2102.4076693766565}]\,s}\\
+Mean incidence cosine & \slnum{ENCLOSURE}{0.3051738596302516}{}{ [\texttt{0.3051738596302516}, \texttt{0.3051738596302516}]} & \slnum{ENCLOSURE}{0.30055543349414293}{}{ [\texttt{0.30055543349414293}, \texttt{0.30055543349414293}]}\\
+Mean array power & \slnum{ENCLOSURE}{8.561374249456511}{\,W}{ [\texttt{8.561374249456511}, \texttt{8.561374249456511}]\,W} & \slnum{ENCLOSURE}{8.46010144174452}{\,W}{ [\texttt{8.46010144174452}, \texttt{8.46010144174452}]\,W}\\
+Array energy per revolution & \slnum{ENCLOSURE}{49196.64758772112}{\,J}{ [\texttt{49196.64758772112}, \texttt{49196.64758772112}]\,J} & \slnum{ENCLOSURE}{48614.69865218169}{\,J}{ [\texttt{48614.69865218169}, \texttt{48614.69865218169}]\,J}\\
+Battery margin per revolution & \slnum{ENCLOSURE}{12087.191482632526}{\,J}{ [\texttt{12087.191482632526}, \texttt{12087.191482632526}]\,J} & \slnum{ENCLOSURE}{11532.816664347549}{\,J}{ [\texttt{11532.816664347549}, \texttt{11532.816664347549}]\,J}\\
+Depth of discharge & \slnum{ENCLOSURE}{0.15000255418988398}{}{ [\texttt{0.15000255418988398}, \texttt{0.15000255418988398}]} & \slnum{ENCLOSURE}{0.15012310891626252}{}{ [\texttt{0.15012310891626252}, \texttt{0.15012310891626252}]}\\
+\end{longtable}}
+\hypertarget{output-{}5}{}\section*{\sltt{output/5} \sltt{THERMAL\_BALANCE}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Radiator normal} & \slnum{EXACT}{0}{}{}, \slnum{EXACT}{0}{}{}, \slnum{EXACT}{1}{}{}\\
+\textbf{Faces} & \sltt{TWO}\\
+\textbf{Emittance} & \slnum{EXACT}{0.85}{}{}\\
+\textbf{Absorptance} & \slnum{EXACT}{0.6}{}{}\\
+\textbf{Drawn off} & \slnum{EXACT}{0}{}{}\\
+\textbf{Radiator area} & \slnum{EXACT}{0.034}{\,m**2}{}\\
+\textbf{Heat capacity} & \slnum{EXACT}{3600}{\,J/K}{}\\
+\textbf{Internal heat} & \slnum{EXACT}{6}{\,W}{}\\
+\textbf{Shadow} & \sltt{CONES}\\
+\textbf{Hot albedo} & \slnum{EXACT}{0.35}{}{}\\
+\textbf{Hot Earth infrared} & \slnum{EXACT}{260}{\,W/m**2}{}\\
+\textbf{Hot beta angle} & \slnum{EXACT}{30}{\,deg}{}\\
+\textbf{Hot Sun\textquotesingle{}s distance} & \slnum{EXACT}{147100000}{\,km}{}\\
+\textbf{Cold albedo} & \slnum{EXACT}{0.25}{}{}\\
+\textbf{Cold Earth infrared} & \slnum{EXACT}{200}{\,W/m**2}{}\\
+\textbf{Cold beta angle} & \slnum{EXACT}{15}{\,deg}{}\\
+\textbf{Cold Sun\textquotesingle{}s distance} & \slnum{EXACT}{152100000}{\,km}{}\\
+\textbf{Status} & \sltt{DONE}\\
+\textbf{Evidence class} & \sltt{MATHEMATICAL\_GATE}\\
+\textbf{Gates} & \href{derivations/thermal_balance.mac}{\sltt{derivations/thermal\_balance.mac}}\newline \href{derivations/thermal_balance.gp}{\sltt{derivations/thermal\_balance.gp}}\newline \href{derivations/power_budget.mac}{\sltt{derivations/power\_budget.mac}}\newline \href{derivations/eclipse_beta.mac}{\sltt{derivations/eclipse\_beta.mac}}\newline \href{crates/spacelab-propagation/tests/thermal.rs}{\sltt{crates/spacelab-{}propagation/tests/thermal.rs}}\newline \href{crates/spacelab-propagation/src/thermal.rs}{\sltt{crates/spacelab-{}propagation/src/thermal.rs}}\newline \href{crates/spacelab-scenario/tests/feasibility.rs}{\sltt{crates/spacelab-{}scenario/tests/feasibility.rs}}\\
+\textbf{Assumptions} & \slquote{Each orbit is circular; its radius and its revolution, one turn of the argument of latitude, are the satellite\textquotesingle{}s: 2 pi/n under TWO\_BODY, 2 pi/(Mdot + omegadot) under J2\_SECULAR.}\newline \slquote{The beta angle, the Sun\textquotesingle{}s distance, the albedo and the Earth\textquotesingle{}s infrared of each case are the request\textquotesingle{}s, fixed over the revolution; no instant of the study is evaluated.}\newline \slquote{One isothermal node with one flat radiator fixed in RSW, grey and diffuse, no conduction and no view of the plate to the body.}\newline \slquote{The Earth is a sphere of radius 6378137 m with uniform albedo and infrared exitance; the albedo on the plate is bounded between the visible cap\textquotesingle{}s least and greatest solar zenith, not modelled.}\newline \slquote{The irradiance is 1361 W/m**2 at 1 au over the square of the Sun\textquotesingle{}s distance in au; under CONES the lower end takes the penumbra as dark and the upper end the umbra, under CYLINDER they coincide.}\newline \slquote{Each value is the end its case reads: the upper end in the hot case and the lower end in the cold, except TIME\_CONSTANT, whose value is the end belonging to that case\textquotesingle{}s EQUILIBRIUM, the lower end in the hot case.}\newline \slquote{MINIMUM and MAXIMUM are the orbit-{}periodic solution\textquotesingle{}s, found by the library\textquotesingle{}s DOP853 shooting over one revolution within 1e-{}12 of the bracket\textquotesingle{}s top and the integrator\textquotesingle{}s 1e-{}15 tolerance; that integration is the node\textquotesingle{}s temperature, not the satellites\textquotesingle{} motion, which the INTEGRATOR line describes.}\newline \slquote{TIME\_CONSTANT is linearised about the orbit-{}average equilibrium; ITERATIONS is the shooting\textquotesingle{}s, the greater of the two ends\textquotesingle{}.}\newline \slquote{Every value is under H-{}libm, not outward-{}rounded.}\\
+\textbf{Limitations} & \href{docs/limitations.md\#lim-thermal-one-node}{\sltt{docs/limitations.md\#lim-{}thermal-{}one-{}node}}\\
+\end{longtable}}
+\subsection*{\slname{EO-{}3U}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Revolution} & \slnum{EXACT}{5746.349377361256}{\,s}{}\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}@{}}
+\textbf{Figure} & \textbf{Hot case} & \textbf{Cold case}\\
+\hline
+\endhead
+Mean absorbed flux & \slnum{ENCLOSURE}{454.8631615501993}{\,W/m**2}{ [\texttt{407.4504879274323}, \texttt{454.8631615501993}]\,W/m**2} & \slnum{ENCLOSURE}{234.55096059666087}{\,W/m**2}{ [\texttt{234.55096059666087}, \texttt{262.47481669793143}]\,W/m**2}\\
+Orbit-{}average equilibrium & \slnum{ENCLOSURE}{284.4785902355344}{\,K}{ [\texttt{278.9801948455175}, \texttt{284.4785902355344}]\,K} & \slnum{ENCLOSURE}{255.53534748424593}{\,K}{ [\texttt{255.53534748424593}, \texttt{259.76908357803507}]\,K}\\
+Time constant & \slnum{ENCLOSURE}{11927.630395872784}{\,s}{ [\texttt{11927.630395872784}, \texttt{12646.863018008}]\,s} & \slnum{ENCLOSURE}{16456.974049270073}{\,s}{ [\texttt{15665.366057767287}, \texttt{16456.974049270073}]\,s}\\
+Least temperature & \slnum{ENCLOSURE}{281.1511564077589}{\,K}{ [\texttt{276.0962381778748}, \texttt{281.1511564077589}]\,K} & \slnum{ENCLOSURE}{254.03635295415248}{\,K}{ [\texttt{254.03635295415248}, \texttt{257.9966813232773}]\,K}\\
+Greatest temperature & \slnum{ENCLOSURE}{287.5829029902667}{\,K}{ [\texttt{281.6936762887752}, \texttt{287.5829029902667}]\,K} & \slnum{ENCLOSURE}{256.9704502774779}{\,K}{ [\texttt{256.9704502774779}, \texttt{261.45896694885215}]\,K}\\
+Shooting iterations & \slnum{EXACT}{3}{}{} & \slnum{EXACT}{3}{}{}\\
+\end{longtable}}
+\hypertarget{output-{}6}{}\section*{\sltt{output/6} \sltt{DELTA\_V\_BUDGET}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Capacity} & \slnum{EXACT}{60}{\,m/s}{}\\
+\textbf{Status} & \sltt{DONE}\\
+\textbf{Evidence class} & \sltt{MATHEMATICAL\_GATE}\\
+\textbf{Gates} & \href{derivations/delta_v_budget.mac}{\sltt{derivations/delta\_v\_budget.mac}}\newline \href{derivations/delta_v_budget.gp}{\sltt{derivations/delta\_v\_budget.gp}}\newline \href{crates/spacelab-propagation/tests/delta_v.rs}{\sltt{crates/spacelab-{}propagation/tests/delta\_v.rs}}\newline \href{crates/spacelab-astro/src/lowthrust.rs}{\sltt{crates/spacelab-{}astro/src/lowthrust.rs}}\newline \href{crates/spacelab-scenario/tests/feasibility.rs}{\sltt{crates/spacelab-{}scenario/tests/feasibility.rs}}\\
+\textbf{Assumptions} & \slquote{Each item is the library\textquotesingle{}s at its inputs in SI: kilometres times 1000, degrees through Angle::from\_degrees, GM in km**3/s**2 times 1e9.}\newline \slquote{Impulsive burns between circular orbits and the transfer and phasing ellipses that join them, about a point mass; no launch-{}vehicle performance, finite-{}burn loss or mass ratio.}\newline \slquote{Plane spreading takes GM, J2 and its reference radius from the force model, with the first-{}order secular node rate only; under TWO\_BODY J2 is 0 on a radius of 6378137 m, the node does not precess and the item is refused (NO\_PRECESSION).}\newline \slquote{EDELBAUM\textquotesingle{}s circular speeds are sqrt(GM/r) at its two radii; the spiral is the averaged optimum at constant acceleration.}\newline \slquote{A DRAG\_MAKEUP or AVOIDANCE item is a rate, RATE, spent over its DURATION: its DELTA\_V is the product rounded to nearest, and TOTAL adds the product rounded upward.}\newline \slquote{TOTAL is the sum of (1 + MARGIN) DELTA\_V over the items with every sum and product rounded upward: at or above the exact sum of the items as stored. FITS = YES only when TOTAL is at most CAPACITY, so the verdict errs on the refusing side.}\newline \slquote{Every item is under H-{}libm, not outward-{}rounded.}\\
+\textbf{Limitations} & \href{docs/limitations.md\#lim-delta-v-budget}{\sltt{docs/limitations.md\#lim-{}delta-{}v-{}budget}}\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}@{}}
+\textbf{Item} & \textbf{Kind} & \textbf{Delta-{}v} & \textbf{Margin} & \textbf{Details}\\
+\hline
+\endhead
+\slname{INJECTION} & \sltt{SEMI\_MAJOR\_AXIS\_CORRECTION} & \slnum{EXACT}{5.468198908624569}{\,m/s}{} & \slnum{EXACT}{0.1}{}{} & none\\
+\slname{DRAG} & \sltt{DRAG\_MAKEUP} & \slnum{EXACT}{14.289847663889056}{\,m/s}{} & \slnum{EXACT}{0.25}{}{} & rate \slnum{EXACT}{1.509393158741376e-7}{\,m/s**2}{}\\
+\slname{AVOID} & \sltt{AVOIDANCE} & \slnum{EXACT}{0.6000000000000001}{\,m/s}{} & \slnum{EXACT}{0}{}{} & rate \slnum{EXACT}{6.337617562805791e-9}{\,m/s**2}{}\\
+\slname{DISPOSAL} & \sltt{DEORBIT} & \slnum{EXACT}{27.619846943180065}{\,m/s}{} & \slnum{EXACT}{0.05}{}{} & none\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Total} & \slnum{EXACT}{53.47816766968742}{\,m/s}{}\\
+\textbf{Fits the capacity} & \sltt{YES}\\
+\end{longtable}}
+\hypertarget{output-{}7}{}\section*{\sltt{output/7} \sltt{OPTICAL\_DESIGN}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Look angle} & \slnum{EXACT}{0}{\,deg}{}\\
+\textbf{Half field of view} & \slnum{EXACT}{1.11}{\,deg}{}\\
+\textbf{Focal length} & \slnum{EXACT}{580}{\,mm}{}\\
+\textbf{Pixel pitch} & \slnum{EXACT}{5.5}{\,um}{}\\
+\textbf{Focal ratio} & \slnum{EXACT}{6}{}{}\\
+\textbf{Wavelength} & \slnum{EXACT}{650}{\,nm}{}\\
+\textbf{Detector width} & \slnum{EXACT}{5.5}{\,um}{}\\
+\textbf{Smear length} & \slnum{EXACT}{5.5}{\,um}{}\\
+\textbf{Jitter standard deviation} & \slnum{EXACT}{1}{\,um}{}\\
+\textbf{MTF frequency} & \slnum{EXACT}{90.9}{\,1/mm}{}\\
+\textbf{Band radiance} & \slnum{EXACT}{10}{\,W/m**2/sr}{}\\
+\textbf{Transmission} & \slnum{EXACT}{0.8}{}{}\\
+\textbf{Quantum efficiency} & \slnum{EXACT}{0.6}{}{}\\
+\textbf{Integration time} & \slnum{EXACT}{0.0007}{\,s}{}\\
+\textbf{Dark current} & \slnum{EXACT}{50}{\,1/s}{}\\
+\textbf{Read noise} & \slnum{EXACT}{10}{}{}\\
+\textbf{Status} & \sltt{DONE}\\
+\textbf{Evidence class} & \sltt{MATHEMATICAL\_GATE}\\
+\textbf{Gates} & \href{derivations/optical_design.mac}{\sltt{derivations/optical\_design.mac}}\newline \href{derivations/optical_design.gp}{\sltt{derivations/optical\_design.gp}}\newline \href{derivations/sar_incidence.mac}{\sltt{derivations/sar\_incidence.mac}}\newline \href{derivations/sar_incidence.gp}{\sltt{derivations/sar\_incidence.gp}}\newline \href{crates/spacelab-sensors/tests/design_gates.rs}{\sltt{crates/spacelab-{}sensors/tests/design\_gates.rs}}\newline \href{crates/spacelab-scenario/tests/feasibility.rs}{\sltt{crates/spacelab-{}scenario/tests/feasibility.rs}}\\
+\textbf{Assumptions} & \slquote{Each orbit is circular; the altitude is a -{} 6378137 m over a sphere of that radius that does not turn, the look in the plane of nadir.}\newline \slquote{The request comes to SI by one correctly rounded operation each: degrees through Angle::from\_degrees, mm, um and nm divided by 1e3, 1e6 and 1e9, cycles per mm times 1e3; IFOV is the pixel pitch over the focal length.}\newline \slquote{The ground sample distance is the boresight pixel\textquotesingle{}s local scale, its ground point\textquotesingle{}s derivative in the look times IFOV, not the arc between the pixel\textquotesingle{}s edges; the swath\textquotesingle{}s edges are rays to a sphere with no terrain.}\newline \slquote{The MTF is at FREQUENCY in the focal plane: a clear circular pupil\textquotesingle{}s diffraction, the detector\textquotesingle{}s and the smear\textquotesingle{}s boxes and Gaussian jitter, MTF their product; no obscuration, aberration or defocus.}\newline \slquote{The SNR is an axial pixel\textquotesingle{}s under a Lambertian scene of band RADIANCE at one effective wavelength, with shot, dark-{}current and read noise; no cos**4 fall-{}off, atmosphere or quantisation.}\newline \slquote{Every value is under H-{}libm, not outward-{}rounded.}\\
+\textbf{Limitations} & \href{docs/limitations.md\#lim-sensor-calculators}{\sltt{docs/limitations.md\#lim-{}sensor-{}calculators}}\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Pixel angular size} & \slnum{EXACT}{9.482758620689655e-6}{\,rad}{}\\
+\textbf{Diffraction cutoff} & \slnum{EXACT}{256410.2564102564}{\,1/m}{}\\
+\textbf{MTF of diffraction} & \slnum{EXACT}{0.5582652365252443}{}{}\\
+\textbf{MTF of the detector} & \slnum{EXACT}{0.6366834328568854}{}{}\\
+\textbf{MTF of the smear} & \slnum{EXACT}{0.6366834328568854}{}{}\\
+\textbf{MTF of the jitter} & \slnum{EXACT}{0.8495051021016349}{}{}\\
+\textbf{System MTF} & \slnum{EXACT}{0.19224438988074075}{}{}\\
+\textbf{Signal electrons} & \slnum{EXACT}{7205.815715787319}{}{}\\
+\textbf{Noise electrons} & \slnum{EXACT}{85.47426931999664}{}{}\\
+\textbf{Signal-{}to-{}noise ratio} & \slnum{EXACT}{84.30391710995913}{}{}\\
+\end{longtable}}
+\subsection*{\slname{EO-{}3U}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Altitude} & \slnum{EXACT}{550000}{\,m}{}\\
+\textbf{Ground sample distance across the track} & \slnum{EXACT}{5.2155172413793105}{\,m}{}\\
+\textbf{Ground sample distance along the track} & \slnum{EXACT}{5.2155172413793105}{\,m}{}\\
+\textbf{Slant range} & \slnum{EXACT}{550000}{\,m}{}\\
+\textbf{Incidence} & \slnum{EXACT}{0}{\,rad}{}\\
+\textbf{Swath\textquotesingle{}s lower edge} & \slnum{EXACT}{-10656.745776101272}{\,m}{}\\
+\textbf{Swath\textquotesingle{}s upper edge} & \slnum{EXACT}{10656.745776101272}{\,m}{}\\
+\textbf{Swath width} & \slnum{EXACT}{21313.491552202544}{\,m}{}\\
+\end{longtable}}
+\hypertarget{output-{}8}{}\section*{\sltt{output/8} \sltt{LIFETIME}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Mean semi-{}major axis} & \slnum{EXACT}{6928.137}{\,km}{}\\
+\textbf{Mean eccentricity} & \slnum{EXACT}{0}{}{}\\
+\textbf{Mean inclination} & \slnum{EXACT}{97.593}{\,deg}{}\\
+\textbf{Mean right ascension of the node} & \slnum{EXACT}{247.5}{\,deg}{}\\
+\textbf{Mean argument of pericentre} & \slnum{EXACT}{0}{\,deg}{}\\
+\textbf{Mean anomaly} & \slnum{EXACT}{0}{\,deg}{}\\
+\textbf{Drag coefficient} & \slnum{EXACT}{2.2}{}{}\\
+\textbf{Area-{}to-{}mass ratio} & \slnum{EXACT}{0.0075}{\,m**2/kg}{}\\
+\textbf{Atmosphere} & \sltt{EXPONENTIAL\_CYCLE}\\
+\textbf{Reference density} & \slnum{EXACT}{6.967e-13}{\,kg/m**3}{}\\
+\textbf{Reference altitude} & \slnum{EXACT}{500}{\,km}{}\\
+\textbf{Scale height} & \slnum{EXACT}{63.822}{\,km}{}\\
+\textbf{Cycle amplitude} & \slnum{EXACT}{0.8}{}{}\\
+\textbf{First start (UTC)} & \sltt{2026-{}06-{}21T00:00:00}\\
+\textbf{Starts} & \slnum{EXACT}{6}{}{}\\
+\textbf{Cycle} & \slnum{EXACT}{347133600}{\,s}{}\\
+\textbf{Horizon} & \slnum{EXACT}{946728000}{\,s}{}\\
+\textbf{Chunk} & \slnum{EXACT}{2592000}{\,s}{}\\
+\textbf{Re-{}entry tolerance} & \slnum{EXACT}{3600}{\,s}{}\\
+\textbf{Conformal radius} & \slnum{EXACT}{0.3}{}{}\\
+\textbf{Conformal source} & \slname{An illustrative radius, not a calibration}\\
+\textbf{Rules} & \sltt{FCC\_FIVE\_YEAR}\newline \sltt{IADC\_LEO\_DISPOSAL}\newline \sltt{ESA\_LEO\_CLEARANCE}\\
+\textbf{Status} & \sltt{DONE}\\
+\textbf{Evidence class} & \sltt{MATHEMATICAL\_GATE}\\
+\textbf{Gates} & \href{derivations/lifetime_exponential_decay.mac}{\sltt{derivations/lifetime\_exponential\_decay.mac}}\newline \href{derivations/lifetime_exponential_decay.gp}{\sltt{derivations/lifetime\_exponential\_decay.gp}}\newline \href{derivations/split_conformal_coverage.mac}{\sltt{derivations/split\_conformal\_coverage.mac}}\newline \href{crates/spacelab-propagation/src/lifetime.rs}{\sltt{crates/spacelab-{}propagation/src/lifetime.rs}}\newline \href{crates/spacelab-propagation/src/lifetime_screening.rs}{\sltt{crates/spacelab-{}propagation/src/lifetime\_screening.rs}}\newline \href{crates/spacelab-scenario/tests/feasibility.rs}{\sltt{crates/spacelab-{}scenario/tests/feasibility.rs}}\newline \href{crates/spacelab-scenario/tests/lifetime.rs}{\sltt{crates/spacelab-{}scenario/tests/lifetime.rs}}\\
+\textbf{Assumptions} & \slquote{SCREENING, not a certificate (D-{}48): each VERDICT judges the window\textquotesingle{}s conservative end against the rule\textquotesingle{}s limit read as n*365 to n*366 days, and only the lifetime part of each clause is screened.}\newline \slquote{The MEAN\_* elements are mean elements on the force model\textquotesingle{}s zonal field (J2 on its reference radius under J2\_SECULAR, none under TWO\_BODY), turned into the mean equinoctial state [a, e cos(raan + argp), e sin(raan + argp), tan(i/2) cos raan, tan(i/2) sin raan, M + raan + argp]; the decay integrates the DSST zonal and cannonball drag mean-{}element rates with DOP853 (spacelab\_propagation::lifetime), no third body, no radiation pressure, no short-{}period terms; drag is neglected 1000 km above WGS 84\textquotesingle{}s a.}\newline \slquote{A member has re-{}entered when its mean perigee altitude a(1 -{} e) -{} R, R WGS 84\textquotesingle{}s a, falls to 120 km; each LIFETIME is that epoch from the member\textquotesingle{}s own start, a bisection root within TOLERANCE of the integrated crossing, ascending over the members that re-{}entered; the integration\textquotesingle{}s own error is not in that bound.}\newline \slquote{The STARTS starts are FIRST\_START + j CYCLE/STARTS, j = 0 .. STARTS -{} 1 (START\_OFFSET), every member the same orbit and spacecraft, so the spread is the atmosphere\textquotesingle{}s alone; the end-{}of-{}life eccentricity is MEAN\_ECCENTRICITY, which picks the 50th percentile below 0.3 and the 90th at and above it (ESSB-{}ST-{}U-{}007 6.2 g), the nearest rank over all members, survivors and unresolved ones counted.}\newline \slquote{WINDOW encloses [T exp(-{}r), T exp(r)], T the percentile\textquotesingle{}s lifetime and r the request\textquotesingle{}s CONFORMAL\_RADIUS from CONFORMAL\_SOURCE, valued at T, its ends rounded to nearest under H-{}libm, not outward; its coverage at the rule\textquotesingle{}s horizon and percentile is the caller\textquotesingle{}s assumption, not a measurement; a percentile past the survivors is censored, its window [HORIZON exp(-{}r), infinity), written as its lower end under CENSORED; an unresolved member leaves the percentile, and the window, undetermined.}\newline \slquote{EXPONENTIAL\_CYCLE is a test atmosphere, the toy cycle of lifetime\_screening\textquotesingle{}s own sweep gate: non-{}rotating, rho0 (1 + A sin(2 pi (t0 + t)/CYCLE)) exp(-{}(r -{} R -{} h0)/H) with t0 the start\textquotesingle{}s offset from FIRST\_START; it reads no space weather. The pinned feasibility scenario gates LIFETIME with it because no in-{}tree space-{}weather fixture covers a cycle plus a horizon.}\\
+\textbf{Limitations} & \href{docs/limitations.md\#lim-lifetime-screening}{\sltt{docs/limitations.md\#lim-{}lifetime-{}screening}}\\
+\end{longtable}}
+SCREENING, not a certificate (D-{}48): each verdict judges the window\textquotesingle{}s conservative end against the rule\textquotesingle{}s limit. Lifetimes are seconds from each member\textquotesingle{}s own start.\par
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Members} & \slnum{EXACT}{6}{}{}\\
+\textbf{Start offsets from the first start} & \slnum{EXACT}{0}{\,s}{}\newline \slnum{EXACT}{57855600}{\,s}{}\newline \slnum{EXACT}{115711200}{\,s}{}\newline \slnum{EXACT}{173566800}{\,s}{}\newline \slnum{EXACT}{231422400}{\,s}{}\newline \slnum{EXACT}{289278000}{\,s}{}\\
+\textbf{Lifetimes of the members that re-{}entered} & \slnum{SAMPLED}{148230000}{\,s}{ $\pm$ \texttt{3600}\,s}\newline \slnum{SAMPLED}{182184187.5}{\,s}{ $\pm$ \texttt{3600}\,s}\newline \slnum{SAMPLED}{231799218.75}{\,s}{ $\pm$ \texttt{3600}\,s}\newline \slnum{SAMPLED}{233439468.75}{\,s}{ $\pm$ \texttt{3600}\,s}\newline \slnum{SAMPLED}{269203500}{\,s}{ $\pm$ \texttt{3600}\,s}\newline \slnum{SAMPLED}{281444625}{\,s}{ $\pm$ \texttt{3600}\,s}\\
+\textbf{Survivors at the horizon} & \slnum{EXACT}{0}{}{}\\
+\textbf{Unresolved members} & \slnum{EXACT}{0}{}{}\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}@{}}
+\textbf{Rule} & \textbf{Percentile} & \textbf{Window} & \textbf{Screening verdict}\\
+\hline
+\endhead
+\sltt{FCC\_FIVE\_YEAR} & \slnum{EXACT}{0.5}{}{} & \slnum{ENCLOSURE}{231799218.75}{\,s}{ [\texttt{171721084.7897873}, \texttt{312896217.0189241}]\,s} & \sltt{SCREENING\_FAIL}\\
+\sltt{IADC\_LEO\_DISPOSAL} & \slnum{EXACT}{0.5}{}{} & \slnum{ENCLOSURE}{231799218.75}{\,s}{ [\texttt{171721084.7897873}, \texttt{312896217.0189241}]\,s} & \sltt{SCREENING\_PASS}\\
+\sltt{ESA\_LEO\_CLEARANCE} & \slnum{EXACT}{0.5}{}{} & \slnum{ENCLOSURE}{231799218.75}{\,s}{ [\texttt{171721084.7897873}, \texttt{312896217.0189241}]\,s} & \sltt{SCREENING\_FAIL}\\
+\end{longtable}}
+\hypertarget{output-{}9}{}\section*{\sltt{output/9} \sltt{LIFETIME}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Mean semi-{}major axis} & \slnum{EXACT}{6878.137}{\,km}{}\\
+\textbf{Mean eccentricity} & \slnum{EXACT}{0.00727}{}{}\\
+\textbf{Mean inclination} & \slnum{EXACT}{97.593}{\,deg}{}\\
+\textbf{Mean right ascension of the node} & \slnum{EXACT}{247.5}{\,deg}{}\\
+\textbf{Mean argument of pericentre} & \slnum{EXACT}{0}{\,deg}{}\\
+\textbf{Mean anomaly} & \slnum{EXACT}{0}{\,deg}{}\\
+\textbf{Drag coefficient} & \slnum{EXACT}{2.2}{}{}\\
+\textbf{Area-{}to-{}mass ratio} & \slnum{EXACT}{0.0075}{\,m**2/kg}{}\\
+\textbf{Atmosphere} & \sltt{EXPONENTIAL\_CYCLE}\\
+\textbf{Reference density} & \slnum{EXACT}{6.967e-13}{\,kg/m**3}{}\\
+\textbf{Reference altitude} & \slnum{EXACT}{500}{\,km}{}\\
+\textbf{Scale height} & \slnum{EXACT}{63.822}{\,km}{}\\
+\textbf{Cycle amplitude} & \slnum{EXACT}{0.8}{}{}\\
+\textbf{First start (UTC)} & \sltt{2026-{}06-{}21T00:00:00}\\
+\textbf{Starts} & \slnum{EXACT}{6}{}{}\\
+\textbf{Cycle} & \slnum{EXACT}{347133600}{\,s}{}\\
+\textbf{Horizon} & \slnum{EXACT}{946728000}{\,s}{}\\
+\textbf{Chunk} & \slnum{EXACT}{2592000}{\,s}{}\\
+\textbf{Re-{}entry tolerance} & \slnum{EXACT}{3600}{\,s}{}\\
+\textbf{Conformal radius} & \slnum{EXACT}{0.3}{}{}\\
+\textbf{Conformal source} & \slname{An illustrative radius, not a calibration}\\
+\textbf{Rules} & \sltt{FCC\_FIVE\_YEAR}\newline \sltt{IADC\_LEO\_DISPOSAL}\newline \sltt{ESA\_LEO\_CLEARANCE}\\
+\textbf{Status} & \sltt{DONE}\\
+\textbf{Evidence class} & \sltt{MATHEMATICAL\_GATE}\\
+\textbf{Gates} & \href{derivations/lifetime_exponential_decay.mac}{\sltt{derivations/lifetime\_exponential\_decay.mac}}\newline \href{derivations/lifetime_exponential_decay.gp}{\sltt{derivations/lifetime\_exponential\_decay.gp}}\newline \href{derivations/split_conformal_coverage.mac}{\sltt{derivations/split\_conformal\_coverage.mac}}\newline \href{crates/spacelab-propagation/src/lifetime.rs}{\sltt{crates/spacelab-{}propagation/src/lifetime.rs}}\newline \href{crates/spacelab-propagation/src/lifetime_screening.rs}{\sltt{crates/spacelab-{}propagation/src/lifetime\_screening.rs}}\newline \href{crates/spacelab-scenario/tests/feasibility.rs}{\sltt{crates/spacelab-{}scenario/tests/feasibility.rs}}\newline \href{crates/spacelab-scenario/tests/lifetime.rs}{\sltt{crates/spacelab-{}scenario/tests/lifetime.rs}}\\
+\textbf{Assumptions} & \slquote{SCREENING, not a certificate (D-{}48): each VERDICT judges the window\textquotesingle{}s conservative end against the rule\textquotesingle{}s limit read as n*365 to n*366 days, and only the lifetime part of each clause is screened.}\newline \slquote{The MEAN\_* elements are mean elements on the force model\textquotesingle{}s zonal field (J2 on its reference radius under J2\_SECULAR, none under TWO\_BODY), turned into the mean equinoctial state [a, e cos(raan + argp), e sin(raan + argp), tan(i/2) cos raan, tan(i/2) sin raan, M + raan + argp]; the decay integrates the DSST zonal and cannonball drag mean-{}element rates with DOP853 (spacelab\_propagation::lifetime), no third body, no radiation pressure, no short-{}period terms; drag is neglected 1000 km above WGS 84\textquotesingle{}s a.}\newline \slquote{A member has re-{}entered when its mean perigee altitude a(1 -{} e) -{} R, R WGS 84\textquotesingle{}s a, falls to 120 km; each LIFETIME is that epoch from the member\textquotesingle{}s own start, a bisection root within TOLERANCE of the integrated crossing, ascending over the members that re-{}entered; the integration\textquotesingle{}s own error is not in that bound.}\newline \slquote{The STARTS starts are FIRST\_START + j CYCLE/STARTS, j = 0 .. STARTS -{} 1 (START\_OFFSET), every member the same orbit and spacecraft, so the spread is the atmosphere\textquotesingle{}s alone; the end-{}of-{}life eccentricity is MEAN\_ECCENTRICITY, which picks the 50th percentile below 0.3 and the 90th at and above it (ESSB-{}ST-{}U-{}007 6.2 g), the nearest rank over all members, survivors and unresolved ones counted.}\newline \slquote{WINDOW encloses [T exp(-{}r), T exp(r)], T the percentile\textquotesingle{}s lifetime and r the request\textquotesingle{}s CONFORMAL\_RADIUS from CONFORMAL\_SOURCE, valued at T, its ends rounded to nearest under H-{}libm, not outward; its coverage at the rule\textquotesingle{}s horizon and percentile is the caller\textquotesingle{}s assumption, not a measurement; a percentile past the survivors is censored, its window [HORIZON exp(-{}r), infinity), written as its lower end under CENSORED; an unresolved member leaves the percentile, and the window, undetermined.}\newline \slquote{EXPONENTIAL\_CYCLE is a test atmosphere, the toy cycle of lifetime\_screening\textquotesingle{}s own sweep gate: non-{}rotating, rho0 (1 + A sin(2 pi (t0 + t)/CYCLE)) exp(-{}(r -{} R -{} h0)/H) with t0 the start\textquotesingle{}s offset from FIRST\_START; it reads no space weather. The pinned feasibility scenario gates LIFETIME with it because no in-{}tree space-{}weather fixture covers a cycle plus a horizon.}\\
+\textbf{Limitations} & \href{docs/limitations.md\#lim-lifetime-screening}{\sltt{docs/limitations.md\#lim-{}lifetime-{}screening}}\\
+\end{longtable}}
+SCREENING, not a certificate (D-{}48): each verdict judges the window\textquotesingle{}s conservative end against the rule\textquotesingle{}s limit. Lifetimes are seconds from each member\textquotesingle{}s own start.\par
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Members} & \slnum{EXACT}{6}{}{}\\
+\textbf{Start offsets from the first start} & \slnum{EXACT}{0}{\,s}{}\newline \slnum{EXACT}{57855600}{\,s}{}\newline \slnum{EXACT}{115711200}{\,s}{}\newline \slnum{EXACT}{173566800}{\,s}{}\newline \slnum{EXACT}{231422400}{\,s}{}\newline \slnum{EXACT}{289278000}{\,s}{}\\
+\textbf{Lifetimes of the members that re-{}entered} & \slnum{SAMPLED}{55654593.75}{\,s}{ $\pm$ \texttt{3600}\,s}\newline \slnum{SAMPLED}{68485500}{\,s}{ $\pm$ \texttt{3600}\,s}\newline \slnum{SAMPLED}{79585031.25}{\,s}{ $\pm$ \texttt{3600}\,s}\newline \slnum{SAMPLED}{105168375}{\,s}{ $\pm$ \texttt{3600}\,s}\newline \slnum{SAMPLED}{154272093.75}{\,s}{ $\pm$ \texttt{3600}\,s}\newline \slnum{SAMPLED}{185654531.25}{\,s}{ $\pm$ \texttt{3600}\,s}\\
+\textbf{Survivors at the horizon} & \slnum{EXACT}{0}{}{}\\
+\textbf{Unresolved members} & \slnum{EXACT}{0}{}{}\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}p{\dimexpr(\linewidth-6\tabcolsep)/4\relax}@{}}
+\textbf{Rule} & \textbf{Percentile} & \textbf{Window} & \textbf{Screening verdict}\\
+\hline
+\endhead
+\sltt{FCC\_FIVE\_YEAR} & \slnum{EXACT}{0.5}{}{} & \slnum{ENCLOSURE}{79585031.25}{\,s}{ [\texttt{58958041.24352391}, \texttt{107428555.38402395}]\,s} & \sltt{SCREENING\_PASS}\\
+\sltt{IADC\_LEO\_DISPOSAL} & \slnum{EXACT}{0.5}{}{} & \slnum{ENCLOSURE}{79585031.25}{\,s}{ [\texttt{58958041.24352391}, \texttt{107428555.38402395}]\,s} & \sltt{SCREENING\_PASS}\\
+\sltt{ESA\_LEO\_CLEARANCE} & \slnum{EXACT}{0.5}{}{} & \slnum{ENCLOSURE}{79585031.25}{\,s}{ [\texttt{58958041.24352391}, \texttt{107428555.38402395}]\,s} & \sltt{SCREENING\_PASS}\\
+\end{longtable}}
+\end{document}

@@ -77,6 +77,7 @@ checker-tests:
     uv run --no-project python -I tools/test_check_doctests.py
     uv run --no-project python -I tools/test_check_generated.py
     uv run --no-project python -I tools/test_check_credibility.py
+    uv run --no-project python -I tools/test_check_case_studies.py
     uv run --no-project python -I tools/test_check_changelog.py
     uv run --no-project python -I tools/test_error_enums.py
     uv run --no-project python -I tools/test_check_platform_libm.py
@@ -603,6 +604,38 @@ report-pdf:
         fi
         printf '%-9s %s  %d bytes, byte-identical twice\n' "$engine" "$(sha256sum "$a" | cut -c1-16)" "$(stat -c %s "$a")"
     done
+
+# ── Case studies ──────────────────────────────────────────────────────────────
+
+# Ф31.S's gate (S2): each study under `case-studies/` run again from its scenario, and its results,
+# HTML and LaTeX byte-identical to the files beside it (the build's revision masked); then every
+# number each article quotes found in its study's results or scenario (`tools/check-case-studies.py`).
+# Optimised, because the access scans take minutes unoptimised; and a recipe, not a `gates` row,
+# because that build is minutes when a crate under the scenario changes. The first study's data part
+# reads two uncommitted files; where either is absent it is not regenerated, and the recipe says so
+# on its last line. `just case-studies write` writes the files instead of comparing them.
+case-studies MODE="check":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    case "{{MODE}}" in
+        check) ;;
+        write) export SPACELAB_CASE_STUDIES=write ;;
+        *) echo "case-studies: MODE is check or write, not {{MODE}}"; exit 2 ;;
+    esac
+    test=(cargo test --release -p spacelab-scenario --test case_studies --)
+    "${test[@]}" --ignored --exact every_case_study_regenerates_byte_for_byte
+    absent=()
+    for f in data/validation/density/SW-All.csv data/supgp/gp-active.tle; do
+        [ -f "$f" ] || absent+=("$f")
+    done
+    if [ "${#absent[@]}" -eq 0 ]; then
+        "${test[@]}" --ignored --exact the_data_part_regenerates_byte_for_byte_on_the_local_files
+        data="the data part regenerated"
+    else
+        data="the data part NOT regenerated: ${absent[*]} absent"
+    fi
+    uv run --no-project python -I tools/check-case-studies.py --check
+    echo "case-studies: green; $data"
 
 # ── Mutation campaign ─────────────────────────────────────────────────────────
 #

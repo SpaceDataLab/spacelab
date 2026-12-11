@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Six X-band SAR satellites phased evenly in one dawn-dusk sun-synchronous plane, one year from the June solstice</title>
+<style>
+:root{--text:#191919;--muted:#666666;--rule:#d9d9d9}
+body{font:15px/1.5 system-ui,sans-serif;color:var(--text);background:#ffffff;max-width:62rem;margin:2rem auto;padding:0 1rem}
+h1{font-size:1.6rem;margin:0 0 .5rem}
+h2{font-size:1.25rem;margin:2rem 0 .5rem;border-bottom:1px solid var(--rule)}
+h3{font-size:1.05rem;margin:1.2rem 0 .4rem}
+table{border-collapse:collapse;margin:.4rem 0 1rem}
+th,td{text-align:left;vertical-align:top;padding:.2rem .7rem .2rem 0;border-bottom:1px solid var(--rule)}
+table.fields th{font-weight:600;white-space:nowrap}
+code,.n,.id{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9em}
+.k{font-style:normal;font-size:.78em;color:var(--muted)}
+.t{font-style:italic}
+figure{margin:1rem 0}
+figure svg{max-width:100%;height:auto}
+figcaption{color:var(--muted);font-size:.9em}
+</style>
+</head>
+<body>
+<main>
+<h1><span class="id">Six X-band SAR satellites phased evenly in one dawn-dusk sun-synchronous plane, one year from the June solstice</span></h1>
+<p>A feasibility study run by <code>spacelab-scenario</code> <code>0.4.1</code>. Every number carries its kind: <code>EXACT</code> is a closed form or a finite exact procedure evaluated in binary64, <code>ENCLOSURE</code> an interval that holds the value, <code>SAMPLED</code> a root a scan located within the stated error. Times are seconds past the epoch on the naive UTC coordinate. Links are repository-relative: they resolve from the root of a checkout at the recorded revision.</p>
+<h2 id="record">Record</h2>
+<table class="fields">
+<tr><th>Scenario SHA-256</th><td><code>009234eea38a4107d8d79688a443a9474721625a2b4bf52fc0c8394292b119f9</code></td></tr>
+<tr><th>Library</th><td><code>spacelab-scenario</code> <code>0.4.1</code></td></tr>
+<tr><th>Library revision</th><td><code>*</code></td></tr>
+<tr><th>Library tree</th><td><code>*</code></td></tr>
+<tr><th>Epoch, UTC</th><td><code>2026-06-21T00:00:00</code></td></tr>
+<tr><th>Leap-second table</th><td>updated <code>2026-07-06</code>, expires <code>2027-06-28</code></td></tr>
+<tr><th>Earth orientation</th><td><code>NONE</code></td></tr>
+<tr><th>Integrator</th><td><code>NONE</code>: <span class="t">Each satellite moves by Kepler&#39;s equation at its epoch elements, advanced at the secular J2 rates when the force model has them, solved in closed form at each instant.</span></td></tr>
+</table>
+<p>The run read no data file.</p>
+<h2 id="scenario">Scenario</h2>
+<table class="fields">
+<tr><th>Name</th><td><span class="id">Six X-band SAR satellites phased evenly in one dawn-dusk sun-synchronous plane, one year from the June solstice</span></td></tr>
+<tr><th>Epoch</th><td><code>2026-06-21T00:00:00</code> <code>UTC</code></td></tr>
+<tr><th>Duration</th><td><span class="n" data-kind="EXACT">31536000 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Force model</th><td><code>J2_SECULAR</code></td></tr>
+<tr><th>Satellites</th><td><span class="id">SAR-1-1</span><br><span class="id">SAR-1-2</span><br><span class="id">SAR-1-3</span><br><span class="id">SAR-1-4</span><br><span class="id">SAR-1-5</span><br><span class="id">SAR-1-6</span></td></tr>
+</table>
+<h3>Delta-v items</h3>
+<table>
+<thead><tr><th>Name</th><th>Item</th><th>Parameters</th><th>Margin</th></tr></thead>
+<tbody>
+<tr><td><span class="id">PHASE-TO-SLOT</span></td><td><code>PHASING</code></td><td><code>SEMI_MAJOR_AXIS</code> <span class="n" data-kind="EXACT">6928.137 km <em class="k">EXACT</em></span><br><code>PHASE</code> <span class="n" data-kind="EXACT">180 deg <em class="k">EXACT</em></span><br><code>REVOLUTIONS</code> <span class="n" data-kind="EXACT">300 <em class="k">EXACT</em></span><br><code>FLOOR_RADIUS</code> <span class="n" data-kind="EXACT">6728.137 km <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">0.1 <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="id">DRAG</span></td><td><code>DRAG_MAKEUP</code></td><td><code>SEMI_MAJOR_AXIS</code> <span class="n" data-kind="EXACT">6928.137 km <em class="k">EXACT</em></span><br><code>DENSITY</code> <span class="n" data-kind="EXACT">3.18e-13 kg/m**3 <em class="k">EXACT</em></span><br><code>BALLISTIC_COEFFICIENT</code> <span class="n" data-kind="EXACT">0.0388 m**2/kg <em class="k">EXACT</em></span><br><code>DURATION</code> <span class="n" data-kind="EXACT">157788000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">0.5 <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="id">AVOID</span></td><td><code>AVOIDANCE</code></td><td><code>MANOEUVRES_PER_YEAR</code> <span class="n" data-kind="EXACT">2 <em class="k">EXACT</em></span><br><code>PER_MANOEUVRE</code> <span class="n" data-kind="EXACT">0.5 m/s <em class="k">EXACT</em></span><br><code>DURATION</code> <span class="n" data-kind="EXACT">157788000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="id">DISPOSAL</span></td><td><code>DEORBIT</code></td><td><code>SEMI_MAJOR_AXIS</code> <span class="n" data-kind="EXACT">6928.137 km <em class="k">EXACT</em></span><br><code>PERIGEE_RADIUS</code> <span class="n" data-kind="EXACT">6678.137 km <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">0.05 <em class="k">EXACT</em></span></td></tr>
+</tbody>
+</table>
+<h2 id="figures">Figures</h2>
+<figure>
+<svg xmlns="http://www.w3.org/2000/svg" width="720.00" height="388.00" viewBox="0 0 720.00 388.00" role="img" aria-label="ground-track map"><rect width="720.00" height="360.00" fill="#FFFFFF" stroke="#191919"/><line x1="60.00" y1="0.00" x2="60.00" y2="360.00" stroke="#D9D9D9"/><line x1="120.00" y1="0.00" x2="120.00" y2="360.00" stroke="#D9D9D9"/><line x1="180.00" y1="0.00" x2="180.00" y2="360.00" stroke="#D9D9D9"/><line x1="240.00" y1="0.00" x2="240.00" y2="360.00" stroke="#D9D9D9"/><line x1="300.00" y1="0.00" x2="300.00" y2="360.00" stroke="#D9D9D9"/><line x1="360.00" y1="0.00" x2="360.00" y2="360.00" stroke="#D9D9D9"/><line x1="420.00" y1="0.00" x2="420.00" y2="360.00" stroke="#D9D9D9"/><line x1="480.00" y1="0.00" x2="480.00" y2="360.00" stroke="#D9D9D9"/><line x1="540.00" y1="0.00" x2="540.00" y2="360.00" stroke="#D9D9D9"/><line x1="600.00" y1="0.00" x2="600.00" y2="360.00" stroke="#D9D9D9"/><line x1="660.00" y1="0.00" x2="660.00" y2="360.00" stroke="#D9D9D9"/><line x1="0.00" y1="300.00" x2="720.00" y2="300.00" stroke="#D9D9D9"/><line x1="0.00" y1="240.00" x2="720.00" y2="240.00" stroke="#D9D9D9"/><line x1="0.00" y1="180.00" x2="720.00" y2="180.00" stroke="#D9D9D9"/><line x1="0.00" y1="120.00" x2="720.00" y2="120.00" stroke="#D9D9D9"/><line x1="0.00" y1="60.00" x2="720.00" y2="60.00" stroke="#D9D9D9"/><rect x="8.00" y="370.00" width="14" height="10" fill="#257DE0"/><text x="26.00" y="379.00" font-size="11" fill="#191919">zone</text><rect x="62.00" y="370.00" width="14" height="10" fill="#00B894"/><text x="80.00" y="379.00" font-size="11" fill="#191919">footprint at the epoch</text><rect x="233.00" y="370.00" width="14" height="10" fill="#F47230"/><text x="251.00" y="379.00" font-size="11" fill="#191919">ground track</text><rect x="339.00" y="370.00" width="14" height="10" fill="#191919"/><text x="357.00" y="379.00" font-size="11" fill="#191919">station</text><rect x="412.50" y="370.00" width="14" height="10" fill="#6A4CE2"/><text x="430.50" y="379.00" font-size="11" fill="#191919">target</text></svg>
+<figcaption>Zones, footprints at the epoch, ground tracks, stations and targets on an equirectangular map of geodetic longitude, east to the right, and latitude; graticule every <span class="n" data-kind="EXACT">30 deg <em class="k">EXACT</em></span>. A drawing, not a result: its coordinates are rounded for drawing and carry no kind, and its lines are straight between their points. The numbers are in the outputs below; the drawing&#39;s limits are <a href="docs/limitations.md#lim-report-drawing"><code>docs/limitations.md#lim-report-drawing</code></a>.</figcaption>
+</figure>
+<p>No access or zone windows were computed, so there is no timeline.</p>
+<h2 id="output-1"><code>output/1</code> <code>ORBITS</code></h2>
+<table class="fields">
+<tr><th>Status</th><td><code>DONE</code></td></tr>
+<tr><th>Evidence class</th><td><code>MATHEMATICAL_GATE</code></td></tr>
+<tr><th>Gates</th><td><a href="derivations/keplerian_elements.mac"><code>derivations/keplerian_elements.mac</code></a><br><a href="derivations/walker_phasing.mac"><code>derivations/walker_phasing.mac</code></a><br><a href="crates/spacelab-scenario/tests/run.rs"><code>crates/spacelab-scenario/tests/run.rs</code></a></td></tr>
+<tr><th>Assumptions</th><td><span class="t">The elements are osculating in GCRF at the epoch, as the scenario states them.</span></td></tr>
+<tr><th>Limitations</th><td>none</td></tr>
+</table>
+<h3><span class="id">SAR-1-1</span></h3>
+<table class="fields">
+<tr><th>Semi-major axis</th><td><span class="n" data-kind="EXACT">6928137 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Eccentricity</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Inclination</th><td><span class="n" data-kind="EXACT">1.703319176898826 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Right ascension of the node</th><td><span class="n" data-kind="EXACT">0 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Argument of pericentre</th><td><span class="n" data-kind="EXACT">0 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>True anomaly</th><td><span class="n" data-kind="EXACT">0 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Period</th><td><span class="n" data-kind="EXACT">5738.992815014798 s <em class="k">EXACT</em></span></td></tr>
+</table>
+<h3><span class="id">SAR-1-2</span></h3>
+<table class="fields">
+<tr><th>Semi-major axis</th><td><span class="n" data-kind="EXACT">6928137 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Eccentricity</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Inclination</th><td><span class="n" data-kind="EXACT">1.703319176898826 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Right ascension of the node</th><td><span class="n" data-kind="EXACT">0 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Argument of pericentre</th><td><span class="n" data-kind="EXACT">0 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>True anomaly</th><td><span class="n" data-kind="EXACT">1.0471975511965976 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Period</th><td><span class="n" data-kind="EXACT">5738.992815014798 s <em class="k">EXACT</em></span></td></tr>
+</table>
+<h3><span class="id">SAR-1-3</span></h3>
+<table class="fields">
+<tr><th>Semi-major axis</th><td><span class="n" data-kind="EXACT">6928137 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Eccentricity</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Inclination</th><td><span class="n" data-kind="EXACT">1.703319176898826 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Right ascension of the node</th><td><span class="n" data-kind="EXACT">0 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Argument of pericentre</th><td><span class="n" data-kind="EXACT">0 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>True anomaly</th><td><span class="n" data-kind="EXACT">2.0943951023931953 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Period</th><td><span class="n" data-kind="EXACT">5738.992815014798 s <em class="k">EXACT</em></span></td></tr>
+</table>
+<h3><span class="id">SAR-1-4</span></h3>
+<table class="fields">
+<tr><th>Semi-major axis</th><td><span class="n" data-kind="EXACT">6928137 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Eccentricity</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Inclination</th><td><span class="n" data-kind="EXACT">1.703319176898826 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Right ascension of the node</th><td><span class="n" data-kind="EXACT">0 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Argument of pericentre</th><td><span class="n" data-kind="EXACT">0 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>True anomaly</th><td><span class="n" data-kind="EXACT">3.141592653589793 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Period</th><td><span class="n" data-kind="EXACT">5738.992815014798 s <em class="k">EXACT</em></span></td></tr>
+</table>
+<h3><span class="id">SAR-1-5</span></h3>
+<table class="fields">
+<tr><th>Semi-major axis</th><td><span class="n" data-kind="EXACT">6928137 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Eccentricity</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Inclination</th><td><span class="n" data-kind="EXACT">1.703319176898826 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Right ascension of the node</th><td><span class="n" data-kind="EXACT">0 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Argument of pericentre</th><td><span class="n" data-kind="EXACT">0 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>True anomaly</th><td><span class="n" data-kind="EXACT">4.1887902047863905 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Period</th><td><span class="n" data-kind="EXACT">5738.992815014798 s <em class="k">EXACT</em></span></td></tr>
+</table>
+<h3><span class="id">SAR-1-6</span></h3>
+<table class="fields">
+<tr><th>Semi-major axis</th><td><span class="n" data-kind="EXACT">6928137 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Eccentricity</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Inclination</th><td><span class="n" data-kind="EXACT">1.703319176898826 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Right ascension of the node</th><td><span class="n" data-kind="EXACT">0 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Argument of pericentre</th><td><span class="n" data-kind="EXACT">0 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>True anomaly</th><td><span class="n" data-kind="EXACT">5.235987755982989 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Period</th><td><span class="n" data-kind="EXACT">5738.992815014798 s <em class="k">EXACT</em></span></td></tr>
+</table>
+<h2 id="output-2"><code>output/2</code> <code>MINIMUM_SEPARATION</code></h2>
+<table class="fields">
+<tr><th>Status</th><td><code>DONE</code></td></tr>
+<tr><th>Evidence class</th><td><code>MATHEMATICAL_GATE</code></td></tr>
+<tr><th>Gates</th><td><a href="derivations/walker_min_separation.mac"><code>derivations/walker_min_separation.mac</code></a><br><a href="crates/spacelab-scenario/tests/zones.rs"><code>crates/spacelab-scenario/tests/zones.rs</code></a></td></tr>
+<tr><th>Assumptions</th><td><span class="t">Every node and every argument of latitude of a shell turns at common rates, as two-body and secular J2 motion turn them.</span><br><span class="t">The enclosures carry a first-order round-off allowance under H-libm, not outward rounding; each value is its enclosure&#39;s midpoint.</span></td></tr>
+<tr><th>Limitations</th><td><a href="docs/limitations.md#lim-separation-scope"><code>docs/limitations.md#lim-separation-scope</code></a></td></tr>
+</table>
+<h3>Shell <span class="id">SAR</span></h3>
+<table class="fields">
+<tr><th>Least angle</th><td><span class="n" data-kind="ENCLOSURE">1.0471975511965979 rad <em class="k">ENCLOSURE [1.047197551196581, 1.0471975511966145] rad</em></span></td></tr>
+<tr><th>Least chord</th><td><span class="n" data-kind="ENCLOSURE">6928137 m <em class="k">ENCLOSURE [6928136.999999899, 6928137.0000001] m</em></span></td></tr>
+<tr><th>Plane offset</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+</table>
+<h2 id="output-3"><code>output/3</code> <code>BETA_ANGLE</code></h2>
+<table class="fields">
+<tr><th>Step</th><td><span class="n" data-kind="EXACT">864000 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Status</th><td><code>DONE</code></td></tr>
+<tr><th>Evidence class</th><td><code>MATHEMATICAL_GATE</code></td></tr>
+<tr><th>Gates</th><td><a href="derivations/eclipse_beta.mac"><code>derivations/eclipse_beta.mac</code></a><br><a href="derivations/eclipse_beta.gp"><code>derivations/eclipse_beta.gp</code></a><br><a href="derivations/analytic_ephemeris.mac"><code>derivations/analytic_ephemeris.mac</code></a><br><a href="crates/spacelab-propagation/tests/eclipse.rs"><code>crates/spacelab-propagation/tests/eclipse.rs</code></a><br><a href="crates/spacelab-scenario/tests/feasibility.rs"><code>crates/spacelab-scenario/tests/feasibility.rs</code></a></td></tr>
+<tr><th>Assumptions</th><td><span class="t">Times are seconds past the epoch on the naive UTC coordinate; the Sun and the orbit plane are evaluated at the TAI seconds past the epoch.</span><br><span class="t">Each orbit is circular; its plane turns about the pole of date at the epoch at the force model&#39;s secular node rate, zero under TWO_BODY.</span><br><span class="t">The node and the inclination are read as J2000 mean equator and equinox values; the frame bias, under 0.03 arcsec, is left out.</span><br><span class="t">The Sun is the analytic series AnalyticSun, good to 0.0132 deg, on TT seconds past J2000.</span><br><span class="t">Every value is under H-libm, not outward-rounded.</span></td></tr>
+<tr><th>Limitations</th><td><a href="docs/limitations.md#lim-eclipse-beta"><code>docs/limitations.md#lim-eclipse-beta</code></a></td></tr>
+</table>
+<h3><span class="id">SAR-1-1</span></h3>
+<p>Samples: <span class="n" data-kind="EXACT">38 <em class="k">EXACT</em></span></p>
+<table>
+<thead><tr><th>Time</th><th>Beta angle</th></tr></thead>
+<tbody>
+<tr><td><span class="n" data-kind="EXACT">0 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2940254250984111 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">864000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2998406630459716 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">1728000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.317129013830428 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">2592000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3453481677649013 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">3456000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3836265524172635 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">4320000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4307488470234695 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">5184000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4849355312148347 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">6048000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.540249692924376 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">6912000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.5215021119396444 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">7776000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4557294346311729 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">8640000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3869778985932202 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">9504000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.318933483387147 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">10368000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2538488635593756 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">11232000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.1937718866325597 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">12096000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.1406327029054566 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">12960000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0962072139268257 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">13824000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0620470609266377 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">14688000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0393980513592755 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">15552000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0291213942337816 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">16416000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0316316746706247 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">17280000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0468635840626124 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">18144000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0742742991531808 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">19008000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.11288107969492 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">19872000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.1613265826810166 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">20736000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2179599205859566 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">21600000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2809204592020789 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">22464000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3482121782280037 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">23328000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4177516693588124 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">24192000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4873030587385945 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">25056000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.5517225579935967 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">25920000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.5187777970594336 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">26784000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4603553493342527 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">27648000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.408379671352468 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">28512000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3647789667908239 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">29376000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3308556351538963 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">30240000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3075881438998542 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">31104000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2956368920377623 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">31536000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2940200346982609 rad <em class="k">EXACT</em></span></td></tr>
+</tbody>
+</table>
+<h3><span class="id">SAR-1-2</span></h3>
+<p>Samples: <span class="n" data-kind="EXACT">38 <em class="k">EXACT</em></span></p>
+<table>
+<thead><tr><th>Time</th><th>Beta angle</th></tr></thead>
+<tbody>
+<tr><td><span class="n" data-kind="EXACT">0 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2940254250984111 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">864000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2998406630459716 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">1728000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.317129013830428 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">2592000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3453481677649013 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">3456000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3836265524172635 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">4320000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4307488470234695 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">5184000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4849355312148347 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">6048000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.540249692924376 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">6912000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.5215021119396444 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">7776000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4557294346311729 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">8640000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3869778985932202 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">9504000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.318933483387147 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">10368000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2538488635593756 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">11232000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.1937718866325597 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">12096000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.1406327029054566 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">12960000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0962072139268257 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">13824000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0620470609266377 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">14688000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0393980513592755 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">15552000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0291213942337816 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">16416000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0316316746706247 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">17280000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0468635840626124 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">18144000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0742742991531808 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">19008000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.11288107969492 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">19872000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.1613265826810166 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">20736000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2179599205859566 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">21600000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2809204592020789 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">22464000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3482121782280037 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">23328000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4177516693588124 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">24192000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4873030587385945 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">25056000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.5517225579935967 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">25920000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.5187777970594336 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">26784000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4603553493342527 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">27648000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.408379671352468 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">28512000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3647789667908239 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">29376000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3308556351538963 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">30240000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3075881438998542 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">31104000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2956368920377623 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">31536000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2940200346982609 rad <em class="k">EXACT</em></span></td></tr>
+</tbody>
+</table>
+<h3><span class="id">SAR-1-3</span></h3>
+<p>Samples: <span class="n" data-kind="EXACT">38 <em class="k">EXACT</em></span></p>
+<table>
+<thead><tr><th>Time</th><th>Beta angle</th></tr></thead>
+<tbody>
+<tr><td><span class="n" data-kind="EXACT">0 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2940254250984111 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">864000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2998406630459716 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">1728000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.317129013830428 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">2592000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3453481677649013 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">3456000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3836265524172635 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">4320000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4307488470234695 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">5184000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4849355312148347 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">6048000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.540249692924376 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">6912000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.5215021119396444 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">7776000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4557294346311729 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">8640000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3869778985932202 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">9504000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.318933483387147 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">10368000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2538488635593756 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">11232000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.1937718866325597 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">12096000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.1406327029054566 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">12960000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0962072139268257 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">13824000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0620470609266377 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">14688000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0393980513592755 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">15552000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0291213942337816 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">16416000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0316316746706247 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">17280000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0468635840626124 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">18144000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0742742991531808 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">19008000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.11288107969492 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">19872000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.1613265826810166 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">20736000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2179599205859566 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">21600000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2809204592020789 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">22464000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3482121782280037 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">23328000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4177516693588124 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">24192000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4873030587385945 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">25056000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.5517225579935967 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">25920000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.5187777970594336 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">26784000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4603553493342527 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">27648000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.408379671352468 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">28512000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3647789667908239 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">29376000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3308556351538963 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">30240000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3075881438998542 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">31104000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2956368920377623 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">31536000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2940200346982609 rad <em class="k">EXACT</em></span></td></tr>
+</tbody>
+</table>
+<h3><span class="id">SAR-1-4</span></h3>
+<p>Samples: <span class="n" data-kind="EXACT">38 <em class="k">EXACT</em></span></p>
+<table>
+<thead><tr><th>Time</th><th>Beta angle</th></tr></thead>
+<tbody>
+<tr><td><span class="n" data-kind="EXACT">0 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2940254250984111 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">864000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2998406630459716 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">1728000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.317129013830428 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">2592000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3453481677649013 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">3456000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3836265524172635 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">4320000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4307488470234695 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">5184000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4849355312148347 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">6048000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.540249692924376 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">6912000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.5215021119396444 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">7776000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4557294346311729 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">8640000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3869778985932202 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">9504000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.318933483387147 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">10368000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2538488635593756 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">11232000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.1937718866325597 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">12096000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.1406327029054566 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">12960000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0962072139268257 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">13824000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0620470609266377 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">14688000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0393980513592755 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">15552000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0291213942337816 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">16416000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0316316746706247 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">17280000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0468635840626124 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">18144000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0742742991531808 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">19008000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.11288107969492 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">19872000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.1613265826810166 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">20736000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2179599205859566 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">21600000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2809204592020789 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">22464000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3482121782280037 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">23328000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4177516693588124 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">24192000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4873030587385945 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">25056000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.5517225579935967 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">25920000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.5187777970594336 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">26784000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4603553493342527 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">27648000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.408379671352468 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">28512000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3647789667908239 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">29376000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3308556351538963 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">30240000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3075881438998542 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">31104000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2956368920377623 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">31536000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2940200346982609 rad <em class="k">EXACT</em></span></td></tr>
+</tbody>
+</table>
+<h3><span class="id">SAR-1-5</span></h3>
+<p>Samples: <span class="n" data-kind="EXACT">38 <em class="k">EXACT</em></span></p>
+<table>
+<thead><tr><th>Time</th><th>Beta angle</th></tr></thead>
+<tbody>
+<tr><td><span class="n" data-kind="EXACT">0 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2940254250984111 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">864000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2998406630459716 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">1728000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.317129013830428 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">2592000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3453481677649013 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">3456000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3836265524172635 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">4320000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4307488470234695 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">5184000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4849355312148347 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">6048000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.540249692924376 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">6912000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.5215021119396444 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">7776000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4557294346311729 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">8640000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3869778985932202 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">9504000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.318933483387147 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">10368000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2538488635593756 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">11232000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.1937718866325597 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">12096000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.1406327029054566 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">12960000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0962072139268257 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">13824000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0620470609266377 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">14688000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0393980513592755 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">15552000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0291213942337816 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">16416000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0316316746706247 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">17280000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0468635840626124 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">18144000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0742742991531808 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">19008000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.11288107969492 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">19872000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.1613265826810166 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">20736000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2179599205859566 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">21600000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2809204592020789 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">22464000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3482121782280037 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">23328000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4177516693588124 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">24192000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4873030587385945 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">25056000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.5517225579935967 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">25920000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.5187777970594336 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">26784000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4603553493342527 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">27648000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.408379671352468 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">28512000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3647789667908239 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">29376000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3308556351538963 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">30240000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3075881438998542 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">31104000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2956368920377623 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">31536000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2940200346982609 rad <em class="k">EXACT</em></span></td></tr>
+</tbody>
+</table>
+<h3><span class="id">SAR-1-6</span></h3>
+<p>Samples: <span class="n" data-kind="EXACT">38 <em class="k">EXACT</em></span></p>
+<table>
+<thead><tr><th>Time</th><th>Beta angle</th></tr></thead>
+<tbody>
+<tr><td><span class="n" data-kind="EXACT">0 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2940254250984111 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">864000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2998406630459716 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">1728000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.317129013830428 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">2592000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3453481677649013 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">3456000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3836265524172635 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">4320000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4307488470234695 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">5184000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4849355312148347 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">6048000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.540249692924376 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">6912000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.5215021119396444 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">7776000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4557294346311729 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">8640000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3869778985932202 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">9504000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.318933483387147 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">10368000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2538488635593756 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">11232000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.1937718866325597 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">12096000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.1406327029054566 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">12960000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0962072139268257 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">13824000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0620470609266377 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">14688000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0393980513592755 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">15552000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0291213942337816 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">16416000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0316316746706247 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">17280000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0468635840626124 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">18144000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.0742742991531808 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">19008000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.11288107969492 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">19872000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.1613265826810166 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">20736000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2179599205859566 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">21600000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2809204592020789 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">22464000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3482121782280037 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">23328000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4177516693588124 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">24192000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4873030587385945 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">25056000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.5517225579935967 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">25920000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.5187777970594336 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">26784000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.4603553493342527 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">27648000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.408379671352468 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">28512000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3647789667908239 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">29376000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3308556351538963 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">30240000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.3075881438998542 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">31104000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2956368920377623 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">31536000 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.2940200346982609 rad <em class="k">EXACT</em></span></td></tr>
+</tbody>
+</table>
+<h2 id="output-4"><code>output/4</code> <code>ECLIPSE</code></h2>
+<table class="fields">
+<tr><th>Edge tolerance</th><td><span class="n" data-kind="EXACT">1 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Status</th><td><code>DONE</code></td></tr>
+<tr><th>Evidence class</th><td><code>MATHEMATICAL_GATE</code></td></tr>
+<tr><th>Gates</th><td><a href="derivations/eclipse_beta.mac"><code>derivations/eclipse_beta.mac</code></a><br><a href="derivations/eclipse_beta.gp"><code>derivations/eclipse_beta.gp</code></a><br><a href="derivations/analytic_ephemeris.mac"><code>derivations/analytic_ephemeris.mac</code></a><br><a href="crates/spacelab-propagation/tests/eclipse.rs"><code>crates/spacelab-propagation/tests/eclipse.rs</code></a><br><a href="crates/spacelab-scenario/tests/feasibility.rs"><code>crates/spacelab-scenario/tests/feasibility.rs</code></a></td></tr>
+<tr><th>Assumptions</th><td><span class="t">Times are seconds past the epoch on the naive UTC coordinate; the Sun and the orbit plane are evaluated at the TAI seconds past the epoch.</span><br><span class="t">Each orbit is circular; its plane turns about the pole of date at the epoch at the force model&#39;s secular node rate, zero under TWO_BODY.</span><br><span class="t">A revolution is one turn of the argument of latitude: 2 pi/n under TWO_BODY, 2 pi/(Mdot + omegadot) under J2_SECULAR.</span><br><span class="t">The node and the inclination are read as J2000 mean equator and equinox values; the frame bias, under 0.03 arcsec, is left out.</span><br><span class="t">The Sun is the analytic series AnalyticSun, good to 0.0132 deg, on TT seconds past J2000; the cones take its distance at the epoch.</span><br><span class="t">The Earth is a sphere of radius 6378137 m: a cylinder of that radius, and the umbra and penumbra cones of that sphere and the Sun.</span><br><span class="t">MEAN_SHADOW is the library&#39;s 40-point quadrature, given as the enclosure of the umbra and penumbra fractions it lies between; it has no error bound of its own.</span><br><span class="t">Season edges are scanned on TAI seconds past the epoch and mapped back to the naive UTC coordinate at the nanosecond; their error adds 1e-9 s for that mapping.</span><br><span class="t">LEAST_BETA&#39;s value is its lower end and LONGEST_ECLIPSE&#39;s its upper end: the safe side for a battery.</span><br><span class="t">Every value is under H-libm, not outward-rounded.</span></td></tr>
+<tr><th>Limitations</th><td><a href="docs/limitations.md#lim-eclipse-beta"><code>docs/limitations.md#lim-eclipse-beta</code></a></td></tr>
+</table>
+<h3><span class="id">SAR-1-1</span></h3>
+<table class="fields">
+<tr><th>Critical beta angle</th><td><span class="n" data-kind="EXACT">1.1696489521391462 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Beta angle at the epoch</th><td><span class="n" data-kind="EXACT">-1.2940254250984111 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Fraction in the cylinder&#39;s shadow</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Eclipse duration</th><td><span class="n" data-kind="EXACT">0 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Fraction in the umbra</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Fraction in the penumbra</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Mean hidden part of the Sun&#39;s disc</th><td><span class="n" data-kind="ENCLOSURE">0 <em class="k">ENCLOSURE [0, 0]</em></span></td></tr>
+<tr><th>Least absolute beta angle</th><td><span class="n" data-kind="ENCLOSURE">1.0282411332879557 rad <em class="k">ENCLOSURE [1.0282411332879557, 1.0285252796020965] rad</em></span></td></tr>
+<tr><th>Longest eclipse in the study</th><td><span class="n" data-kind="ENCLOSURE">1304.5716600743738 s <em class="k">ENCLOSURE [1303.5743722149728, 1304.5716600743738] s</em></span></td></tr>
+</table>
+<p>Eclipse seasons: <span class="n" data-kind="EXACT">1 <em class="k">EXACT</em></span></p>
+<table>
+<thead><tr><th>Start</th><th>End</th></tr></thead>
+<tbody>
+<tr><td><span class="n" data-kind="SAMPLED">11608582.955804173 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td><td><span class="n" data-kind="SAMPLED">20006487.432012327 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td></tr>
+</tbody>
+</table>
+<p>Full-sun intervals: <span class="n" data-kind="EXACT">2 <em class="k">EXACT</em></span></p>
+<table>
+<thead><tr><th>Start</th><th>End</th></tr></thead>
+<tbody>
+<tr><td><span class="n" data-kind="SAMPLED">0 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td><td><span class="n" data-kind="SAMPLED">11608582.955804173 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td></tr>
+<tr><td><span class="n" data-kind="SAMPLED">20006487.432012327 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td><td><span class="n" data-kind="SAMPLED">31536000 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td></tr>
+</tbody>
+</table>
+<h3><span class="id">SAR-1-2</span></h3>
+<table class="fields">
+<tr><th>Critical beta angle</th><td><span class="n" data-kind="EXACT">1.1696489521391462 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Beta angle at the epoch</th><td><span class="n" data-kind="EXACT">-1.2940254250984111 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Fraction in the cylinder&#39;s shadow</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Eclipse duration</th><td><span class="n" data-kind="EXACT">0 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Fraction in the umbra</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Fraction in the penumbra</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Mean hidden part of the Sun&#39;s disc</th><td><span class="n" data-kind="ENCLOSURE">0 <em class="k">ENCLOSURE [0, 0]</em></span></td></tr>
+<tr><th>Least absolute beta angle</th><td><span class="n" data-kind="ENCLOSURE">1.0282411332879557 rad <em class="k">ENCLOSURE [1.0282411332879557, 1.0285252796020965] rad</em></span></td></tr>
+<tr><th>Longest eclipse in the study</th><td><span class="n" data-kind="ENCLOSURE">1304.5716600743738 s <em class="k">ENCLOSURE [1303.5743722149728, 1304.5716600743738] s</em></span></td></tr>
+</table>
+<p>Eclipse seasons: <span class="n" data-kind="EXACT">1 <em class="k">EXACT</em></span></p>
+<table>
+<thead><tr><th>Start</th><th>End</th></tr></thead>
+<tbody>
+<tr><td><span class="n" data-kind="SAMPLED">11608582.955804173 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td><td><span class="n" data-kind="SAMPLED">20006487.432012327 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td></tr>
+</tbody>
+</table>
+<p>Full-sun intervals: <span class="n" data-kind="EXACT">2 <em class="k">EXACT</em></span></p>
+<table>
+<thead><tr><th>Start</th><th>End</th></tr></thead>
+<tbody>
+<tr><td><span class="n" data-kind="SAMPLED">0 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td><td><span class="n" data-kind="SAMPLED">11608582.955804173 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td></tr>
+<tr><td><span class="n" data-kind="SAMPLED">20006487.432012327 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td><td><span class="n" data-kind="SAMPLED">31536000 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td></tr>
+</tbody>
+</table>
+<h3><span class="id">SAR-1-3</span></h3>
+<table class="fields">
+<tr><th>Critical beta angle</th><td><span class="n" data-kind="EXACT">1.1696489521391462 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Beta angle at the epoch</th><td><span class="n" data-kind="EXACT">-1.2940254250984111 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Fraction in the cylinder&#39;s shadow</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Eclipse duration</th><td><span class="n" data-kind="EXACT">0 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Fraction in the umbra</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Fraction in the penumbra</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Mean hidden part of the Sun&#39;s disc</th><td><span class="n" data-kind="ENCLOSURE">0 <em class="k">ENCLOSURE [0, 0]</em></span></td></tr>
+<tr><th>Least absolute beta angle</th><td><span class="n" data-kind="ENCLOSURE">1.0282411332879557 rad <em class="k">ENCLOSURE [1.0282411332879557, 1.0285252796020965] rad</em></span></td></tr>
+<tr><th>Longest eclipse in the study</th><td><span class="n" data-kind="ENCLOSURE">1304.5716600743738 s <em class="k">ENCLOSURE [1303.5743722149728, 1304.5716600743738] s</em></span></td></tr>
+</table>
+<p>Eclipse seasons: <span class="n" data-kind="EXACT">1 <em class="k">EXACT</em></span></p>
+<table>
+<thead><tr><th>Start</th><th>End</th></tr></thead>
+<tbody>
+<tr><td><span class="n" data-kind="SAMPLED">11608582.955804173 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td><td><span class="n" data-kind="SAMPLED">20006487.432012327 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td></tr>
+</tbody>
+</table>
+<p>Full-sun intervals: <span class="n" data-kind="EXACT">2 <em class="k">EXACT</em></span></p>
+<table>
+<thead><tr><th>Start</th><th>End</th></tr></thead>
+<tbody>
+<tr><td><span class="n" data-kind="SAMPLED">0 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td><td><span class="n" data-kind="SAMPLED">11608582.955804173 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td></tr>
+<tr><td><span class="n" data-kind="SAMPLED">20006487.432012327 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td><td><span class="n" data-kind="SAMPLED">31536000 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td></tr>
+</tbody>
+</table>
+<h3><span class="id">SAR-1-4</span></h3>
+<table class="fields">
+<tr><th>Critical beta angle</th><td><span class="n" data-kind="EXACT">1.1696489521391462 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Beta angle at the epoch</th><td><span class="n" data-kind="EXACT">-1.2940254250984111 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Fraction in the cylinder&#39;s shadow</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Eclipse duration</th><td><span class="n" data-kind="EXACT">0 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Fraction in the umbra</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Fraction in the penumbra</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Mean hidden part of the Sun&#39;s disc</th><td><span class="n" data-kind="ENCLOSURE">0 <em class="k">ENCLOSURE [0, 0]</em></span></td></tr>
+<tr><th>Least absolute beta angle</th><td><span class="n" data-kind="ENCLOSURE">1.0282411332879557 rad <em class="k">ENCLOSURE [1.0282411332879557, 1.0285252796020965] rad</em></span></td></tr>
+<tr><th>Longest eclipse in the study</th><td><span class="n" data-kind="ENCLOSURE">1304.5716600743738 s <em class="k">ENCLOSURE [1303.5743722149728, 1304.5716600743738] s</em></span></td></tr>
+</table>
+<p>Eclipse seasons: <span class="n" data-kind="EXACT">1 <em class="k">EXACT</em></span></p>
+<table>
+<thead><tr><th>Start</th><th>End</th></tr></thead>
+<tbody>
+<tr><td><span class="n" data-kind="SAMPLED">11608582.955804173 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td><td><span class="n" data-kind="SAMPLED">20006487.432012327 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td></tr>
+</tbody>
+</table>
+<p>Full-sun intervals: <span class="n" data-kind="EXACT">2 <em class="k">EXACT</em></span></p>
+<table>
+<thead><tr><th>Start</th><th>End</th></tr></thead>
+<tbody>
+<tr><td><span class="n" data-kind="SAMPLED">0 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td><td><span class="n" data-kind="SAMPLED">11608582.955804173 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td></tr>
+<tr><td><span class="n" data-kind="SAMPLED">20006487.432012327 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td><td><span class="n" data-kind="SAMPLED">31536000 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td></tr>
+</tbody>
+</table>
+<h3><span class="id">SAR-1-5</span></h3>
+<table class="fields">
+<tr><th>Critical beta angle</th><td><span class="n" data-kind="EXACT">1.1696489521391462 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Beta angle at the epoch</th><td><span class="n" data-kind="EXACT">-1.2940254250984111 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Fraction in the cylinder&#39;s shadow</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Eclipse duration</th><td><span class="n" data-kind="EXACT">0 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Fraction in the umbra</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Fraction in the penumbra</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Mean hidden part of the Sun&#39;s disc</th><td><span class="n" data-kind="ENCLOSURE">0 <em class="k">ENCLOSURE [0, 0]</em></span></td></tr>
+<tr><th>Least absolute beta angle</th><td><span class="n" data-kind="ENCLOSURE">1.0282411332879557 rad <em class="k">ENCLOSURE [1.0282411332879557, 1.0285252796020965] rad</em></span></td></tr>
+<tr><th>Longest eclipse in the study</th><td><span class="n" data-kind="ENCLOSURE">1304.5716600743738 s <em class="k">ENCLOSURE [1303.5743722149728, 1304.5716600743738] s</em></span></td></tr>
+</table>
+<p>Eclipse seasons: <span class="n" data-kind="EXACT">1 <em class="k">EXACT</em></span></p>
+<table>
+<thead><tr><th>Start</th><th>End</th></tr></thead>
+<tbody>
+<tr><td><span class="n" data-kind="SAMPLED">11608582.955804173 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td><td><span class="n" data-kind="SAMPLED">20006487.432012327 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td></tr>
+</tbody>
+</table>
+<p>Full-sun intervals: <span class="n" data-kind="EXACT">2 <em class="k">EXACT</em></span></p>
+<table>
+<thead><tr><th>Start</th><th>End</th></tr></thead>
+<tbody>
+<tr><td><span class="n" data-kind="SAMPLED">0 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td><td><span class="n" data-kind="SAMPLED">11608582.955804173 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td></tr>
+<tr><td><span class="n" data-kind="SAMPLED">20006487.432012327 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td><td><span class="n" data-kind="SAMPLED">31536000 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td></tr>
+</tbody>
+</table>
+<h3><span class="id">SAR-1-6</span></h3>
+<table class="fields">
+<tr><th>Critical beta angle</th><td><span class="n" data-kind="EXACT">1.1696489521391462 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Beta angle at the epoch</th><td><span class="n" data-kind="EXACT">-1.2940254250984111 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Fraction in the cylinder&#39;s shadow</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Eclipse duration</th><td><span class="n" data-kind="EXACT">0 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Fraction in the umbra</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Fraction in the penumbra</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Mean hidden part of the Sun&#39;s disc</th><td><span class="n" data-kind="ENCLOSURE">0 <em class="k">ENCLOSURE [0, 0]</em></span></td></tr>
+<tr><th>Least absolute beta angle</th><td><span class="n" data-kind="ENCLOSURE">1.0282411332879557 rad <em class="k">ENCLOSURE [1.0282411332879557, 1.0285252796020965] rad</em></span></td></tr>
+<tr><th>Longest eclipse in the study</th><td><span class="n" data-kind="ENCLOSURE">1304.5716600743738 s <em class="k">ENCLOSURE [1303.5743722149728, 1304.5716600743738] s</em></span></td></tr>
+</table>
+<p>Eclipse seasons: <span class="n" data-kind="EXACT">1 <em class="k">EXACT</em></span></p>
+<table>
+<thead><tr><th>Start</th><th>End</th></tr></thead>
+<tbody>
+<tr><td><span class="n" data-kind="SAMPLED">11608582.955804173 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td><td><span class="n" data-kind="SAMPLED">20006487.432012327 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td></tr>
+</tbody>
+</table>
+<p>Full-sun intervals: <span class="n" data-kind="EXACT">2 <em class="k">EXACT</em></span></p>
+<table>
+<thead><tr><th>Start</th><th>End</th></tr></thead>
+<tbody>
+<tr><td><span class="n" data-kind="SAMPLED">0 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td><td><span class="n" data-kind="SAMPLED">11608582.955804173 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td></tr>
+<tr><td><span class="n" data-kind="SAMPLED">20006487.432012327 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td><td><span class="n" data-kind="SAMPLED">31536000 s <em class="k">SAMPLED ± 1.0000000290095947 s</em></span></td></tr>
+</tbody>
+</table>
+<h2 id="output-5"><code>output/5</code> <code>POWER_BUDGET</code></h2>
+<table class="fields">
+<tr><th>Shadow</th><td><code>CONES</code></td></tr>
+<tr><th>Attitude</th><td><code>ORBIT_FIXED</code></td></tr>
+<tr><th>Panel normal</th><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span>, <span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span>, <span class="n" data-kind="EXACT">-1 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Array area</th><td><span class="n" data-kind="EXACT">0.65 m**2 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Efficiency</th><td><span class="n" data-kind="EXACT">0.295 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Loss per year</th><td><span class="n" data-kind="EXACT">0.0275 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Years</th><td><span class="n" data-kind="EXACT">5 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Temperature coefficient</th><td><span class="n" data-kind="EXACT">-0.0022 1/K <em class="k">EXACT</em></span></td></tr>
+<tr><th>Temperature offset</th><td><span class="n" data-kind="EXACT">35 K <em class="k">EXACT</em></span></td></tr>
+<tr><th>Load</th><td><span class="n" data-kind="EXACT">118 W <em class="k">EXACT</em></span></td></tr>
+<tr><th>Capacity</th><td><span class="n" data-kind="EXACT">500 W*h <em class="k">EXACT</em></span></td></tr>
+<tr><th>Charge efficiency</th><td><span class="n" data-kind="EXACT">0.95 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Discharge efficiency</th><td><span class="n" data-kind="EXACT">0.95 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Step</th><td><span class="n" data-kind="EXACT">86400 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Status</th><td><code>DONE</code></td></tr>
+<tr><th>Evidence class</th><td><code>MATHEMATICAL_GATE</code></td></tr>
+<tr><th>Gates</th><td><a href="derivations/power_budget.mac"><code>derivations/power_budget.mac</code></a><br><a href="derivations/power_budget.gp"><code>derivations/power_budget.gp</code></a><br><a href="derivations/power_margin_floor.mac"><code>derivations/power_margin_floor.mac</code></a><br><a href="derivations/power_margin_floor.gp"><code>derivations/power_margin_floor.gp</code></a><br><a href="derivations/eclipse_beta.mac"><code>derivations/eclipse_beta.mac</code></a><br><a href="derivations/eclipse_beta.gp"><code>derivations/eclipse_beta.gp</code></a><br><a href="derivations/analytic_ephemeris.mac"><code>derivations/analytic_ephemeris.mac</code></a><br><a href="crates/spacelab-propagation/tests/power.rs"><code>crates/spacelab-propagation/tests/power.rs</code></a><br><a href="crates/spacelab-propagation/tests/eclipse.rs"><code>crates/spacelab-propagation/tests/eclipse.rs</code></a><br><a href="crates/spacelab-scenario/tests/feasibility.rs"><code>crates/spacelab-scenario/tests/feasibility.rs</code></a></td></tr>
+<tr><th>Assumptions</th><td><span class="t">Times are seconds past the epoch on the naive UTC coordinate; the Sun and the orbit plane are evaluated at the TAI seconds past the epoch.</span><br><span class="t">Each orbit is circular; its plane turns about the pole of date at the epoch at the force model&#39;s secular node rate, zero under TWO_BODY.</span><br><span class="t">A revolution is one turn of the argument of latitude: 2 pi/n under TWO_BODY, 2 pi/(Mdot + omegadot) under J2_SECULAR.</span><br><span class="t">The node and the inclination are read as J2000 mean equator and equinox values; the frame bias, under 0.03 arcsec, is left out.</span><br><span class="t">The Sun is the analytic series AnalyticSun, good to 0.0132 deg, on TT seconds past J2000; the irradiance is 1361 W/m**2 at 1 au over the square of its distance in au.</span><br><span class="t">Over each revolution the orbit plane, the Sun and the load are fixed; one flat panel, unshadowed by the body, with no albedo or Earth infrared on it.</span><br><span class="t">The Earth is a sphere of radius 6378137 m; under CONES each figure is the enclosure of the umbra and the penumbra taken as sharp shadows, under CYLINDER its ends coincide.</span><br><span class="t">Each value is its enclosure&#39;s safe end: the lower end of MEAN_COSINE, MEAN_ARRAY_POWER, ARRAY_ENERGY and MARGIN, the upper end of ECLIPSE_HALF_ANGLE, ECLIPSE_DURATION and DEPTH_OF_DISCHARGE.</span><br><span class="t">The worst sample is the least lower end of MARGIN over the samples and the first of equals; the study&#39;s worst may lie between samples, and is bounded below by STUDY_MARGIN_FLOOR.</span><br><span class="t">Every instant of the study is within half the longest TAI gap between samples of one sample: its beta is within BETA_NET_RADIUS of that sample&#39;s, (|Omegadot| + 37300 deg per Julian century) times the half gap, and its Sun&#39;s distance within SUN_DISTANCE_NET_RADIUS, 510 m/s times the half gap, the rate of AnalyticSun&#39;s distance series bounded by its coefficients.</span><br><span class="t">STUDY_MARGIN_FLOOR is at or below the lower end of MARGIN at every instant of the study: the least over the samples of that lower end less the library&#39;s bound of its change over the two nets, T/(2 pi eta_d) [(k+ - k) 2 pi mu + k+ (Lambda h + 2 de (c + h))], the sum rounded upward and the difference downward; the eclipse onset&#39;s square root enters through de, the half-angle&#39;s change taken at the net&#39;s corners, and no monotonicity in beta is assumed. The study&#39;s least lower end of MARGIN lies between STUDY_MARGIN_FLOOR and WORST_MARGIN.</span><br><span class="t">CAPACITY is taken at 3600 J per W*h.</span><br><span class="t">Every value is under H-libm, not outward-rounded.</span></td></tr>
+<tr><th>Limitations</th><td><a href="docs/limitations.md#lim-power-budget"><code>docs/limitations.md#lim-power-budget</code></a><br><a href="docs/limitations.md#lim-eclipse-beta"><code>docs/limitations.md#lim-eclipse-beta</code></a></td></tr>
+</table>
+<h3><span class="id">SAR-1-1</span></h3>
+<table class="fields">
+<tr><th>Revolution</th><td><span class="n" data-kind="EXACT">5746.349377361256 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Samples</th><td><span class="n" data-kind="EXACT">366 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Every beta angle within</th><td><span class="n" data-kind="EXACT">0.017513257731512133 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Every Sun&#39;s distance within</th><td><span class="n" data-kind="EXACT">22032000 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Margin at every instant at least</th><td><span class="n" data-kind="EXACT">87682.16835156667 J <em class="k">EXACT</em></span></td></tr>
+</table>
+<table>
+<thead><tr><th>Figure</th><th>At the epoch</th><th>At the worst sample</th></tr></thead>
+<tbody>
+<tr><td>Time</td><td>the epoch</td><td><span class="n" data-kind="EXACT">15724800 s <em class="k">EXACT</em></span></td></tr>
+<tr><td>Beta angle</td><td><span class="n" data-kind="EXACT">-1.2940254250984111 rad <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.028595579943016 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td>Sun&#39;s distance</td><td><span class="n" data-kind="EXACT">152023992930.63724 m <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">147183772904.70395 m <em class="k">EXACT</em></span></td></tr>
+<tr><td>Eclipse half-angle</td><td><span class="n" data-kind="ENCLOSURE">0 rad <em class="k">ENCLOSURE [0, 0] rad</em></span></td><td><span class="n" data-kind="ENCLOSURE">0.7254773226601726 rad <em class="k">ENCLOSURE [0.6996794006520135, 0.7254773226601726] rad</em></span></td></tr>
+<tr><td>Eclipse duration</td><td><span class="n" data-kind="ENCLOSURE">0 s <em class="k">ENCLOSURE [0, 0] s</em></span></td><td><span class="n" data-kind="ENCLOSURE">1326.9849471395958 s <em class="k">ENCLOSURE [1279.797456775622, 1326.9849471395958] s</em></span></td></tr>
+<tr><td>Mean incidence cosine</td><td><span class="n" data-kind="ENCLOSURE">0.9619428058212748 <em class="k">ENCLOSURE [0.9619428058212748, 0.9619428058212748]</em></span></td><td><span class="n" data-kind="ENCLOSURE">0.6587691380387088 <em class="k">ENCLOSURE [0.6587691380387088, 0.6658031047649436]</em></span></td></tr>
+<tr><td>Mean array power</td><td><span class="n" data-kind="ENCLOSURE">195.17269256833595 W <em class="k">ENCLOSURE [195.17269256833595, 195.17269256833595] W</em></span></td><td><span class="n" data-kind="ENCLOSURE">142.59603680391575 W <em class="k">ENCLOSURE [142.59603680391575, 144.11859716725922] W</em></span></td></tr>
+<tr><td>Array energy per revolution</td><td><span class="n" data-kind="ENCLOSURE">1121530.480417977 J <em class="k">ENCLOSURE [1121530.480417977, 1121530.480417977] J</em></span></td><td><span class="n" data-kind="ENCLOSURE">819406.647302364 J <em class="k">ENCLOSURE [819406.647302364, 828155.8110982579] J</em></span></td></tr>
+<tr><td>Battery margin per revolution</td><td><span class="n" data-kind="ENCLOSURE">421288.19119488134 J <em class="k">ENCLOSURE [421288.19119488134, 421288.19119488134] J</em></span></td><td><span class="n" data-kind="ENCLOSURE">118200.06361205838 J <em class="k">ENCLOSURE [118200.06361205838, 127083.23456198652] J</em></span></td></tr>
+<tr><td>Depth of discharge</td><td><span class="n" data-kind="ENCLOSURE">3.4039567785653453e-17 <em class="k">ENCLOSURE [3.4039567785653453e-17, 3.4039567785653453e-17]</em></span></td><td><span class="n" data-kind="ENCLOSURE">0.09156972149852183 <em class="k">ENCLOSURE [0.08831350871317152, 0.09156972149852183]</em></span></td></tr>
+</tbody>
+</table>
+<h3><span class="id">SAR-1-2</span></h3>
+<table class="fields">
+<tr><th>Revolution</th><td><span class="n" data-kind="EXACT">5746.349377361256 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Samples</th><td><span class="n" data-kind="EXACT">366 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Every beta angle within</th><td><span class="n" data-kind="EXACT">0.017513257731512133 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Every Sun&#39;s distance within</th><td><span class="n" data-kind="EXACT">22032000 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Margin at every instant at least</th><td><span class="n" data-kind="EXACT">87682.16835156667 J <em class="k">EXACT</em></span></td></tr>
+</table>
+<table>
+<thead><tr><th>Figure</th><th>At the epoch</th><th>At the worst sample</th></tr></thead>
+<tbody>
+<tr><td>Time</td><td>the epoch</td><td><span class="n" data-kind="EXACT">15724800 s <em class="k">EXACT</em></span></td></tr>
+<tr><td>Beta angle</td><td><span class="n" data-kind="EXACT">-1.2940254250984111 rad <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.028595579943016 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td>Sun&#39;s distance</td><td><span class="n" data-kind="EXACT">152023992930.63724 m <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">147183772904.70395 m <em class="k">EXACT</em></span></td></tr>
+<tr><td>Eclipse half-angle</td><td><span class="n" data-kind="ENCLOSURE">0 rad <em class="k">ENCLOSURE [0, 0] rad</em></span></td><td><span class="n" data-kind="ENCLOSURE">0.7254773226601726 rad <em class="k">ENCLOSURE [0.6996794006520135, 0.7254773226601726] rad</em></span></td></tr>
+<tr><td>Eclipse duration</td><td><span class="n" data-kind="ENCLOSURE">0 s <em class="k">ENCLOSURE [0, 0] s</em></span></td><td><span class="n" data-kind="ENCLOSURE">1326.9849471395958 s <em class="k">ENCLOSURE [1279.797456775622, 1326.9849471395958] s</em></span></td></tr>
+<tr><td>Mean incidence cosine</td><td><span class="n" data-kind="ENCLOSURE">0.9619428058212748 <em class="k">ENCLOSURE [0.9619428058212748, 0.9619428058212748]</em></span></td><td><span class="n" data-kind="ENCLOSURE">0.6587691380387088 <em class="k">ENCLOSURE [0.6587691380387088, 0.6658031047649436]</em></span></td></tr>
+<tr><td>Mean array power</td><td><span class="n" data-kind="ENCLOSURE">195.17269256833595 W <em class="k">ENCLOSURE [195.17269256833595, 195.17269256833595] W</em></span></td><td><span class="n" data-kind="ENCLOSURE">142.59603680391575 W <em class="k">ENCLOSURE [142.59603680391575, 144.11859716725922] W</em></span></td></tr>
+<tr><td>Array energy per revolution</td><td><span class="n" data-kind="ENCLOSURE">1121530.480417977 J <em class="k">ENCLOSURE [1121530.480417977, 1121530.480417977] J</em></span></td><td><span class="n" data-kind="ENCLOSURE">819406.647302364 J <em class="k">ENCLOSURE [819406.647302364, 828155.8110982579] J</em></span></td></tr>
+<tr><td>Battery margin per revolution</td><td><span class="n" data-kind="ENCLOSURE">421288.19119488134 J <em class="k">ENCLOSURE [421288.19119488134, 421288.19119488134] J</em></span></td><td><span class="n" data-kind="ENCLOSURE">118200.06361205838 J <em class="k">ENCLOSURE [118200.06361205838, 127083.23456198652] J</em></span></td></tr>
+<tr><td>Depth of discharge</td><td><span class="n" data-kind="ENCLOSURE">3.4039567785653453e-17 <em class="k">ENCLOSURE [3.4039567785653453e-17, 3.4039567785653453e-17]</em></span></td><td><span class="n" data-kind="ENCLOSURE">0.09156972149852183 <em class="k">ENCLOSURE [0.08831350871317152, 0.09156972149852183]</em></span></td></tr>
+</tbody>
+</table>
+<h3><span class="id">SAR-1-3</span></h3>
+<table class="fields">
+<tr><th>Revolution</th><td><span class="n" data-kind="EXACT">5746.349377361256 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Samples</th><td><span class="n" data-kind="EXACT">366 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Every beta angle within</th><td><span class="n" data-kind="EXACT">0.017513257731512133 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Every Sun&#39;s distance within</th><td><span class="n" data-kind="EXACT">22032000 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Margin at every instant at least</th><td><span class="n" data-kind="EXACT">87682.16835156667 J <em class="k">EXACT</em></span></td></tr>
+</table>
+<table>
+<thead><tr><th>Figure</th><th>At the epoch</th><th>At the worst sample</th></tr></thead>
+<tbody>
+<tr><td>Time</td><td>the epoch</td><td><span class="n" data-kind="EXACT">15724800 s <em class="k">EXACT</em></span></td></tr>
+<tr><td>Beta angle</td><td><span class="n" data-kind="EXACT">-1.2940254250984111 rad <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.028595579943016 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td>Sun&#39;s distance</td><td><span class="n" data-kind="EXACT">152023992930.63724 m <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">147183772904.70395 m <em class="k">EXACT</em></span></td></tr>
+<tr><td>Eclipse half-angle</td><td><span class="n" data-kind="ENCLOSURE">0 rad <em class="k">ENCLOSURE [0, 0] rad</em></span></td><td><span class="n" data-kind="ENCLOSURE">0.7254773226601726 rad <em class="k">ENCLOSURE [0.6996794006520135, 0.7254773226601726] rad</em></span></td></tr>
+<tr><td>Eclipse duration</td><td><span class="n" data-kind="ENCLOSURE">0 s <em class="k">ENCLOSURE [0, 0] s</em></span></td><td><span class="n" data-kind="ENCLOSURE">1326.9849471395958 s <em class="k">ENCLOSURE [1279.797456775622, 1326.9849471395958] s</em></span></td></tr>
+<tr><td>Mean incidence cosine</td><td><span class="n" data-kind="ENCLOSURE">0.9619428058212748 <em class="k">ENCLOSURE [0.9619428058212748, 0.9619428058212748]</em></span></td><td><span class="n" data-kind="ENCLOSURE">0.6587691380387088 <em class="k">ENCLOSURE [0.6587691380387088, 0.6658031047649436]</em></span></td></tr>
+<tr><td>Mean array power</td><td><span class="n" data-kind="ENCLOSURE">195.17269256833595 W <em class="k">ENCLOSURE [195.17269256833595, 195.17269256833595] W</em></span></td><td><span class="n" data-kind="ENCLOSURE">142.59603680391575 W <em class="k">ENCLOSURE [142.59603680391575, 144.11859716725922] W</em></span></td></tr>
+<tr><td>Array energy per revolution</td><td><span class="n" data-kind="ENCLOSURE">1121530.480417977 J <em class="k">ENCLOSURE [1121530.480417977, 1121530.480417977] J</em></span></td><td><span class="n" data-kind="ENCLOSURE">819406.647302364 J <em class="k">ENCLOSURE [819406.647302364, 828155.8110982579] J</em></span></td></tr>
+<tr><td>Battery margin per revolution</td><td><span class="n" data-kind="ENCLOSURE">421288.19119488134 J <em class="k">ENCLOSURE [421288.19119488134, 421288.19119488134] J</em></span></td><td><span class="n" data-kind="ENCLOSURE">118200.06361205838 J <em class="k">ENCLOSURE [118200.06361205838, 127083.23456198652] J</em></span></td></tr>
+<tr><td>Depth of discharge</td><td><span class="n" data-kind="ENCLOSURE">3.4039567785653453e-17 <em class="k">ENCLOSURE [3.4039567785653453e-17, 3.4039567785653453e-17]</em></span></td><td><span class="n" data-kind="ENCLOSURE">0.09156972149852183 <em class="k">ENCLOSURE [0.08831350871317152, 0.09156972149852183]</em></span></td></tr>
+</tbody>
+</table>
+<h3><span class="id">SAR-1-4</span></h3>
+<table class="fields">
+<tr><th>Revolution</th><td><span class="n" data-kind="EXACT">5746.349377361256 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Samples</th><td><span class="n" data-kind="EXACT">366 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Every beta angle within</th><td><span class="n" data-kind="EXACT">0.017513257731512133 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Every Sun&#39;s distance within</th><td><span class="n" data-kind="EXACT">22032000 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Margin at every instant at least</th><td><span class="n" data-kind="EXACT">87682.16835156667 J <em class="k">EXACT</em></span></td></tr>
+</table>
+<table>
+<thead><tr><th>Figure</th><th>At the epoch</th><th>At the worst sample</th></tr></thead>
+<tbody>
+<tr><td>Time</td><td>the epoch</td><td><span class="n" data-kind="EXACT">15724800 s <em class="k">EXACT</em></span></td></tr>
+<tr><td>Beta angle</td><td><span class="n" data-kind="EXACT">-1.2940254250984111 rad <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.028595579943016 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td>Sun&#39;s distance</td><td><span class="n" data-kind="EXACT">152023992930.63724 m <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">147183772904.70395 m <em class="k">EXACT</em></span></td></tr>
+<tr><td>Eclipse half-angle</td><td><span class="n" data-kind="ENCLOSURE">0 rad <em class="k">ENCLOSURE [0, 0] rad</em></span></td><td><span class="n" data-kind="ENCLOSURE">0.7254773226601726 rad <em class="k">ENCLOSURE [0.6996794006520135, 0.7254773226601726] rad</em></span></td></tr>
+<tr><td>Eclipse duration</td><td><span class="n" data-kind="ENCLOSURE">0 s <em class="k">ENCLOSURE [0, 0] s</em></span></td><td><span class="n" data-kind="ENCLOSURE">1326.9849471395958 s <em class="k">ENCLOSURE [1279.797456775622, 1326.9849471395958] s</em></span></td></tr>
+<tr><td>Mean incidence cosine</td><td><span class="n" data-kind="ENCLOSURE">0.9619428058212748 <em class="k">ENCLOSURE [0.9619428058212748, 0.9619428058212748]</em></span></td><td><span class="n" data-kind="ENCLOSURE">0.6587691380387088 <em class="k">ENCLOSURE [0.6587691380387088, 0.6658031047649436]</em></span></td></tr>
+<tr><td>Mean array power</td><td><span class="n" data-kind="ENCLOSURE">195.17269256833595 W <em class="k">ENCLOSURE [195.17269256833595, 195.17269256833595] W</em></span></td><td><span class="n" data-kind="ENCLOSURE">142.59603680391575 W <em class="k">ENCLOSURE [142.59603680391575, 144.11859716725922] W</em></span></td></tr>
+<tr><td>Array energy per revolution</td><td><span class="n" data-kind="ENCLOSURE">1121530.480417977 J <em class="k">ENCLOSURE [1121530.480417977, 1121530.480417977] J</em></span></td><td><span class="n" data-kind="ENCLOSURE">819406.647302364 J <em class="k">ENCLOSURE [819406.647302364, 828155.8110982579] J</em></span></td></tr>
+<tr><td>Battery margin per revolution</td><td><span class="n" data-kind="ENCLOSURE">421288.19119488134 J <em class="k">ENCLOSURE [421288.19119488134, 421288.19119488134] J</em></span></td><td><span class="n" data-kind="ENCLOSURE">118200.06361205838 J <em class="k">ENCLOSURE [118200.06361205838, 127083.23456198652] J</em></span></td></tr>
+<tr><td>Depth of discharge</td><td><span class="n" data-kind="ENCLOSURE">3.4039567785653453e-17 <em class="k">ENCLOSURE [3.4039567785653453e-17, 3.4039567785653453e-17]</em></span></td><td><span class="n" data-kind="ENCLOSURE">0.09156972149852183 <em class="k">ENCLOSURE [0.08831350871317152, 0.09156972149852183]</em></span></td></tr>
+</tbody>
+</table>
+<h3><span class="id">SAR-1-5</span></h3>
+<table class="fields">
+<tr><th>Revolution</th><td><span class="n" data-kind="EXACT">5746.349377361256 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Samples</th><td><span class="n" data-kind="EXACT">366 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Every beta angle within</th><td><span class="n" data-kind="EXACT">0.017513257731512133 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Every Sun&#39;s distance within</th><td><span class="n" data-kind="EXACT">22032000 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Margin at every instant at least</th><td><span class="n" data-kind="EXACT">87682.16835156667 J <em class="k">EXACT</em></span></td></tr>
+</table>
+<table>
+<thead><tr><th>Figure</th><th>At the epoch</th><th>At the worst sample</th></tr></thead>
+<tbody>
+<tr><td>Time</td><td>the epoch</td><td><span class="n" data-kind="EXACT">15724800 s <em class="k">EXACT</em></span></td></tr>
+<tr><td>Beta angle</td><td><span class="n" data-kind="EXACT">-1.2940254250984111 rad <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.028595579943016 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td>Sun&#39;s distance</td><td><span class="n" data-kind="EXACT">152023992930.63724 m <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">147183772904.70395 m <em class="k">EXACT</em></span></td></tr>
+<tr><td>Eclipse half-angle</td><td><span class="n" data-kind="ENCLOSURE">0 rad <em class="k">ENCLOSURE [0, 0] rad</em></span></td><td><span class="n" data-kind="ENCLOSURE">0.7254773226601726 rad <em class="k">ENCLOSURE [0.6996794006520135, 0.7254773226601726] rad</em></span></td></tr>
+<tr><td>Eclipse duration</td><td><span class="n" data-kind="ENCLOSURE">0 s <em class="k">ENCLOSURE [0, 0] s</em></span></td><td><span class="n" data-kind="ENCLOSURE">1326.9849471395958 s <em class="k">ENCLOSURE [1279.797456775622, 1326.9849471395958] s</em></span></td></tr>
+<tr><td>Mean incidence cosine</td><td><span class="n" data-kind="ENCLOSURE">0.9619428058212748 <em class="k">ENCLOSURE [0.9619428058212748, 0.9619428058212748]</em></span></td><td><span class="n" data-kind="ENCLOSURE">0.6587691380387088 <em class="k">ENCLOSURE [0.6587691380387088, 0.6658031047649436]</em></span></td></tr>
+<tr><td>Mean array power</td><td><span class="n" data-kind="ENCLOSURE">195.17269256833595 W <em class="k">ENCLOSURE [195.17269256833595, 195.17269256833595] W</em></span></td><td><span class="n" data-kind="ENCLOSURE">142.59603680391575 W <em class="k">ENCLOSURE [142.59603680391575, 144.11859716725922] W</em></span></td></tr>
+<tr><td>Array energy per revolution</td><td><span class="n" data-kind="ENCLOSURE">1121530.480417977 J <em class="k">ENCLOSURE [1121530.480417977, 1121530.480417977] J</em></span></td><td><span class="n" data-kind="ENCLOSURE">819406.647302364 J <em class="k">ENCLOSURE [819406.647302364, 828155.8110982579] J</em></span></td></tr>
+<tr><td>Battery margin per revolution</td><td><span class="n" data-kind="ENCLOSURE">421288.19119488134 J <em class="k">ENCLOSURE [421288.19119488134, 421288.19119488134] J</em></span></td><td><span class="n" data-kind="ENCLOSURE">118200.06361205838 J <em class="k">ENCLOSURE [118200.06361205838, 127083.23456198652] J</em></span></td></tr>
+<tr><td>Depth of discharge</td><td><span class="n" data-kind="ENCLOSURE">3.4039567785653453e-17 <em class="k">ENCLOSURE [3.4039567785653453e-17, 3.4039567785653453e-17]</em></span></td><td><span class="n" data-kind="ENCLOSURE">0.09156972149852183 <em class="k">ENCLOSURE [0.08831350871317152, 0.09156972149852183]</em></span></td></tr>
+</tbody>
+</table>
+<h3><span class="id">SAR-1-6</span></h3>
+<table class="fields">
+<tr><th>Revolution</th><td><span class="n" data-kind="EXACT">5746.349377361256 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Samples</th><td><span class="n" data-kind="EXACT">366 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Every beta angle within</th><td><span class="n" data-kind="EXACT">0.017513257731512133 rad <em class="k">EXACT</em></span></td></tr>
+<tr><th>Every Sun&#39;s distance within</th><td><span class="n" data-kind="EXACT">22032000 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Margin at every instant at least</th><td><span class="n" data-kind="EXACT">87682.16835156667 J <em class="k">EXACT</em></span></td></tr>
+</table>
+<table>
+<thead><tr><th>Figure</th><th>At the epoch</th><th>At the worst sample</th></tr></thead>
+<tbody>
+<tr><td>Time</td><td>the epoch</td><td><span class="n" data-kind="EXACT">15724800 s <em class="k">EXACT</em></span></td></tr>
+<tr><td>Beta angle</td><td><span class="n" data-kind="EXACT">-1.2940254250984111 rad <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">-1.028595579943016 rad <em class="k">EXACT</em></span></td></tr>
+<tr><td>Sun&#39;s distance</td><td><span class="n" data-kind="EXACT">152023992930.63724 m <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">147183772904.70395 m <em class="k">EXACT</em></span></td></tr>
+<tr><td>Eclipse half-angle</td><td><span class="n" data-kind="ENCLOSURE">0 rad <em class="k">ENCLOSURE [0, 0] rad</em></span></td><td><span class="n" data-kind="ENCLOSURE">0.7254773226601726 rad <em class="k">ENCLOSURE [0.6996794006520135, 0.7254773226601726] rad</em></span></td></tr>
+<tr><td>Eclipse duration</td><td><span class="n" data-kind="ENCLOSURE">0 s <em class="k">ENCLOSURE [0, 0] s</em></span></td><td><span class="n" data-kind="ENCLOSURE">1326.9849471395958 s <em class="k">ENCLOSURE [1279.797456775622, 1326.9849471395958] s</em></span></td></tr>
+<tr><td>Mean incidence cosine</td><td><span class="n" data-kind="ENCLOSURE">0.9619428058212748 <em class="k">ENCLOSURE [0.9619428058212748, 0.9619428058212748]</em></span></td><td><span class="n" data-kind="ENCLOSURE">0.6587691380387088 <em class="k">ENCLOSURE [0.6587691380387088, 0.6658031047649436]</em></span></td></tr>
+<tr><td>Mean array power</td><td><span class="n" data-kind="ENCLOSURE">195.17269256833595 W <em class="k">ENCLOSURE [195.17269256833595, 195.17269256833595] W</em></span></td><td><span class="n" data-kind="ENCLOSURE">142.59603680391575 W <em class="k">ENCLOSURE [142.59603680391575, 144.11859716725922] W</em></span></td></tr>
+<tr><td>Array energy per revolution</td><td><span class="n" data-kind="ENCLOSURE">1121530.480417977 J <em class="k">ENCLOSURE [1121530.480417977, 1121530.480417977] J</em></span></td><td><span class="n" data-kind="ENCLOSURE">819406.647302364 J <em class="k">ENCLOSURE [819406.647302364, 828155.8110982579] J</em></span></td></tr>
+<tr><td>Battery margin per revolution</td><td><span class="n" data-kind="ENCLOSURE">421288.19119488134 J <em class="k">ENCLOSURE [421288.19119488134, 421288.19119488134] J</em></span></td><td><span class="n" data-kind="ENCLOSURE">118200.06361205838 J <em class="k">ENCLOSURE [118200.06361205838, 127083.23456198652] J</em></span></td></tr>
+<tr><td>Depth of discharge</td><td><span class="n" data-kind="ENCLOSURE">3.4039567785653453e-17 <em class="k">ENCLOSURE [3.4039567785653453e-17, 3.4039567785653453e-17]</em></span></td><td><span class="n" data-kind="ENCLOSURE">0.09156972149852183 <em class="k">ENCLOSURE [0.08831350871317152, 0.09156972149852183]</em></span></td></tr>
+</tbody>
+</table>
+<h2 id="output-6"><code>output/6</code> <code>DELTA_V_BUDGET</code></h2>
+<table class="fields">
+<tr><th>Capacity</th><td><span class="n" data-kind="EXACT">200 m/s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Status</th><td><code>DONE</code></td></tr>
+<tr><th>Evidence class</th><td><code>MATHEMATICAL_GATE</code></td></tr>
+<tr><th>Gates</th><td><a href="derivations/delta_v_budget.mac"><code>derivations/delta_v_budget.mac</code></a><br><a href="derivations/delta_v_budget.gp"><code>derivations/delta_v_budget.gp</code></a><br><a href="crates/spacelab-propagation/tests/delta_v.rs"><code>crates/spacelab-propagation/tests/delta_v.rs</code></a><br><a href="crates/spacelab-astro/src/lowthrust.rs"><code>crates/spacelab-astro/src/lowthrust.rs</code></a><br><a href="crates/spacelab-scenario/tests/feasibility.rs"><code>crates/spacelab-scenario/tests/feasibility.rs</code></a></td></tr>
+<tr><th>Assumptions</th><td><span class="t">Each item is the library&#39;s at its inputs in SI: kilometres times 1000, degrees through Angle::from_degrees, GM in km**3/s**2 times 1e9.</span><br><span class="t">Impulsive burns between circular orbits and the transfer and phasing ellipses that join them, about a point mass; no launch-vehicle performance, finite-burn loss or mass ratio.</span><br><span class="t">Plane spreading takes GM, J2 and its reference radius from the force model, with the first-order secular node rate only; under TWO_BODY J2 is 0 on a radius of 6378137 m, the node does not precess and the item is refused (NO_PRECESSION).</span><br><span class="t">EDELBAUM&#39;s circular speeds are sqrt(GM/r) at its two radii; the spiral is the averaged optimum at constant acceleration.</span><br><span class="t">A DRAG_MAKEUP or AVOIDANCE item is a rate, RATE, spent over its DURATION: its DELTA_V is the product rounded to nearest, and TOTAL adds the product rounded upward.</span><br><span class="t">TOTAL is the sum of (1 + MARGIN) DELTA_V over the items with every sum and product rounded upward: at or above the exact sum of the items as stored. FITS = YES only when TOTAL is at most CAPACITY, so the verdict errs on the refusing side.</span><br><span class="t">Every item is under H-libm, not outward-rounded.</span></td></tr>
+<tr><th>Limitations</th><td><a href="docs/limitations.md#lim-delta-v-budget"><code>docs/limitations.md#lim-delta-v-budget</code></a></td></tr>
+</table>
+<table>
+<thead><tr><th>Item</th><th>Kind</th><th>Delta-v</th><th>Margin</th><th>Details</th></tr></thead>
+<tbody>
+<tr><td><span class="id">PHASE-TO-SLOT</span></td><td><code>PHASING</code></td><td><span class="n" data-kind="EXACT">8.441947802381486 m/s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">0.1 <em class="k">EXACT</em></span></td><td>phasing orbit <span class="n" data-kind="EXACT">6920436.930100633 m <em class="k">EXACT</em></span><br>other apsis <span class="n" data-kind="EXACT">6912736.860201266 m <em class="k">EXACT</em></span><br>phasing time <span class="n" data-kind="EXACT">1718828.348096932 s <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="id">DRAG</span></td><td><code>DRAG_MAKEUP</code></td><td><span class="n" data-kind="EXACT">56.004655490797504 m/s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">0.5 <em class="k">EXACT</em></span></td><td>rate <span class="n" data-kind="EXACT">3.5493608823736597e-7 m/s**2 <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="id">AVOID</span></td><td><code>AVOIDANCE</code></td><td><span class="n" data-kind="EXACT">4.999999999999999 m/s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></td><td>rate <span class="n" data-kind="EXACT">3.168808781402895e-8 m/s**2 <em class="k">EXACT</em></span></td></tr>
+<tr><td><span class="id">DISPOSAL</span></td><td><code>DEORBIT</code></td><td><span class="n" data-kind="EXACT">70.00680549356771 m/s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">0.05 <em class="k">EXACT</em></span></td><td>none</td></tr>
+</tbody>
+</table>
+<table class="fields">
+<tr><th>Total</th><td><span class="n" data-kind="EXACT">171.800271587062 m/s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Fits the capacity</th><td><code>YES</code></td></tr>
+</table>
+<h2 id="output-7"><code>output/7</code> <code>SAR_DESIGN</code></h2>
+<table class="fields">
+<tr><th>Look angle</th><td><span class="n" data-kind="EXACT">30 deg <em class="k">EXACT</em></span></td></tr>
+<tr><th>Wavelength</th><td><span class="n" data-kind="EXACT">0.031067 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Bandwidth</th><td><span class="n" data-kind="EXACT">100000000 Hz <em class="k">EXACT</em></span></td></tr>
+<tr><th>Antenna length</th><td><span class="n" data-kind="EXACT">3.2 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Average power</th><td><span class="n" data-kind="EXACT">400 W <em class="k">EXACT</em></span></td></tr>
+<tr><th>Antenna gain</th><td><span class="n" data-kind="EXACT">12500 <em class="k">EXACT</em></span></td></tr>
+<tr><th>System temperature</th><td><span class="n" data-kind="EXACT">500 K <em class="k">EXACT</em></span></td></tr>
+<tr><th>Losses</th><td><span class="n" data-kind="EXACT">2 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Target sigma zero</th><td><span class="n" data-kind="EXACT">0.0316 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Near look angle</th><td><span class="n" data-kind="EXACT">29 deg <em class="k">EXACT</em></span></td></tr>
+<tr><th>Far look angle</th><td><span class="n" data-kind="EXACT">31 deg <em class="k">EXACT</em></span></td></tr>
+<tr><th>Pulse length</th><td><span class="n" data-kind="EXACT">0.000025 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Nadir return length</th><td><span class="n" data-kind="EXACT">0.00001 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Pulse repetition frequency</th><td><span class="n" data-kind="EXACT">5460 Hz <em class="k">EXACT</em></span></td></tr>
+<tr><th>Status</th><td><code>DONE</code></td></tr>
+<tr><th>Evidence class</th><td><code>MATHEMATICAL_GATE</code></td></tr>
+<tr><th>Gates</th><td><a href="derivations/sar_design.mac"><code>derivations/sar_design.mac</code></a><br><a href="derivations/sar_design.gp"><code>derivations/sar_design.gp</code></a><br><a href="derivations/sar_incidence.mac"><code>derivations/sar_incidence.mac</code></a><br><a href="derivations/sar_incidence.gp"><code>derivations/sar_incidence.gp</code></a><br><a href="crates/spacelab-sensors/tests/design_gates.rs"><code>crates/spacelab-sensors/tests/design_gates.rs</code></a><br><a href="crates/spacelab-scenario/tests/feasibility.rs"><code>crates/spacelab-scenario/tests/feasibility.rs</code></a></td></tr>
+<tr><th>Assumptions</th><td><span class="t">Each orbit is circular; the altitude is a - 6378137 m over a sphere of that radius that does not turn, the platform speed sqrt(GM/a), the look broadside in the plane of nadir.</span><br><span class="t">The request comes to SI by one correctly rounded operation each, degrees through Angle::from_degrees; the beam is WAVELENGTH over ANTENNA_LENGTH.</span><br><span class="t">The resolutions are the inverse bandwidths of ideal rectangular spectra, no weighting window; stripmap only.</span><br><span class="t">NESZ is the processed image&#39;s noise-equivalent sigma zero from the range equation with the chirp&#39;s compression gain and the aperture&#39;s pulses, ANTENNA_GAIN one-way towards the cell; TARGET_SNR is SIGMA0 over NESZ.</span><br><span class="t">TIMING places the echo between the pulses at PRF and clear of every earlier pulse&#39;s nadir echo, deciding with a margin of 8u(t_f + tau) that refuses a PRF that close to a band&#39;s edge; PRF_BAND is the band of the same pulses in flight; the azimuth ambiguity PRF &gt;= DOPPLER_BANDWIDTH and the ambiguity-to-signal ratios are not checked.</span><br><span class="t">Every value is under H-libm, not outward-rounded.</span></td></tr>
+<tr><th>Limitations</th><td><a href="docs/limitations.md#lim-sensor-calculators"><code>docs/limitations.md#lim-sensor-calculators</code></a></td></tr>
+</table>
+<table class="fields">
+<tr><th>Slant-range resolution</th><td><span class="n" data-kind="EXACT">1.49896229 m <em class="k">EXACT</em></span></td></tr>
+</table>
+<h3><span class="id">SAR-1-1</span></h3>
+<table class="fields">
+<tr><th>Altitude</th><td><span class="n" data-kind="EXACT">550000 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Platform speed</th><td><span class="n" data-kind="EXACT">7585.088535158763 m/s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Ground-range resolution</th><td><span class="n" data-kind="EXACT">2.759930077437479 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Azimuth resolution</th><td><span class="n" data-kind="EXACT">1.4711063212380573 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Doppler bandwidth</th><td><span class="n" data-kind="EXACT">4740.6617167069835 Hz <em class="k">EXACT</em></span></td></tr>
+<tr><th>NESZ</th><td><span class="n" data-kind="EXACT">0.021511876140173202 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Distributed-target SNR</th><td><span class="n" data-kind="EXACT">1.4689560219709212 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Echo onset</th><td><span class="n" data-kind="EXACT">0.004252335242951078 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>End of reception</th><td><span class="n" data-kind="EXACT">0.004374458858380738 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Nadir echo onset</th><td><span class="n" data-kind="EXACT">0.0036692050471796725 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Timing</th><td><code>CLEAR</code></td></tr>
+<tr><th>Pulses in flight</th><td><span class="n" data-kind="EXACT">23 <em class="k">EXACT</em></span></td></tr>
+<tr><th>PRF band</th><td><span class="n" data-kind="EXACT">5440.779753238552 Hz <em class="k">EXACT</em></span> to <span class="n" data-kind="EXACT">5486.39289497945 Hz <em class="k">EXACT</em></span></td></tr>
+</table>
+<h3><span class="id">SAR-1-2</span></h3>
+<table class="fields">
+<tr><th>Altitude</th><td><span class="n" data-kind="EXACT">550000 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Platform speed</th><td><span class="n" data-kind="EXACT">7585.088535158763 m/s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Ground-range resolution</th><td><span class="n" data-kind="EXACT">2.759930077437479 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Azimuth resolution</th><td><span class="n" data-kind="EXACT">1.4711063212380573 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Doppler bandwidth</th><td><span class="n" data-kind="EXACT">4740.6617167069835 Hz <em class="k">EXACT</em></span></td></tr>
+<tr><th>NESZ</th><td><span class="n" data-kind="EXACT">0.021511876140173202 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Distributed-target SNR</th><td><span class="n" data-kind="EXACT">1.4689560219709212 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Echo onset</th><td><span class="n" data-kind="EXACT">0.004252335242951078 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>End of reception</th><td><span class="n" data-kind="EXACT">0.004374458858380738 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Nadir echo onset</th><td><span class="n" data-kind="EXACT">0.0036692050471796725 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Timing</th><td><code>CLEAR</code></td></tr>
+<tr><th>Pulses in flight</th><td><span class="n" data-kind="EXACT">23 <em class="k">EXACT</em></span></td></tr>
+<tr><th>PRF band</th><td><span class="n" data-kind="EXACT">5440.779753238552 Hz <em class="k">EXACT</em></span> to <span class="n" data-kind="EXACT">5486.39289497945 Hz <em class="k">EXACT</em></span></td></tr>
+</table>
+<h3><span class="id">SAR-1-3</span></h3>
+<table class="fields">
+<tr><th>Altitude</th><td><span class="n" data-kind="EXACT">550000 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Platform speed</th><td><span class="n" data-kind="EXACT">7585.088535158763 m/s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Ground-range resolution</th><td><span class="n" data-kind="EXACT">2.759930077437479 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Azimuth resolution</th><td><span class="n" data-kind="EXACT">1.4711063212380573 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Doppler bandwidth</th><td><span class="n" data-kind="EXACT">4740.6617167069835 Hz <em class="k">EXACT</em></span></td></tr>
+<tr><th>NESZ</th><td><span class="n" data-kind="EXACT">0.021511876140173202 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Distributed-target SNR</th><td><span class="n" data-kind="EXACT">1.4689560219709212 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Echo onset</th><td><span class="n" data-kind="EXACT">0.004252335242951078 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>End of reception</th><td><span class="n" data-kind="EXACT">0.004374458858380738 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Nadir echo onset</th><td><span class="n" data-kind="EXACT">0.0036692050471796725 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Timing</th><td><code>CLEAR</code></td></tr>
+<tr><th>Pulses in flight</th><td><span class="n" data-kind="EXACT">23 <em class="k">EXACT</em></span></td></tr>
+<tr><th>PRF band</th><td><span class="n" data-kind="EXACT">5440.779753238552 Hz <em class="k">EXACT</em></span> to <span class="n" data-kind="EXACT">5486.39289497945 Hz <em class="k">EXACT</em></span></td></tr>
+</table>
+<h3><span class="id">SAR-1-4</span></h3>
+<table class="fields">
+<tr><th>Altitude</th><td><span class="n" data-kind="EXACT">550000 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Platform speed</th><td><span class="n" data-kind="EXACT">7585.088535158763 m/s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Ground-range resolution</th><td><span class="n" data-kind="EXACT">2.759930077437479 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Azimuth resolution</th><td><span class="n" data-kind="EXACT">1.4711063212380573 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Doppler bandwidth</th><td><span class="n" data-kind="EXACT">4740.6617167069835 Hz <em class="k">EXACT</em></span></td></tr>
+<tr><th>NESZ</th><td><span class="n" data-kind="EXACT">0.021511876140173202 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Distributed-target SNR</th><td><span class="n" data-kind="EXACT">1.4689560219709212 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Echo onset</th><td><span class="n" data-kind="EXACT">0.004252335242951078 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>End of reception</th><td><span class="n" data-kind="EXACT">0.004374458858380738 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Nadir echo onset</th><td><span class="n" data-kind="EXACT">0.0036692050471796725 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Timing</th><td><code>CLEAR</code></td></tr>
+<tr><th>Pulses in flight</th><td><span class="n" data-kind="EXACT">23 <em class="k">EXACT</em></span></td></tr>
+<tr><th>PRF band</th><td><span class="n" data-kind="EXACT">5440.779753238552 Hz <em class="k">EXACT</em></span> to <span class="n" data-kind="EXACT">5486.39289497945 Hz <em class="k">EXACT</em></span></td></tr>
+</table>
+<h3><span class="id">SAR-1-5</span></h3>
+<table class="fields">
+<tr><th>Altitude</th><td><span class="n" data-kind="EXACT">550000 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Platform speed</th><td><span class="n" data-kind="EXACT">7585.088535158763 m/s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Ground-range resolution</th><td><span class="n" data-kind="EXACT">2.759930077437479 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Azimuth resolution</th><td><span class="n" data-kind="EXACT">1.4711063212380573 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Doppler bandwidth</th><td><span class="n" data-kind="EXACT">4740.6617167069835 Hz <em class="k">EXACT</em></span></td></tr>
+<tr><th>NESZ</th><td><span class="n" data-kind="EXACT">0.021511876140173202 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Distributed-target SNR</th><td><span class="n" data-kind="EXACT">1.4689560219709212 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Echo onset</th><td><span class="n" data-kind="EXACT">0.004252335242951078 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>End of reception</th><td><span class="n" data-kind="EXACT">0.004374458858380738 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Nadir echo onset</th><td><span class="n" data-kind="EXACT">0.0036692050471796725 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Timing</th><td><code>CLEAR</code></td></tr>
+<tr><th>Pulses in flight</th><td><span class="n" data-kind="EXACT">23 <em class="k">EXACT</em></span></td></tr>
+<tr><th>PRF band</th><td><span class="n" data-kind="EXACT">5440.779753238552 Hz <em class="k">EXACT</em></span> to <span class="n" data-kind="EXACT">5486.39289497945 Hz <em class="k">EXACT</em></span></td></tr>
+</table>
+<h3><span class="id">SAR-1-6</span></h3>
+<table class="fields">
+<tr><th>Altitude</th><td><span class="n" data-kind="EXACT">550000 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Platform speed</th><td><span class="n" data-kind="EXACT">7585.088535158763 m/s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Ground-range resolution</th><td><span class="n" data-kind="EXACT">2.759930077437479 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Azimuth resolution</th><td><span class="n" data-kind="EXACT">1.4711063212380573 m <em class="k">EXACT</em></span></td></tr>
+<tr><th>Doppler bandwidth</th><td><span class="n" data-kind="EXACT">4740.6617167069835 Hz <em class="k">EXACT</em></span></td></tr>
+<tr><th>NESZ</th><td><span class="n" data-kind="EXACT">0.021511876140173202 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Distributed-target SNR</th><td><span class="n" data-kind="EXACT">1.4689560219709212 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Echo onset</th><td><span class="n" data-kind="EXACT">0.004252335242951078 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>End of reception</th><td><span class="n" data-kind="EXACT">0.004374458858380738 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Nadir echo onset</th><td><span class="n" data-kind="EXACT">0.0036692050471796725 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>Timing</th><td><code>CLEAR</code></td></tr>
+<tr><th>Pulses in flight</th><td><span class="n" data-kind="EXACT">23 <em class="k">EXACT</em></span></td></tr>
+<tr><th>PRF band</th><td><span class="n" data-kind="EXACT">5440.779753238552 Hz <em class="k">EXACT</em></span> to <span class="n" data-kind="EXACT">5486.39289497945 Hz <em class="k">EXACT</em></span></td></tr>
+</table>
+</main>
+</body>
+</html>

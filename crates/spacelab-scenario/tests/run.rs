@@ -850,6 +850,37 @@ fn one_satellite(half_angle_deg: f64, min_elevation_deg: Option<f64>) -> (f64, V
     (k.footprints[0].half_angle_rad.value, k.at_least_sr[0], r)
 }
 
+/// G3: the satellites of one Walker shell are at one radius, its semi-major axis, so their footprints
+/// are one cap: every half-angle is the same double. Taken from the length of each position vector,
+/// which rounds differently in each plane and phase, they spread by an ulp.
+#[test]
+fn one_shell_has_one_footprint_half_angle() {
+    let mut s = without_access(SMALL);
+    s.orbits.clear();
+    s.walkers[0].planes = 6;
+    s.walkers[0].per_plane = 8;
+    s.walkers[0].phasing = 1;
+    let study = run(&s).unwrap();
+    let Status::Done {
+        payload: Payload::KfoldCoverage(k),
+        ..
+    } = &study.outputs[1].status
+    else {
+        panic!("k-fold not computed");
+    };
+    assert_eq!(k.footprints.len(), 48);
+    let first = k.footprints[0].half_angle_rad.value;
+    for f in &k.footprints {
+        assert_eq!(
+            f.half_angle_rad.value.to_bits(),
+            first.to_bits(),
+            "{}: {} against {first}",
+            f.satellite,
+            f.half_angle_rad.value
+        );
+    }
+}
+
 /// One cap: the area is `2π(1 − cos λ)` inside its enclosure (G3), and the footprint's edge sees the
 /// satellite at the sensor's limit — the minimum elevation where the mask binds, the cone's
 /// half-angle off nadir where the cone does (G2).

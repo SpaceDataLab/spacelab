@@ -36,7 +36,8 @@
 //! [`Kind::Sampled`] error the results carry.
 //!
 //! **k-fold coverage.** At the epoch, each satellite's footprint on a sphere of radius WGS 84's `a`
-//! is the cap whose half-angle is the smaller of the sensor cone's and the minimum elevation's
+//! is the cap whose half-angle, at the orbit radius `p/(1 + e cos ν)` of its elements (a circular
+//! orbit's semi-major axis exactly), is the smaller of the sensor cone's and the minimum elevation's
 //! (`spacelab_sensors::Reach` on a body with no deflection margin, `derivations/footprint3.mac` and
 //! `derivations/cone_footprint.mac`), and `spacelab_constellation::kfold_areas` gives the area
 //! covered at least `k` times as an enclosure, outward-rounded under H-libm
@@ -452,20 +453,22 @@ impl Satellite {
         }
     }
 
-    /// The GCRF position `dt` seconds of TAI after the epoch.
-    fn position(&self, dt: f64) -> Vec3 {
+    /// The osculating elements `dt` seconds of TAI after the epoch.
+    fn elements_at(&self, dt: f64) -> KeplerianElements {
         let e = &self.elements;
         let moved = KeplerianElements {
             raan: Angle::from_radians(e.raan.radians() + self.rates.node * dt),
             arg_periapsis: Angle::from_radians(e.arg_periapsis.radians() + self.rates.perigee * dt),
             ..*e
         };
-        moved
-            .at_mean_anomaly(Angle::from_radians(
-                self.mean_anomaly + self.rates.mean * dt,
-            ))
-            .to_state()
-            .0
+        moved.at_mean_anomaly(Angle::from_radians(
+            self.mean_anomaly + self.rates.mean * dt,
+        ))
+    }
+
+    /// The GCRF position `dt` seconds of TAI after the epoch.
+    fn position(&self, dt: f64) -> Vec3 {
+        self.elements_at(dt).to_state().0
     }
 
     /// A bound on `|dg/dt|` of the elevation constraint under `mask` (module docs).
@@ -3247,8 +3250,12 @@ fn kfold(sensor: &Sensor, clock: &Clock<'_>, sats: &[Satellite]) -> Outcome {
     let mut caps = Vec::with_capacity(sats.len());
     let mut footprints = Vec::with_capacity(sats.len());
     for (i, sat) in sats.iter().enumerate() {
-        let r = sat.position(0.0);
-        let radius = r.norm();
+        let at = sat.elements_at(0.0);
+        let r = at.to_state().0;
+        // The orbit radius from the elements, `p/(1 + e cos ν)`, not the length of `r`: a circular
+        // orbit's is its semi-major axis exactly, so the satellites of one shell share one cap.
+        let radius =
+            at.semi_latus_rectum() / (1.0 + at.eccentricity * libm::cos(at.true_anomaly.radians()));
         let half_angle = And(cone, mask).reach(radius, sphere);
         if !(radius.is_finite() && half_angle > 0.0 && half_angle < core::f64::consts::PI) {
             return Outcome::Refused(Refusal::Footprint { satellite: i });

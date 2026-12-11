@@ -384,15 +384,12 @@ pub fn eclipse_seasons(
     if !(tol.is_finite() && tol > 0.0) {
         return Err(EclipseError::BadTolerance);
     }
-    let sine = |t: f64| {
-        let s = sun.position(t);
-        dot(plane.normal_at(t), s) / norm(s)
-    };
+    let sine = |t: f64| plane.sine_beta(sun, t);
     let rate = fabs(orbit.node_rate) * plane.tilt + SUN_DIRECTION_RATE;
 
     let mut seasons = Vec::new();
     windows(
-        |t| onset.sin - fabs(sine(t)),
+        |t| season_margin(onset, &plane, sun, t),
         rate,
         t0,
         t1,
@@ -430,6 +427,36 @@ pub fn eclipse_seasons(
             upper: duration(least),
         },
     })
+}
+
+/// Whether `t` seconds past `sun`'s epoch lies in an eclipse season of `orbit` about a body of
+/// radius `body_radius`: `sin β* − |sin β| ≥ 0`, the very test [`eclipse_seasons`] scans, bit for
+/// bit. A season edge at an end of the scan is that end, cut there, exactly when this holds at it; a
+/// located edge can round to an end too, and then it does not.
+///
+/// # Errors
+/// [`EclipseError::BadRadius`], [`EclipseError::BadPlane`], [`EclipseError::BadRates`],
+/// [`EclipseError::BadInterval`] for a `t` that is not finite, and [`EclipseError::OutsideSunSpan`].
+pub fn in_eclipse_season(
+    orbit: &CircularOrbit,
+    body_radius: f64,
+    sun: AnalyticSun,
+    t: f64,
+) -> Result<bool, EclipseError> {
+    let onset = cylinder_onset(orbit.radius, body_radius)?;
+    let plane = Plane::new(orbit, sun)?;
+    if !t.is_finite() {
+        return Err(EclipseError::BadInterval);
+    }
+    if !within_span(sun, t) {
+        return Err(EclipseError::OutsideSunSpan);
+    }
+    Ok(season_margin(onset, &plane, sun, t) >= 0.0)
+}
+
+/// `sin β* − |sin β|`, non-negative in a season.
+fn season_margin(onset: Onset, plane: &Plane, sun: AnalyticSun, t: f64) -> f64 {
+    onset.sin - fabs(plane.sine_beta(sun, t))
 }
 
 /// An onset angle by its sine and cosine.
@@ -508,6 +535,12 @@ impl Plane {
             tilt: norm(pole_cross_normal),
             node_rate: orbit.node_rate,
         })
+    }
+
+    /// `sin β` at `t`: the normal's component along the Sun's direction.
+    fn sine_beta(&self, sun: AnalyticSun, t: f64) -> f64 {
+        let s = sun.position(t);
+        dot(self.normal_at(t), s) / norm(s)
     }
 
     /// The normal turned by `Ω̇t` about the pole (Rodrigues): exactly the epoch's normal at `t = 0`.

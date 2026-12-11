@@ -28,7 +28,7 @@ use spacelab_elements::{
 };
 use spacelab_propagation::eclipse::{
     CircularOrbit, EclipseError, SUN_DIRECTION_RATE, beta_angle, beta_at, conical_eclipse,
-    critical_beta, eclipse_fraction, eclipse_seasons,
+    critical_beta, eclipse_fraction, eclipse_seasons, in_eclipse_season,
 };
 use spacelab_propagation::ephemeris::{AnalyticSun, Ephemeris};
 use spacelab_propagation::shadow::lighting_ratio;
@@ -641,11 +641,27 @@ fn the_seasons_are_the_sign_changes_of_a_dense_sampling() {
 
 /// `eclipse_seasons` over `days` against `β` sampled every ten minutes: one edge per sign change
 /// of `ρ − |sin β|`, inside its sample interval; the seasons and the full-sun intervals tiling the
-/// span; the least `|β|` and the longest eclipse enclosing the sampled ones.
+/// span; the least `|β|` and the longest eclipse enclosing the sampled ones. `in_eclipse_season`
+/// holds at the midpoint of every season and not at that of any full-sun interval, and at each end
+/// of the span exactly where a season is cut there.
 fn matches_a_dense_sampling(name: &str, orbit: &CircularOrbit, sun: AnalyticSun, days: u32) {
     let tol = 1.0;
     let span = f64::from(days) * DAY;
     let got = eclipse_seasons(orbit, RE, sun, 0.0, span, tol).expect("in the domain");
+    let held = |t: f64| in_eclipse_season(orbit, RE, sun, t).expect("in the domain");
+    for (intervals, season) in [(&got.seasons, true), (&got.full_sun, false)] {
+        for w in intervals {
+            assert_eq!(held(w.midpoint()), season, "{name}: {w:?}");
+        }
+    }
+    assert_eq!(
+        (held(0.0), held(span)),
+        (
+            got.seasons.first().is_some_and(|w| w.rise == 0.0),
+            got.seasons.last().is_some_and(|w| w.set == span)
+        ),
+        "{name}"
+    );
     let rho = RE / orbit.radius;
     let g = |t: f64| rho - beta_at(orbit, sun, t).expect("in the span").sin().abs();
     let step = 600.0;
@@ -866,4 +882,40 @@ fn bad_orbits_and_spans_are_refused() {
         beta_at(&good, sun, -127.0 * 365.25 * DAY),
         Err(EclipseError::OutsideSunSpan)
     );
+}
+
+/// `in_eclipse_season` refuses what `eclipse_seasons` refuses, with the same reason. (S2)
+#[test]
+fn a_season_test_outside_the_domain_is_refused() {
+    let sun = AnalyticSun {
+        epoch_j2000_seconds: EPOCH_2026,
+    };
+    let good = CircularOrbit {
+        radius: RE + 700_000.0,
+        inclination: 1.0,
+        raan: 0.0,
+        node_rate: 0.0,
+        period: 5_926.0,
+    };
+    for (orbit, body, t, refusal) in [
+        (good, 1e8, 0.0, EclipseError::BadRadius),
+        (good, RE, f64::NAN, EclipseError::BadInterval),
+        (
+            good,
+            RE,
+            -127.0 * 365.25 * DAY,
+            EclipseError::OutsideSunSpan,
+        ),
+        (
+            CircularOrbit {
+                inclination: -0.1,
+                ..good
+            },
+            RE,
+            0.0,
+            EclipseError::BadPlane,
+        ),
+    ] {
+        assert_eq!(in_eclipse_season(&orbit, body, sun, t), Err(refusal));
+    }
 }

@@ -1455,6 +1455,70 @@ fn the_feasibility_scenario_gives_the_same_bytes() {
     assert_pinned(&tex, FEASIBILITY_TEX, "feasibility_run.tex");
 }
 
+/// `ENCLOSURE` promises ends outward-rounded under H-libm unless the output's assumptions say they
+/// are rounded to nearest. Each output of the pinned run that writes an enclosure says how its ends
+/// are rounded, in the sentence named here; the k-fold areas, outward-rounded (Ф28.V), need none.
+#[test]
+fn every_enclosure_says_how_its_ends_are_rounded() {
+    const ROUNDING: &[(&str, Option<&str>)] = &[
+        ("KFOLD_COVERAGE", None),
+        (
+            "MINIMUM_SEPARATION",
+            Some("their ends are rounded to nearest"),
+        ),
+        ("ECLIPSE", Some("ends are rounded to nearest, not outward")),
+        (
+            "POWER_BUDGET",
+            Some("ends are rounded to nearest, not outward"),
+        ),
+        (
+            "THERMAL_BALANCE",
+            Some("ends are rounded to nearest, not outward"),
+        ),
+        (
+            "LIFETIME",
+            Some("ends rounded to nearest under H-libm, not outward"),
+        ),
+        (
+            "COLLISION_RISK",
+            Some("MISS_DISTANCE outward, but MANOEUVRE_RATE's lower end is not rounded downward"),
+        ),
+    ];
+    let text = write_results(&run(&parse_scenario(FEASIBILITY_RUN).unwrap()).unwrap());
+    let mut checked = Vec::new();
+    for block in text.split("OUTPUT_START\n").skip(1) {
+        let output = block
+            .lines()
+            .find_map(|l| l.strip_prefix("TYPE = "))
+            .unwrap();
+        if !block.lines().any(|l| l.contains(" ENCLOSURE ")) {
+            continue;
+        }
+        let Some((_, sentence)) = ROUNDING.iter().find(|(o, _)| *o == output) else {
+            panic!("{output} writes an enclosure and says nothing of how its ends are rounded");
+        };
+        if let Some(sentence) = sentence {
+            assert!(
+                block
+                    .lines()
+                    .any(|l| l.starts_with("ASSUMPTION = ") && l.contains(sentence)),
+                "{output}: no assumption says {sentence:?}"
+            );
+        }
+        checked.push(output);
+    }
+    assert_eq!(
+        checked,
+        [
+            "ECLIPSE",
+            "POWER_BUDGET",
+            "THERMAL_BALANCE",
+            "COLLISION_RISK",
+            "LIFETIME"
+        ]
+    );
+}
+
 /// Every number line of the pinned results carries exactly one kind, every season and full-sun edge
 /// inside the study and every member lifetime is SAMPLED and an edge at the study's start or end
 /// EXACT; every cited limitation is an anchor of `docs/limitations.md` and every gate a file.

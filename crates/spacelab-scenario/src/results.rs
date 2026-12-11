@@ -4,8 +4,9 @@
 //! **Kinds** (plan 18 §6.3: "each number says what it is"). [`Kind::Exact`] is a closed form or a
 //! finite exact procedure evaluated in binary64: no truncation and no sampling, so its only error is
 //! rounding, under H-libm and not bounded here. [`Kind::Enclosure`] is an interval that holds the
-//! value, outward-rounded under H-libm. [`Kind::Sampled`] is a value a scan located, within a stated
-//! distance of a zero of the function it scanned.
+//! value under H-libm, its ends outward-rounded unless the output's assumptions say they are rounded
+//! to nearest. [`Kind::Sampled`] is a value a scan located, within a stated distance of a zero of the
+//! function it scanned.
 //!
 //! **The record.** The SHA-256 of the scenario's canonical text ([`crate::write_scenario`]); the
 //! library, its version and its source revision ([`Revision`], from `build.rs`); the epoch on UTC;
@@ -60,7 +61,8 @@ pub const RESULTS_VERSION_KEYWORD: &str = "SCENARIO_RESULTS_VERS";
 pub enum Kind {
     /// A closed form or a finite exact procedure in binary64; its error is rounding alone.
     Exact,
-    /// `[lower, upper]` holds the value, outward-rounded under H-libm.
+    /// `[lower, upper]` holds the value under H-libm, its ends outward-rounded unless the output's
+    /// assumptions say they are rounded to nearest.
     Enclosure {
         /// The lower end.
         lower: f64,

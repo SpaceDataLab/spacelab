@@ -1274,7 +1274,7 @@ const SEPARATION_EVIDENCE: Evidence = Evidence {
     ],
     assumptions: &[
         "Every node and every argument of latitude of a shell turns at common rates, as two-body and secular J2 motion turn them.",
-        "The enclosures carry a first-order round-off allowance under H-libm, not outward rounding; each value is its enclosure's midpoint.",
+        "The enclosures carry a first-order round-off allowance under H-libm, not outward rounding: their ends are rounded to nearest; each value is its enclosure's midpoint.",
     ],
     limitations: &["docs/limitations.md#lim-separation-scope"],
 };
@@ -1313,7 +1313,7 @@ const ECLIPSE_EVIDENCE: Evidence = Evidence {
         "MEAN_SHADOW is the library's 40-point quadrature, given as the enclosure of the umbra and penumbra fractions it lies between; it has no error bound of its own.",
         "Season edges are scanned on TAI seconds past the epoch and mapped back to the naive UTC coordinate at the nanosecond; their error adds 1e-9 s for that mapping. An edge cut at the study's start or end is that end, EXACT.",
         "LEAST_BETA's value is its lower end and LONGEST_ECLIPSE's its upper end: the safe side for a battery.",
-        "Every value is under H-libm, not outward-rounded.",
+        "Every value is under H-libm, not outward-rounded: each enclosure's ends are rounded to nearest, not outward.",
     ],
     limitations: &["docs/limitations.md#lim-eclipse-beta"],
 };
@@ -1345,7 +1345,7 @@ const POWER_EVIDENCE: Evidence = Evidence {
         "Every instant of the study is within half the longest TAI gap between samples of one sample: its beta is within BETA_NET_RADIUS of that sample's, (|Omegadot| + 37300 deg per Julian century) times the half gap, and its Sun's distance within SUN_DISTANCE_NET_RADIUS, 510 m/s times the half gap, the rate of AnalyticSun's distance series bounded by its coefficients.",
         "STUDY_MARGIN_FLOOR is at or below the lower end of MARGIN at every instant of the study: the least over the samples of that lower end less the library's bound of its change over the two nets, T/(2 pi eta_d) [(k+ - k) 2 pi mu + k+ (Lambda h + 2 de (c + h))], the sum rounded upward and the difference downward; the eclipse onset's square root enters through de, the half-angle's change taken at the net's corners, and no monotonicity in beta is assumed. The study's least lower end of MARGIN lies between STUDY_MARGIN_FLOOR and WORST_MARGIN.",
         "CAPACITY is taken at 3600 J per W*h.",
-        "Every value is under H-libm, not outward-rounded.",
+        "Every value is under H-libm, not outward-rounded: each enclosure's ends are rounded to nearest, not outward.",
     ],
     limitations: &[
         "docs/limitations.md#lim-power-budget",
@@ -1373,7 +1373,7 @@ const THERMAL_EVIDENCE: Evidence = Evidence {
         "Each value is the end its case reads: the upper end in the hot case and the lower end in the cold, except TIME_CONSTANT, whose value is the end belonging to that case's EQUILIBRIUM, the lower end in the hot case.",
         "MINIMUM and MAXIMUM are the orbit-periodic solution's, found by the library's DOP853 shooting over one revolution within 1e-12 of the bracket's top and the integrator's 1e-15 tolerance; that integration is the node's temperature, not the satellites' motion, which the INTEGRATOR line describes.",
         "TIME_CONSTANT is linearised about the orbit-average equilibrium; ITERATIONS is the shooting's, the greater of the two ends'.",
-        "Every value is under H-libm, not outward-rounded.",
+        "Every value is under H-libm, not outward-rounded: each enclosure's ends are rounded to nearest, not outward.",
     ],
     limitations: &["docs/limitations.md#lim-thermal-one-node"],
 };

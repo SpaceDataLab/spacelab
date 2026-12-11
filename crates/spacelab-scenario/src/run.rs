@@ -81,7 +81,8 @@
 //! fractions) is exact at its inputs; the mean hidden part of the Sun's disc is the library's
 //! quadrature, given as the enclosure its umbra and penumbra fractions make. The seasons are the
 //! library's scan on TAI seconds, their edges mapped back to the naive UTC coordinate at the
-//! nanosecond, each [`Kind::Sampled`] within the tolerance, the scan's floor and that nanosecond.
+//! nanosecond, each [`Kind::Sampled`] within the tolerance, the scan's floor and that nanosecond;
+//! an edge the scan cut at the study's start or end is that end, [`Kind::Exact`].
 //! The body is WGS 84's `a`, the Sun's distance its distance at the epoch.
 //!
 //! **Power budget** (Ф31.K, `spacelab_propagation::power`). The same circular orbits, the same Sun
@@ -1307,7 +1308,7 @@ const ECLIPSE_EVIDENCE: Evidence = Evidence {
         "The Sun is the analytic series AnalyticSun, good to 0.0132 deg, on TT seconds past J2000; the cones take its distance at the epoch.",
         "The Earth is a sphere of radius 6378137 m: a cylinder of that radius, and the umbra and penumbra cones of that sphere and the Sun.",
         "MEAN_SHADOW is the library's 40-point quadrature, given as the enclosure of the umbra and penumbra fractions it lies between; it has no error bound of its own.",
-        "Season edges are scanned on TAI seconds past the epoch and mapped back to the naive UTC coordinate at the nanosecond; their error adds 1e-9 s for that mapping.",
+        "Season edges are scanned on TAI seconds past the epoch and mapped back to the naive UTC coordinate at the nanosecond; their error adds 1e-9 s for that mapping. An edge cut at the study's start or end is that end, EXACT.",
         "LEAST_BETA's value is its lower end and LONGEST_ECLIPSE's its upper end: the safe side for a battery.",
         "Every value is under H-libm, not outward-rounded.",
     ],
@@ -1962,21 +1963,21 @@ fn eclipse(scenario: &Scenario, clock: &Clock<'_>, sats: &[Satellite], tol: f64)
     let [x, y, z] = clock.sun.position(0.0);
     let sun_distance = Vec3::new(x, y, z).norm();
     let error = tol + 4.0 * f64::EPSILON * end + NS_MAPPING;
-    // A window's ends on the naive coordinate: the study's own ends where the scan clamped to them.
+    // A window's ends on the naive coordinate: the study's own ends, exact, where the scan clamped
+    // to them; a root the scan located elsewhere.
     #[expect(
         clippy::float_cmp,
         reason = "the scan clamps a window to the ends it was given, bit for bit"
     )]
     let edge = |dt: f64| -> Result<Value, Refusal> {
-        let t = if dt == 0.0 {
-            0.0
-        } else if dt == end {
-            span
-        } else {
-            clock.naive(dt).map_err(|f| refused(f, dt))?
-        };
+        if dt == 0.0 {
+            return Ok(Value::exact(0.0));
+        }
+        if dt == end {
+            return Ok(Value::exact(span));
+        }
         Ok(Value {
-            value: t,
+            value: clock.naive(dt).map_err(|f| refused(f, dt))?,
             kind: Kind::Sampled { error },
         })
     };

@@ -204,7 +204,7 @@ figcaption{color:var(--muted);font-size:.9em}
 <tr><th>Status</th><td><code>DONE</code></td></tr>
 <tr><th>Evidence class</th><td><code>MATHEMATICAL_GATE</code></td></tr>
 <tr><th>Gates</th><td><a href="derivations/eclipse_beta.mac"><code>derivations/eclipse_beta.mac</code></a><br><a href="derivations/eclipse_beta.gp"><code>derivations/eclipse_beta.gp</code></a><br><a href="derivations/analytic_ephemeris.mac"><code>derivations/analytic_ephemeris.mac</code></a><br><a href="crates/spacelab-propagation/tests/eclipse.rs"><code>crates/spacelab-propagation/tests/eclipse.rs</code></a><br><a href="crates/spacelab-scenario/tests/feasibility.rs"><code>crates/spacelab-scenario/tests/feasibility.rs</code></a></td></tr>
-<tr><th>Assumptions</th><td><span class="t">Times are seconds past the epoch on the naive UTC coordinate; the Sun and the orbit plane are evaluated at the TAI seconds past the epoch.</span><br><span class="t">Each orbit is circular; its plane turns about the pole of date at the epoch at the force model&#39;s secular node rate, zero under TWO_BODY.</span><br><span class="t">A revolution is one turn of the argument of latitude: 2 pi/n under TWO_BODY, 2 pi/(Mdot + omegadot) under J2_SECULAR.</span><br><span class="t">The node and the inclination are read as J2000 mean equator and equinox values; the frame bias, under 0.03 arcsec, is left out.</span><br><span class="t">The Sun is the analytic series AnalyticSun, good to 0.0132 deg, on TT seconds past J2000; the cones take its distance at the epoch.</span><br><span class="t">The Earth is a sphere of radius 6378137 m: a cylinder of that radius, and the umbra and penumbra cones of that sphere and the Sun.</span><br><span class="t">MEAN_SHADOW is the library&#39;s 40-point quadrature, given as the enclosure of the umbra and penumbra fractions it lies between; it has no error bound of its own.</span><br><span class="t">Season edges are scanned on TAI seconds past the epoch and mapped back to the naive UTC coordinate at the nanosecond; their error adds 1e-9 s for that mapping.</span><br><span class="t">LEAST_BETA&#39;s value is its lower end and LONGEST_ECLIPSE&#39;s its upper end: the safe side for a battery.</span><br><span class="t">Every value is under H-libm, not outward-rounded.</span></td></tr>
+<tr><th>Assumptions</th><td><span class="t">Times are seconds past the epoch on the naive UTC coordinate; the Sun and the orbit plane are evaluated at the TAI seconds past the epoch.</span><br><span class="t">Each orbit is circular; its plane turns about the pole of date at the epoch at the force model&#39;s secular node rate, zero under TWO_BODY.</span><br><span class="t">A revolution is one turn of the argument of latitude: 2 pi/n under TWO_BODY, 2 pi/(Mdot + omegadot) under J2_SECULAR.</span><br><span class="t">The node and the inclination are read as J2000 mean equator and equinox values; the frame bias, under 0.03 arcsec, is left out.</span><br><span class="t">The Sun is the analytic series AnalyticSun, good to 0.0132 deg, on TT seconds past J2000; the cones take its distance at the epoch.</span><br><span class="t">The Earth is a sphere of radius 6378137 m: a cylinder of that radius, and the umbra and penumbra cones of that sphere and the Sun.</span><br><span class="t">MEAN_SHADOW is the library&#39;s 40-point quadrature, given as the enclosure of the umbra and penumbra fractions it lies between; it has no error bound of its own.</span><br><span class="t">Season edges are scanned on TAI seconds past the epoch and mapped back to the naive UTC coordinate at the nanosecond; their error adds 1e-9 s for that mapping. An edge cut at the study&#39;s start or end is that end, EXACT.</span><br><span class="t">LEAST_BETA&#39;s value is its lower end and LONGEST_ECLIPSE&#39;s its upper end: the safe side for a battery.</span><br><span class="t">Every value is under H-libm, not outward-rounded.</span></td></tr>
 <tr><th>Limitations</th><td><a href="docs/limitations.md#lim-eclipse-beta"><code>docs/limitations.md#lim-eclipse-beta</code></a></td></tr>
 </table>
 <h3><span class="id">SSO-MORNING</span></h3>
@@ -223,14 +223,14 @@ figcaption{color:var(--muted);font-size:.9em}
 <table>
 <thead><tr><th>Start</th><th>End</th></tr></thead>
 <tbody>
-<tr><td><span class="n" data-kind="SAMPLED">1206300.286570677 s <em class="k">SAMPLED ± 0.0010000033021584638 s</em></span></td><td><span class="n" data-kind="SAMPLED">2592000 s <em class="k">SAMPLED ± 0.0010000033021584638 s</em></span></td></tr>
+<tr><td><span class="n" data-kind="SAMPLED">1206300.286570677 s <em class="k">SAMPLED ± 0.0010000033021584638 s</em></span></td><td><span class="n" data-kind="EXACT">2592000 s <em class="k">EXACT</em></span></td></tr>
 </tbody>
 </table>
 <p>Full-sun intervals: <span class="n" data-kind="EXACT">1 <em class="k">EXACT</em></span></p>
 <table>
 <thead><tr><th>Start</th><th>End</th></tr></thead>
 <tbody>
-<tr><td><span class="n" data-kind="SAMPLED">0 s <em class="k">SAMPLED ± 0.0010000033021584638 s</em></span></td><td><span class="n" data-kind="SAMPLED">1206300.286570677 s <em class="k">SAMPLED ± 0.0010000033021584638 s</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">0 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="SAMPLED">1206300.286570677 s <em class="k">SAMPLED ± 0.0010000033021584638 s</em></span></td></tr>
 </tbody>
 </table>
 <h3><span class="id">W-1-1</span></h3>
@@ -249,7 +249,7 @@ figcaption{color:var(--muted);font-size:.9em}
 <table>
 <thead><tr><th>Start</th><th>End</th></tr></thead>
 <tbody>
-<tr><td><span class="n" data-kind="SAMPLED">0 s <em class="k">SAMPLED ± 0.0010000033021584638 s</em></span></td><td><span class="n" data-kind="SAMPLED">2592000 s <em class="k">SAMPLED ± 0.0010000033021584638 s</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">0 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">2592000 s <em class="k">EXACT</em></span></td></tr>
 </tbody>
 </table>
 <p>Full-sun intervals: <span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></p>
@@ -269,7 +269,7 @@ figcaption{color:var(--muted);font-size:.9em}
 <table>
 <thead><tr><th>Start</th><th>End</th></tr></thead>
 <tbody>
-<tr><td><span class="n" data-kind="SAMPLED">0 s <em class="k">SAMPLED ± 0.0010000033021584638 s</em></span></td><td><span class="n" data-kind="SAMPLED">2592000 s <em class="k">SAMPLED ± 0.0010000033021584638 s</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">0 s <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">2592000 s <em class="k">EXACT</em></span></td></tr>
 </tbody>
 </table>
 <p>Full-sun intervals: <span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></p>

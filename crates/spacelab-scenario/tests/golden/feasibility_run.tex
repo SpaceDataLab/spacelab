@@ -242,7 +242,7 @@ Samples: \slnum{EXACT}{31}{}{}\par
 \textbf{Status} & \sltt{DONE}\\
 \textbf{Evidence class} & \sltt{MATHEMATICAL\_GATE}\\
 \textbf{Gates} & \href{derivations/eclipse_beta.mac}{\sltt{derivations/eclipse\_beta.mac}}\newline \href{derivations/eclipse_beta.gp}{\sltt{derivations/eclipse\_beta.gp}}\newline \href{derivations/analytic_ephemeris.mac}{\sltt{derivations/analytic\_ephemeris.mac}}\newline \href{crates/spacelab-propagation/tests/eclipse.rs}{\sltt{crates/spacelab-{}propagation/tests/eclipse.rs}}\newline \href{crates/spacelab-scenario/tests/feasibility.rs}{\sltt{crates/spacelab-{}scenario/tests/feasibility.rs}}\\
-\textbf{Assumptions} & \slquote{Times are seconds past the epoch on the naive UTC coordinate; the Sun and the orbit plane are evaluated at the TAI seconds past the epoch.}\newline \slquote{Each orbit is circular; its plane turns about the pole of date at the epoch at the force model\textquotesingle{}s secular node rate, zero under TWO\_BODY.}\newline \slquote{A revolution is one turn of the argument of latitude: 2 pi/n under TWO\_BODY, 2 pi/(Mdot + omegadot) under J2\_SECULAR.}\newline \slquote{The node and the inclination are read as J2000 mean equator and equinox values; the frame bias, under 0.03 arcsec, is left out.}\newline \slquote{The Sun is the analytic series AnalyticSun, good to 0.0132 deg, on TT seconds past J2000; the cones take its distance at the epoch.}\newline \slquote{The Earth is a sphere of radius 6378137 m: a cylinder of that radius, and the umbra and penumbra cones of that sphere and the Sun.}\newline \slquote{MEAN\_SHADOW is the library\textquotesingle{}s 40-{}point quadrature, given as the enclosure of the umbra and penumbra fractions it lies between; it has no error bound of its own.}\newline \slquote{Season edges are scanned on TAI seconds past the epoch and mapped back to the naive UTC coordinate at the nanosecond; their error adds 1e-{}9 s for that mapping.}\newline \slquote{LEAST\_BETA\textquotesingle{}s value is its lower end and LONGEST\_ECLIPSE\textquotesingle{}s its upper end: the safe side for a battery.}\newline \slquote{Every value is under H-{}libm, not outward-{}rounded.}\\
+\textbf{Assumptions} & \slquote{Times are seconds past the epoch on the naive UTC coordinate; the Sun and the orbit plane are evaluated at the TAI seconds past the epoch.}\newline \slquote{Each orbit is circular; its plane turns about the pole of date at the epoch at the force model\textquotesingle{}s secular node rate, zero under TWO\_BODY.}\newline \slquote{A revolution is one turn of the argument of latitude: 2 pi/n under TWO\_BODY, 2 pi/(Mdot + omegadot) under J2\_SECULAR.}\newline \slquote{The node and the inclination are read as J2000 mean equator and equinox values; the frame bias, under 0.03 arcsec, is left out.}\newline \slquote{The Sun is the analytic series AnalyticSun, good to 0.0132 deg, on TT seconds past J2000; the cones take its distance at the epoch.}\newline \slquote{The Earth is a sphere of radius 6378137 m: a cylinder of that radius, and the umbra and penumbra cones of that sphere and the Sun.}\newline \slquote{MEAN\_SHADOW is the library\textquotesingle{}s 40-{}point quadrature, given as the enclosure of the umbra and penumbra fractions it lies between; it has no error bound of its own.}\newline \slquote{Season edges are scanned on TAI seconds past the epoch and mapped back to the naive UTC coordinate at the nanosecond; their error adds 1e-{}9 s for that mapping. An edge cut at the study\textquotesingle{}s start or end is that end, EXACT.}\newline \slquote{LEAST\_BETA\textquotesingle{}s value is its lower end and LONGEST\_ECLIPSE\textquotesingle{}s its upper end: the safe side for a battery.}\newline \slquote{Every value is under H-{}libm, not outward-{}rounded.}\\
 \textbf{Limitations} & \href{docs/limitations.md\#lim-eclipse-beta}{\sltt{docs/limitations.md\#lim-{}eclipse-{}beta}}\\
 \end{longtable}}
 \subsection*{\slname{SSO-{}MORNING}}
@@ -262,14 +262,14 @@ Eclipse seasons: \slnum{EXACT}{1}{}{}\par
 \textbf{Start} & \textbf{End}\\
 \hline
 \endhead
-\slnum{SAMPLED}{1206300.286570677}{\,s}{ $\pm$ \texttt{0.0010000033021584638}\,s} & \slnum{SAMPLED}{2592000}{\,s}{ $\pm$ \texttt{0.0010000033021584638}\,s}\\
+\slnum{SAMPLED}{1206300.286570677}{\,s}{ $\pm$ \texttt{0.0010000033021584638}\,s} & \slnum{EXACT}{2592000}{\,s}{}\\
 \end{longtable}}
 Full-{}sun intervals: \slnum{EXACT}{1}{}{}\par
 {\small\begin{longtable}{@{}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}@{}}
 \textbf{Start} & \textbf{End}\\
 \hline
 \endhead
-\slnum{SAMPLED}{0}{\,s}{ $\pm$ \texttt{0.0010000033021584638}\,s} & \slnum{SAMPLED}{1206300.286570677}{\,s}{ $\pm$ \texttt{0.0010000033021584638}\,s}\\
+\slnum{EXACT}{0}{\,s}{} & \slnum{SAMPLED}{1206300.286570677}{\,s}{ $\pm$ \texttt{0.0010000033021584638}\,s}\\
 \end{longtable}}
 \subsection*{\slname{W-{}1-{}1}}
 {\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
@@ -288,7 +288,7 @@ Eclipse seasons: \slnum{EXACT}{1}{}{}\par
 \textbf{Start} & \textbf{End}\\
 \hline
 \endhead
-\slnum{SAMPLED}{0}{\,s}{ $\pm$ \texttt{0.0010000033021584638}\,s} & \slnum{SAMPLED}{2592000}{\,s}{ $\pm$ \texttt{0.0010000033021584638}\,s}\\
+\slnum{EXACT}{0}{\,s}{} & \slnum{EXACT}{2592000}{\,s}{}\\
 \end{longtable}}
 Full-{}sun intervals: \slnum{EXACT}{0}{}{}\par
 \subsection*{\slname{W-{}2-{}1}}
@@ -308,7 +308,7 @@ Eclipse seasons: \slnum{EXACT}{1}{}{}\par
 \textbf{Start} & \textbf{End}\\
 \hline
 \endhead
-\slnum{SAMPLED}{0}{\,s}{ $\pm$ \texttt{0.0010000033021584638}\,s} & \slnum{SAMPLED}{2592000}{\,s}{ $\pm$ \texttt{0.0010000033021584638}\,s}\\
+\slnum{EXACT}{0}{\,s}{} & \slnum{EXACT}{2592000}{\,s}{}\\
 \end{longtable}}
 Full-{}sun intervals: \slnum{EXACT}{0}{}{}\par
 \hypertarget{output-{}3}{}\section*{\sltt{output/3} \sltt{POWER\_BUDGET}}

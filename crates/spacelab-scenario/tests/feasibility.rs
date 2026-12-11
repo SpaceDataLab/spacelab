@@ -420,10 +420,11 @@ fn every_beta_is_the_library_s_bit_for_bit() {
 /// Every eclipse number is the library's at the same inputs, to the bit: `critical_beta`, β at the
 /// epoch, `eclipse_fraction` and the duration it gives, `conical_eclipse`'s fractions, and
 /// `eclipse_seasons`' windows (mapped to the naive UTC coordinate), least β and longest eclipse;
-/// under the secular `J2` rates and under two-body motion.
+/// under the secular `J2` rates and under two-body motion. An edge the scan cut at the study's start
+/// or end is that end, `EXACT`; every other edge is `SAMPLED`.
 #[test]
 fn every_eclipse_number_is_the_library_s_bit_for_bit() {
-    let (mut seasons, mut full_sun) = (0, 0);
+    let (mut seasons, mut full_sun, mut cut_edges) = (0, 0, 0);
     for s in scenarios() {
         let study = run(&s).unwrap();
         let Request::Eclipse { tolerance_s } = s.outputs[1].request else {
@@ -500,7 +501,14 @@ fn every_eclipse_number_is_the_library_s_bit_for_bit() {
                 for (w, l) in mine.iter().zip(theirs) {
                     for (v, dt) in [(w.rise_s, l.rise), (w.set_s, l.set)] {
                         assert!(same(v.value, edge(dt)), "{name}: {v:?} {dt}");
-                        assert_eq!(v.kind, Kind::Sampled { error });
+                        let cut = dt == 0.0 || dt == end;
+                        let kind = if cut {
+                            Kind::Exact
+                        } else {
+                            Kind::Sampled { error }
+                        };
+                        assert_eq!(v.kind, kind, "{name}: {v:?} {dt}");
+                        cut_edges += usize::from(cut);
                     }
                 }
             }
@@ -508,8 +516,9 @@ fn every_eclipse_number_is_the_library_s_bit_for_bit() {
             full_sun += e.full_sun.len();
         }
     }
-    // The two hold both kinds of interval, edges inside the study included.
+    // The two hold both kinds of interval, edges inside the study and at its ends included.
     assert!(seasons > 0 && full_sun > 0, "{seasons} {full_sun}");
+    assert!(cut_edges > 0, "{cut_edges}");
 }
 
 // ── G2 and the tiling ───────────────────────────────────────────────────────────────────────────
@@ -551,6 +560,7 @@ fn every_season_edge_is_a_root_and_the_intervals_tile_the_study() {
             for (v, opening) in [(rise, true), (set, false)] {
                 let edge = v.value;
                 if edge == 0.0 || edge == span {
+                    assert_eq!(v.kind, Kind::Exact, "a cut edge is the study's end: {v:?}");
                     continue;
                 }
                 let Kind::Sampled { error } = v.kind else {
@@ -1446,11 +1456,13 @@ fn the_feasibility_scenario_gives_the_same_bytes() {
 }
 
 /// Every number line of the pinned results carries exactly one kind, every season and full-sun edge
-/// and every member lifetime is SAMPLED; every cited limitation is an anchor of `docs/limitations.md` and every gate a file.
+/// inside the study and every member lifetime is SAMPLED and an edge at the study's start or end
+/// EXACT; every cited limitation is an anchor of `docs/limitations.md` and every gate a file.
 #[test]
 fn every_feasibility_number_carries_its_kind_and_every_citation_exists() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let doc = std::fs::read_to_string(root.join("docs/limitations.md")).unwrap();
+    let span = parse_scenario(FEASIBILITY_RUN).unwrap().duration_s;
     let (mut numeric, mut cited, mut inside) = (0, 0, false);
     for line in FEASIBILITY_RESULTS.lines() {
         match line {
@@ -1495,7 +1507,9 @@ fn every_feasibility_number_carries_its_kind_and_every_citation_exists() {
             .collect();
         assert_eq!(kinds.len(), 1, "{line}");
         if key.ends_with("_START") || key.ends_with("_END") || key == "LIFETIME" {
-            assert_eq!(*kinds[0], "SAMPLED", "{line}");
+            let at = tokens[0].parse::<f64>().unwrap();
+            let cut = key != "LIFETIME" && (at == 0.0 || at == span);
+            assert_eq!(*kinds[0], if cut { "EXACT" } else { "SAMPLED" }, "{line}");
         }
     }
     // 3 × (1 + 2 × 31) lines of β: a count, then each sample's time and β; 3 × 9 eclipse values,

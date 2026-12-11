@@ -579,8 +579,10 @@ figures *ARGS:
 # Ф31.Q's PDF gate: the pinned report (`tests/golden/report_run.tex`, which `tests/report.rs` holds
 # byte-identical to what `to_tex` writes) compiled twice by pdflatex and twice by lualatex under
 # SOURCE_DATE_EPOCH, in different directories; each pair is byte-identical, and no PDF carries a
-# date or a trailer `/ID`. A recipe, not a test: it needs TeX Live, which CI does not install, and a
-# test that skips where TeX is absent would pass unnoticed there.
+# date or a trailer `/ID`; and the pinned feasibility report, whose tables hold the longest
+# identifiers, compiled by pdflatex with no overfull box holding an identifier. A recipe, not a test:
+# it needs TeX Live, which CI does not install, and a test that skips where TeX is absent would pass
+# unnoticed there.
 report-pdf:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -604,6 +606,17 @@ report-pdf:
         fi
         printf '%-9s %s  %d bytes, byte-identical twice\n' "$engine" "$(sha256sum "$a" | cut -c1-16)" "$(stat -c %s "$a")"
     done
+    dir="$out/feasibility"
+    mkdir -p "$dir" && cp crates/spacelab-scenario/tests/golden/feasibility_run.tex "$dir/"
+    if ! (cd "$dir" && timeout 600 latexmk -pdflatex -interaction=nonstopmode -halt-on-error \
+            feasibility_run.tex >latexmk.log 2>&1); then
+        echo "report-pdf: pdflatex failed on feasibility_run.tex"; tail -40 "$dir/feasibility_run.log"; exit 1
+    fi
+    # An overfull box's content is the line after its warning; an identifier there ran past its column.
+    if grep -A1 '^Overfull \\hbox' "$dir/feasibility_run.log" | grep -F '_'; then
+        echo "report-pdf: an identifier runs past its column in feasibility_run.tex"; exit 1
+    fi
+    echo "feasibility_run.tex: no identifier runs past its column"
 
 # ── Case studies ──────────────────────────────────────────────────────────────
 

@@ -11,7 +11,9 @@ use crate::write::format_real;
 /// The preamble. The block after `hyperref` switches off what makes two compilations of one file
 /// differ: the trailer `/ID`, the creation and modification dates (which `SOURCE_DATE_EPOCH` would
 /// otherwise fix) and pdfTeX's `PTEX.*` keys, in LuaTeX through `\pdfvariable`, in pdfTeX through
-/// its own primitives.
+/// its own primitives. A table's columns are a share of the line each: `\sltt` lets a line break
+/// after each underscore of an identifier such as `SEMI_MAJOR_AXIS_CORRECTION`, and `\slnum` between
+/// a number and its unit, so that neither runs into the next column.
 const PREAMBLE: &str = r"\documentclass[a4paper,10pt]{article}
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
@@ -37,11 +39,11 @@ const PREAMBLE: &str = r"\documentclass[a4paper,10pt]{article}
 \definecolor{sltarget}{HTML}{6A4CE2}
 \definecolor{slrule}{HTML}{D9D9D9}
 \definecolor{slmuted}{HTML}{666666}
-\newcommand{\sltt}[1]{\texttt{#1}}
+\DeclareRobustCommand{\sltt}[1]{{\def\_{\textunderscore\allowbreak}\texttt{#1}}}
 \newcommand{\slname}[1]{\texttt{#1}}
 \newcommand{\slquote}[1]{\emph{#1}}
 \newcommand{\slchar}[1]{\textsf{\footnotesize U+#1}}
-\newcommand{\slnum}[4]{\texttt{#2}#3 {\footnotesize\color{slmuted}\textsf{#1}#4}}
+\newcommand{\slnum}[4]{\texttt{#2}\allowbreak#3 {\footnotesize\color{slmuted}\textsf{#1}#4}}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{4pt}
 \setlength{\LTpre}{2pt}

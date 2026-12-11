@@ -1111,7 +1111,7 @@ A point keeps k-{}fold coverage whichever one satellite is lost exactly when mor
 \textbf{Status} & \sltt{DONE}\\
 \textbf{Evidence class} & \sltt{MATHEMATICAL\_GATE}\\
 \textbf{Gates} & \href{derivations/step_bound.mac}{\sltt{derivations/step\_bound.mac}}\newline \href{derivations/access_station_geometry.mac}{\sltt{derivations/access\_station\_geometry.mac}}\newline \href{derivations/root_reference_roots.mac}{\sltt{derivations/root\_reference\_roots.mac}}\newline \href{crates/spacelab-scenario/tests/run.rs}{\sltt{crates/spacelab-{}scenario/tests/run.rs}}\\
-\textbf{Assumptions} & \slquote{Times are seconds past the epoch on the naive UTC coordinate.}\newline \slquote{The elevation is geometric: no refraction.}\newline \slquote{No Earth orientation data: UT1 = UTC, xp = yp = 0.}\\
+\textbf{Assumptions} & \slquote{Times are seconds past the epoch on the naive UTC coordinate.}\newline \slquote{A window edge cut at the study\textquotesingle{}s start or end is that end, EXACT.}\newline \slquote{The elevation is geometric: no refraction.}\newline \slquote{No Earth orientation data: UT1 = UTC, xp = yp = 0.}\\
 \textbf{Limitations} & \href{docs/limitations.md\#lim-eop-zeroed}{\sltt{docs/limitations.md\#lim-{}eop-{}zeroed}}\newline \href{docs/limitations.md\#lim-refraction}{\sltt{docs/limitations.md\#lim-{}refraction}}\newline \href{docs/limitations.md\#lim-light-time}{\sltt{docs/limitations.md\#lim-{}light-{}time}}\newline \href{docs/limitations.md\#lim-scan-floor}{\sltt{docs/limitations.md\#lim-{}scan-{}floor}}\\
 \end{longtable}}
 \subsection*{\slname{IOT-{}1-{}1} to \sltt{STATION} \slname{LIMASSOL}}
@@ -1132,7 +1132,7 @@ Windows: \slnum{EXACT}{4}{}{}\par
 \textbf{Rise} & \textbf{Set}\\
 \hline
 \endhead
-\slnum{SAMPLED}{0}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s} & \slnum{SAMPLED}{385.19075222832987}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s}\\
+\slnum{EXACT}{0}{\,s}{} & \slnum{SAMPLED}{385.19075222832987}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s}\\
 \slnum{SAMPLED}{37319.43047350467}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s} & \slnum{SAMPLED}{37928.98851548889}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s}\\
 \slnum{SAMPLED}{43407.3130263666}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s} & \slnum{SAMPLED}{43814.10549587944}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s}\\
 \slnum{SAMPLED}{80886.58455271587}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s} & \slnum{SAMPLED}{81515.52184715105}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s}\\
@@ -1479,7 +1479,7 @@ Windows: \slnum{EXACT}{4}{}{}\par
 \textbf{Rise} & \textbf{Set}\\
 \hline
 \endhead
-\slnum{SAMPLED}{0}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s} & \slnum{SAMPLED}{60.28750160501696}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s}\\
+\slnum{EXACT}{0}{\,s}{} & \slnum{SAMPLED}{60.28750160501696}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s}\\
 \slnum{SAMPLED}{5524.894613572784}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s} & \slnum{SAMPLED}{6164.5726252691775}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s}\\
 \slnum{SAMPLED}{36344.89774115474}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s} & \slnum{SAMPLED}{36925.657395181675}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s}\\
 \slnum{SAMPLED}{42346.553769738806}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s} & \slnum{SAMPLED}{42907.17980168118}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s}\\
@@ -1608,7 +1608,7 @@ Windows: \slnum{EXACT}{4}{}{}\par
 \slnum{SAMPLED}{36649.12201518969}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s} & \slnum{SAMPLED}{37192.10546288522}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s}\\
 \slnum{SAMPLED}{42640.05843953993}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s} & \slnum{SAMPLED}{43174.00494348216}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s}\\
 \slnum{SAMPLED}{80110.03483017415}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s} & \slnum{SAMPLED}{80723.72292410597}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s}\\
-\slnum{SAMPLED}{86208.03223964709}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s} & \slnum{SAMPLED}{86400}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s}\\
+\slnum{SAMPLED}{86208.03223964709}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s} & \slnum{EXACT}{86400}{\,s}{}\\
 \end{longtable}}
 \subsection*{\slname{IOT-{}4-{}3} to \sltt{STATION} \slname{HARTEBEESTHOEK}}
 Windows: \slnum{EXACT}{4}{}{}\par
@@ -1800,7 +1800,7 @@ Windows: \slnum{EXACT}{6}{}{}\par
 \slnum{SAMPLED}{29580.535721577948}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s} & \slnum{SAMPLED}{29945.610275039606}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s}\\
 \slnum{SAMPLED}{35486.132689104685}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s} & \slnum{SAMPLED}{36134.648190414984}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s}\\
 \slnum{SAMPLED}{41571.66902785684}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s} & \slnum{SAMPLED}{41983.90906049703}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s}\\
-\slnum{SAMPLED}{86095.89735878639}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s} & \slnum{SAMPLED}{86400}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s}\\
+\slnum{SAMPLED}{86095.89735878639}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s} & \slnum{EXACT}{86400}{\,s}{}\\
 \end{longtable}}
 \subsection*{\slname{IOT-{}6-{}1} to \sltt{STATION} \slname{SINGAPORE}}
 Windows: \slnum{EXACT}{2}{}{}\par
@@ -1921,7 +1921,7 @@ Windows: \slnum{EXACT}{4}{}{}\par
 \textbf{Rise} & \textbf{Set}\\
 \hline
 \endhead
-\slnum{SAMPLED}{0}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s} & \slnum{SAMPLED}{121.28944427160765}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s}\\
+\slnum{EXACT}{0}{\,s}{} & \slnum{SAMPLED}{121.28944427160765}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s}\\
 \slnum{SAMPLED}{43870.232740218526}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s} & \slnum{SAMPLED}{44422.08889842775}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s}\\
 \slnum{SAMPLED}{49841.647244029686}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s} & \slnum{SAMPLED}{50427.57785544827}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s}\\
 \slnum{SAMPLED}{80609.1930195027}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s} & \slnum{SAMPLED}{81244.67301186114}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s}\\
@@ -1932,7 +1932,7 @@ Windows: \slnum{EXACT}{4}{}{}\par
 \textbf{Status} & \sltt{DONE}\\
 \textbf{Evidence class} & \sltt{MATHEMATICAL\_GATE}\\
 \textbf{Gates} & \href{derivations/step_bound.mac}{\sltt{derivations/step\_bound.mac}}\newline \href{derivations/access_zone_elevation.mac}{\sltt{derivations/access\_zone\_elevation.mac}}\newline \href{derivations/zone_meridian_crossing.mac}{\sltt{derivations/zone\_meridian\_crossing.mac}}\newline \href{derivations/ellipsoid_geodesic.mac}{\sltt{derivations/ellipsoid\_geodesic.mac}}\newline \href{derivations/root_reference_roots.mac}{\sltt{derivations/root\_reference\_roots.mac}}\newline \href{crates/spacelab-scenario/tests/zones.rs}{\sltt{crates/spacelab-{}scenario/tests/zones.rs}}\\
-\textbf{Assumptions} & \slquote{Times are seconds past the epoch on the naive UTC coordinate.}\newline \slquote{The elevation is geometric: no refraction.}\newline \slquote{No Earth orientation data: UT1 = UTC, xp = yp = 0.}\newline \slquote{Zone edges are the shortest geodesics on WGS 84; a point within 1e-{}6 m of an edge is in the zone.}\\
+\textbf{Assumptions} & \slquote{Times are seconds past the epoch on the naive UTC coordinate.}\newline \slquote{A window edge cut at the study\textquotesingle{}s start or end is that end, EXACT.}\newline \slquote{The elevation is geometric: no refraction.}\newline \slquote{No Earth orientation data: UT1 = UTC, xp = yp = 0.}\newline \slquote{Zone edges are the shortest geodesics on WGS 84; a point within 1e-{}6 m of an edge is in the zone.}\\
 \textbf{Limitations} & \href{docs/limitations.md\#lim-eop-zeroed}{\sltt{docs/limitations.md\#lim-{}eop-{}zeroed}}\newline \href{docs/limitations.md\#lim-refraction}{\sltt{docs/limitations.md\#lim-{}refraction}}\newline \href{docs/limitations.md\#lim-light-time}{\sltt{docs/limitations.md\#lim-{}light-{}time}}\newline \href{docs/limitations.md\#lim-scan-floor}{\sltt{docs/limitations.md\#lim-{}scan-{}floor}}\newline \href{docs/limitations.md\#lim-zone-boundary}{\sltt{docs/limitations.md\#lim-{}zone-{}boundary}}\\
 \end{longtable}}
 \subsection*{\slname{IOT-{}1-{}1} to \sltt{ZONE} \slname{EAST-{}MED}}
@@ -2176,7 +2176,7 @@ Windows: \slnum{EXACT}{6}{}{}\par
 \slnum{SAMPLED}{29653.65509528735}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s} & \slnum{SAMPLED}{29903.189076352213}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s}\\
 \slnum{SAMPLED}{35517.29198284929}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s} & \slnum{SAMPLED}{36111.82470329225}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s}\\
 \slnum{SAMPLED}{41638.937203284804}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s} & \slnum{SAMPLED}{41928.83301077623}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s}\\
-\slnum{SAMPLED}{86138.74283353474}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s} & \slnum{SAMPLED}{86400}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s}\\
+\slnum{SAMPLED}{86138.74283353474}{\,s}{ $\pm$ \texttt{0.0010000000767386155}\,s} & \slnum{EXACT}{86400}{\,s}{}\\
 \end{longtable}}
 \subsection*{\slname{IOT-{}6-{}2} to \sltt{ZONE} \slname{EAST-{}MED}}
 Windows: \slnum{EXACT}{5}{}{}\par

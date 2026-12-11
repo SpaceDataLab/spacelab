@@ -12,6 +12,9 @@
 \\     copies of the positive arc, the midpoint and half-width form).
 \\ (c) The energy over one revolution: the array's energy less the load's against the surplus less
 \\     the deficit, each by its own intnum (G4).
+\\ (e) The deficit's own kernel (the shortfall below the load on the lit arc) against the integral of
+\\     the geometry's clipped cosine, D - S = P T - E_a as an identity of the kernels, and exactly 0
+\\     where the array meets the load all round.
 \\ (d) The rows `tests/power.rs` holds the f64 code to, on exact binary64 inputs: mean-cosine rows
 \\     (law, n1, n2, n3, beta, e, mean) and budget rows (law, n1, n2, n3, beta, shadow, load,
 \\     energy lo, energy hi, margin lo, margin hi, dod lo, dod hi); and the check that each row is in
@@ -150,6 +153,52 @@ closedf(j, b, e) = {
       D = pint(u -> P - k * max(0, g(u)), [g, u -> k * g(u) - P], -a, a) + P * 2 * e;
       w = max(w, abs((Ea - P * 2 * Pi) - (S - D)))));
   chk("array_less_load_is_surplus_less_deficit", w, 1e-45);
+}
+
+\\ ---- (e) The deficit's own kernel at 60 digits (G2) ----
+\\ power.rs `Harmonic::shortfall`: Int max(0, L - p) over the revolution, p the clipped cosine on
+\\ the lit arc and 0 in the shadow: L (2 pi - the positive arc's lit length) plus the rings about the
+\\ cosine's minimum, written out here; against the integral of the geometry's clipped cosine; the
+\\ balance D - S = P T - E_a as an identity of the three kernels; and exactly 0 with no shadow and
+\\ the array at or above the load all round.
+hw(R, C, x) = my(d = C - x); if(d >= R, 0, if(d <= -R, Pi, atan2c(sqrt((R - d) * (R + d)), d)));
+litlen(H, a) = {
+  my(R = H[1], ph = H[2], C = H[3], ga, tot = 0);
+  if(C >= R, return(2 * a));
+  if(C <= -R, return(0));
+  ga = atan2c(sqrt((R - C) * (R + C)), -C);
+  for(k = -1, 1,
+    my(c = ph + 2 * Pi * k, lo = max(c - ga, -a), hi = min(c + ga, a));
+    if(hi > lo, tot += hi - lo));
+  tot;
+}
+short(H, L, a) = {
+  my(R = H[1], ph = H[2], C = H[3], g0, gL, m0, rings = 0);
+  g0 = hw(R, C, 0); gL = hw(R, C, L);
+  m0 = if(ph > 0, ph - Pi, ph + Pi);
+  for(k = -1, 1,
+    my(c = m0 + 2 * Pi * k, lo, hi);
+    foreach([[g0, gL], [-gL, -g0]], s,
+      lo = max(c + s[1], -a); hi = min(c + s[2], a);
+      if(hi > lo, rings += 2 * R * cos((lo + hi) / 2 - c) * sin((hi - lo) / 2) + (L - C) * (hi - lo))));
+  L * (2 * Pi - litlen(H, a)) + max(0, rings);
+}
+{
+  my(wi = 0, wb = 0, n = 0, zeros = 0, zmiss = 0);
+  for(j = 1, #laws,
+    my(id = laws[j][1], nv = laws[j][2]);
+    foreach(betas, b,
+      my(H = harm(id, nv, b), g = u -> inc(id, nv, b, u));
+      foreach([[cyl(b), 7/10], [1, 1/5]], eL,
+        my(e = eL[1], L = eL[2], a = Pi - e, s = short(H, L, a));
+        wi = max(wi, abs(s - pint(u -> L - max(0, g(u)), [g, u -> g(u) - L], -a, a) - 2 * e * L));
+        wb = max(wb, abs(s - kern(H, L, a) + kern(H, 0, a) - 2 * Pi * L));
+        n++;
+        if(e == 0 && H[3] - H[1] >= L, zeros++; if(s != 0, zmiss++)))));
+  chk("the_shortfall_kernel_is_the_integral_of_the_shortfall", wi, 1e-45);
+  chk("the_kernels_balance_deficit_less_surplus_is_load_less_array", wb, 1e-45);
+  chk("the_shortfall_is_exactly_0_where_the_array_meets_the_load_all_round", zmiss + (zeros < 4), 1/2);
+  printf("shortfall checked at %d points, %d of them exactly 0\n", n, zeros);
 }
 
 \\ ---- (d) The rows ----

@@ -21,8 +21,12 @@
 
    The battery: the array gives k max(0, g) for g = n . s, k the irradiance times the effective
    area; the load P is constant. The surplus k max(0, g) - P is k (g - P/k) where positive, the same
-   kernel with C - P/k; the deficit D = P T - E_a + S follows from x = max(0, x) - max(0, -x). The
-   margin eta_c S - D/eta_d is the battery's net energy over one revolution.
+   kernel with C - P/k. The deficit is its own integral (section 9): P where the array gives
+   nothing (the shadow and the panel's back), and k (P/k - g) where 0 < g < P/k on the lit arc, by a
+   kernel about the cosine's minimum that returns 0 itself where there is no shadow and the array
+   meets the load all round. D = P T - E_a + S, from x = max(0, x) - max(0, -x), holds as
+   an identity of the kernels; it is not how D is computed, since its terms cancel to rounding where
+   D is 0. The margin eta_c S - D/eta_d is the battery's net energy over one revolution.
 
    Every identity prints `<name>: 0`.
    Run: timeout --kill-after=10 300 maxima --very-quiet -Q -b derivations/power_budget.mac </dev/null */
@@ -170,3 +174,121 @@ chk("nadir_mean_at_beta_zero_700_km_is_0_03148",
     holds(is(abs(bfloat((1 - Re0/r700)/%pi) - 0.03148b0) < 0.000005b0)))$
 chk("tilt_45_branch_beta_at_700_km_is_25_70_degrees",
     holds(is(abs(bfloat(asin(cos(bstar))*180/%pi) - 25.70b0) < 0.005b0)))$
+
+/* ---- 9. The deficit as its own integral ---- */
+/* D = (k T/2 pi) Int max(0, L - p(u)) du over the revolution, L = P/k, p = max(0, g) on the lit arc
+   and 0 in the shadow: L times the arc where p = 0 (the shadow and g <= 0), and L - g on the lit
+   part of 0 < g < L. Taken as its own integral, not as P T - E_a + S, whose terms cancel to
+   rounding where the true D is 0. */
+f9(x, L) := max(0, L - max(0, x))$
+assume(L > 0)$
+assume(x < 0)$
+chk("the_shortfall_is_the_load_where_the_cosine_is_negative", f9(x, L) - L)$
+chk("the_balance_holds_where_the_cosine_is_negative", f9(x, L) - max(0, x - L) + max(0, x) - L)$
+forget(x < 0)$
+assume(x > 0, x < L)$
+chk("the_shortfall_is_the_load_less_the_array_below_the_load", f9(x, L) - (L - x))$
+chk("the_balance_holds_below_the_load", f9(x, L) - max(0, x - L) + max(0, x) - L)$
+forget(x > 0, x < L)$
+assume(x > L)$
+chk("the_shortfall_is_zero_above_the_load", f9(x, L))$
+chk("the_balance_holds_above_the_load", f9(x, L) - max(0, x - L) + max(0, x) - L)$
+forget(x > L)$
+/* about the cosine's minimum, v = u - phi - pi: g = C - R cos v, below x on |v| < gamma(x),
+   cos gamma(x) = (C - x)/R; gamma = atan2(sqrt((R - d)(R + d)), d), d = C - x, hypotenuse R */
+chk("g_about_its_minimum_is_C_minus_R_cos_v", simp0(trigexpand(g(phi + %pi + v) - (C - R*cos(v)))))$
+chk("g_meets_x_at_the_half_width_about_its_minimum",
+    ratsimp(subst(cos(gam) = (C - xl)/R, expand(trigexpand(g(phi + %pi + gam)))) - xl))$
+chk("the_half_width_hypotenuse_is_R", ratsimp(d^2 + (R - d)*(R + d) - R^2))$
+/* between the zero and the load the shortfall is L - g = R cos v + (L - C); a piece of it */
+chk("a_shortfall_piece_in_midpoint_and_half_width_form",
+    simpr(integrate(R*cos(v) + (L - C), v, mid - half, mid + half)
+          - (2*R*cos(mid)*sin(half) + 2*(L - C)*half)))$
+/* the whole circle: L on the inner arc, L - g on the two rings out to the load */
+chk("the_whole_circle_shortfall",
+    simp0(integrate(L, v, -g0, g0) + 2*integrate(R*cos(v) + L - C, v, g0, gL)
+          - (2*L*g0 + 2*((L - C)*(gL - g0) + R*(sin(gL) - sin(g0))))))$
+/* the zero case: g - L = (C - R - L) + R (1 + cos(u - phi)), both terms >= 0 when C - R >= L, so
+   max(0, g) >= L everywhere and the integrand is exactly 0: the kernel returns 0.0 itself */
+chk("the_array_less_the_load_is_its_least_value_plus_a_nonnegative_term",
+    ratsimp(g(u) - L - ((C - R - L) + R*(1 + cos(u - phi)))))$
+/* D - S = P T - E_a as an identity of the kernels, the minimum at the anti-Sun point (phi = 0):
+   lit |u| <= a = pi - e is |v| >= e; the positive arc of g - x is |u| < pi - gamma(x). The deficit's
+   kernel is L (2 pi - l) + the rings, l the length of the positive arc met with the lit arc. */
+kE(th0) := 2*(R*sin(th0) + C*th0)$
+kS(thL) := 2*(R*sin(thL) + (C - L)*thL)$
+ring(lo, hi) := integrate(R*cos(v) + L - C, v, lo, hi)$
+aa9: %pi - e$
+chk("the_kernels_balance_with_both_arcs_lit",
+    simp0(L*(2*%pi - 2*(%pi - g0)) + 2*ring(g0, gL) - kS(%pi - gL) + kE(%pi - g0) - 2*%pi*L))$
+chk("the_kernels_balance_with_the_negative_arc_dark",
+    simp0(L*(2*%pi - 2*aa9) + 2*ring(e, gL) - kS(%pi - gL) + kE(aa9) - 2*%pi*L))$
+chk("the_kernels_balance_with_the_shortfall_dark",
+    simp0(L*(2*%pi - 2*aa9) - 2*(R*sin(aa9) + (C - L)*aa9) + kE(aa9) - 2*%pi*L))$
+
+/* The shipped kernel (power.rs `Harmonic::shortfall`), at 50 digits, against the integral of the
+   shortfall between its kinks: the zeros of g and of g - L and the shadow's edges, the zeros found
+   by bf_find_root on a scan of 256 cells, and on each piece the antiderivative of the branch its
+   midpoint is on. */
+hw9(R0, C0, x) := block([dd: C0 - x],
+  if dd >= R0 then 0 else if dd <= -R0 then %pi else atan2(sqrt((R0 - dd)*(R0 + dd)), dd))$
+len9(R0, ph, C0, a0) := block([tot: 0, ga, ce, lo, hi],
+  if C0 >= R0 then return(2*a0),
+  if C0 <= -R0 then return(0),
+  ga: atan2(sqrt((R0 - C0)*(R0 + C0)), -C0),
+  for k from -1 thru 1 do (
+    ce: ph + 2*%pi*k, lo: max(ce - ga, -a0), hi: min(ce + ga, a0),
+    if is(bfloat(hi - lo) > 0) then tot: tot + (hi - lo)),
+  tot)$
+short9(R0, ph, C0, L0, a0) := block([rings: 0, m0, g0, gL, ce, lo, hi],
+  g0: hw9(R0, C0, 0), gL: hw9(R0, C0, L0),
+  m0: if ph > 0 then ph - %pi else ph + %pi,
+  for k from -1 thru 1 do (
+    ce: m0 + 2*%pi*k,
+    for s in [[g0, gL], [-gL, -g0]] do (
+      lo: max(ce + s[1], -a0), hi: min(ce + s[2], a0),
+      if is(bfloat(hi - lo) > 0) then
+        rings: rings + 2*R0*cos((lo + hi)/2 - ce)*sin((hi - lo)/2) + (L0 - C0)*(hi - lo))),
+  L0*(2*%pi - len9(R0, ph, C0, a0)) + max(0, rings))$
+kern9(R0, ph, C0, a0) := block([tot: 0, ga, ce, lo, hi],
+  if C0 >= R0 then return(2*R0*cos(ph)*sin(a0) + 2*a0*C0),
+  if C0 <= -R0 then return(0),
+  ga: atan2(sqrt((R0 - C0)*(R0 + C0)), -C0),
+  for k from -1 thru 1 do (
+    ce: ph + 2*%pi*k, lo: max(ce - ga, -a0), hi: min(ce + ga, a0),
+    if is(bfloat(hi - lo) > 0) then tot: tot + 2*R0*cos((lo + hi)/2 - ce)*sin((hi - lo)/2) + C0*(hi - lo)),
+  tot)$
+byparts9(R0, ph, C0, L0, a0) := block([z: [bfloat(-a0), bfloat(a0)], N: 256, x0, x1, gm, tot: 0b0,
+    gf, ad],
+  gf(uu, sh) := R0*cos(uu - ph) + C0 - sh,
+  ad(uu) := R0*sin(uu - ph) + C0*uu,
+  for sh in [0, L0] do
+    for j from 0 thru N - 1 do (
+      x0: bfloat(-a0 + 2*a0*j/N), x1: bfloat(-a0 + 2*a0*(j + 1)/N),
+      if is(bfloat(gf(x0, sh)*gf(x1, sh)) < 0) then
+        z: cons(bf_find_root(gf(xx, sh), xx, x0, x1), z)),
+  z: sort(z),
+  for j from 1 thru length(z) - 1 do (
+    x0: z[j], x1: z[j + 1], gm: bfloat(gf((x0 + x1)/2, 0)),
+    if gm <= 0 then tot: tot + L0*(x1 - x0)
+    else if gm < L0 then tot: tot + L0*(x1 - x0) - (ad(x1) - ad(x0))),
+  bfloat(tot + L0*(2*%pi - 2*a0)))$
+/* (R, phi, C, L, a): zenith, nadir, tilted, phi = +-pi, R = 0 on each side of 0 and L, the zero
+   case on and off its edge, the inner arc cut by the shadow, a = 0 */
+pts9: [[1, 0, 0, 3/10, %pi], [1, 0, 0, 3/10, 2], [1, %pi, 0, 3/10, 5/2], [7/10, -6/5, 3/10, 1/2, 2],
+       [7/10, -6/5, 3/10, 1/2, %pi], [7/10, %pi, 3/10, 1/2, 1], [7/10, -%pi, 3/10, 1/5, 3],
+       [1/2, 2, -1/5, 1/10, 5/2], [0, 0, -1/5, 3/10, 2], [0, 0, 1/5, 3/10, 2], [0, 0, 1, 3/10, %pi],
+       [2/5, 1, 9/10, 1/2, %pi], [2/5, 1, 9/10, 1/2 + 10^-30, %pi], [2/5, 1, 9/10, 1/2, 2],
+       [3/5, 1/2, -1/2, 2/5, 3/10], [1, 1/3, 1/10, 4/5, 0], [9/10, 3, 1/2, 1/4, 1/2]]$
+block([wi: 0b0, wb: 0b0],
+  for p in pts9 do (
+    wi: max(wi, abs(bfloat(short9(p[1], p[2], p[3], p[4], p[5]))
+                    - byparts9(p[1], p[2], p[3], p[4], p[5]))),
+    wb: max(wb, abs(bfloat(short9(p[1], p[2], p[3], p[4], p[5]) - kern9(p[1], p[2], p[3] - p[4], p[5])
+                           + kern9(p[1], p[2], p[3], p[5]) - 2*%pi*p[4])))),
+  chk("the_shortfall_kernel_is_the_integral_at_17_points", holds(is(wi < 10^-40))),
+  chk("the_kernels_balance_at_17_points", holds(is(wb < 10^-40))),
+  printf(true, "shortfall kernel against the integral ~a, balance ~a~%", float(wi), float(wb)))$
+/* with no shadow and the array at or above the load all round: 0, exactly, from the kernel */
+chk("the_zero_case_is_exactly_zero",
+    short9(2/5, 1, 9/10, 1/2, %pi) + short9(0, 0, 1, 3/10, %pi) + short9(1/5, -2, 1, 4/5, %pi))$

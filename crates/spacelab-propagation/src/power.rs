@@ -52,7 +52,10 @@
 //! gives more than the load, the surplus charges the battery through `η_c`; where it gives less, the
 //! deficit comes out of it through `η_d`. Over one revolution of period `T`:
 //! `S = ∫ max(0, P − P_L)`, the same kernel with `C − P_L/(S(d)·A_eff)`; the deficit
-//! `D = P_L T − E_A + S`, `E_A = ∫ P`, since `x = max(0, x) − max(0, −x)`; the **margin**
+//! `D = ∫ max(0, P_L − P)`: `P_L` times the arc where `P = 0` (the shadow and the panel's back),
+//! and on the rest of the lit arc a kernel about the cosine's minimum; it is 0 itself where the array
+//! meets the load all round. `D = P_L T − E_A + S`, `E_A = ∫ P`, since `x = max(0, x) − max(0, −x)`,
+//! but its terms cancel to rounding where `D` is 0, so `D` is not computed that way. The **margin**
 //! `η_c S − D/η_d` is the battery's net gain over the revolution: **positive means the array
 //! restores more than the load took**, negative means it runs down. With no deficit in sunlight
 //! (`D = P_L T_e`) the margin is `η_c` times the textbook balance `E_A − P_L T_s − P_L T_e/(η_c η_d)`.
@@ -91,10 +94,11 @@
 //! spherical body, a constant load. Every value is **under H-libm, not outward-rounded**
 //! ([`PowerBudget::LABEL`]).
 //!
-//! Derived in `derivations/power_budget.mac` (48 identities: the frame, the LVLH body axes, the
+//! Derived in `derivations/power_budget.mac` (66 identities: the frame, the LVLH body axes, the
 //! harmonic form, the kernel and its branches, the cylinder's `ε ≤ β* < π/2`, each closed form by
 //! integration and by the kernel, the tilted panel's branch, the energy identities, the quoted
-//! numbers), and at 60 digits in `derivations/power_budget.gp` by integration with the zeros of the
+//! numbers, the deficit's kernel, its zero case and `D − S = P_L T − E_A` as an identity of the
+//! kernels), and at 60 digits in `derivations/power_budget.gp` by integration with the zeros of the
 //! cosine found by `solve` instead of the closed forms; it writes the rows `tests/power.rs` holds the
 //! code to (G2, G4).
 //!
@@ -286,6 +290,68 @@ impl Harmonic {
             }
         }
         total.max(0.0)
+    }
+
+    /// The length of the arc `|u| ≤ a` on which `R cos(u − φ) + C > 0`, `a ∈ [0, π]`.
+    fn lit_length(self, a: f64) -> f64 {
+        let (r, c) = (self.r, self.c);
+        if c >= r {
+            return 2.0 * a;
+        }
+        if c <= -r {
+            return 0.0;
+        }
+        let gamma = atan2(sqrt((r - c) * (r + c)), -c);
+        let mut total = 0.0;
+        for k in [-1.0, 0.0, 1.0] {
+            let centre = self.phi + k * TAU;
+            let lo = (centre - gamma).max(-a);
+            let hi = (centre + gamma).min(a);
+            if hi > lo {
+                total += hi - lo;
+            }
+        }
+        total
+    }
+
+    /// `∫ max(0, level − P(u)) du` over the revolution, `P = max(0, R cos(u − φ) + C)` on the lit
+    /// arc `|u| ≤ a` and 0 in the shadow, `a ∈ [0, π]`, `level ≥ 0`: what `P` falls short of
+    /// `level`. Exactly 0 when `a = π` and `C − R ≥ level`.
+    fn shortfall(self, level: f64, a: f64) -> f64 {
+        let (r, c) = (self.r, self.c);
+        // About the minimum `m = φ ± π` the cosine is `C − R cos v`, below `x` on `|v| < γ(x)`,
+        // `cos γ(x) = (C − x)/R`. The shortfall is `level` wherever `P = 0`, the shadow and
+        // `|v| ≤ γ(0)`, and `R cos v + level − C` on the lit part of the rings
+        // `γ(0) < |v| < γ(level)`.
+        let below = |x: f64| {
+            let d = c - x;
+            if d >= r {
+                0.0
+            } else if d <= -r {
+                PI
+            } else {
+                atan2(sqrt((r - d) * (r + d)), d)
+            }
+        };
+        let (dark, short) = (below(0.0), below(level));
+        let minimum = if self.phi > 0.0 {
+            self.phi - PI
+        } else {
+            self.phi + PI
+        };
+        let mut rings = 0.0;
+        for k in [-1.0, 0.0, 1.0] {
+            let centre = minimum + k * TAU;
+            for (from, to) in [(dark, short), (-short, -dark)] {
+                let lo = (centre + from).max(-a);
+                let hi = (centre + to).min(a);
+                if hi > lo {
+                    let (mid, half) = (0.5 * (lo + hi) - centre, 0.5 * (hi - lo));
+                    rings += 2.0 * r * cos(mid) * sin(half) + 2.0 * (level - c) * half;
+                }
+            }
+        }
+        level * (TAU - self.lit_length(a)) + rings.max(0.0)
     }
 }
 
@@ -542,7 +608,7 @@ pub fn power_budget(input: &PowerInput) -> Result<PowerBudget, PowerError> {
         let mean_cosine = h.lit_integral(0.0, a) / TAU;
         let array_energy = k * period * mean_cosine;
         let surplus = k * period * h.lit_integral(load / k, a) / TAU;
-        let deficit = (load * period - array_energy + surplus).max(0.0);
+        let deficit = k * period * h.shortfall(load / k, a) / TAU;
         Revolution {
             mean_cosine,
             array_energy,
@@ -779,7 +845,8 @@ mod tests {
 
     /// G4: the energy of one revolution by quadrature of the instantaneous cosine equals the orbit
     /// average times the period, and the array's energy less the load's equals the surplus less
-    /// the deficit, each by quadrature of the instantaneous power.
+    /// the deficit, each by quadrature of the instantaneous power; the surplus's and the deficit's
+    /// kernels equal their quadratures.
     #[test]
     fn one_revolution_closes_to_rounding() {
         let mut worst_mean = 0.0_f64;
@@ -806,6 +873,8 @@ mod tests {
                         worst_balance.max((array - load * TAU - (surplus - deficit)).abs());
                     let shipped = h.lit_integral(load, PI - half_angle);
                     worst_balance = worst_balance.max((shipped - surplus).abs());
+                    let shipped = h.shortfall(load, PI - half_angle);
+                    worst_balance = worst_balance.max((shipped - deficit).abs());
                 }
             }
         }

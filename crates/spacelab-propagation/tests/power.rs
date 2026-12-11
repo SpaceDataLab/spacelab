@@ -795,6 +795,36 @@ fn the_textbook_cases() {
     assert_eq!(PowerBudget::LABEL, "under H-libm, not outward-rounded");
 }
 
+/// G3: with no eclipse and the array above the load all round nothing is drawn: the deficit is
+/// exactly 0, so the depth of discharge is `[0, 0]` and the margin `η_c S`, the array's energy less
+/// the load's times `η_c`. Taken as `P_L T − E_A + S` the deficit came out a few ulps of `P_L T`
+/// above 0, and the enclosure did not hold its own exact value.
+#[test]
+fn full_sun_above_the_load_draws_nothing() {
+    for (law, normal) in [
+        (2, [0.0; 3]),
+        (1, [0.0; 3]),
+        (0, [0.0, 0.0, 1.0]),
+        (0, [0.3, -0.2, 1.0]),
+        (4, [0.2, 0.5, 1.0]),
+    ] {
+        for shadow in [Shadow::Cylinder, Shadow::Cones] {
+            for beta in [1.25, 1.4] {
+                let load = 30.0;
+                let b = power_budget(&input(law, normal, beta, shadow, load)).expect("in domain");
+                assert_eq!(b.eclipse_half_angle.upper, 0.0);
+                assert_eq!(
+                    (b.depth_of_discharge.lower, b.depth_of_discharge.upper),
+                    (0.0, 0.0),
+                    "{law} {beta} {shadow:?}"
+                );
+                let net = BATTERY.charge_efficiency * (b.array_energy.lower - load * PERIOD);
+                assert!((b.margin.lower - net).abs() <= 1e-14 * b.array_energy.lower);
+            }
+        }
+    }
+}
+
 /// Rule 23: input outside the model's domain is refused with its reason.
 #[test]
 fn out_of_domain_input_is_refused() {

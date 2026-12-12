@@ -189,6 +189,19 @@
 //! `t₀` the start's offset and `P = CYCLE`. An input the library refuses is [`Refusal::Domain`]
 //! with its name and the member's index.
 //!
+//! **Contact plan** (Ф31.I, `spacelab_sensors::comms`). Each satellite, circular, over each
+//! station: a `CommsBudget` on the request's link, its reference altitude the orbit's radius less
+//! WGS 84's `a` and its floor the station's mask, gives each `RATE` step's break-even elevation
+//! (`step_elevations`, the closing end of each bisection); the steps that close are the first ones,
+//! since the margin rises with elevation and the required `C/N₀` with the step. The windows at the
+//! first step's elevation are the access scan's over the study; each higher step is scanned the
+//! same way inside each of those windows, an edge it cuts at a window's end taking that end's value,
+//! so its time nests in the window by construction. Each step's time `D_k` is an enclosure, the sum
+//! of its windows' lengths ± the errors of their located edges, and `data_volume` gives each
+//! window's and the study's volume `Σ_k (R_k − R_{k−1}) D_k`; the volume per day scales it by
+//! `86 400 / DURATION`. A step at `π/2` has no time. An orbit at or below the reference sphere is
+//! [`Refusal::Domain`] (`REFERENCE_ALTITUDE`) at the satellite's index.
+//!
 //! Nothing here iterates a hash map or a thread pool: the order of every result is the scenario's,
 //! and the same scenario gives the same [`crate::write_results`] bytes on every run.
 
@@ -250,6 +263,7 @@ use spacelab_propagation::space_weather::{FLUX_WINDOW, SpaceWeatherDay, parse_sp
 use spacelab_propagation::thermal::{
     self, Exposure, Node, Radiator, ThermalError, thermal_balance,
 };
+use spacelab_sensors::comms::{ContactError, Enclosure, RateStep, data_volume, step_elevations};
 use spacelab_sensors::design::DesignError;
 use spacelab_sensors::design::optical::{
     DetectorNoise, MtfChain, Radiometry, box_mtf, diffraction_cutoff, diffraction_mtf,
@@ -259,23 +273,26 @@ use spacelab_sensors::design::sar::{
     PulseTiming, SarRadar, Snr, Timing, azimuth_resolution, distributed_target_snr,
     doppler_bandwidth, ground_range_resolution, nesz, slant_range_resolution,
 };
-use spacelab_sensors::{And, Cone, Constraint, CullBody, ElevationMask, OrbitBound, Reach};
+use spacelab_sensors::{
+    And, CommsBudget, Cone, Constraint, CullBody, ElevationMask, OrbitBound, Reach,
+};
 
 use crate::model::{
-    Breach, CollisionRisk, DeltaVItem, DeltaVKind, EarthOrientation, Faces, FieldOfView,
-    ForceModel, GroundPoint, LifetimeAtmosphere, LifetimeForecast, LifetimeRule, LifetimeScreening,
-    OpticalDesign, PanelAttitude, PowerBudget, Request, SarDesign, Scenario, Sensor, Shadow,
-    ThermalBalance, ThermalCase, TimeSystem, WalkerPattern, WalkerShell, ZoneAccess,
+    Breach, CollisionRisk, ContactPlan, DeltaVItem, DeltaVKind, EarthOrientation, Faces,
+    FieldOfView, ForceModel, GroundPoint, LifetimeAtmosphere, LifetimeForecast, LifetimeRule,
+    LifetimeScreening, OpticalDesign, PanelAttitude, PowerBudget, Request, SarDesign, Scenario,
+    Sensor, Shadow, ThermalBalance, ThermalCase, TimeSystem, WalkerPattern, WalkerShell,
+    ZoneAccess,
 };
 use crate::results::{
-    AnalogCycle, BetaSample, BetaTrack, CollisionRiskResult, DeltaVBudgetResult, DeltaVDetail,
-    DeltaVItemResult, Evidence, EvidenceClass, Footprint, GroundRole, GroundTrack, InputRecord,
-    Integrator, KfoldCoverage, Kind, LifetimeForecastResult, LifetimeResult, LifetimeWindow,
-    OpticalDesignResult, OutputResult, PairWindows, Payload, Record, Refusal, Revision,
-    RevolutionPower, RuleScreening, SarDesignResult, SarTiming, SatelliteCollision,
-    SatelliteEclipse, SatelliteElements, SatelliteOptical, SatellitePower, SatelliteSar,
-    SatelliteThermal, ScreeningVerdict, ShellSeparation, Status, Study, ThermalCaseResult,
-    TrackSample, Value, WindowValue, ZoneWindows,
+    AnalogCycle, BetaSample, BetaTrack, CollisionRiskResult, ContactPair, ContactWindow,
+    DeltaVBudgetResult, DeltaVDetail, DeltaVItemResult, Evidence, EvidenceClass, Footprint,
+    GroundRole, GroundTrack, InputRecord, Integrator, KfoldCoverage, Kind, LifetimeForecastResult,
+    LifetimeResult, LifetimeWindow, OpticalDesignResult, OutputResult, PairWindows, Payload,
+    Record, Refusal, Revision, RevolutionPower, RuleScreening, SarDesignResult, SarTiming,
+    SatelliteCollision, SatelliteEclipse, SatelliteElements, SatelliteOptical, SatellitePower,
+    SatelliteSar, SatelliteThermal, ScreeningVerdict, ShellSeparation, Status, Study,
+    ThermalCaseResult, TrackSample, Value, WindowValue, ZoneWindows,
 };
 
 /// The factor on an access scan's rate bound: ten per cent over the rotation the bound states,
@@ -1518,6 +1535,62 @@ const COLLISION_EVIDENCE: Evidence = Evidence {
     limitations: &["docs/limitations.md#lim-collision-exposure"],
 };
 
+const CONTACT_GATES: &[&str] = &[
+    "derivations/comms_link_budget.mac",
+    "derivations/contact_volume.mac",
+    "derivations/contact_volume.gp",
+    "derivations/step_bound.mac",
+    "derivations/access_station_geometry.mac",
+    "derivations/root_reference_roots.mac",
+    "crates/spacelab-coverage/tests/contact_volume.rs",
+    "crates/spacelab-scenario/tests/contact.rs",
+];
+
+/// The contact plan's assumptions under either Earth orientation; the last line of each evidence
+/// below is the one that differs.
+macro_rules! contact_assumptions {
+    ($orientation:literal) => {
+        &[
+            "Times are seconds past the epoch on the naive UTC coordinate.",
+            "The link is one-way, satellite to station: C/N0 = EIRP + G_OVER_T - FSPL(d, FREQUENCY) - ZENITH_ATMOSPHERIC_LOSS/sin(elevation) - 10 log10(Boltzmann's constant), the slant range d on a sphere of radius 6378137 m at the altitude of the satellite's circular orbit above it.",
+            "Each STEP_ELEVATION is the closing end of a 60-step bisection of the margin on [max(ELEVATION_MASK, 1e-4 rad), pi/2], where the computed C/N0 meets the step's: the steps are the RATE lines in order from 1, and a step that does not close at zenith, with every step after it, is left out (CLOSING_STEPS counts the rest).",
+            "The rate at an instant is that of the highest closing step whose elevation the satellite is at or above, the elevation geometric (no refraction) from the station on the ellipsoid.",
+            "The windows are scanned at the first step's elevation over the study as ACCESS_WINDOWS scans; each higher step is scanned inside each of them, an edge cut at a window's end taking that end's value. A window edge cut at the study's start or end is that end, EXACT.",
+            "Each STEP_DURATION is the time at or above its step's elevation, an enclosure whose ends are the value -/+ the errors of the SAMPLED edges it counts, the lower end at least 0; each WINDOW_VOLUME and VOLUME is sum_k (R_k - R_(k-1)) D_k on each end, VOLUME_PER_DAY is VOLUME times 86400/DURATION.",
+            "The station takes every satellite at once: no scheduling, handover or antenna slew.",
+            "Every value is under H-libm, not outward-rounded: each enclosure's ends are rounded to nearest, not outward.",
+            $orientation,
+        ]
+    };
+}
+
+const CONTACT_EVIDENCE: Evidence = Evidence {
+    class: EvidenceClass::MathematicalGate,
+    gates: CONTACT_GATES,
+    assumptions: contact_assumptions!("No Earth orientation data: UT1 = UTC, xp = yp = 0."),
+    limitations: &[
+        "docs/limitations.md#lim-contact-plan",
+        "docs/limitations.md#lim-eop-zeroed",
+        "docs/limitations.md#lim-refraction",
+        "docs/limitations.md#lim-light-time",
+        "docs/limitations.md#lim-scan-floor",
+    ],
+};
+
+const CONTACT_EOP_EVIDENCE: Evidence = Evidence {
+    class: EvidenceClass::MathematicalGate,
+    gates: CONTACT_GATES,
+    assumptions: contact_assumptions!(
+        "UT1 - UTC, the pole and LOD are interpolated from the supplied IERS series; the celestial-pole offsets dX, dY are not applied."
+    ),
+    limitations: &[
+        "docs/limitations.md#lim-contact-plan",
+        "docs/limitations.md#lim-refraction",
+        "docs/limitations.md#lim-light-time",
+        "docs/limitations.md#lim-scan-floor",
+    ],
+};
+
 const OPTICAL_EVIDENCE: Evidence = Evidence {
     class: EvidenceClass::MathematicalGate,
     gates: &[
@@ -1630,6 +1703,12 @@ fn output(
             Err(r) => Outcome::Refused(r),
         }
         .with(COLLISION_EVIDENCE),
+        Request::ContactPlan(c) => {
+            contact_plan(scenario, clock, sats, c).with(match scenario.earth_orientation {
+                EarthOrientation::None => CONTACT_EVIDENCE,
+                EarthOrientation::IersFinals2000A => CONTACT_EOP_EVIDENCE,
+            })
+        }
         Request::Lifetime(l) => match lifetime(scenario, clock, data.drivers, l) {
             Ok(r) => Outcome::Done(Payload::Lifetime(r)),
             Err(r) => Outcome::Refused(r),
@@ -1701,49 +1780,279 @@ fn access(scenario: &Scenario, clock: &Clock<'_>, sats: &[Satellite], tol: f64) 
             ) else {
                 return Outcome::NotYetSupported("a ground point the access layer refuses");
             };
-            let fault: Cell<Option<(Fault, f64)>> = Cell::new(None);
-            let g = |t: f64| match clock.itrf(sat, t) {
-                Ok(r) => station.g(&mask, r),
-                Err(f) => {
-                    // The first fault is the one reported; minus infinity ends the scan at once.
-                    let first = fault.take().unwrap_or((f, t));
-                    fault.set(Some(first));
-                    f64::NEG_INFINITY
-                }
+            let study = (Value::exact(0.0), Value::exact(span));
+            let windows = match station_windows(clock, sat, &station, mask, study, tol, error) {
+                Ok(w) => w,
+                Err(refusal) => return Outcome::Refused(refusal),
             };
-            let mut raw = Vec::new();
-            spacelab_coverage::windows(g, sat.rate_bound(mask), 0.0, span, tol, |w| raw.push(w));
-            if let Some(refusal) = refusal(fault.take()) {
-                return Outcome::Refused(refusal);
-            }
-            let holds = (g(0.0) >= 0.0, g(span) >= 0.0);
-            if let Some(refusal) = refusal(fault.into_inner()) {
-                return Outcome::Refused(refusal);
-            }
             pairs.push(PairWindows {
                 satellite: sat.name.clone(),
                 role,
                 ground: point.name.clone(),
-                windows: naive_windows(&raw, span, holds, error),
+                windows,
             });
         }
     }
     Outcome::Done(Payload::AccessWindows(pairs))
 }
 
-/// The windows of a scan on the naive coordinate over `[0, span]`, given whether the scanned
-/// condition holds at each end: an edge the scan cut at an end is that end, EXACT; one it located is
-/// SAMPLED within `error`. The scan cuts a window at an end only where the condition holds there,
-/// and a located root can round to an end bit for bit, so the value alone does not tell them apart.
+fn contact_plan(
+    scenario: &Scenario,
+    clock: &Clock<'_>,
+    sats: &[Satellite],
+    c: &ContactPlan,
+) -> Outcome {
+    let steps: Vec<RateStep> = c
+        .rates
+        .iter()
+        .map(|r| RateStep {
+            rate_bps: r.rate_bps,
+            required_cn0_dbhz: r.required_cn0_dbhz,
+        })
+        .collect();
+    let scan = ContactScan {
+        clock,
+        steps: &steps,
+        span: scenario.duration_s,
+        tol: c.tolerance_s,
+        error: c.tolerance_s + 4.0 * f64::EPSILON * scenario.duration_s,
+    };
+    let mut pairs = Vec::new();
+    for (index, sat) in sats.iter().enumerate() {
+        let altitude = match circular(index, sat) {
+            Ok(orbit) => orbit.radius - spacelab_earth::EQUATORIAL_RADIUS,
+            Err(refusal) => return Outcome::Refused(refusal),
+        };
+        for point in &scenario.stations {
+            // `validate` holds the coordinates inside the domain this refuses.
+            let Ok(station) = Station::geodetic(
+                Angle::from_degrees(point.latitude_deg).radians(),
+                Angle::from_degrees(point.longitude_deg).radians(),
+                point.height_km * M_PER_KM,
+            ) else {
+                return Outcome::NotYetSupported("a ground point the access layer refuses");
+            };
+            let budget = CommsBudget {
+                eirp_dbw: c.eirp_dbw,
+                g_over_t_db: c.g_over_t_db_k,
+                frequency_hz: c.frequency_hz,
+                // Each step's replaces it (`step_elevations`); `validate` holds one step at least.
+                required_cn0_dbhz: steps[0].required_cn0_dbhz,
+                zenith_atmo_db: c.zenith_loss_db,
+                reference_altitude_m: altitude,
+                floor_elevation_rad: Angle::from_degrees(point.elevation_mask_deg).radians(),
+            };
+            match scan.pair(index, sat, &station, &budget) {
+                Ok(mut pair) => {
+                    pair.station.clone_from(&point.name);
+                    pairs.push(pair);
+                }
+                Err(refusal) => return Outcome::Refused(refusal),
+            }
+        }
+    }
+    Outcome::Done(Payload::ContactPlan(pairs))
+}
+
+/// What every pair of a contact plan shares: the clock, the rate table, the study's span, and its
+/// scans' tolerance and edge error.
+struct ContactScan<'a> {
+    clock: &'a Clock<'a>,
+    steps: &'a [RateStep],
+    span: f64,
+    tol: f64,
+    error: f64,
+}
+
+impl ContactScan<'_> {
+    /// Satellite `index`'s contact plan over `station` on `budget`, the station's name left empty:
+    /// the windows at the first closing step's elevation, each higher closing step's time inside
+    /// each of them, and the volumes of `data_volume` on those times.
+    fn pair(
+        &self,
+        index: usize,
+        sat: &Satellite,
+        station: &Station,
+        budget: &CommsBudget,
+    ) -> Result<ContactPair, Refusal> {
+        let refuse = |e| contact_refusal(e, index);
+        // The steps that close are the first ones (`step_elevations`).
+        let elevations: Vec<f64> = step_elevations(budget, self.steps)
+            .map_err(refuse)?
+            .map_while(|e| e)
+            .collect();
+        let closing = &self.steps[..elevations.len()];
+        let zero = Enclosure {
+            lower: 0.0,
+            value: 0.0,
+            upper: 0.0,
+        };
+        let mut totals = vec![zero; closing.len()];
+        let mut windows = Vec::new();
+        if let Some((&first, higher)) = elevations.split_first() {
+            let study = (Value::exact(0.0), Value::exact(self.span));
+            for w in self.windows(sat, station, first, study)? {
+                let mut durations = vec![time_in(&[w])];
+                for &eps in higher {
+                    durations.push(time_in(&self.windows(
+                        sat,
+                        station,
+                        eps,
+                        (w.rise_s, w.set_s),
+                    )?));
+                }
+                for (total, d) in totals.iter_mut().zip(&durations) {
+                    total.lower += d.lower;
+                    total.value += d.value;
+                    total.upper += d.upper;
+                }
+                windows.push(ContactWindow {
+                    rise_s: w.rise_s,
+                    set_s: w.set_s,
+                    volume_bits: enclosed(data_volume(closing, &durations).map_err(refuse)?),
+                });
+            }
+        }
+        let volume = if closing.is_empty() {
+            zero
+        } else {
+            data_volume(closing, &totals).map_err(refuse)?
+        };
+        let per_day = |x: f64| x * (SECONDS_PER_DAY / self.span);
+        let daily = Enclosure {
+            lower: per_day(volume.lower),
+            value: per_day(volume.value),
+            upper: per_day(volume.upper),
+        };
+        if !daily.upper.is_finite() {
+            return Err(refuse(ContactError::Overflow));
+        }
+        Ok(ContactPair {
+            satellite: sat.name.clone(),
+            station: String::new(),
+            step_elevations_rad: elevations.into_iter().map(Value::exact).collect(),
+            step_durations_s: totals.into_iter().map(enclosed).collect(),
+            windows,
+            volume_bits: enclosed(volume),
+            volume_per_day_bits: enclosed(daily),
+        })
+    }
+
+    /// The windows over `ends` in which `sat` is at or above `eps` from `station`. At `eps = π/2`,
+    /// where the mask is refused, there are none: the instants straight overhead have no length.
+    fn windows(
+        &self,
+        sat: &Satellite,
+        station: &Station,
+        eps: f64,
+        ends: (Value, Value),
+    ) -> Result<Vec<WindowValue>, Refusal> {
+        match elevation_mask(eps) {
+            Ok(mask) => station_windows(self.clock, sat, station, mask, ends, self.tol, self.error),
+            Err(_) => Ok(Vec::new()),
+        }
+    }
+}
+
+/// The time inside `windows`, s: the sum of their lengths, its ends that sum -/+ the errors of
+/// their SAMPLED edges, the lower end at least 0.
+fn time_in(windows: &[WindowValue]) -> Enclosure {
+    let error = |v: Value| match v.kind {
+        Kind::Sampled { error } => error,
+        _ => 0.0,
+    };
+    let (mut value, mut slack) = (0.0, 0.0);
+    for w in windows {
+        value += w.set_s.value - w.rise_s.value;
+        slack += error(w.rise_s) + error(w.set_s);
+    }
+    Enclosure {
+        lower: (value - slack).max(0.0),
+        value,
+        upper: value + slack,
+    }
+}
+
+/// An enclosure as a number with its kind.
+const fn enclosed(e: Enclosure) -> Value {
+    Value {
+        value: e.value,
+        kind: Kind::Enclosure {
+            lower: e.lower,
+            upper: e.upper,
+        },
+    }
+}
+
+/// The refusal of a contact plan for satellite `index`: the input the library names as outside
+/// its domain. The request's own numbers `validate` has held; what remains is an orbit at or below
+/// the reference sphere, a station's mask, and a volume past the largest double.
+fn contact_refusal(e: ContactError, index: usize) -> Refusal {
+    let quantity = match e {
+        ContactError::OutOfDomain {
+            quantity: "reference_altitude_m",
+            ..
+        } => "REFERENCE_ALTITUDE",
+        ContactError::OutOfDomain {
+            quantity: "floor_elevation_rad",
+            ..
+        } => "ELEVATION_MASK",
+        ContactError::Overflow => "OVERFLOW",
+        _ => "LINK_BUDGET",
+    };
+    Refusal::Domain { index, quantity }
+}
+
+/// The windows over `[from, to]` in which `sat` is above `mask` from `station`: the scan of
+/// `access`, on the naive coordinate with the satellite's rate bound, its edges as
+/// `naive_windows` gives them. The first fault of the clock is the refusal.
+fn station_windows(
+    clock: &Clock<'_>,
+    sat: &Satellite,
+    station: &Station,
+    mask: ElevationMask,
+    (from, to): (Value, Value),
+    tol: f64,
+    error: f64,
+) -> Result<Vec<WindowValue>, Refusal> {
+    let fault: Cell<Option<(Fault, f64)>> = Cell::new(None);
+    let g = |t: f64| match clock.itrf(sat, t) {
+        Ok(r) => station.g(&mask, r),
+        Err(f) => {
+            // The first fault is the one reported; minus infinity ends the scan at once.
+            let first = fault.take().unwrap_or((f, t));
+            fault.set(Some(first));
+            f64::NEG_INFINITY
+        }
+    };
+    let mut raw = Vec::new();
+    spacelab_coverage::windows(g, sat.rate_bound(mask), from.value, to.value, tol, |w| {
+        raw.push(w);
+    });
+    if let Some(refusal) = refusal(fault.take()) {
+        return Err(refusal);
+    }
+    let holds = (g(from.value) >= 0.0, g(to.value) >= 0.0);
+    if let Some(refusal) = refusal(fault.into_inner()) {
+        return Err(refusal);
+    }
+    Ok(naive_windows(&raw, (from, to), holds, error))
+}
+
+/// The windows of a scan on the naive coordinate over `[cut.0, cut.1]`, given whether the scanned
+/// condition holds at each end: an edge the scan cut at an end is that end's value, the study's
+/// end EXACT; one it located is SAMPLED within `error`. The scan cuts a window at an end only where
+/// the condition holds there, and a located root can round to an end bit for bit, so the value
+/// alone does not tell them apart.
 fn naive_windows(
     raw: &[spacelab_coverage::Window],
-    span: f64,
+    cut: (Value, Value),
     holds: (bool, bool),
     error: f64,
 ) -> Vec<WindowValue> {
     raw.iter()
         .map(|w| {
-            let Ok((rise_s, set_s)) = window_ends(w, (0.0, span), holds, span, |t| {
+            let Ok((rise_s, set_s)) = window_ends(w, (cut.0.value, cut.1.value), holds, cut, |t| {
                 Ok::<_, Infallible>(Value {
                     value: t,
                     kind: Kind::Sampled { error },
@@ -1755,7 +2064,7 @@ fn naive_windows(
 }
 
 /// A scanned window's two ends: one the scan cut at `ends` where the condition `holds` there is
-/// that end of the study, `0` or `span`, EXACT; any other is `located(t)`.
+/// that end's value in `cut`; any other is `located(t)`.
 #[expect(
     clippy::float_cmp,
     reason = "the scan cuts a window to the ends it was given, bit for bit"
@@ -1764,16 +2073,16 @@ fn window_ends<E>(
     w: &spacelab_coverage::Window,
     ends: (f64, f64),
     holds: (bool, bool),
-    span: f64,
+    cut: (Value, Value),
     mut located: impl FnMut(f64) -> Result<Value, E>,
 ) -> Result<(Value, Value), E> {
     let rise = if holds.0 && w.rise == ends.0 {
-        Value::exact(0.0)
+        cut.0
     } else {
         located(w.rise)?
     };
     let set = if holds.1 && w.set == ends.1 {
-        Value::exact(span)
+        cut.1
     } else {
         located(w.set)?
     };
@@ -1856,7 +2165,7 @@ fn zone_access(scenario: &Scenario, clock: &Clock<'_>, sats: &[Satellite], tol: 
             pairs.push(ZoneWindows {
                 satellite: sat.name.clone(),
                 zone: z.name.clone(),
-                windows: naive_windows(&raw, span, holds, error),
+                windows: naive_windows(&raw, (Value::exact(0.0), Value::exact(span)), holds, error),
             });
         }
     }
@@ -2023,7 +2332,13 @@ fn eclipse(scenario: &Scenario, clock: &Clock<'_>, sats: &[Satellite], tol: f64)
         windows
             .iter()
             .map(|w| {
-                let (rise_s, set_s) = window_ends(w, (0.0, end), holds, span, located)?;
+                let (rise_s, set_s) = window_ends(
+                    w,
+                    (0.0, end),
+                    holds,
+                    (Value::exact(0.0), Value::exact(span)),
+                    located,
+                )?;
                 Ok(WindowValue { rise_s, set_s })
             })
             .collect()

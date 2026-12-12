@@ -16,7 +16,7 @@ use core::fmt::Write as _;
 use spacelab_ndm::kvn;
 
 use crate::model::{
-    CollisionRisk, DeltaVItem, FORMAT_VERSION, FieldOfView, ForceModel, GroundPoint,
+    CollisionRisk, ContactPlan, DeltaVItem, FORMAT_VERSION, FieldOfView, ForceModel, GroundPoint,
     LifetimeAtmosphere, LifetimeScreening, PowerBudget, Request, Scenario, Section, Sensor,
     ThermalBalance, ThermalCase, VERSION_KEYWORD,
 };
@@ -198,6 +198,7 @@ fn request(out: &mut Out, r: &Request) {
         Request::OpticalDesign(d) => design(out, "OPTICAL_DESIGN", &d.parameters()),
         Request::SarDesign(d) => design(out, "SAR_DESIGN", &d.parameters()),
         Request::CollisionRisk(c) => collision_risk(out, c),
+        Request::ContactPlan(c) => contact_plan(out, c),
         Request::Lifetime(l) => lifetime(out, l),
         _ => {}
     }
@@ -271,6 +272,23 @@ fn collision_risk(out: &mut Out, c: &CollisionRisk) {
     out.real("HARD_BODY_RADIUS", c.hard_body_radius_m, M);
     out.real("POSITION_SIGMA", c.position_sigma_m, M);
     out.real("PC_THRESHOLD", c.pc_threshold, None);
+}
+
+fn contact_plan(out: &mut Out, c: &ContactPlan) {
+    use crate::read::{DB, DB_PER_K, DBW, HZ};
+    out.real("TOLERANCE", c.tolerance_s, S);
+    out.real("EIRP", c.eirp_dbw, DBW);
+    out.real("G_OVER_T", c.g_over_t_db_k, DB_PER_K);
+    out.real("FREQUENCY", c.frequency_hz, HZ);
+    out.real("ZENITH_ATMOSPHERIC_LOSS", c.zenith_loss_db, DB);
+    for r in &c.rates {
+        let pair = format!(
+            "{} {}",
+            format_real(r.rate_bps),
+            format_real(r.required_cn0_dbhz)
+        );
+        out.line("RATE", &pair, None);
+    }
 }
 
 fn lifetime(out: &mut Out, l: &LifetimeScreening) {

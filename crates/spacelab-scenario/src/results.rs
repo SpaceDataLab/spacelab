@@ -288,6 +288,41 @@ pub struct PairWindows {
     pub windows: Vec<WindowValue>,
 }
 
+/// One window of a contact plan: a window at the lowest rate step that closes, and the data the
+/// link carries in it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ContactWindow {
+    /// When the satellite rises above the lowest closing step's elevation, or the start of the
+    /// study.
+    pub rise_s: Value,
+    /// When it sets below that elevation, or the end of the study.
+    pub set_s: Value,
+    /// The bits the link carries in this window, `Σ_k (R_k − R_{k−1}) D_k` over the time `D_k`
+    /// inside it at or above each closing step's elevation (`spacelab_sensors::comms::data_volume`).
+    pub volume_bits: Value,
+}
+
+/// The contact plan of one satellite over one station.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ContactPair {
+    /// The satellite's name.
+    pub satellite: String,
+    /// The station's name.
+    pub station: String,
+    /// The elevation at which each rate step closes, rad, one per step that closes, in the
+    /// request's order: the steps that close are the first ones, since the required `C/N₀` rises
+    /// with the step and the margin with the elevation. The later steps never close.
+    pub step_elevations_rad: Vec<Value>,
+    /// The time at or above each closing step's elevation over the study, s, one per closing step.
+    pub step_durations_s: Vec<Value>,
+    /// The windows at the lowest closing step, in time order; none if no step closes.
+    pub windows: Vec<ContactWindow>,
+    /// The bits the link carries over the study.
+    pub volume_bits: Value,
+    /// The bits per day: the volume times `86400 / span`.
+    pub volume_per_day_bits: Value,
+}
+
 /// The access windows of one satellite to one zone.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ZoneWindows {
@@ -876,6 +911,8 @@ pub enum Payload {
     SarDesign(SarDesignResult),
     /// [`Request::CollisionRisk`].
     CollisionRisk(CollisionRiskResult),
+    /// [`Request::ContactPlan`]: one entry per satellite and station, satellite by satellite.
+    ContactPlan(Vec<ContactPair>),
     /// [`Request::Lifetime`].
     Lifetime(LifetimeResult),
 }
@@ -1336,6 +1373,7 @@ fn payload_lines(out: &mut Out, payload: &Payload) {
         Payload::OpticalDesign(d) => optical_lines(out, d),
         Payload::SarDesign(d) => sar_lines(out, d),
         Payload::CollisionRisk(c) => collision_lines(out, c),
+        Payload::ContactPlan(pairs) => contact_lines(out, pairs),
         Payload::Lifetime(l) => lifetime_lines(out, l),
         Payload::KfoldCoverage(k) => {
             out.line("SENSOR", &k.sensor);
@@ -1525,6 +1563,39 @@ fn collision_lines(out: &mut Out, c: &CollisionRiskResult) {
         ] {
             out.value(keyword, "", v, unit);
         }
+    }
+}
+
+/// A contact plan's lines: per pair the closing steps' count, each step's elevation and time above
+/// it labelled by its place in the rate table from 1, the windows with their volumes, and the totals.
+fn contact_lines(out: &mut Out, pairs: &[ContactPair]) {
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "step and window counts are far below 2^53"
+    )]
+    let count = |n: usize| Value::exact(n as f64);
+    for p in pairs {
+        out.line("PAIR", &format!("{} STATION {}", p.satellite, p.station));
+        out.value(
+            "CLOSING_STEPS",
+            "",
+            count(p.step_elevations_rad.len()),
+            None,
+        );
+        for (k, v) in p.step_elevations_rad.iter().enumerate() {
+            out.value("STEP_ELEVATION", &(k + 1).to_string(), *v, Some("rad"));
+        }
+        for (k, v) in p.step_durations_s.iter().enumerate() {
+            out.value("STEP_DURATION", &(k + 1).to_string(), *v, Some("s"));
+        }
+        out.value("WINDOW_COUNT", "", count(p.windows.len()), None);
+        for w in &p.windows {
+            out.value("RISE", "", w.rise_s, Some("s"));
+            out.value("SET", "", w.set_s, Some("s"));
+            out.value("WINDOW_VOLUME", "", w.volume_bits, Some("bit"));
+        }
+        out.value("VOLUME", "", p.volume_bits, Some("bit"));
+        out.value("VOLUME_PER_DAY", "", p.volume_per_day_bits, Some("bit/d"));
     }
 }
 

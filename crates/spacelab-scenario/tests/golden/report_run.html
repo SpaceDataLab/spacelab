@@ -27,7 +27,7 @@ figcaption{color:var(--muted);font-size:.9em}
 <p>A feasibility study run by <code>spacelab-scenario</code> <code>0.4.1</code>. Every number carries its kind: <code>EXACT</code> is a closed form or a finite exact procedure evaluated in binary64, <code>ENCLOSURE</code> an interval that holds the value, <code>SAMPLED</code> a root a scan located within the stated error. Times are seconds past the epoch on the naive UTC coordinate. Links are repository-relative: they resolve from the root of a checkout at the recorded revision.</p>
 <h2 id="record">Record</h2>
 <table class="fields">
-<tr><th>Scenario SHA-256</th><td><code>85accdbb56e8782b3e42162fb08e7790064e77a46f76cac8903b433808e4d023</code></td></tr>
+<tr><th>Scenario SHA-256</th><td><code>6fcfd487c3865206256dae80ebe5b476b3e4c9a48e5af9359859adb49f5c96f9</code></td></tr>
 <tr><th>Library</th><td><code>spacelab-scenario</code> <code>0.4.1</code></td></tr>
 <tr><th>Library revision</th><td><code>*</code></td></tr>
 <tr><th>Library tree</th><td><code>*</code></td></tr>
@@ -355,6 +355,122 @@ figcaption{color:var(--muted);font-size:.9em}
 </tbody>
 </table>
 <h2 id="output-7"><code>output/7</code> <code>CONTACT_PLAN</code></h2>
+<table class="fields">
+<tr><th>Edge tolerance</th><td><span class="n" data-kind="EXACT">0.001 s <em class="k">EXACT</em></span></td></tr>
+<tr><th>EIRP</th><td><span class="n" data-kind="EXACT">10 dBW <em class="k">EXACT</em></span></td></tr>
+<tr><th>G/T</th><td><span class="n" data-kind="EXACT">25 dB/K <em class="k">EXACT</em></span></td></tr>
+<tr><th>Frequency</th><td><span class="n" data-kind="EXACT">8200000000 Hz <em class="k">EXACT</em></span></td></tr>
+<tr><th>Atmospheric loss at zenith</th><td><span class="n" data-kind="EXACT">0.3 dB <em class="k">EXACT</em></span></td></tr>
+<tr><th>Rate steps</th><td><span class="n" data-kind="EXACT">2000000 bit/s <em class="k">EXACT</em></span> at <span class="n" data-kind="EXACT">80 dBHz <em class="k">EXACT</em></span><br><span class="n" data-kind="EXACT">10000000 bit/s <em class="k">EXACT</em></span> at <span class="n" data-kind="EXACT">87 dBHz <em class="k">EXACT</em></span><br><span class="n" data-kind="EXACT">50000000 bit/s <em class="k">EXACT</em></span> at <span class="n" data-kind="EXACT">93 dBHz <em class="k">EXACT</em></span><br><span class="n" data-kind="EXACT">200000000 bit/s <em class="k">EXACT</em></span> at <span class="n" data-kind="EXACT">100 dBHz <em class="k">EXACT</em></span></td></tr>
+<tr><th>Status</th><td><code>DONE</code></td></tr>
+<tr><th>Evidence class</th><td><code>MATHEMATICAL_GATE</code></td></tr>
+<tr><th>Gates</th><td><a href="derivations/comms_link_budget.mac"><code>derivations/comms_link_budget.mac</code></a><br><a href="derivations/contact_volume.mac"><code>derivations/contact_volume.mac</code></a><br><a href="derivations/contact_volume.gp"><code>derivations/contact_volume.gp</code></a><br><a href="derivations/step_bound.mac"><code>derivations/step_bound.mac</code></a><br><a href="derivations/access_station_geometry.mac"><code>derivations/access_station_geometry.mac</code></a><br><a href="derivations/root_reference_roots.mac"><code>derivations/root_reference_roots.mac</code></a><br><a href="crates/spacelab-coverage/tests/contact_volume.rs"><code>crates/spacelab-coverage/tests/contact_volume.rs</code></a><br><a href="crates/spacelab-scenario/tests/contact.rs"><code>crates/spacelab-scenario/tests/contact.rs</code></a></td></tr>
+<tr><th>Assumptions</th><td><span class="t">Times are seconds past the epoch on the naive UTC coordinate.</span><br><span class="t">The link is one-way, satellite to station: C/N0 = EIRP + G_OVER_T - FSPL(d, FREQUENCY) - ZENITH_ATMOSPHERIC_LOSS/sin(elevation) - 10 log10(Boltzmann&#39;s constant), the slant range d on a sphere of radius 6378137 m at the altitude of the satellite&#39;s circular orbit above it.</span><br><span class="t">Each STEP_ELEVATION is the closing end of a 60-step bisection of the margin on [max(ELEVATION_MASK, 1e-4 rad), pi/2], where the computed C/N0 meets the step&#39;s: the steps are the RATE lines in order from 1, and a step that does not close at zenith, with every step after it, is left out (CLOSING_STEPS counts the rest).</span><br><span class="t">The rate at an instant is that of the highest closing step whose elevation the satellite is at or above, the elevation geometric (no refraction) from the station on the ellipsoid.</span><br><span class="t">The windows are scanned at the first step&#39;s elevation over the study as ACCESS_WINDOWS scans; each higher step is scanned inside each of them, an edge cut at a window&#39;s end taking that end&#39;s value. A window edge cut at the study&#39;s start or end is that end, EXACT.</span><br><span class="t">Each STEP_DURATION is the time at or above its step&#39;s elevation, an enclosure whose ends are the value -/+ the errors of the SAMPLED edges it counts, the lower end at least 0; each WINDOW_VOLUME and VOLUME is sum_k (R_k - R_(k-1)) D_k on each end, VOLUME_PER_DAY is VOLUME times 86400/DURATION.</span><br><span class="t">The station takes every satellite at once: no scheduling, handover or antenna slew.</span><br><span class="t">Every value is under H-libm, not outward-rounded: each enclosure&#39;s ends are rounded to nearest, not outward.</span><br><span class="t">No Earth orientation data: UT1 = UTC, xp = yp = 0.</span></td></tr>
+<tr><th>Limitations</th><td><a href="docs/limitations.md#lim-contact-plan"><code>docs/limitations.md#lim-contact-plan</code></a><br><a href="docs/limitations.md#lim-eop-zeroed"><code>docs/limitations.md#lim-eop-zeroed</code></a><br><a href="docs/limitations.md#lim-refraction"><code>docs/limitations.md#lim-refraction</code></a><br><a href="docs/limitations.md#lim-light-time"><code>docs/limitations.md#lim-light-time</code></a><br><a href="docs/limitations.md#lim-scan-floor"><code>docs/limitations.md#lim-scan-floor</code></a></td></tr>
+</table>
+<h3><span class="id">PASS</span> to <code>STATION</code> <span class="id">LIMASSOL</span></h3>
+<table class="fields">
+<tr><th>Closing steps</th><td><span class="n" data-kind="EXACT">3 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Volume</th><td><span class="n" data-kind="ENCLOSURE">12563551474.444227 bit <em class="k">ENCLOSURE [12563451474.444118, 12563651474.444334] bit</em></span></td></tr>
+<tr><th>Volume per day</th><td><span class="n" data-kind="ENCLOSURE">904575706159.9844 bit/d <em class="k">ENCLOSURE [904568506159.9766, 904582906159.9921] bit/d</em></span></td></tr>
+</table>
+<table>
+<thead><tr><th>Step</th><th>Elevation</th><th>Time at or above</th></tr></thead>
+<tbody>
+<tr><td><span class="n" data-kind="EXACT">1 <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">0.08726646259971647 rad <em class="k">EXACT</em></span></td><td><span class="n" data-kind="ENCLOSURE">730.0665441473798 s <em class="k">ENCLOSURE [730.0645441473777, 730.0685441473819] s</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">2 <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">0.29088802215590887 rad <em class="k">EXACT</em></span></td><td><span class="n" data-kind="ENCLOSURE">471.7028506965258 s <em class="k">ENCLOSURE [471.7008506965237, 471.7048506965279] s</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">3 <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">0.7933205523207661 rad <em class="k">EXACT</em></span></td><td><span class="n" data-kind="ENCLOSURE">183.24488951443152 s <em class="k">ENCLOSURE [183.24288951442938, 183.24688951443366] s</em></span></td></tr>
+</tbody>
+</table>
+<p>Windows: <span class="n" data-kind="EXACT">1 <em class="k">EXACT</em></span></p>
+<table>
+<thead><tr><th>Rise</th><th>Set</th><th>Volume</th></tr></thead>
+<tbody>
+<tr><td><span class="n" data-kind="SAMPLED">232.91221820776872 s <em class="k">SAMPLED ± 0.0010000000010658141 s</em></span></td><td><span class="n" data-kind="SAMPLED">962.9787623551484 s <em class="k">SAMPLED ± 0.0010000000010658141 s</em></span></td><td><span class="n" data-kind="ENCLOSURE">12563551474.444227 bit <em class="k">ENCLOSURE [12563451474.444118, 12563651474.444334] bit</em></span></td></tr>
+</tbody>
+</table>
+<h3><span class="id">PASS</span> to <code>STATION</code> <span class="id">SINGAPORE</span></h3>
+<table class="fields">
+<tr><th>Closing steps</th><td><span class="n" data-kind="EXACT">3 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Volume</th><td><span class="n" data-kind="ENCLOSURE">0 bit <em class="k">ENCLOSURE [0, 0] bit</em></span></td></tr>
+<tr><th>Volume per day</th><td><span class="n" data-kind="ENCLOSURE">0 bit/d <em class="k">ENCLOSURE [0, 0] bit/d</em></span></td></tr>
+</table>
+<table>
+<thead><tr><th>Step</th><th>Elevation</th><th>Time at or above</th></tr></thead>
+<tbody>
+<tr><td><span class="n" data-kind="EXACT">1 <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">0.08726646259971647 rad <em class="k">EXACT</em></span></td><td><span class="n" data-kind="ENCLOSURE">0 s <em class="k">ENCLOSURE [0, 0] s</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">2 <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">0.29088802215590887 rad <em class="k">EXACT</em></span></td><td><span class="n" data-kind="ENCLOSURE">0 s <em class="k">ENCLOSURE [0, 0] s</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">3 <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">0.7933205523207661 rad <em class="k">EXACT</em></span></td><td><span class="n" data-kind="ENCLOSURE">0 s <em class="k">ENCLOSURE [0, 0] s</em></span></td></tr>
+</tbody>
+</table>
+<p>Windows: <span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></p>
+<h3><span class="id">W-1-1</span> to <code>STATION</code> <span class="id">LIMASSOL</span></h3>
+<table class="fields">
+<tr><th>Closing steps</th><td><span class="n" data-kind="EXACT">3 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Volume</th><td><span class="n" data-kind="ENCLOSURE">0 bit <em class="k">ENCLOSURE [0, 0] bit</em></span></td></tr>
+<tr><th>Volume per day</th><td><span class="n" data-kind="ENCLOSURE">0 bit/d <em class="k">ENCLOSURE [0, 0] bit/d</em></span></td></tr>
+</table>
+<table>
+<thead><tr><th>Step</th><th>Elevation</th><th>Time at or above</th></tr></thead>
+<tbody>
+<tr><td><span class="n" data-kind="EXACT">1 <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">0.08726646259971647 rad <em class="k">EXACT</em></span></td><td><span class="n" data-kind="ENCLOSURE">0 s <em class="k">ENCLOSURE [0, 0] s</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">2 <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">0.34619681009369224 rad <em class="k">EXACT</em></span></td><td><span class="n" data-kind="ENCLOSURE">0 s <em class="k">ENCLOSURE [0, 0] s</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">3 <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">0.9706295677405157 rad <em class="k">EXACT</em></span></td><td><span class="n" data-kind="ENCLOSURE">0 s <em class="k">ENCLOSURE [0, 0] s</em></span></td></tr>
+</tbody>
+</table>
+<p>Windows: <span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></p>
+<h3><span class="id">W-1-1</span> to <code>STATION</code> <span class="id">SINGAPORE</span></h3>
+<table class="fields">
+<tr><th>Closing steps</th><td><span class="n" data-kind="EXACT">3 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Volume</th><td><span class="n" data-kind="ENCLOSURE">0 bit <em class="k">ENCLOSURE [0, 0] bit</em></span></td></tr>
+<tr><th>Volume per day</th><td><span class="n" data-kind="ENCLOSURE">0 bit/d <em class="k">ENCLOSURE [0, 0] bit/d</em></span></td></tr>
+</table>
+<table>
+<thead><tr><th>Step</th><th>Elevation</th><th>Time at or above</th></tr></thead>
+<tbody>
+<tr><td><span class="n" data-kind="EXACT">1 <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">0.08726646259971647 rad <em class="k">EXACT</em></span></td><td><span class="n" data-kind="ENCLOSURE">0 s <em class="k">ENCLOSURE [0, 0] s</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">2 <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">0.34619681009369224 rad <em class="k">EXACT</em></span></td><td><span class="n" data-kind="ENCLOSURE">0 s <em class="k">ENCLOSURE [0, 0] s</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">3 <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">0.9706295677405157 rad <em class="k">EXACT</em></span></td><td><span class="n" data-kind="ENCLOSURE">0 s <em class="k">ENCLOSURE [0, 0] s</em></span></td></tr>
+</tbody>
+</table>
+<p>Windows: <span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></p>
+<h3><span class="id">W-2-1</span> to <code>STATION</code> <span class="id">LIMASSOL</span></h3>
+<table class="fields">
+<tr><th>Closing steps</th><td><span class="n" data-kind="EXACT">3 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Volume</th><td><span class="n" data-kind="ENCLOSURE">11197962218.481705 bit <em class="k">ENCLOSURE [11197862218.481598, 11198062218.481812] bit</em></span></td></tr>
+<tr><th>Volume per day</th><td><span class="n" data-kind="ENCLOSURE">806253279730.6827 bit/d <em class="k">ENCLOSURE [806246079730.675, 806260479730.6904] bit/d</em></span></td></tr>
+</table>
+<table>
+<thead><tr><th>Step</th><th>Elevation</th><th>Time at or above</th></tr></thead>
+<tbody>
+<tr><td><span class="n" data-kind="EXACT">1 <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">0.08726646259971647 rad <em class="k">EXACT</em></span></td><td><span class="n" data-kind="ENCLOSURE">801.2331531189261 s <em class="k">ENCLOSURE [801.231153118924, 801.2351531189282] s</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">2 <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">0.34619681009369224 rad <em class="k">EXACT</em></span></td><td><span class="n" data-kind="ENCLOSURE">474.2497973615682 s <em class="k">ENCLOSURE [474.2477973615661, 474.2517973615703] s</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">3 <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">0.9706295677405157 rad <em class="k">EXACT</em></span></td><td><span class="n" data-kind="ENCLOSURE">145.0374383337827 s <em class="k">ENCLOSURE [145.03543833378055, 145.03943833378483] s</em></span></td></tr>
+</tbody>
+</table>
+<p>Windows: <span class="n" data-kind="EXACT">1 <em class="k">EXACT</em></span></p>
+<table>
+<thead><tr><th>Rise</th><th>Set</th><th>Volume</th></tr></thead>
+<tbody>
+<tr><td><span class="n" data-kind="SAMPLED">386.03357708953087 s <em class="k">SAMPLED ± 0.0010000000010658141 s</em></span></td><td><span class="n" data-kind="SAMPLED">1187.266730208457 s <em class="k">SAMPLED ± 0.0010000000010658141 s</em></span></td><td><span class="n" data-kind="ENCLOSURE">11197962218.481705 bit <em class="k">ENCLOSURE [11197862218.481598, 11198062218.481812] bit</em></span></td></tr>
+</tbody>
+</table>
+<h3><span class="id">W-2-1</span> to <code>STATION</code> <span class="id">SINGAPORE</span></h3>
+<table class="fields">
+<tr><th>Closing steps</th><td><span class="n" data-kind="EXACT">3 <em class="k">EXACT</em></span></td></tr>
+<tr><th>Volume</th><td><span class="n" data-kind="ENCLOSURE">0 bit <em class="k">ENCLOSURE [0, 0] bit</em></span></td></tr>
+<tr><th>Volume per day</th><td><span class="n" data-kind="ENCLOSURE">0 bit/d <em class="k">ENCLOSURE [0, 0] bit/d</em></span></td></tr>
+</table>
+<table>
+<thead><tr><th>Step</th><th>Elevation</th><th>Time at or above</th></tr></thead>
+<tbody>
+<tr><td><span class="n" data-kind="EXACT">1 <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">0.08726646259971647 rad <em class="k">EXACT</em></span></td><td><span class="n" data-kind="ENCLOSURE">0 s <em class="k">ENCLOSURE [0, 0] s</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">2 <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">0.34619681009369224 rad <em class="k">EXACT</em></span></td><td><span class="n" data-kind="ENCLOSURE">0 s <em class="k">ENCLOSURE [0, 0] s</em></span></td></tr>
+<tr><td><span class="n" data-kind="EXACT">3 <em class="k">EXACT</em></span></td><td><span class="n" data-kind="EXACT">0.9706295677405157 rad <em class="k">EXACT</em></span></td><td><span class="n" data-kind="ENCLOSURE">0 s <em class="k">ENCLOSURE [0, 0] s</em></span></td></tr>
+</tbody>
+</table>
+<p>Windows: <span class="n" data-kind="EXACT">0 <em class="k">EXACT</em></span></p>
+<h2 id="output-8"><code>output/8</code> <code>LONG_RUN_COVERAGE</code></h2>
 <table class="fields">
 <tr><th>Status</th><td><code>NOT_YET_SUPPORTED</code></td></tr>
 <tr><th>Reason</th><td><span class="t">the runner does not compute this output yet</span></td></tr>

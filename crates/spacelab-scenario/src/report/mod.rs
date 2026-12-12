@@ -54,14 +54,15 @@ mod tex;
 use crate::export::geometry::{self, LonLat, Polygon};
 use crate::export::{ExportError, FOOTPRINT_VERTICES, origin, output_id, zone_boundary};
 use crate::model::{
-    CollisionRisk, GroundPoint, LifetimeAtmosphere, LifetimeScreening, Request, Scenario,
+    CollisionRisk, ContactPlan, GroundPoint, LifetimeAtmosphere, LifetimeScreening, Request,
+    Scenario,
 };
 use crate::results::{
-    AnalogCycle, BetaTrack, CollisionRiskResult, DeltaVBudgetResult, DeltaVDetail, Evidence,
-    Integrator, KfoldCoverage, Kind, LifetimeForecastResult, LifetimeResult, LifetimeWindow,
-    OpticalDesignResult, Payload, Refusal, Revision, RevolutionPower, SarDesignResult, SarTiming,
-    SatelliteEclipse, SatellitePower, SatelliteThermal, Status, Study, ThermalCaseResult, Value,
-    WindowValue,
+    AnalogCycle, BetaTrack, CollisionRiskResult, ContactPair, DeltaVBudgetResult, DeltaVDetail,
+    Evidence, Integrator, KfoldCoverage, Kind, LifetimeForecastResult, LifetimeResult,
+    LifetimeWindow, OpticalDesignResult, Payload, Refusal, Revision, RevolutionPower,
+    SarDesignResult, SarTiming, SatelliteEclipse, SatellitePower, SatelliteThermal, Status, Study,
+    ThermalCaseResult, Value, WindowValue,
 };
 use figure::{Figure, Layer, Map, Row};
 use spacelab_core::Vec3;
@@ -515,6 +516,7 @@ fn request_fields(r: &Request) -> Result<Vec<(&'static str, Vec<Inline>)>, Expor
         Request::OpticalDesign(d) => design_fields("OPTICAL_DESIGN", &d.parameters())?,
         Request::SarDesign(d) => design_fields("SAR_DESIGN", &d.parameters())?,
         Request::CollisionRisk(c) => collision_fields(c)?,
+        Request::ContactPlan(c) => contact_fields(c)?,
         Request::Lifetime(l) => lifetime_fields(l)?,
         Request::PowerBudget(p) => {
             let mut f = vec![
@@ -635,6 +637,44 @@ fn collision_fields(c: &CollisionRisk) -> Result<Vec<(&'static str, Vec<Inline>)
             vec![exact(c.position_sigma_m, Some("m"))?],
         ),
         ("Manoeuvre threshold", vec![exact(c.pc_threshold, None)?]),
+    ])
+}
+
+/// A contact plan's parameters: the scans' tolerance, the link, and the rate table, one step a
+/// line, its rate and the `C/N₀` it needs.
+fn contact_fields(c: &ContactPlan) -> Result<Vec<(&'static str, Vec<Inline>)>, ExportError> {
+    Ok(vec![
+        ("Edge tolerance", vec![exact(c.tolerance_s, Some("s"))?]),
+        ("EIRP", vec![exact(c.eirp_dbw, Some("dBW"))?]),
+        ("G/T", vec![exact(c.g_over_t_db_k, Some("dB/K"))?]),
+        ("Frequency", vec![exact(c.frequency_hz, Some("Hz"))?]),
+        (
+            "Atmospheric loss at zenith",
+            vec![exact(c.zenith_loss_db, Some("dB"))?],
+        ),
+        (
+            "Rate steps",
+            c.rates
+                .iter()
+                .map(|r| {
+                    Ok([
+                        exact(r.rate_bps, Some("bit/s"))?,
+                        Prose(" at "),
+                        exact(r.required_cn0_dbhz, Some("dBHz"))?,
+                    ])
+                })
+                .collect::<Result<Vec<_>, ExportError>>()
+                .map(|steps| {
+                    let mut out = Vec::new();
+                    for (k, step) in steps.into_iter().enumerate() {
+                        if k > 0 {
+                            out.push(Break);
+                        }
+                        out.extend(step);
+                    }
+                    out
+                })?,
+        ),
     ])
 }
 
@@ -995,6 +1035,7 @@ fn payload_blocks(b: &mut Vec<Block>, payload: &Payload) -> Result<(), ExportErr
         Payload::OpticalDesign(d) => optical_blocks(b, d)?,
         Payload::SarDesign(d) => sar_blocks(b, d)?,
         Payload::CollisionRisk(c) => collision_blocks(b, c)?,
+        Payload::ContactPlan(pairs) => contact_blocks(b, pairs)?,
         Payload::Lifetime(l) => lifetime_blocks(b, l)?,
     }
     Ok(())
@@ -1142,6 +1183,73 @@ fn delta_v_blocks(b: &mut Vec<Block>, budget: &DeltaVBudgetResult) -> Result<(),
         ));
     }
     b.push(Block::Fields(fields));
+    Ok(())
+}
+
+/// Each pair of a contact plan: a heading, the totals, each closing step's elevation and time, the
+/// windows with their volumes.
+fn contact_blocks(b: &mut Vec<Block>, pairs: &[ContactPair]) -> Result<(), ExportError> {
+    for p in pairs {
+        b.push(heading(
+            3,
+            None,
+            vec![
+                Name(p.satellite.clone()),
+                Prose(" to "),
+                Code("STATION".into()),
+                Prose(" "),
+                Name(p.station.clone()),
+            ],
+        ));
+        b.push(Block::Fields(vec![
+            ("Closing steps", vec![count(p.step_elevations_rad.len())?]),
+            ("Volume", vec![num(p.volume_bits, Some("bit"))?]),
+            (
+                "Volume per day",
+                vec![num(p.volume_per_day_bits, Some("bit/d"))?],
+            ),
+        ]));
+        if !p.step_elevations_rad.is_empty() {
+            let rows = p
+                .step_elevations_rad
+                .iter()
+                .zip(&p.step_durations_s)
+                .enumerate()
+                .map(|(k, (&e, &d))| {
+                    Ok(vec![
+                        vec![count(k + 1)?],
+                        vec![num(e, Some("rad"))?],
+                        vec![num(d, Some("s"))?],
+                    ])
+                })
+                .collect::<Result<_, ExportError>>()?;
+            b.push(Block::Table {
+                head: vec!["Step", "Elevation", "Time at or above"],
+                rows,
+            });
+        }
+        b.push(Block::Para(vec![
+            Prose("Windows: "),
+            count(p.windows.len())?,
+        ]));
+        if !p.windows.is_empty() {
+            let rows = p
+                .windows
+                .iter()
+                .map(|w| {
+                    Ok(vec![
+                        vec![num(w.rise_s, Some("s"))?],
+                        vec![num(w.set_s, Some("s"))?],
+                        vec![num(w.volume_bits, Some("bit"))?],
+                    ])
+                })
+                .collect::<Result<_, ExportError>>()?;
+            b.push(Block::Table {
+                head: vec!["Rise", "Set", "Volume"],
+                rows,
+            });
+        }
+    }
     Ok(())
 }
 

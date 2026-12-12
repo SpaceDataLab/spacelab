@@ -19,11 +19,11 @@ use spacelab_ndm::kvn::{self, Item};
 
 use crate::error::ScenarioError;
 use crate::model::{
-    Breach, CollisionRisk, DeltaVItem, DeltaVKind, EarthOrientation, FORMAT_VERSION, Faces,
-    FieldOfView, ForceModel, GroundPoint, LifetimeAtmosphere, LifetimeForecast, LifetimeRule,
-    LifetimeScreening, OpticalDesign, Orbit, Output, PanelAttitude, PowerBudget, Request,
-    SarDesign, Scenario, Section, Sensor, Shadow, ThermalBalance, ThermalCase, TimeSystem,
-    VERSION_KEYWORD, WalkerPattern, WalkerShell, Zone, ZoneAccess,
+    Breach, CollisionRisk, ContactPlan, ContactRate, DeltaVItem, DeltaVKind, EarthOrientation,
+    FORMAT_VERSION, Faces, FieldOfView, ForceModel, GroundPoint, LifetimeAtmosphere,
+    LifetimeForecast, LifetimeRule, LifetimeScreening, OpticalDesign, Orbit, Output, PanelAttitude,
+    PowerBudget, Request, SarDesign, Scenario, Section, Sensor, Shadow, ThermalBalance,
+    ThermalCase, TimeSystem, VERSION_KEYWORD, WalkerPattern, WalkerShell, Zone, ZoneAccess,
 };
 
 /// A keyword of a section's table and the unit the format gives it.
@@ -60,6 +60,9 @@ pub(crate) const PER_S: Option<&str> = Some("1/s");
 pub(crate) const HZ: Option<&str> = Some("Hz");
 pub(crate) const W_PER_M2_SR: Option<&str> = Some("W/m**2/sr");
 pub(crate) const PER_M2_S: Option<&str> = Some("1/(m**2*s)");
+pub(crate) const DBW: Option<&str> = Some("dBW");
+pub(crate) const DB_PER_K: Option<&str> = Some("dB/K");
+pub(crate) const DB: Option<&str> = Some("dB");
 
 pub(crate) const HEADER: &[Field] = &[
     field("NAME", None),
@@ -225,7 +228,17 @@ pub(crate) const REQUESTS: &[(&str, &[Field])] = &[
     ("BETA_ANGLE", &[field("STEP", S)]),
     ("ECLIPSE", &[field("TOLERANCE", S)]),
     ("MINIMUM_SEPARATION", &[]),
-    ("CONTACT_PLAN", &[]),
+    (
+        "CONTACT_PLAN",
+        &[
+            field("TOLERANCE", S),
+            field("EIRP", DBW),
+            field("G_OVER_T", DB_PER_K),
+            field("FREQUENCY", HZ),
+            field("ZENITH_ATMOSPHERIC_LOSS", DB),
+            field("RATE", None),
+        ],
+    ),
     (
         "LIFETIME",
         &[
@@ -361,7 +374,7 @@ pub(crate) fn request_unit(kind: &str, keyword: &str) -> Option<&'static str> {
 }
 
 /// The keywords a section may repeat, each line one more value.
-pub(crate) const REPEATABLE: &[&str] = &["VERTEX", "FLUX", "RULE"];
+pub(crate) const REPEATABLE: &[&str] = &["VERTEX", "FLUX", "RULE", "RATE"];
 
 /// The keyword `key` names in `section`, with its unit; for an output section, any `TYPE`'s
 /// keyword, whose unit `request` checks once the `TYPE` is known.
@@ -975,6 +988,7 @@ fn request(raw: &Raw<'_>) -> Result<Request, ScenarioError> {
         "OPTICAL_DESIGN" => Request::OpticalDesign(optical_design(raw)?),
         "SAR_DESIGN" => Request::SarDesign(sar_design(raw)?),
         "COLLISION_RISK" => Request::CollisionRisk(collision_risk(raw)?),
+        "CONTACT_PLAN" => Request::ContactPlan(contact_plan(raw)?),
         "LIFETIME" => Request::Lifetime(lifetime(raw)?),
         "DELTA_V_BUDGET" => Request::DeltaVBudget {
             capacity_m_s: match raw.get("CAPACITY") {
@@ -1101,6 +1115,35 @@ fn collision_risk(raw: &Raw<'_>) -> Result<CollisionRisk, ScenarioError> {
         hard_body_radius_m: r("HARD_BODY_RADIUS")?,
         position_sigma_m: r("POSITION_SIGMA")?,
         pc_threshold: r("PC_THRESHOLD")?,
+    })
+}
+
+/// A `CONTACT_PLAN` request: every keyword required, `RATE = <bit/s> <dBHz>` once per step of the
+/// rate table, in the file's order.
+fn contact_plan(raw: &Raw<'_>) -> Result<ContactPlan, ScenarioError> {
+    raw.require("RATE")?;
+    let mut rates = Vec::new();
+    for &(keyword, line, text, _) in &raw.entries {
+        if keyword != "RATE" {
+            continue;
+        }
+        let mut parts = text.split_whitespace();
+        let (Some(rate), Some(cn0), None) = (parts.next(), parts.next(), parts.next()) else {
+            return Err(ScenarioError::MalformedValue { line, keyword });
+        };
+        rates.push(ContactRate {
+            rate_bps: real(line, keyword, rate)?,
+            required_cn0_dbhz: real(line, keyword, cn0)?,
+        });
+    }
+    let r = |keyword| raw.real(keyword);
+    Ok(ContactPlan {
+        tolerance_s: r("TOLERANCE")?,
+        eirp_dbw: r("EIRP")?,
+        g_over_t_db_k: r("G_OVER_T")?,
+        frequency_hz: r("FREQUENCY")?,
+        zenith_loss_db: r("ZENITH_ATMOSPHERIC_LOSS")?,
+        rates,
     })
 }
 

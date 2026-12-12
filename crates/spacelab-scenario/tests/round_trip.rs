@@ -11,11 +11,12 @@
 use proptest::prelude::*;
 use spacelab_core::UtcDateTime;
 use spacelab_scenario::{
-    CollisionRisk, DeltaVItem, DeltaVKind, EarthOrientation, Faces, FieldOfView, ForceModel,
-    GroundPoint, LifetimeAtmosphere, LifetimeForecast, LifetimeRule, LifetimeScreening,
-    OpticalDesign, Orbit, Output, PanelAttitude, PowerBudget, Request, Rule, SarDesign, Scenario,
-    ScenarioError, Section, Sensor, Shadow, ThermalBalance, ThermalCase, TimeSystem, WalkerPattern,
-    WalkerShell, Zone, ZoneAccess, format_real, parse_scenario, write_scenario,
+    CollisionRisk, ContactPlan, ContactRate, DeltaVItem, DeltaVKind, EarthOrientation, Faces,
+    FieldOfView, ForceModel, GroundPoint, LifetimeAtmosphere, LifetimeForecast, LifetimeRule,
+    LifetimeScreening, OpticalDesign, Orbit, Output, PanelAttitude, PowerBudget, Request, Rule,
+    SarDesign, Scenario, ScenarioError, Section, Sensor, Shadow, ThermalBalance, ThermalCase,
+    TimeSystem, WalkerPattern, WalkerShell, Zone, ZoneAccess, format_real, parse_scenario,
+    write_scenario,
 };
 
 const GOLDEN: [(&str, &str); 5] = [
@@ -572,6 +573,39 @@ fn collision_risk() -> impl Strategy<Value = Request> {
         )
 }
 
+/// A contact plan: one to three rate steps, both columns sorted and their repeats dropped, so both
+/// rise strictly.
+fn contact_plan() -> impl Strategy<Value = Request> {
+    (
+        positive(),
+        (finite(), finite(), positive(), non_negative()),
+        prop::collection::vec((positive(), finite()), 1..4),
+    )
+        .prop_map(|(tolerance, (eirp, g_over_t, frequency, loss), steps)| {
+            let mut rates: Vec<f64> = steps.iter().map(|s| s.0).collect();
+            let mut cn0: Vec<f64> = steps.iter().map(|s| s.1).collect();
+            rates.sort_by(f64::total_cmp);
+            cn0.sort_by(f64::total_cmp);
+            rates.dedup();
+            cn0.dedup();
+            Request::ContactPlan(ContactPlan {
+                tolerance_s: tolerance,
+                eirp_dbw: eirp,
+                g_over_t_db_k: g_over_t,
+                frequency_hz: frequency,
+                zenith_loss_db: loss,
+                rates: rates
+                    .into_iter()
+                    .zip(cn0)
+                    .map(|(rate_bps, required_cn0_dbhz)| ContactRate {
+                        rate_bps,
+                        required_cn0_dbhz,
+                    })
+                    .collect(),
+            })
+        })
+}
+
 fn lifetime() -> impl Strategy<Value = Request> {
     let elements = (
         positive(),
@@ -658,11 +692,16 @@ fn request(sensors: Vec<String>) -> impl Strategy<Value = Request> {
         Request::Orbits,
         Request::LongRunCoverage,
         Request::MinimumSeparation,
-        Request::ContactPlan,
     ]);
     let delta_v = prop::option::of(non_negative())
         .prop_map(|capacity_m_s| Request::DeltaVBudget { capacity_m_s });
-    let design = prop_oneof![optical_design(), sar_design(), collision_risk(), lifetime()];
+    let design = prop_oneof![
+        optical_design(),
+        sar_design(),
+        collision_risk(),
+        contact_plan(),
+        lifetime()
+    ];
     let access = positive().prop_map(|tolerance_s| Request::AccessWindows { tolerance_s });
     let zones = positive().prop_map(|tolerance_s| Request::ZoneAccess { tolerance_s });
     let track = positive().prop_map(|step_s| Request::GroundTrack { step_s });
@@ -796,7 +835,7 @@ proptest! {
                 Just("DELTA_V_STOP".to_owned()),
                 Just("OUTPUT_START".to_owned()),
                 Just("OUTPUT_STOP".to_owned()),
-                "(NAME|EPOCH|TIME_SYSTEM|DURATION|FORCE_MODEL|GM|J2|VERTEX|TYPE|SENSOR|STEP|TOLERANCE|PLANES|LATITUDE|SHADOW|ATTITUDE|PANEL_NORMAL|CAPACITY|RADIATOR_NORMAL|FACES|HOT_BETA|COLD_SUN_DISTANCE|ITEM|MARGIN|REVOLUTIONS|FROM_RADIUS|DELTA_V|LOOK_ANGLE|PIXEL_PITCH|PRF|LOSSES|FLUX|MEAN_ECCENTRICITY|ATMOSPHERE|FORECAST|FIRST_START|STARTS|CONFORMAL_SOURCE|RULE) = [ -~]{0,20}",
+                "(NAME|EPOCH|TIME_SYSTEM|DURATION|FORCE_MODEL|GM|J2|VERTEX|TYPE|SENSOR|STEP|TOLERANCE|PLANES|LATITUDE|SHADOW|ATTITUDE|PANEL_NORMAL|CAPACITY|RADIATOR_NORMAL|FACES|HOT_BETA|COLD_SUN_DISTANCE|ITEM|MARGIN|REVOLUTIONS|FROM_RADIUS|DELTA_V|LOOK_ANGLE|PIXEL_PITCH|PRF|LOSSES|FLUX|EIRP|G_OVER_T|RATE|MEAN_ECCENTRICITY|ATMOSPHERE|FORECAST|FIRST_START|STARTS|CONFORMAL_SOURCE|RULE) = [ -~]{0,20}",
                 "COMMENT[ -~]{0,10}",
                 "[ -~]{0,30}",
             ],
@@ -956,6 +995,20 @@ SHELL_HALF_WIDTH = 50 [km]
 HARD_BODY_RADIUS = 10 [m]
 POSITION_SIGMA = 200 [m]
 PC_THRESHOLD = 0.0001
+OUTPUT_STOP
+";
+
+/// A contact plan the reader takes, its lines 9 to 19 after `HEAD`.
+const CONTACT_OK: &str = "OUTPUT_START
+TYPE = CONTACT_PLAN
+TOLERANCE = 0.001 [s]
+EIRP = 10 [dBW]
+G_OVER_T = 25 [dB/K]
+FREQUENCY = 8200000000 [Hz]
+ZENITH_ATMOSPHERIC_LOSS = 0.3 [dB]
+RATE = 2000000 80
+RATE = 10000000 87
+RATE = 50000000 93
 OUTPUT_STOP
 ";
 
@@ -1914,6 +1967,141 @@ fn every_malformed_file_is_a_typed_error_at_its_line() {
             },
         ),
         (
+            design_with(
+                CONTACT_OK,
+                "RATE = 2000000 80\nRATE = 10000000 87\nRATE = 50000000 93\n",
+                "",
+            ),
+            ScenarioError::MissingKeyword {
+                line: 16,
+                keyword: "RATE",
+            },
+        ),
+        (
+            design_with(CONTACT_OK, "EIRP = 10 [dBW]\n", ""),
+            ScenarioError::MissingKeyword {
+                line: 18,
+                keyword: "EIRP",
+            },
+        ),
+        (
+            design_with(
+                CONTACT_OK,
+                "EIRP = 10 [dBW]",
+                "EIRP = 10 [dBW]\nEIRP = 11 [dBW]",
+            ),
+            ScenarioError::DuplicateKeyword {
+                line: 13,
+                keyword: "EIRP",
+            },
+        ),
+        (
+            design_with(CONTACT_OK, "EIRP = 10 [dBW]", "EIRP = 10 [dB]"),
+            ScenarioError::WrongUnit {
+                line: 12,
+                keyword: "EIRP",
+            },
+        ),
+        (
+            design_with(
+                CONTACT_OK,
+                "FREQUENCY = 8200000000 [Hz]",
+                "FREQUENCY = 8200000000 [1/mm]",
+            ),
+            ScenarioError::WrongUnit {
+                line: 14,
+                keyword: "FREQUENCY",
+            },
+        ),
+        (
+            design_with(CONTACT_OK, "RATE = 2000000 80", "RATE = 2000000 80 [bit/s]"),
+            ScenarioError::WrongUnit {
+                line: 16,
+                keyword: "RATE",
+            },
+        ),
+        (
+            design_with(CONTACT_OK, "RATE = 10000000 87", "RATE = 10000000"),
+            ScenarioError::MalformedValue {
+                line: 17,
+                keyword: "RATE",
+            },
+        ),
+        (
+            design_with(CONTACT_OK, "RATE = 10000000 87", "RATE = 10000000 87 1"),
+            ScenarioError::MalformedValue {
+                line: 17,
+                keyword: "RATE",
+            },
+        ),
+        (
+            design_with(
+                CONTACT_OK,
+                "OUTPUT_STOP",
+                "FLUX = 1 [1/(m**2*s)]\nOUTPUT_STOP",
+            ),
+            ScenarioError::Inapplicable {
+                line: 19,
+                keyword: "FLUX",
+            },
+        ),
+        (
+            design_with(CONTACT_OK, "TOLERANCE = 0.001 [s]", "TOLERANCE = 0 [s]"),
+            ScenarioError::Invalid {
+                line: 11,
+                keyword: "TOLERANCE",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            design_with(
+                CONTACT_OK,
+                "FREQUENCY = 8200000000 [Hz]",
+                "FREQUENCY = 0 [Hz]",
+            ),
+            ScenarioError::Invalid {
+                line: 14,
+                keyword: "FREQUENCY",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            design_with(
+                CONTACT_OK,
+                "ZENITH_ATMOSPHERIC_LOSS = 0.3 [dB]",
+                "ZENITH_ATMOSPHERIC_LOSS = -0.1 [dB]",
+            ),
+            ScenarioError::Invalid {
+                line: 15,
+                keyword: "ZENITH_ATMOSPHERIC_LOSS",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            design_with(CONTACT_OK, "RATE = 2000000 80", "RATE = 0 80"),
+            ScenarioError::Invalid {
+                line: 16,
+                keyword: "RATE",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            design_with(CONTACT_OK, "RATE = 10000000 87", "RATE = 2000000 87"),
+            ScenarioError::Invalid {
+                line: 17,
+                keyword: "RATE",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            design_with(CONTACT_OK, "RATE = 50000000 93", "RATE = 50000000 87"),
+            ScenarioError::Invalid {
+                line: 18,
+                keyword: "RATE",
+                rule: Rule::Domain,
+            },
+        ),
+        (
             design_with(LIFETIME_OK, "OUTPUT_STOP", "PRF = 1 [Hz]\nOUTPUT_STOP"),
             ScenarioError::Inapplicable {
                 line: 34,
@@ -2128,6 +2316,7 @@ fn every_malformed_file_is_a_typed_error_at_its_line() {
     parse_scenario(&with(OPTICAL_OK)).unwrap();
     parse_scenario(&with(SAR_OK)).unwrap();
     parse_scenario(&with(COLLISION_OK)).unwrap();
+    parse_scenario(&with(CONTACT_OK)).unwrap();
     parse_scenario(&with(LIFETIME_OK)).unwrap();
     for (text, want) in cases {
         let got = parse_scenario(&text).expect_err(&text);

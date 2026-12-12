@@ -449,10 +449,12 @@ fn every_number_in_the_report_carries_its_kind() {
     let (bad, tex_count) = tex_numbers_without_kind(&tex);
     assert!(bad.is_empty(), "{bad:?}");
     assert_eq!(html_count, tex_count);
-    // The results text's 325 number lines; the 3 k labels its `AREA_AT_LEAST` lines carry; the 2
-    // rows of k and area after one loss; the scenario's 17 inputs (the duration, 4 per ground
-    // point, 2 per zone); the 3 request parameters; and the 2 figure captions' numbers.
-    assert_eq!(html_count, 325 + 3 + 2 * 2 + 17 + 3 + 2);
+    // The results text's 391 number lines; the 3 k labels its `AREA_AT_LEAST` lines carry; the 2
+    // rows of k and area after one loss; the 18 step numbers of the contact plan's tables (3 per
+    // pair); the scenario's 17 inputs (the duration, 4 per ground point, 2 per zone); the 16
+    // request parameters (3, and the contact plan's 5 and its 4 steps of 2); and the 2 figure
+    // captions' numbers.
+    assert_eq!(html_count, 391 + 3 + 2 * 2 + 18 + 17 + 16 + 2);
 
     let planted = html.replacen("<td>", "<td>42 ", 1);
     assert_eq!(html_numbers_without_kind(&planted).0, vec!["42"]);
@@ -652,7 +654,7 @@ fn every_link_resolves() {
     };
     let (_, html, _) = pinned();
     assert_eq!(broken(&html), Vec::<String>::new());
-    assert_eq!(html.matches("<a href=\"").count(), 37);
+    assert_eq!(html.matches("<a href=\"").count(), 50);
     let planted = html
         .replacen("#lim-refraction", "#lim-no-such-row", 1)
         .replacen(

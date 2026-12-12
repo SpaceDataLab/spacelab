@@ -338,8 +338,8 @@ pub struct Output {
 /// The runner computes orbits, access windows, k-fold coverage, zone access, ground tracks, the
 /// minimum separation inside each Walker shell, the beta angle, the eclipse statistics, the power
 /// budget, the thermal balance, the Δv budget, the optical and SAR design figures, the collision
-/// exposure and the lifetime screening. The others are read, written and reported as not yet
-/// supported; each takes its parameters when its own ticket defines them.
+/// exposure, the lifetime screening and the contact plan. The others are read, written and reported
+/// as not yet supported; each takes its parameters when its own ticket defines them.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum Request {
@@ -386,8 +386,10 @@ pub enum Request {
     /// The minimum distance over all time between two satellites of each Walker shell
     /// (`spacelab_constellation::walker_min_separation`).
     MinimumSeparation,
-    /// The contact plan and the data volume.
-    ContactPlan,
+    /// Each satellite's windows over each station at the lowest rate step that closes, and the data
+    /// volume of an adaptive-coding link whose rate rises with elevation
+    /// (`spacelab_sensors::comms::data_volume`).
+    ContactPlan(ContactPlan),
     /// An object's lifetime over a sweep of start epochs through a cycle, screened against the
     /// disposal rules (`spacelab_propagation::lifetime_screening`): a screening, never a
     /// certificate.
@@ -430,7 +432,7 @@ impl Request {
             Self::BetaAngle { .. } => "BETA_ANGLE",
             Self::Eclipse { .. } => "ECLIPSE",
             Self::MinimumSeparation => "MINIMUM_SEPARATION",
-            Self::ContactPlan => "CONTACT_PLAN",
+            Self::ContactPlan(_) => "CONTACT_PLAN",
             Self::Lifetime(_) => "LIFETIME",
             Self::PowerBudget(_) => "POWER_BUDGET",
             Self::DeltaVBudget { .. } => "DELTA_V_BUDGET",
@@ -443,14 +445,9 @@ impl Request {
 
     /// The parameterless request named `text`, or `None`.
     pub(crate) fn bare(text: &str) -> Option<Self> {
-        [
-            Self::Orbits,
-            Self::LongRunCoverage,
-            Self::MinimumSeparation,
-            Self::ContactPlan,
-        ]
-        .into_iter()
-        .find(|r| r.keyword() == text)
+        [Self::Orbits, Self::LongRunCoverage, Self::MinimumSeparation]
+            .into_iter()
+            .find(|r| r.keyword() == text)
     }
 }
 
@@ -933,6 +930,77 @@ impl CollisionRisk {
             (positive(self.hard_body_radius_m), "HARD_BODY_RADIUS", 0),
             (positive(self.position_sigma_m), "POSITION_SIGMA", 0),
             (probability(self.pc_threshold), "PC_THRESHOLD", 0),
+        ]
+        .into_iter()
+        .find(|(ok, _, _)| !ok)
+        .map(|(_, keyword, occurrence)| (keyword, occurrence))
+    }
+}
+
+/// One `RATE` line of a `CONTACT_PLAN`: a waveform's rate and the `C/N₀` it needs to close.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ContactRate {
+    /// The information rate, bit/s, positive.
+    pub rate_bps: f64,
+    /// The `C/N₀` the waveform needs, dBHz, finite.
+    pub required_cn0_dbhz: f64,
+}
+
+/// What a `CONTACT_PLAN` output asks for, in the file's units: a one-way link budget
+/// (`spacelab_sensors::CommsBudget`) whose reference altitude is each satellite's and whose floor is
+/// each station's mask, the edge tolerance of the scans, and the rate table of an adaptive-coding
+/// link.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ContactPlan {
+    /// The edge tolerance, seconds, positive.
+    pub tolerance_s: f64,
+    /// The satellite's effective isotropic radiated power, dBW, finite.
+    pub eirp_dbw: f64,
+    /// The station's figure of merit `G/T`, dB/K, finite.
+    pub g_over_t_db_k: f64,
+    /// The carrier frequency, Hz, positive.
+    pub frequency_hz: f64,
+    /// The atmospheric loss at zenith, dB, at least 0: the user's figure (no loss model is run),
+    /// taken along the slant path as this over `sin ε`.
+    pub zenith_loss_db: f64,
+    /// One step per `RATE` line, `RATE = <bit/s> <dBHz>`, in the file's order: one or more, both
+    /// columns strictly increasing.
+    pub rates: Vec<ContactRate>,
+}
+
+impl ContactPlan {
+    /// The first keyword, in the file's order, whose value is outside its own domain: the
+    /// tolerance and the frequency positive, the EIRP and `G/T` finite, the zenith loss at least 0
+    /// (where the margin is monotone in elevation), at least one `RATE`, each rate positive and
+    /// each `C/N₀` finite, both above the line before. With the keyword, which of its lines: the
+    /// first `RATE` out of its domain or not above the one before it. A domain that joins a
+    /// satellite and the request (an orbit at or below the reference sphere) is refused at run
+    /// time.
+    fn breach(&self) -> Option<(&'static str, usize)> {
+        let positive = |x: f64| x.is_finite() && x > 0.0;
+        let bad_rate = self.rates.iter().enumerate().position(|(j, r)| {
+            let own = positive(r.rate_bps) && r.required_cn0_dbhz.is_finite();
+            let above = j == 0 || {
+                let before = self.rates[j - 1];
+                r.rate_bps > before.rate_bps && r.required_cn0_dbhz > before.required_cn0_dbhz
+            };
+            !(own && above)
+        });
+        [
+            (positive(self.tolerance_s), "TOLERANCE", 0),
+            (self.eirp_dbw.is_finite(), "EIRP", 0),
+            (self.g_over_t_db_k.is_finite(), "G_OVER_T", 0),
+            (positive(self.frequency_hz), "FREQUENCY", 0),
+            (
+                self.zenith_loss_db.is_finite() && self.zenith_loss_db >= 0.0,
+                "ZENITH_ATMOSPHERIC_LOSS",
+                0,
+            ),
+            (
+                !self.rates.is_empty() && bad_rate.is_none(),
+                "RATE",
+                bad_rate.unwrap_or(0),
+            ),
         ]
         .into_iter()
         .find(|(ok, _, _)| !ok)
@@ -1513,7 +1581,7 @@ pub struct Breach {
     /// The keyword whose value breaks the rule.
     pub keyword: &'static str,
     /// Which of the keyword's lines in the section, counting from 0: the offending one of a
-    /// keyword that repeats (`COMMENT`, `VERTEX`, `FLUX`, `RULE`), 0 for any other.
+    /// keyword that repeats (`COMMENT`, `VERTEX`, `FLUX`, `RULE`, `RATE`), 0 for any other.
     pub occurrence: usize,
     /// Which rule.
     pub rule: Rule,
@@ -1830,6 +1898,11 @@ impl Scenario {
                     }
                 }
                 Request::CollisionRisk(c) => {
+                    if let Some((keyword, occurrence)) = c.breach() {
+                        return breach_at(s, k, keyword, occurrence, Rule::Domain);
+                    }
+                }
+                Request::ContactPlan(c) => {
                     if let Some((keyword, occurrence)) = c.breach() {
                         return breach_at(s, k, keyword, occurrence, Rule::Domain);
                     }

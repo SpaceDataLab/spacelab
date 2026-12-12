@@ -818,7 +818,7 @@ fn every_cited_limitation_and_gate_exists() {
 fn an_output_not_computed_yet_says_so() {
     let study = run(&without_access(SMALL)).unwrap();
     let last = study.outputs.last().unwrap();
-    assert_eq!(last.request, Request::ContactPlan);
+    assert_eq!(last.request, Request::LongRunCoverage);
     assert!(matches!(last.status, Status::NotYetSupported { .. }));
     let mut s = without_access(SMALL);
     s.sensors[0].fov = FieldOfView::Rectangle {

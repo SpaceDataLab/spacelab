@@ -38,7 +38,7 @@
 A feasibility study run by \sltt{spacelab-{}scenario} \sltt{0.4.1}. Every number carries its kind: \sltt{EXACT} is a closed form or a finite exact procedure evaluated in binary64, \sltt{ENCLOSURE} an interval that holds the value, \sltt{SAMPLED} a root a scan located within the stated error. Times are seconds past the epoch on the naive UTC coordinate. Links are repository-{}relative: they resolve from the root of a checkout at the recorded revision.\par
 \hypertarget{record}{}\section*{Record}
 {\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
-\textbf{Scenario SHA-{}256} & \sltt{85accdbb56e8782b3e42162fb08e7790064e77a46f76cac8903b433808e4d023}\\
+\textbf{Scenario SHA-{}256} & \sltt{6fcfd487c3865206256dae80ebe5b476b3e4c9a48e5af9359859adb49f5c96f9}\\
 \textbf{Library} & \sltt{spacelab-{}scenario} \sltt{0.4.1}\\
 \textbf{Library revision} & \sltt{*}\\
 \textbf{Library tree} & \sltt{*}\\
@@ -445,6 +445,122 @@ A point keeps k-{}fold coverage whichever one satellite is lost exactly when mor
 \slnum{EXACT}{2}{}{} & \slnum{ENCLOSURE}{0}{\,sr}{ [\texttt{0}, \texttt{5.3309522283336804e-15}]\,sr}\\
 \end{longtable}}
 \hypertarget{output-{}7}{}\section*{\sltt{output/7} \sltt{CONTACT\_PLAN}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Edge tolerance} & \slnum{EXACT}{0.001}{\,s}{}\\
+\textbf{EIRP} & \slnum{EXACT}{10}{\,dBW}{}\\
+\textbf{G/T} & \slnum{EXACT}{25}{\,dB/K}{}\\
+\textbf{Frequency} & \slnum{EXACT}{8200000000}{\,Hz}{}\\
+\textbf{Atmospheric loss at zenith} & \slnum{EXACT}{0.3}{\,dB}{}\\
+\textbf{Rate steps} & \slnum{EXACT}{2000000}{\,bit/s}{} at \slnum{EXACT}{80}{\,dBHz}{}\newline \slnum{EXACT}{10000000}{\,bit/s}{} at \slnum{EXACT}{87}{\,dBHz}{}\newline \slnum{EXACT}{50000000}{\,bit/s}{} at \slnum{EXACT}{93}{\,dBHz}{}\newline \slnum{EXACT}{200000000}{\,bit/s}{} at \slnum{EXACT}{100}{\,dBHz}{}\\
+\textbf{Status} & \sltt{DONE}\\
+\textbf{Evidence class} & \sltt{MATHEMATICAL\_GATE}\\
+\textbf{Gates} & \href{derivations/comms_link_budget.mac}{\sltt{derivations/comms\_link\_budget.mac}}\newline \href{derivations/contact_volume.mac}{\sltt{derivations/contact\_volume.mac}}\newline \href{derivations/contact_volume.gp}{\sltt{derivations/contact\_volume.gp}}\newline \href{derivations/step_bound.mac}{\sltt{derivations/step\_bound.mac}}\newline \href{derivations/access_station_geometry.mac}{\sltt{derivations/access\_station\_geometry.mac}}\newline \href{derivations/root_reference_roots.mac}{\sltt{derivations/root\_reference\_roots.mac}}\newline \href{crates/spacelab-coverage/tests/contact_volume.rs}{\sltt{crates/spacelab-{}coverage/tests/contact\_volume.rs}}\newline \href{crates/spacelab-scenario/tests/contact.rs}{\sltt{crates/spacelab-{}scenario/tests/contact.rs}}\\
+\textbf{Assumptions} & \slquote{Times are seconds past the epoch on the naive UTC coordinate.}\newline \slquote{The link is one-{}way, satellite to station: C/N0 = EIRP + G\_OVER\_T -{} FSPL(d, FREQUENCY) -{} ZENITH\_ATMOSPHERIC\_LOSS/sin(elevation) -{} 10 log10(Boltzmann\textquotesingle{}s constant), the slant range d on a sphere of radius 6378137 m at the altitude of the satellite\textquotesingle{}s circular orbit above it.}\newline \slquote{Each STEP\_ELEVATION is the closing end of a 60-{}step bisection of the margin on [max(ELEVATION\_MASK, 1e-{}4 rad), pi/2], where the computed C/N0 meets the step\textquotesingle{}s: the steps are the RATE lines in order from 1, and a step that does not close at zenith, with every step after it, is left out (CLOSING\_STEPS counts the rest).}\newline \slquote{The rate at an instant is that of the highest closing step whose elevation the satellite is at or above, the elevation geometric (no refraction) from the station on the ellipsoid.}\newline \slquote{The windows are scanned at the first step\textquotesingle{}s elevation over the study as ACCESS\_WINDOWS scans; each higher step is scanned inside each of them, an edge cut at a window\textquotesingle{}s end taking that end\textquotesingle{}s value. A window edge cut at the study\textquotesingle{}s start or end is that end, EXACT.}\newline \slquote{Each STEP\_DURATION is the time at or above its step\textquotesingle{}s elevation, an enclosure whose ends are the value -{}/+ the errors of the SAMPLED edges it counts, the lower end at least 0; each WINDOW\_VOLUME and VOLUME is sum\_k (R\_k -{} R\_(k-{}1)) D\_k on each end, VOLUME\_PER\_DAY is VOLUME times 86400/DURATION.}\newline \slquote{The station takes every satellite at once: no scheduling, handover or antenna slew.}\newline \slquote{Every value is under H-{}libm, not outward-{}rounded: each enclosure\textquotesingle{}s ends are rounded to nearest, not outward.}\newline \slquote{No Earth orientation data: UT1 = UTC, xp = yp = 0.}\\
+\textbf{Limitations} & \href{docs/limitations.md\#lim-contact-plan}{\sltt{docs/limitations.md\#lim-{}contact-{}plan}}\newline \href{docs/limitations.md\#lim-eop-zeroed}{\sltt{docs/limitations.md\#lim-{}eop-{}zeroed}}\newline \href{docs/limitations.md\#lim-refraction}{\sltt{docs/limitations.md\#lim-{}refraction}}\newline \href{docs/limitations.md\#lim-light-time}{\sltt{docs/limitations.md\#lim-{}light-{}time}}\newline \href{docs/limitations.md\#lim-scan-floor}{\sltt{docs/limitations.md\#lim-{}scan-{}floor}}\\
+\end{longtable}}
+\subsection*{\slname{PASS} to \sltt{STATION} \slname{LIMASSOL}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Closing steps} & \slnum{EXACT}{3}{}{}\\
+\textbf{Volume} & \slnum{ENCLOSURE}{12563551474.444227}{\,bit}{ [\texttt{12563451474.444118}, \texttt{12563651474.444334}]\,bit}\\
+\textbf{Volume per day} & \slnum{ENCLOSURE}{904575706159.9844}{\,bit/d}{ [\texttt{904568506159.9766}, \texttt{904582906159.9921}]\,bit/d}\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}@{}}
+\textbf{Step} & \textbf{Elevation} & \textbf{Time at or above}\\
+\hline
+\endhead
+\slnum{EXACT}{1}{}{} & \slnum{EXACT}{0.08726646259971647}{\,rad}{} & \slnum{ENCLOSURE}{730.0665441473798}{\,s}{ [\texttt{730.0645441473777}, \texttt{730.0685441473819}]\,s}\\
+\slnum{EXACT}{2}{}{} & \slnum{EXACT}{0.29088802215590887}{\,rad}{} & \slnum{ENCLOSURE}{471.7028506965258}{\,s}{ [\texttt{471.7008506965237}, \texttt{471.7048506965279}]\,s}\\
+\slnum{EXACT}{3}{}{} & \slnum{EXACT}{0.7933205523207661}{\,rad}{} & \slnum{ENCLOSURE}{183.24488951443152}{\,s}{ [\texttt{183.24288951442938}, \texttt{183.24688951443366}]\,s}\\
+\end{longtable}}
+Windows: \slnum{EXACT}{1}{}{}\par
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}@{}}
+\textbf{Rise} & \textbf{Set} & \textbf{Volume}\\
+\hline
+\endhead
+\slnum{SAMPLED}{232.91221820776872}{\,s}{ $\pm$ \texttt{0.0010000000010658141}\,s} & \slnum{SAMPLED}{962.9787623551484}{\,s}{ $\pm$ \texttt{0.0010000000010658141}\,s} & \slnum{ENCLOSURE}{12563551474.444227}{\,bit}{ [\texttt{12563451474.444118}, \texttt{12563651474.444334}]\,bit}\\
+\end{longtable}}
+\subsection*{\slname{PASS} to \sltt{STATION} \slname{SINGAPORE}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Closing steps} & \slnum{EXACT}{3}{}{}\\
+\textbf{Volume} & \slnum{ENCLOSURE}{0}{\,bit}{ [\texttt{0}, \texttt{0}]\,bit}\\
+\textbf{Volume per day} & \slnum{ENCLOSURE}{0}{\,bit/d}{ [\texttt{0}, \texttt{0}]\,bit/d}\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}@{}}
+\textbf{Step} & \textbf{Elevation} & \textbf{Time at or above}\\
+\hline
+\endhead
+\slnum{EXACT}{1}{}{} & \slnum{EXACT}{0.08726646259971647}{\,rad}{} & \slnum{ENCLOSURE}{0}{\,s}{ [\texttt{0}, \texttt{0}]\,s}\\
+\slnum{EXACT}{2}{}{} & \slnum{EXACT}{0.29088802215590887}{\,rad}{} & \slnum{ENCLOSURE}{0}{\,s}{ [\texttt{0}, \texttt{0}]\,s}\\
+\slnum{EXACT}{3}{}{} & \slnum{EXACT}{0.7933205523207661}{\,rad}{} & \slnum{ENCLOSURE}{0}{\,s}{ [\texttt{0}, \texttt{0}]\,s}\\
+\end{longtable}}
+Windows: \slnum{EXACT}{0}{}{}\par
+\subsection*{\slname{W-{}1-{}1} to \sltt{STATION} \slname{LIMASSOL}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Closing steps} & \slnum{EXACT}{3}{}{}\\
+\textbf{Volume} & \slnum{ENCLOSURE}{0}{\,bit}{ [\texttt{0}, \texttt{0}]\,bit}\\
+\textbf{Volume per day} & \slnum{ENCLOSURE}{0}{\,bit/d}{ [\texttt{0}, \texttt{0}]\,bit/d}\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}@{}}
+\textbf{Step} & \textbf{Elevation} & \textbf{Time at or above}\\
+\hline
+\endhead
+\slnum{EXACT}{1}{}{} & \slnum{EXACT}{0.08726646259971647}{\,rad}{} & \slnum{ENCLOSURE}{0}{\,s}{ [\texttt{0}, \texttt{0}]\,s}\\
+\slnum{EXACT}{2}{}{} & \slnum{EXACT}{0.34619681009369224}{\,rad}{} & \slnum{ENCLOSURE}{0}{\,s}{ [\texttt{0}, \texttt{0}]\,s}\\
+\slnum{EXACT}{3}{}{} & \slnum{EXACT}{0.9706295677405157}{\,rad}{} & \slnum{ENCLOSURE}{0}{\,s}{ [\texttt{0}, \texttt{0}]\,s}\\
+\end{longtable}}
+Windows: \slnum{EXACT}{0}{}{}\par
+\subsection*{\slname{W-{}1-{}1} to \sltt{STATION} \slname{SINGAPORE}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Closing steps} & \slnum{EXACT}{3}{}{}\\
+\textbf{Volume} & \slnum{ENCLOSURE}{0}{\,bit}{ [\texttt{0}, \texttt{0}]\,bit}\\
+\textbf{Volume per day} & \slnum{ENCLOSURE}{0}{\,bit/d}{ [\texttt{0}, \texttt{0}]\,bit/d}\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}@{}}
+\textbf{Step} & \textbf{Elevation} & \textbf{Time at or above}\\
+\hline
+\endhead
+\slnum{EXACT}{1}{}{} & \slnum{EXACT}{0.08726646259971647}{\,rad}{} & \slnum{ENCLOSURE}{0}{\,s}{ [\texttt{0}, \texttt{0}]\,s}\\
+\slnum{EXACT}{2}{}{} & \slnum{EXACT}{0.34619681009369224}{\,rad}{} & \slnum{ENCLOSURE}{0}{\,s}{ [\texttt{0}, \texttt{0}]\,s}\\
+\slnum{EXACT}{3}{}{} & \slnum{EXACT}{0.9706295677405157}{\,rad}{} & \slnum{ENCLOSURE}{0}{\,s}{ [\texttt{0}, \texttt{0}]\,s}\\
+\end{longtable}}
+Windows: \slnum{EXACT}{0}{}{}\par
+\subsection*{\slname{W-{}2-{}1} to \sltt{STATION} \slname{LIMASSOL}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Closing steps} & \slnum{EXACT}{3}{}{}\\
+\textbf{Volume} & \slnum{ENCLOSURE}{11197962218.481705}{\,bit}{ [\texttt{11197862218.481598}, \texttt{11198062218.481812}]\,bit}\\
+\textbf{Volume per day} & \slnum{ENCLOSURE}{806253279730.6827}{\,bit/d}{ [\texttt{806246079730.675}, \texttt{806260479730.6904}]\,bit/d}\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}@{}}
+\textbf{Step} & \textbf{Elevation} & \textbf{Time at or above}\\
+\hline
+\endhead
+\slnum{EXACT}{1}{}{} & \slnum{EXACT}{0.08726646259971647}{\,rad}{} & \slnum{ENCLOSURE}{801.2331531189261}{\,s}{ [\texttt{801.231153118924}, \texttt{801.2351531189282}]\,s}\\
+\slnum{EXACT}{2}{}{} & \slnum{EXACT}{0.34619681009369224}{\,rad}{} & \slnum{ENCLOSURE}{474.2497973615682}{\,s}{ [\texttt{474.2477973615661}, \texttt{474.2517973615703}]\,s}\\
+\slnum{EXACT}{3}{}{} & \slnum{EXACT}{0.9706295677405157}{\,rad}{} & \slnum{ENCLOSURE}{145.0374383337827}{\,s}{ [\texttt{145.03543833378055}, \texttt{145.03943833378483}]\,s}\\
+\end{longtable}}
+Windows: \slnum{EXACT}{1}{}{}\par
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}@{}}
+\textbf{Rise} & \textbf{Set} & \textbf{Volume}\\
+\hline
+\endhead
+\slnum{SAMPLED}{386.03357708953087}{\,s}{ $\pm$ \texttt{0.0010000000010658141}\,s} & \slnum{SAMPLED}{1187.266730208457}{\,s}{ $\pm$ \texttt{0.0010000000010658141}\,s} & \slnum{ENCLOSURE}{11197962218.481705}{\,bit}{ [\texttt{11197862218.481598}, \texttt{11198062218.481812}]\,bit}\\
+\end{longtable}}
+\subsection*{\slname{W-{}2-{}1} to \sltt{STATION} \slname{SINGAPORE}}
+{\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
+\textbf{Closing steps} & \slnum{EXACT}{3}{}{}\\
+\textbf{Volume} & \slnum{ENCLOSURE}{0}{\,bit}{ [\texttt{0}, \texttt{0}]\,bit}\\
+\textbf{Volume per day} & \slnum{ENCLOSURE}{0}{\,bit/d}{ [\texttt{0}, \texttt{0}]\,bit/d}\\
+\end{longtable}}
+{\small\begin{longtable}{@{}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}@{}}
+\textbf{Step} & \textbf{Elevation} & \textbf{Time at or above}\\
+\hline
+\endhead
+\slnum{EXACT}{1}{}{} & \slnum{EXACT}{0.08726646259971647}{\,rad}{} & \slnum{ENCLOSURE}{0}{\,s}{ [\texttt{0}, \texttt{0}]\,s}\\
+\slnum{EXACT}{2}{}{} & \slnum{EXACT}{0.34619681009369224}{\,rad}{} & \slnum{ENCLOSURE}{0}{\,s}{ [\texttt{0}, \texttt{0}]\,s}\\
+\slnum{EXACT}{3}{}{} & \slnum{EXACT}{0.9706295677405157}{\,rad}{} & \slnum{ENCLOSURE}{0}{\,s}{ [\texttt{0}, \texttt{0}]\,s}\\
+\end{longtable}}
+Windows: \slnum{EXACT}{0}{}{}\par
+\hypertarget{output-{}8}{}\section*{\sltt{output/8} \sltt{LONG\_RUN\_COVERAGE}}
 {\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
 \textbf{Status} & \sltt{NOT\_YET\_SUPPORTED}\\
 \textbf{Reason} & \slquote{the runner does not compute this output yet}\\

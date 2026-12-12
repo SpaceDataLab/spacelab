@@ -251,6 +251,21 @@ less than a micrometre at the satellite's height can be lost.
   rows). A conjunction count from the screen is over-dispersed by repeated encounters of one
   pair, so the kinetic count is its mean, not its spread.
 
+- <a id="lim-contact-plan"></a>**A contact plan is a link budget on a sphere, the user's loss and no
+  schedule.** `spacelab_sensors::comms` (Ф31.I) takes the slant range on a sphere of radius
+  6 378 137 m at the altitude of the satellite's circular orbit above it, while the scan judges the
+  elevation from the station on the WGS 84 ellipsoid, at its height and along its geodetic zenith;
+  the two differ by the station's height and by the ellipsoid's departure from the sphere at its
+  latitude (21.4 km at the poles), which moves the slant range and so each step's break-even
+  elevation. The atmospheric loss is the caller's zenith figure times the cosecant of the elevation,
+  a flat-atmosphere law that grows without bound towards the horizon (the floor of 10⁻⁴ rad keeps it
+  finite): no gas, cloud or rain model is run, and no rain-fade statistics, so a margin for an
+  availability is the caller's to put into the required `C/N₀`. No pointing or polarisation loss,
+  no antenna pattern over elevation, no Doppler. The rate steps switch at their elevations at once,
+  with no hysteresis or acquisition time. The station takes every satellite at once: half-duplex
+  operation, antenna slew and handover, and scheduling among satellites it sees together are not
+  modelled, so two satellites' volumes over one station add only if it has a channel for each.
+
 - <a id="lim-delta-v-budget"></a>**A Δv budget is impulsive, circular and `J₂`-only.** The items of
   `spacelab_propagation::delta_v` (Ф31.L) are impulsive burns between circular orbits and the
   transfer and phasing ellipses that join them, about a point mass; a near-circular orbit is

@@ -13440,6 +13440,122 @@ itself: with the verdict forced to thermal, the test fails; with the band's two 
 
     uv run --project tools --locked python -I tools/post-storm-anatomy.py
 
+### 10.67 The interval: location or scale (Ф23.AG)
+
+F76 (§10.50) says that no σ built from the model's inputs lifts the worst family in each regime cell to 90 %: the
+binding cell is a family's, not a regime's. That shortfall has two readings. A family's standardised residual
+may sit off zero, because the satellite's level differs from the reference level a new satellite gets (§10.45):
+that is **location**. Or the family's residual may be wider than the pooled one: that is **scale**. A location
+shortfall has a remedy, a between-satellite variance in the interval with a Student quantile, which covers a new
+satellite at its level. A scale shortfall has none in the inputs, and the interval is then stated "for a satellite
+like the corpus's". The rule below chooses between the two. It was committed alone, before any per-family or
+per-cell mean or spread and any between-satellite share was computed (`plans/18` rule 24; ledger row R9 of
+`docs/sdtm-selection-ledger.md`). Its commit's place in the history is the proof of the order:
+`tools/interval-location-scale.py` did not exist in it.
+
+**The coverage map.** A standardised residual `z` with mean `m` and spread `k` (a normal) is covered by `|z| ≤ q`,
+`q = Φ⁻¹(0.95) = 1.6448536269514727`, with probability `C(m, k) = Φ((q − m)/k) − Φ((−q − m)/k)`.
+`derivations/interval_location_scale.mac` has 21 lines that reduce to 0:
+
+1. `C` is even in `m`.
+2. `∂C/∂m = (φ((q + m)/k) − φ((q − m)/k))/k`: zero at `m = 0`, negative for `m > 0`, because the ratio of the two
+   densities is `exp(−2qm/k²)`.
+3. At `m = 0`, `∂C/∂k = −2qφ(q/k)/k²`: a wider spread covers less.
+4. `C(0, 1) = erf(q/√2) = 0.9`, to 1e-40 at 45 digits.
+5. Idea I7's readings, each to its printed digit: 82.2 % is `k = 1.22` or `|m| = 0.68`; 78.2 % is `k = 1.34` or
+   `|m| = 0.84`; 99.6 % is `k = 0.57`.
+6. The threshold of L5 below: `ρ = τ²/(τ² + σ_w²) = 1/4` is `τ² = σ_w²/3`, and `ρ` grows with `τ²`. At `ρ = 1/4`, a
+   satellite at the 90th percentile of the levels has `m = q/2` and `k = √3/2`. Its coverage is
+   `Φ(q/√3) − Φ(−√3 q)` = 0.826663586565499…
+7. The location form's pieces. For `J` satellite means, each with variance `τ² + vᵢ`, the sample variance has the
+   expectation `τ² + mean(vᵢ)`. A new satellite's level differs from the mean of `J` levels by the variance
+   `τ²(1 + 1/J)`. Welch–Satterthwaite's degrees of freedom for `V = B + W`, with `d` on `B` and `W` known, are
+   `d(V/B)²`. This is `d` at `W = 0` and at least `d` otherwise.
+
+`derivations/interval_location_scale.gp` recomputes the numbers at 60 digits by another route. It finds `q` as a
+root and checks that `q` rounds to the generator's `NORMAL_90`. It solves I7's readings by `solve()`, and it checks
+the threshold's coverage against Maxima's 45 digits to 1e-44. It also prints the χ² quantiles (from the incomplete
+gamma) and Student's quantiles (from the quadrature of the density) that the tool's test pins scipy to.
+
+**The rule.**
+
+- **L1, the rows and residuals.** The 365 214 rows of the family folds: `tools/evaluate-sdtm.py`'s corpus at step
+  60 and phase 0. Each row has one residual `r = ln(model/measured)`, from the family fold that held it out. Two
+  fields are read: SDTM-1 as shipped, R1 (`nitric_flux_wang_k2`, §10.65), and the solar-wind field (`solar_wind`,
+  §10.32). Each field gets its own decision. A row's regime cell is `gen_sdtm_coefficients.regime` of its 81-day
+  flux and the shipped storm state, for both fields, as `tools/uncertainty-scores.py` and
+  `tools/regime-coverage.py` build it. So the solar-wind field's cells are not §10.32's, which used its own driver.
+  The eight satellites are CH, GA, GB, GC, GO, SA, SB and SC; the five families are CHAMP, GOCE, GRACE (GA, GB),
+  GRACE-FO (GC) and Swarm (SA, SB, SC).
+- **L2, the standardised residual.** For a row of family `F` in cell `c`, `σ_c⁽⁻ᶠ⁾` is the six-cell table built from
+  the other four families' residuals (`gen_sdtm_coefficients.uncertainty`): §10.50's `bins6`. Its standardised
+  residual is `z = r/σ_c⁽⁻ᶠ⁾`, and `bins6` covers the row when `|z| ≤ q`.
+- **L3, mean and spread, printed and deciding nothing.** Per field, family and cell: the rows `n`, `m` = the mean of
+  `z`, `k` = its standard deviation (ddof 1), the measured coverage, `C(m, k)`, and `C(0, k)`, the coverage with the
+  location removed.
+- **L4, the statistic.** The between-satellite share `ρ` of the variance of `z`, pooled over the cells, by the
+  one-way random-effects model `z = μ + u_s + e`, `u_s ~ N(0, τ²)`, `e` within the satellite with variance
+  `σ_w²`. The satellite is the unit, because a new satellite is one draw of the levels whatever its row count. With
+  `J = 8` and each satellite's mean `z̄_s` over all its rows:
+  - `s_b²`: the sample variance (ddof 1) of the eight `z̄_s`, each weighted equally;
+  - `σ_w²`: the within-satellite variance pooled over rows, `Σ_s Σ_i (z − z̄_s)²/(N − J)`;
+  - `v_s`: the variance of `z̄_s` from the noise inside satellite `s`, with its rows clustered in 27-day blocks
+    (rule 11): `v_s = (B_s/(B_s − 1)) Σ_b (S_b − n_b z̄_s)²/n_s²`, with `B_s` blocks, block sums `S_b` and counts
+    `n_b`. The blocks are `tools/uncertainty-scores.py`'s: whole 27-day steps from the corpus's first row;
+  - `τ̂² = max(0, s_b² − v̄)`, `v̄` the mean of the `v_s`: the method-of-moments estimator (item 7);
+  - `ρ̂ = τ̂²/(τ̂² + σ_w²)`.
+
+  **Its interval.** Exact for normal levels: `(J − 1)s_b²/(τ² + v̄)` is χ² with `J − 1 = 7` degrees of freedom. So
+  `τ²` lies in `[(J − 1)s_b²/χ²₇(0.975) − v̄, (J − 1)s_b²/χ²₇(0.025) − v̄]`, each end floored at 0, at 95 %. `ρ`'s
+  interval is the same ends through `τ² ↦ τ²/(τ² + σ_w²)`, which is increasing (item 6). `σ_w²` is taken as known.
+  It rests on hundreds of blocks, so its own error is small beside the χ²₇ factor of 9.5 between the ends, and the
+  text says so where it prints the interval.
+- **L5, the threshold and the decision.** The threshold is `ρ* = 1/4`. At `ρ = 1/4`, a satellite at the 90th
+  percentile of the levels is covered 82.7 % by `±q` (item 6). That is the size of F76's shortfall: the worst family
+  per cell covers 82.2–87.8 %, 82.2 % at its lowest. A share of a quarter is enough for the levels alone to put the
+  corpus's worst satellite where F76 finds it; well below that, they cannot.
+  - **Location-led** if the interval's lower end is above 1/4.
+  - **Scale-led** if its upper end is below 1/4.
+  - **Undecided** otherwise. It is printed as undecided and resolves to scale-led, because a location form adds a
+    component and a quantile to a shipped interval, and that change needs the evidence of the first case.
+- **L6, the location form,** built for each held-out family `F` from the rows of the other families only. Their `z` is
+  standardised by `σ_c⁽⁻ᶠ⁾` of L2. Their `J_F` satellites (7, 7, 6, 7, 5 for CHAMP, GOCE, GRACE, GRACE-FO, Swarm out)
+  give `μ̂ = mean(z̄_s)`, `s_b²`, `v̄` and `σ_w²` as in L4, and `τ̂²`. The between part is `B = τ̂² + s_b²/J_F`
+  (Higgins, Thompson and Spiegelhalter (2009), J. R. Stat. Soc. A 172, 137–159: the predictive variance of a
+  random-effects model, item 7), and `V = σ_w² + B`. The quantile is Student's `t` at 0.95 on `ν = (J_F − 2)(V/B)²`
+  degrees of freedom. `J_F − 2` is their `k − 2`, the Welch–Satterthwaite rule gives the within part infinite degrees
+  of freedom, and item 7 gives `ν`. A row of `F` in cell `c` is covered when `|r − σ_c⁽⁻ᶠ⁾ μ̂| ≤ t_ν σ_c⁽⁻ᶠ⁾ √V`. The
+  form is scored as the normal with that centre and the half-width over `q`, as §10.50 scored the conformal
+  half-widths.
+- **L7, the scale-led form.** No form changes: the interval stays `bins6`, and D-36's continuous σ stays opt-in. Its
+  claim is restricted in words. The 90 % interval is calibrated for a satellite like the corpus's. A new satellite
+  is covered as the corpus's families are when each is held out, which L8 prints per family and per cell.
+- **L8, the measurement (rule 3).** For each field, `tools/uncertainty-scores.py --field` scores three forms, each
+  family forecast without its own rows: `bins6`; D-36's continuous σ, refitted on the other four families as §10.50
+  does; and L6's location form, as its method `location`. For each form it prints the coverage at 90 % pooled, per
+  family, and for the worst family in each cell with its name. It also prints the mean log score and CRPS of each
+  form's normal, with the differences against `bins6` paired on the same rows. Their 95 % intervals resample 27-day
+  blocks: 4 000 draws, seed 20261101 (rule 11). The chosen form's coverage per family is the gate's measured number.
+  It is printed whatever it shows, and §10.50's target is not changed.
+- **L9, printed and deciding nothing.** `ρ` per cell, over the satellites with at least 100 rows in the cell, where
+  at least three do; `ρ` with the family as the unit (`J = 5`, χ²₄), because GRACE A and B, and Swarm A and C, fly
+  together and their levels are not independent.
+- **L10, regime 1.** Regime 1 is the **low-flux active cell**: the 81-day flux below 100 and the storm state at or
+  above 15. That is how §10.32 and `docs/limitations.md` already call it. The tool prints each cell's name beside
+  its number. For regime 1 it prints its rows by family and year, and its campaign rows. The identifiers do not
+  change: the frozen files and `DensityUncertainty` keep the cell index.
+- **L11, what follows.** If location-led wins for R1, the section recommends the shipped change and does not make
+  it: `DensityUncertainty` gains `τ²`, `μ̂` and the Student quantile. That is a frozen-file change with a ledger row
+  under D-30, on the user's decision. If scale-led wins, the section and `docs/limitations.md`'s interval line say
+  "for a satellite like the corpus's", with L8's numbers. The solar-wind field's decision is printed for that field
+  and recommends nothing for the default.
+
+The read is the tool's first run on the two fields' folds. The folds are on the frozen corpus, which ends on
+2026-04-30. No row of 2026-05 or later is read (`docs/sdtm1-blind-protocol.md`), and nothing is fetched.
+
+    timeout --kill-after=10 300 maxima --very-quiet -Q -b derivations/interval_location_scale.mac </dev/null
+    timeout 300 gp -q -f derivations/interval_location_scale.gp </dev/null
+
 ---
 
 ## 11 · Published errata as a second opinion

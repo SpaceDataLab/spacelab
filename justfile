@@ -194,8 +194,9 @@ freeze-rebuild dir:
 # The evaluation harness's leak tests, the clustered intervals' laws, the residual maps' coordinates, the
 # exact nitric-oxide step, the blind runner's amended rules, the season fit's planted harmonics, the
 # profile's columns against Maxima, the drag-weighted drift's cell rule, the batch rule's planted winner and
-# losers, the lifetime worker's field read back, the emit's storm state and the height-ratio test's planted
-# swap (Ф30.B, Ф30.C, Ф23.O, Ф23.Q, Ф30.N, Ф23.AE, Ф23.AB, Ф23.AH, Ф30.P, Ф30.O, Ф30.Q, Ф23.AC).
+# losers, the lifetime worker's field read back, the emit's storm state, the height-ratio test's planted
+# swap and the location-or-scale rule's planted offsets and spread (Ф30.B, Ф30.C, Ф23.O, Ф23.Q, Ф30.N, Ф23.AE,
+# Ф23.AB, Ф23.AH, Ф30.P, Ф30.O, Ф30.Q, Ф23.AC, Ф23.AG).
 # Under the pinned analysis environment, `tools/pyproject.toml` and its `uv.lock` (Ф30.K).
 harness:
     uv run --project tools --locked python -I tools/test_evaluate_sdtm.py
@@ -211,6 +212,7 @@ harness:
     uv run --project tools --locked python -I tools/test_batch_forms.py
     uv run --project tools --locked python -I tools/test_sdtm_emit.py
     uv run --project tools --locked python -I tools/test_post_storm_anatomy.py
+    uv run --project tools --locked python -I tools/test_interval_location_scale.py
     cargo run -q -p spacelab-propagation --release --example column_on2 -- --check
     cargo run -q -p spacelab --release --example cpf_mean_state -- --check
     cargo run -q -p spacelab-propagation --release --example lifetime_campaign -- --check-field

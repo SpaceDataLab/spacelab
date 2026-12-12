@@ -459,7 +459,10 @@ less than a micrometre at the satellite's height can be lost.
 - **SDTM-1's 90 % interval does not cover every satellite family at 90 %.** Held out by family, the worst
   family in each of the six cells is covered 82.2–87.8 %. No interval built from the model's inputs reaches
   90 % for every family: six cells, a continuous `σ(x)` and split-conformal rivals all leave one family wider
-  than the rest in each cell (`docs/verification.md` §10.50).
+  than the rest in each cell (`docs/verification.md` §10.50). The shortfall is a scale, not a satellite's level:
+  the between-satellite share of the held-out standardised residual is 0.026 [0.011, 0.106], and a level term
+  with a Student quantile buys nothing (§10.67). The interval is calibrated for a satellite like the corpus's:
+  held out, a family is covered 87.8–99.6 %, and its worst cell 82.2–87.8 %.
 - **SDTM-1's composition is Jacchia's at 120 km, held fixed, and it is not a product.** Its column O/N₂ is
   52 % below GOLD's in every storm phase and latitude band, 0.49 against 1.04, where NRLMSISE-00 is 6–15 % below;
   its column does not respond to a storm, and at a fixed height its storm response is heating alone

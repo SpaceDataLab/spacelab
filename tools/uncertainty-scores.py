@@ -12,13 +12,17 @@ built from the other four families' held-out residuals only, as `tools/regime-co
   convex fit (`derivations/gaussian_scores.mac` 7);
 * `conformal_bins`, per cell the `ceil((n + 1) 0.9)`-th smallest `|r|` of the cell's calibration rows
   (`derivations/split_conformal_coverage.mac`);
-* `conformal_continuous`, the same rank on `|r|/sigma(x)`, so the interval is `q sigma(x)`.
+* `conformal_continuous`, the same rank on `|r|/sigma(x)`, so the interval is `q sigma(x)`;
+* `location`, Ф23.AG's form (`docs/verification.md` §10.67 L6, `tools/interval-location-scale.py`): in units of
+  the `bins6` sigma, the calibration satellites' mean level as the centre, and Student's t on the within and
+  between-satellite variance as the half-width, Higgins, Thompson and Spiegelhalter (2009)'s predictive interval.
 
 The calibration rows are not exchangeable with the forecast rows, being other satellites and other years, so the
 conformal rank's guarantee does not carry over; what is printed is what was measured. Each method is scored at
 90 % by its coverage and half-width, and as a forecast by the log score and the CRPS of its normal
 (`derivations/gaussian_scores.mac`, `.gp`); a conformal half-width `w` is read as the normal of
-`sigma = w/1.645`. The rows are split by regime cell, family, height, storm phase and §10.2's campaign rows.
+`sigma = w/1.645`, and `location`'s interval as the normal of its centre and `sigma = w/1.645`. The rows are split
+by regime cell, family, height, storm phase and §10.2's campaign rows.
 
 Sources: the parameter part is the spread of the five fold fits' predictions on every row, each fit's satellite
 scales taken out; the structural part is what remains of the held-out sigma. The driver part is not measured
@@ -50,7 +54,7 @@ CAMPAIGN_SATS = ("GC", "SA")
 CAMPAIGN_MONTHS = ("2019-01", "2021-11", "2022-04", "2023-04", "2024-05", "2025-06")
 LEVEL = 0.9
 MIN_CAMPAIGN_ROWS = 50
-METHODS = ("bins6", "continuous", "conformal_bins", "conformal_continuous")
+METHODS = ("bins6", "continuous", "conformal_bins", "conformal_continuous", "location")
 
 
 def load(name: str, file: str):
@@ -141,6 +145,7 @@ def main() -> int:
     harness = load("evaluate_sdtm", "evaluate-sdtm.py")
     maps = load("residual_maps", "residual-maps.py")
     intervals = load("cluster_intervals", "cluster-intervals.py")
+    ils = load("interval_location_scale", "interval-location-scale.py")
     fit, g = harness.fit, harness.g
     rows, drivers = fit.load_corpus(harness.STEP, phase=harness.PHASE)
     arg = g.fit_arguments(rows, drivers, 2)
@@ -152,6 +157,8 @@ def main() -> int:
     n_cells = int(cells.max()) + 1
     family = rows["family"].to_numpy()
     sat = rows["sat"].to_numpy()
+    t = rows["t"].to_numpy()
+    block = (t - t.min()) // np.timedelta64(1, "D") // 27
     held = np.full(len(rows), np.nan)
     for fam in FAMILIES:
         z = np.load(harness.OUT / args.field / f"family-{fam}.npz")
@@ -168,6 +175,7 @@ def main() -> int:
     z90 = g.NORMAL_90
     sigma = {m: np.full(len(rows), np.nan) for m in METHODS}
     half = {m: np.full(len(rows), np.nan) for m in METHODS}
+    centre = {m: np.zeros(len(rows)) for m in METHODS}
     for fam in FAMILIES:
         here, cal = family == fam, family != fam
         table, _ = g.uncertainty(held[cal], f107a[cal], storm[cal])
@@ -184,20 +192,29 @@ def main() -> int:
         half["conformal_bins"][here] = q_cells[cells[here]]
         q = conformal_quantile(np.abs(held[cal]) / smooth[cal])
         half["conformal_continuous"][here] = q * smooth[here]
+        loc = ils.location_form(held[cal] / table[cells[cal]], sat[cal], block[cal])
+        centre["location"][here] = loc.mu * table[cells[here]]
+        half["location"][here] = (
+            loc.quantile * math.sqrt(loc.variance) * table[cells[here]]
+        )
         print(
             f"{fam}: continuous beta {np.array2string(beta, precision=3, separator=', ')}; "
             f"normalised conformal q {q:.3f} (1.645 if the normal held)",
             flush=True,
         )
+        print(
+            f"{fam}: location J {loc.j}, mu {loc.mu:+.4f}, tau^2 {loc.tau2:.5f}, between {loc.between:.5f}, "
+            f"V {loc.variance:.4f}, nu {loc.nu:.1f}, t {loc.quantile:.4f}, "
+            f"half-width {loc.quantile * math.sqrt(loc.variance):.4f} sigma",
+            flush=True,
+        )
     for m in ("bins6", "continuous"):
         half[m] = z90 * sigma[m]
-    for m in ("conformal_bins", "conformal_continuous"):
+    for m in ("conformal_bins", "conformal_continuous", "location"):
         sigma[m] = half[m] / z90
-    covered = {m: np.abs(held) <= half[m] for m in METHODS}
-    scores = {m: normal_scores(held, sigma[m]) for m in METHODS}
+    covered = {m: np.abs(held - centre[m]) <= half[m] for m in METHODS}
+    scores = {m: normal_scores(held - centre[m], sigma[m]) for m in METHODS}
 
-    t = rows["t"].to_numpy()
-    block = (t - t.min()) // np.timedelta64(1, "D") // 27
     phase, _, _ = maps.storm_phases(rows, drivers, g, t)
     altitude = rows["altitude"].to_numpy() / 1000.0
     campaign = np.isin(rows["sat"].to_numpy(), CAMPAIGN_SATS) & np.isin(

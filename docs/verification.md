@@ -1032,6 +1032,7 @@ reachable, and §10.10 is its verdict, its splits and its envelope.
 | Other benchmarks' cases | Ф25.E: STORM-AI's 4 537 evaluation cases (CC BY 4.0) and AETHER-P3 Nowcast's twelve, as manifests and `windows` folds that keep out every satellite inside any case's span, the benchmarks' held-out satellites and, for AETHER-P3, every row from 2024; SDTM-1 on persistence and on reconstruction against NRLMSISE-00 and the clean-room JB2008 on measured indices | the orbit-mean operator on the measured density against STORM-AI's target (median 0.29 %, 99th percentile 2.3 %); the case count per subset and satellite against the devkit; our NRLMSISE-00 and JB2008 against AETHER-P3's Table 9 (means 0.428 / 0.434 and 0.213 / 0.220); `LeakError` on a padded, held-out or late row | private set: SDTM-1 persistence RMSE 36 % below JB2008; Phase 1.2 52 % above it, the fold having no deep minimum (median ln ratio +0.33 in 2018–2020); AETHER-P3 RE 0.250, between JB2008 0.213 and NRLMSISE-00 0.428, behind HASDM 0.147 and AETHER-P3 0.116 (§10.51) | tools/benchmark-splits.py, tools/evaluate-sdtm.py, tools/test_evaluate_sdtm.py |
 | The hourly Hpo driver beside Zhu et al. | Ф20.F: GFZ Hpo version 3.0 confirmed on the live file; SDTM-1 driven by `ap60` against the 3-hourly `ap` on the same held-out family-fold rows, by the day's `Ap`, beside Zhu et al. (2026) for JB2008 | both fields scored on the same 365 146 rows (checked); a paired interval over storms and 27-day blocks, withheld below ten clusters | `Ap` 15–100: C/O RMSE −1.0 to −1.7 %, MAPE −0.3 to −0.6 points (JB2008 in Zhu et al.: −4 to −11 %); from `Ap` 100 no sign; two storms at ≥ 200 move the wrong way (+8 %); not shipped, D-26 (§10.52) | tools/hpo-driver-table.py |
 | The post-storm drop's anatomy: the height ratio | Ф23.AC: whether a post-storm change is a change of `T∞`: two heights' log changes against the band SDTM-1's profile gives for one change of `T∞`, on every storm seen at two heights, the criterion committed before the read (ledger R8) | `derivations/post_storm_height_ratio.mac` (11 at 0) and its `.gp` by quadrature at 60 digits reproduce F127's 1.22–1.26 and 1.06–1.08 at three `σ`; the tool's band, inversion and profile against Maxima's 40 digits to 1e-12; Fieller and Clopper–Pearson against closed forms, the shares recomputed in PARI/GP; planted swapped heights and a planted regional bin caught | decisive post-storm drops thermal: 47 of 55, 0.855 [0.733, 0.935] (CHAMP–GRACE 23 of 24, Swarm 24 of 31), 9 of them resolved to 0.5; Halloween 2003's whole orbit fits one change of −71 K (GRACE's residual +0.03 ± 0.10); on 12 May 2024 the whole orbit rose 15–19 % and the drop is a northern dawn depletion, −0.18 ± 0.08 (§10.66) | tools/post-storm-anatomy.py, tools/test_post_storm_anatomy.py |
+| The interval: location or scale | Ф23.AG: whether F76's shortfall of the 90 % interval in the worst family per cell is a satellite's level or a wider spread; the between-satellite share of the held-out standardised residual with its exact χ²₇ interval, decided against 1/4 by a rule committed before the read (ledger R9); a location form (a between-satellite variance with a Student quantile) scored per family beside `bins6` and D-36's continuous σ, for R1 and the solar-wind field | `derivations/interval_location_scale.mac` (21 at 0) and its `.gp` at 60 digits: the coverage map `C(m, k)`, I7's readings, the threshold's 82.67 %, the method-of-moments `τ²` and the predictive variance; scipy's χ² and t quantiles against PARI/GP to 1e-12; the share recomputed in PARI/GP from the printed means; planted offsets, a planted spread and a straddling interval caught | **scale-led** for both: `ρ` 0.026 [0.011, 0.106] (R1), 0.035 [0.014, 0.135] (solar wind); the binding families have `k` 1.08–1.27 and `|m|` ≤ 0.55; the location form's log score −0.005 [−0.014, +0.004], CRPS × 100 −0.10 [−0.24, +0.04], worst (family, cell) 80.4 % against 82.2 %; no change shipped; regime 1 is the low-flux active cell, 81 % of it in 2005–2008 and 2016–2019 (§10.67) | tools/interval-location-scale.py, tools/uncertainty-scores.py, tools/test_interval_location_scale.py |
 
 ### Tides
 
@@ -13555,6 +13556,111 @@ The read is the tool's first run on the two fields' folds. The folds are on the 
 
     timeout --kill-after=10 300 maxima --very-quiet -Q -b derivations/interval_location_scale.mac </dev/null
     timeout 300 gp -q -f derivations/interval_location_scale.gp </dev/null
+
+**The read.** `tools/interval-location-scale.py` ran once on the two fields' folds after the rule's commit, and
+`tools/uncertainty-scores.py --field … --no-spread` scored the forms (L8). The corpus load holds 365 214 rows from
+2000-07-29 to 2026-04-30 23:43, every one held out by its family. Under the new method, the four methods of
+§10.50 print R1's numbers of §10.65 to the digit: the worst family per cell 84.1 / 83.1 / 85.3 / 82.7 / 82.2 /
+87.8 %; `continuous` −0.0194 [−0.0272, −0.0110] in log score.
+
+**Mean and spread (L3), R1.** `m / k` of `z` per family and regime cell:
+
+| family | 0 low-flux quiet | 1 low-flux active | 2 moderate-flux quiet | 3 moderate-flux active | 4 high-flux quiet | 5 high-flux active |
+|---|---|---|---|---|---|---|
+| CHAMP | +0.125 / 0.701 | −0.134 / 0.888 | +0.029 / 0.905 | +0.286 / 0.930 | **−0.415 / 1.207** | +0.034 / 0.968 |
+| GOCE | −0.414 / 0.503 | −0.624 / 0.548 | −0.248 / 0.532 | −0.203 / 0.596 | — | — |
+| GRACE | −0.411 / 0.968 | **−0.438 / 1.159** | **−0.402 / 1.092** | **+0.092 / 1.253** | +0.063 / 0.814 | +0.251 / 0.787 |
+| GRACE-FO | **+0.042 / 1.231** | +0.246 / 1.193 | +0.082 / 0.938 | +0.270 / 0.896 | +0.150 / 0.973 | **+0.281 / 1.092** |
+| Swarm | −0.020 / 1.022 | −0.146 / 0.794 | −0.278 / 0.964 | −0.158 / 0.833 | +0.009 / 0.951 | +0.104 / 1.016 |
+
+In bold, the family that binds each cell under `bins6`. Each of the six has `k` above 1: 1.09–1.25. Their
+`|m|` is at most 0.44, against the 0.68 that alone would give 82.2 % (item 5). With the location removed, the
+normal map gives `C(0, k)` 81.8 / 84.4 / 86.8 / 81.1 / 82.7 / 86.8 %, against `C(m, k)` 81.8 / 81.5 / 84.2 / 80.9 /
+80.2 / 85.5 %. That is at most 2.9 points, and no binding cell reaches 90 %. The measured coverage is 84.1 / 83.1 /
+85.3 / 82.7 / 82.2 / 87.8 %. GOCE's over-coverage is a scale too, `k` = 0.50–0.60. The solar-wind field reads the
+same way: its binding cells have `k` 1.08–1.27 and `|m|` ≤ 0.55 (GRACE, regime 1). Removing their location lifts
+`C` by at most 4.6 points, in that cell, to 84.6 %.
+
+**The share and the decision (L4, L5).** The satellites' mean `z`, R1, with the 27-day-block noise sd of each mean:
+CH −0.017 (0.053), GA −0.348 (0.042), GB −0.364 (0.044), GC +0.092 (0.050), GO −0.305 (0.036), SA −0.073 (0.041),
+SB −0.101 (0.042), SC −0.075 (0.041). GRACE and GOCE sit low: held out, they get the reference's level, and
+§10.45 fits them 4–19 % above it.
+
+| field | `s_b²` | `v̄` | `σ_w²` | `τ̂²` [95 %] | **`ρ̂` [95 %]** | decision |
+|---|---|---|---|---|---|---|
+| R1 (`nitric_flux_wang_k2`) | 0.02842 | 0.00192 | 0.9819 | 0.0265 [0.0105, 0.1158] | **0.026 [0.011, 0.106]** | **scale-led** |
+| solar-wind field | 0.03695 | 0.00198 | 0.9674 | 0.0350 [0.0142, 0.1511] | **0.035 [0.014, 0.135]** | **scale-led** |
+
+Both upper ends are below 1/4, by a factor of 2.4 and 1.9. The between-satellite part is 2.6 % and 3.5 % of the
+variance of `z`; the rest is within each satellite. The statistic rests on 1 195 satellite-blocks; `σ_w²` is taken
+as known (L4). PARI/GP recomputes `s_b²`, `τ̂²`, its χ²₇ ends and `ρ`'s from the eight printed means to the printed
+digits.
+
+Deciding nothing (L9), R1: per cell `ρ̂` 0.050 [0.021, 0.188], 0.061 [0.022, 0.232], 0.027 [0.009, 0.120], 0.029
+[0.008, 0.130], 0.026 [0.006, 0.140] (seven satellites), 0.000 [0.000, 0.035] (seven). With the family as the unit,
+0.034 [0.011, 0.233]. The solar-wind field: 0.061, 0.072, 0.036, 0.038, 0.033, 0.002 per cell, upper ends 0.046–0.258;
+families 0.045 [0.015, 0.286]. Only two upper ends reach past 1/4: the solar-wind field's regime 1 (0.258) and its
+family-unit share (0.286).
+
+**The forms per family (L8).** Each family forecast without its own rows. Coverage at 90 %, CRPS × 100, and the
+paired difference against `bins6` with its 27-day-block interval:
+
+| R1 | CHAMP | GOCE | GRACE | GRACE-FO | Swarm | worst (family, cell) | log score − `bins6` | CRPS × 100 − `bins6` |
+|---|---|---|---|---|---|---|---|---|
+| `bins6`, shipped | 92.7 | 99.6 | 87.8 | 87.8 | 91.4 | 82.2 (CHAMP, 4) | — | — |
+| `continuous`, D-36 | 88.5 | 90.9 | 86.5 | 90.8 | 93.1 | 78.1 (CHAMP, 4) | −0.0194 [−0.0272, −0.0110] | −0.060 [−0.082, −0.038] |
+| `location`, L6 | 92.2 | 99.7 | 88.9 | 86.6 | 91.2 | 80.4 (GRACE-FO, 1) | −0.0046 [−0.0137, +0.0044] | −0.104 [−0.244, +0.038] |
+
+| solar-wind field | CHAMP | GOCE | GRACE | GRACE-FO | Swarm | worst (family, cell) | log score − `bins6` | CRPS × 100 − `bins6` |
+|---|---|---|---|---|---|---|---|---|
+| `bins6` | 92.7 | 99.6 | 87.1 | 88.1 | 92.0 | 81.2 (CHAMP, 4) | — | — |
+| `continuous` | 89.1 | 89.1 | 85.4 | 90.8 | 93.5 | 77.7 (CHAMP, 4) | −0.0150 [−0.0232, −0.0061] | −0.043 [−0.066, −0.019] |
+| `location` | 92.2 | 99.7 | 88.7 | 86.1 | 91.4 | 81.5 (GRACE-FO, 5) | −0.0068 [−0.0179, +0.0044] | −0.142 [−0.312, +0.028] |
+
+The location form's between part is small, so its `ν` is 727–9 849 and its quantile is 1.6450–1.6470, Student's
+`t` near the normal's. What it does is move the centre to `μ̂` = −0.08 to −0.18 `σ` (R1) and −0.10 to −0.22 `σ`
+(solar wind), the calibration satellites' mean level. That helps GRACE (87.8 → 88.9 %) and hurts GRACE-FO (87.8 →
+86.6 %), which sits above the mean. Neither score difference is clear of zero. The worst (family, cell) falls for R1,
+82.2 → 80.4 %, and rises 0.3 points for the solar-wind field, 81.2 → 81.5 %.
+
+**The solar-wind field, scored.** These are the first scores of the solar-wind field on §10.50's methods. On the
+shipped storm state's cells, `bins6`'s worst family per cell covers 84.3 / 81.6 / 84.3 / 82.1 / 81.2 / 86.2 %.
+§10.32's 78.2 % in regime 1 put rows in cells by the field's own driver (L1). `continuous` is the better forecast
+here too: log score −0.0150 [−0.0232, −0.0061], CRPS × 100 −0.043 [−0.066, −0.019]. Its worst (family, cell) is
+77.7 %. On the campaign's 23 regime-1 rows, `bins6` covers 69.6 % (R1 87.0 %).
+
+**Regime 1, the low-flux active cell (L10).** It holds 5 839 rows: CHAMP 659, GOCE 112, GRACE 2 118, GRACE-FO 326,
+Swarm 2 624. The median 81-day flux is 78.5 and the median storm state 18.1, so these are moderate disturbances
+at low flux. 4 752 of the rows (81 %) fall in 2005–2008 and 2016–2019, the declining phase and minimum of cycles 23
+and 24. The campaign's 23 rows in it are one day, 2021-11-04, as §10.28 found. The name is the one §10.32 and
+`docs/limitations.md` use; the tool prints it beside the index, and no identifier changes.
+
+**Findings.**
+
+- **Scale-led, for both fields.** The between-satellite share of the held-out standardised residual is 0.026
+  [0.011, 0.106] for R1 and 0.035 [0.014, 0.135] for the solar-wind field. Both intervals lie below 1/4. In every
+  binding cell the family is wider (`k` 1.08–1.27), and its level moves its coverage by at most 2.9 points (R1)
+  and 4.6 (the solar-wind field).
+- **The location form buys nothing.** No log score or CRPS difference is clear of zero, and its worst (family,
+  cell) is 80.4 % against `bins6`'s 82.2 % for R1, and 81.5 % against 81.2 % for the solar-wind field. No shipped
+  change is recommended (L11).
+- **The interval's claim is "for a satellite like the corpus's" (L7, L11).** Held out, a family is covered 87.8–99.6 %
+  by `bins6`, and its worst cell 82.2–87.8 %. `docs/limitations.md` now says so.
+- The level is still there: new satellites placed on the reference read `z̄` −0.35 (GRACE) and −0.30 (GOCE). It is
+  2.6 % of the variance. §10.45 bounds what a per-satellite level could buy in MAPE at 0.36 points.
+
+**Checks of the tool.** `tools/test_interval_location_scale.py` is in `just harness`. It holds the coverage map to
+PARI/GP's threshold value 0.826663586565499… to 1e-15, and scipy's χ² and Student quantiles to PARI/GP's 60 digits
+to 1e-12. It checks the block noise of a mean by hand and on a planted block level. It checks that the location
+form covers a new satellite 88–95 % over 300 simulated corpora, and falls to `q` without levels. Its planted
+defects: offsets 0.9 × (±1.5, ±1, ±0.5, ±0.2) on a spread of 0.6 read location-led; one satellite at spread 1.4
+with no offsets reads scale-led; offsets whose interval straddles 1/4, with the point above it, read undecided;
+two satellites refuse; a row of 2026-05-01 stops the tool. Rule 16 on the tool itself: with the decision read on the interval's upper end,
+the straddling test fails; with the block noise not taken out, the block test fails.
+
+    uv run --project tools --locked python -I tools/interval-location-scale.py
+    uv run --project tools --locked python -I tools/uncertainty-scores.py --field nitric_flux_wang_k2 --no-spread
+    uv run --project tools --locked python -I tools/uncertainty-scores.py --field solar_wind --no-spread
 
 ---
 

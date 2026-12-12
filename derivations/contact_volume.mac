@@ -1,0 +1,90 @@
+/* The data volume of an adaptive-coding link (plan 18 Ф31.I), `data_volume` and
+   `step_elevations` of `crates/spacelab-sensors/src/comms.rs`, as identities.
+
+   Steps k = 1..N carry rates R_1 < ... < R_N from break-even elevations e_1 <= ... <= e_N; the
+   rate at elevation e is R(e) = R_k on [e_k, e_(k+1)), 0 below e_1, e_(N+1) = +oo. Over a span
+   let D_k be the time spent at elevation >= e_k. The code computes
+
+       V = sum_k (R_k - R_(k-1)) D_k,   R_0 = 0,
+
+   on each end of the D_k's enclosures.
+
+   Shown here, each line printing `<name>: 0`:
+     1. Abel's summation (G1): sum_k R_k (D_k - D_(k+1)) = sum_k (R_k - R_(k-1)) D_k, D_(N+1) = 0,
+        for N = 1..6; the rate as a sum of steps, sum_(k<=j) (R_k - R_(k-1)) = R_j, so
+        R(e) = sum_k (R_k - R_(k-1)) H(e - e_k) with H(0) = 1, for j = 1..6.
+     2. Nesting (G1): the elevation constraint of `ElevationMask`, g_k = d.z - sin(e_k) |d|, is
+        g_1 - (sin e_k - sin e_1) |d|, so g_k >= 0 implies g_1 >= 0 where sin e_k >= sin e_1: the
+        time above e_k lies inside the time above e_1, and the time in band k is D_k - D_(k+1).
+        So the integral of R(e(t)) over the span is sum_k R_k (D_k - D_(k+1)), which 1. turns into
+        V: the volume is the exact integral of the rate over the windows (G2).
+     3. The enclosure (G1): with |D_k - D*_k| <= E_k and R_k - R_(k-1) > 0,
+        V - V* = sum_k (R_k - R_(k-1)) (D_k - D*_k), so |V - V*| <= sum_k (R_k - R_(k-1)) E_k,
+        half the width the code's ends span.
+     4. A circular pass on a sphere that does not turn (G3): the station at C = (Re, 0, 0) with
+        zenith (1, 0, 0), the satellite at S = r (cos th, sin th, 0), r > Re. The elevation's sine
+        f(th) = (r cos th - Re)/L, L = |S - C| = sqrt(r^2 + Re^2 - 2 r Re cos th); df/dc for
+        c = cos th is r^2 (r - Re c)/L^3 > 0, so the elevation falls on [0, pi] as th grows and
+        the time above e_k is the arc |th| <= th_k; at th_k = acos(Re cos(e_k)/r) - e_k the
+        line of sight has length A = r s - Re sin e_k (s = sqrt(1 - (Re cos e_k/r)^2)) and a
+        vertical component A sin e_k, so f(th_k) = sin e_k; f(0) = 1, the zenith. One pass over
+        the station spends D_k = 2 th_k/n above e_k, n = sqrt(mu/r^3), and the gate's study,
+        [0, 2T] with the satellite overhead at 0, T = 2 pi/n, spends 4 th_k/n:
+        half a pass, a pass, half a pass. Checked at 40 digits at the gate's three elevations.
+
+   derivations/contact_volume.gp finds the same edges by solving the elevation equation on the
+   vectors themselves at 60 digits, and writes the rows the gate holds the code to.
+
+   Run: timeout --kill-after=10 300 maxima --very-quiet -Q -b derivations/contact_volume.mac </dev/null */
+
+display2d: false$
+zero(name, expr) := block([d : expr],
+  printf(true, "~a: ~a~%", name, d),
+  if d # 0 then error("identity does not reduce to zero:", name))$
+numzero(name, expr) := zero(name, if abs(expr) < 10^-35 then 0 else expr)$
+fpprec : 40$
+
+/* ---- 1. Abel's summation, and the rate as a sum of steps ---- */
+for N : 1 thru 6 do block([bands, diffs],
+  bands : sum(R[k] * (D[k] - (if k = N then 0 else D[k + 1])), k, 1, N),
+  diffs : sum((R[k] - (if k = 1 then 0 else R[k - 1])) * D[k], k, 1, N),
+  zero(sconcat("abel_summation_", N, "_steps"), expand(bands - diffs)))$
+for j : 1 thru 6 do
+  zero(sconcat("steps_sum_to_the_rate_", j),
+    expand(sum(R[k] - (if k = 1 then 0 else R[k - 1]), k, 1, j) - R[j]))$
+
+/* ---- 2. Nesting ---- */
+assume(Ld > 0)$
+g(s) := dz - s * Ld$
+zero("higher_mask_constraint_is_lower_less_the_sine_gap", expand(g(s2) - (g(s1) - (s2 - s1) * Ld)))$
+
+/* ---- 3. The enclosure ---- */
+V(Dv) := sum((R[k] - (if k = 1 then 0 else R[k - 1])) * Dv[k], k, 1, 4)$
+zero("volume_error_is_the_weighted_duration_error",
+  expand(V([D[1], D[2], D[3], D[4]]) - V([Ds[1], Ds[2], Ds[3], Ds[4]])
+         - sum((R[k] - (if k = 1 then 0 else R[k - 1])) * (D[k] - Ds[k]), k, 1, 4)))$
+
+/* ---- 4. The circular pass ---- */
+assume(r > Re, Re > 0, cth > -1, cth < 1)$
+L(c) := sqrt(r^2 + Re^2 - 2 * r * Re * c)$
+f(c) := (r * c - Re) / L(c)$
+zero("elevation_sine_slope_in_cos_theta", ratsimp(diff(f(c), c) - r^2 * (r - Re * c) / L(c)^3))$
+zero("overhead_is_the_zenith", ratsimp(radcan(f(1) - 1)))$
+/* At th_k: cos(acos k - e) = k cos e + s sin e, k = Re cos e/r, s = sqrt(1 - k^2). */
+kk : Re * cos(e) / r$
+c_lam : kk * cos(e) + s * sin(e)$
+A : r * s - Re * sin(e)$
+zero("line_of_sight_squared_at_the_edge", trigsimp(ratsubst(1 - kk^2, s^2, expand(L(c_lam)^2 - A^2))))$
+zero("vertical_component_at_the_edge", trigsimp(ratsubst(1 - kk^2, s^2, expand(r * c_lam - Re - A * sin(e)))))$
+
+/* The gate's numbers: r = 7078137 m, Re = 6378137 m, mu = 398600441800000 m^3/s^2, the masks
+   1/16, 1/4, 5/8 rad. f at th_k against sin e_k, A > 0 (the visible branch), and 4 th_k/n. */
+RR : 7078137$ RE : 6378137$ MU : 398600441800000$
+nn : sqrt(MU / RR^3)$
+fb(th) := (RR * cos(th) - RE) / sqrt(RR^2 + RE^2 - 2 * RR * RE * cos(th))$
+thk(el) := acos(RE * cos(el) / RR) - el$
+for el in [1/16, 1/4, 5/8] do (
+  numzero(sconcat("pass_edge_has_the_mask_elevation_", el), bfloat(fb(thk(el)) - sin(el))),
+  numzero(sconcat("pass_edge_on_the_visible_branch_", el),
+    if bfloat(RR * sqrt(1 - (RE * cos(el) / RR)^2) - RE * sin(el)) > 0 then 0 else 1),
+  printf(true, "time above ~a rad over [0, 2T]: ~a s~%", el, bfloat(4 * thk(el) / nn)))$

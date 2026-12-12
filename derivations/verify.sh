@@ -1389,6 +1389,7 @@ if have maxima; then
     mac_zeros cone_footprint.mac 15 "the cone footprint edge, its tangency with the horizon, the limb, 1 - e^2 = (1 - f)^2"
     mac_zeros footprint_ngon_sag.mac 7 "the drawn footprint N-gon dips inside its cap by theta - atan(cos(pi/N) tan(theta)), at most atan((1 - c)/(2 sqrt c))"
     mac_zeros comms_link_budget.mac 7 "slant range, free-space loss and the dB link budget"
+    mac_zeros contact_volume.mac 24 "the data volume of an adaptive-coding link: Abel's summation of the bands into the rates' differences, the rate as a sum of steps, the nested masks, the enclosure's error, a circular pass's monotone elevation, its edge acos(Re cos e/r) - e and the gate's times at 40 digits (Ф31.I)"
     mac_zeros sar_incidence.mac 7 "SAR incidence, band edges and look side"
     mac_zeros optical_design.mac 24 "the optical design calculators: the slant range and the cross-track stretch on the sphere, the ray on the ellipsoid, nadir and the flat Earth, the pupil MTF as the disc overlap and its stable forms, the box and Gaussian transforms, the camera equation and the shot-noise limit (Ф31.N)"
     mac_zeros giqe5.mac 16 "GIQE 5 (NGA 2015, eqs. (2), (5), (7)): the weighted GSD as two geometric means, the inch and the logarithm by parts, the doubling step A1 log10 2, the SNR and RER limits, the expm1 form, monotone in SNR and RER, the weighted RER by cube roots and below the geometric mean (Ф31.N)"
@@ -1666,7 +1667,7 @@ if have maxima; then
 fi
 if have gp; then
     for f in access_horizon_crossing root_reference_roots event_geometry box_wing_momentum brouwer_m2_phipps h3_definition photometry_closed_forms observability_diurnal_arc \
-        elevation_footprint cone_footprint footprint_ngon_sag comms_link_budget sar_incidence optical_design giqe5 sar_design scan_catalogue \
+        elevation_footprint cone_footprint footprint_ngon_sag comms_link_budget contact_volume sar_incidence optical_design giqe5 sar_design scan_catalogue \
         wgs84_geodesy keplerian_elements design_orbit kepler_universal lifetime_exponential_decay lifetime_king_hele split_conformal_coverage cluster_design_effect group_sequential_obf group_sequential_skew tle_kozai_recovery harris_priester_law \
         soc_street_geometry flower_phasing draim_tetrahedral shell_surveillance analysis_alpha_closed_form analysis_alpha_exact kfold_coverage_area walker_min_separation outward_rounding repeat_track_gaps long_run_coverage \
         rk4_order rkn1210_order gauss_jackson8_generating symplectic_composition taylor_jet_recurrences \

@@ -9,8 +9,8 @@
 //! scenario (G1, `tests/round_trip.rs`).
 //!
 //! [`run`] returns a [`Study`]: one result per requested output, each number a [`Value`] with its
-//! [`Kind`] — exact, an enclosure, or sampled with its error — and a [`Record`] of what produced
-//! it: the scenario's SHA-256, the library's version and source revision, the leap-second table,
+//! [`Kind`] — exact, an enclosure, sampled with its error, or an estimate with its tolerance — and
+//! a [`Record`] of what produced it: the scenario's SHA-256, the library's version and source revision, the leap-second table,
 //! the Earth orientation source and the SHA-256 of its series ([`run_with`]) and of any other data
 //! file ([`run_with_data`]), the integrator, and
 //! per output the evidence class, gates, assumptions and `docs/limitations.md` rows in force. [`write_results`] gives the same bytes for the same scenario on every run;

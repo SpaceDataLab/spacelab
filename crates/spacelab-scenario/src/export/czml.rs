@@ -179,7 +179,8 @@ fn sequence(properties: &mut Json, name: &str, tagged: &[(String, Value)]) {
     }
     let mut numbers = Vec::with_capacity(2 * tagged.len());
     let mut kinds = Vec::with_capacity(tagged.len());
-    let (mut error, mut lower, mut upper) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut error, mut tolerance) = (Vec::new(), Vec::new());
+    let (mut lower, mut upper) = (Vec::new(), Vec::new());
     for (when, v) in tagged {
         numbers.push(Json::str(when));
         numbers.push(Json::Num(v.value));
@@ -190,6 +191,7 @@ fn sequence(properties: &mut Json, name: &str, tagged: &[(String, Value)]) {
         match v.kind {
             Kind::Exact => {}
             Kind::Sampled { error: e } => error.extend([Json::str(when), Json::Num(e)]),
+            Kind::Estimate { tolerance: t } => tolerance.extend([Json::str(when), Json::Num(t)]),
             Kind::Enclosure { lower: l, upper: u } => {
                 lower.extend([Json::str(when), Json::Num(l)]);
                 upper.extend([Json::str(when), Json::Num(u)]);
@@ -198,7 +200,12 @@ fn sequence(properties: &mut Json, name: &str, tagged: &[(String, Value)]) {
     }
     properties.push(name, Json::obj([("number", Json::Arr(numbers))]));
     properties.push(format!("{name}_kind"), Json::Arr(kinds));
-    for (suffix, list) in [("error", error), ("lower", lower), ("upper", upper)] {
+    for (suffix, list) in [
+        ("error", error),
+        ("tolerance", tolerance),
+        ("lower", lower),
+        ("upper", upper),
+    ] {
         if !list.is_empty() {
             properties.push(
                 format!("{name}_{suffix}"),

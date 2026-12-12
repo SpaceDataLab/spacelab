@@ -50,6 +50,10 @@ fn number(out: &mut String, v: crate::Value, unit: Option<&str>) {
             let _ = write!(out, " \u{b1} {}", format_real(error));
             u(out);
         }
+        Kind::Estimate { tolerance } => {
+            let _ = write!(out, " tolerance {}", format_real(tolerance));
+            u(out);
+        }
     }
     out.push_str("</em></span>");
 }

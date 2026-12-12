@@ -7,12 +7,13 @@ Each directory of `case-studies/` holds one study: one or more scenarios `*.scn`
   * a study has no article, no scenario, or a scenario without its results;
   * a number of the article's prose or tables is not a source number rounded to the digits the
     article writes, in the article's unit (below);
-  * a line of the article that names one kind (`EXACT`, `ENCLOSURE`, `SAMPLED`) quotes a number that
-    matches no source number of that kind and no input: a table row names the kind of its result
-    and may state the conditions it holds under.
+  * a line of the article that names one kind (`EXACT`, `ENCLOSURE`, `SAMPLED`, `ESTIMATE`) quotes
+    a number that matches no source number of that kind and no input: a table row names the kind of
+    its result and may state the conditions it holds under.
 
 **The sources.** A results line `KEY = <number> <KIND> ...` gives every number on it that kind; an
-enclosure's ends and a sample's error are on the same line, so they carry its kind too. A scenario
+enclosure's ends, a sample's error and an estimate's tolerance are on the same line, so they carry
+its kind too. A scenario
 line `KEY = value`, and a `COMMENT` line, which states where an input comes from (the mass a
 ballistic coefficient was formed with), give their numbers the kind `INPUT`.
 
@@ -47,7 +48,7 @@ import sys
 
 STUDIES = "case-studies"
 ARTICLE = "article.md"
-KINDS = ("EXACT", "ENCLOSURE", "SAMPLED")
+KINDS = ("EXACT", "ENCLOSURE", "SAMPLED", "ESTIMATE")
 INPUT = "INPUT"
 JULIAN_YEAR = 365.25 * 86_400.0
 

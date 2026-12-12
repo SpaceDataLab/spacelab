@@ -347,7 +347,7 @@ fn every_zone_number_carries_its_kind_and_every_citation_exists() {
         numeric += 1;
         let kinds: Vec<&&str> = tokens
             .iter()
-            .filter(|t| ["EXACT", "ENCLOSURE", "SAMPLED"].contains(t))
+            .filter(|t| ["EXACT", "ENCLOSURE", "SAMPLED", "ESTIMATE"].contains(t))
             .collect();
         assert_eq!(kinds.len(), 1, "{line}");
         if matches!(key, "RISE" | "SET") {

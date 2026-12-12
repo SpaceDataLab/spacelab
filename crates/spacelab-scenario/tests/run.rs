@@ -662,7 +662,7 @@ const NOT_NUMBERS: &[&str] = &[
 /// The number lines of `text` that do not carry exactly one kind, or do not lie in an output block
 /// with exactly one evidence class; and the count of number lines.
 fn numbers_without_kind_or_class(text: &str) -> (Vec<String>, usize) {
-    let kinds = ["EXACT", "ENCLOSURE", "SAMPLED"];
+    let kinds = ["EXACT", "ENCLOSURE", "SAMPLED", "ESTIMATE"];
     let classes = ["MATHEMATICAL_GATE", "COMPARATOR_ONLY", "FIT"];
     let (mut bad, mut numeric) = (Vec::new(), 0);
     let mut class_lines: Option<usize> = None;

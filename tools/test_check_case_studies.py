@@ -39,6 +39,7 @@ AREA_AT_LEAST = 1 5.3406869167363125 ENCLOSURE 5.340686916735877 5.3406869167367
 FRACTION = 0.3664763955428423 EXACT
 LIFETIME = 231799218.75 SAMPLED 3600 [s]
 EQUILIBRIUM = 299.7608755694145 ENCLOSURE 294.64761975299234 299.7608755694145 [K]
+COVERAGE = 0.011612657960428074 ESTIMATE 1.1612657960428075e-16
 """
 ARTICLE = """# A study
 
@@ -48,6 +49,7 @@ The eclipse covers 36.6 % of a revolution; NESZ is -25.8 dB, EXACT.
 The median lifetime is 7.35 years, SAMPLED. It meets the 5-year rule, not ours.
 Hot: 26.6 °C.
 One satellite or more covers 5.34 sr, 42.5 % of the sphere, an ENCLOSURE.
+In the long run the target is in view 1.16 % of the time, an ESTIMATE.
 
 ```
 ALTITUDE = 123456 EXACT [m]
@@ -85,9 +87,9 @@ def main() -> int:
     expect("clean", problems(), None)
     with tempfile.TemporaryDirectory() as tmp:
         _, quoted, skipped = check.article_problems(build(Path(tmp)))
-    if (quoted, skipped) != (12, 2):
+    if (quoted, skipped) != (13, 2):
         failures.append(
-            f"counts: expected 12 quoted and 2 skipped, got {quoted}, {skipped}"
+            f"counts: expected 13 quoted and 2 skipped, got {quoted}, {skipped}"
         )
     expect(
         "drifted digit",
@@ -103,6 +105,11 @@ def main() -> int:
         "wrong kind",
         problems(ARTICLE.replace("an ENCLOSURE", "EXACT")),
         "of kind EXACT",
+    )
+    expect(
+        "an estimate quoted as sampled",
+        problems(ARTICLE.replace("an ESTIMATE", "SAMPLED")),
+        "1.16 % is no source number of kind SAMPLED",
     )
     expect(
         "a share of the sphere",

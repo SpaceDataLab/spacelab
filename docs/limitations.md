@@ -276,9 +276,9 @@ less than a micrometre at the satellite's height can be lost.
   the ITRF equator at the epoch, and the torus keeps it; under `J2_SECULAR` the runner turns the
   plane about the GCRF pole, about 0.15° from the Earth's in 2026, so its own track's inclination to
   the equator can move by twice that over a nodal cycle, which the output does not follow. The
-  statistics carry the tolerance the library's gates meet, not a bound at the inputs given: a missed
-  pair of turns of a boundary curve lowers the passes and is not reported. `REPEAT` applies to every
-  satellite of the study, and one off its cycle refuses the output; one within the tolerance has its
+  statistics are `ESTIMATE`s, with the tolerance the library's gates meet, not a bound at the inputs
+  given: a missed pair of turns of a boundary curve lowers the passes and is not reported, and a
+  count states one pass. `REPEAT` applies to every satellite of the study, and one off its cycle refuses the output; one within the tolerance has its
   node crossings drift up to a tenth of a slot over each cycle, so the cycle through the epoch is
   the one described and later ones move. Without `REPEAT` the statistics are limits over all time,
   which no finite `DURATION` reaches; the output does not use the duration. An eccentric orbit is

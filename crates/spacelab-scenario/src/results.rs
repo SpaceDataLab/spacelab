@@ -6,7 +6,9 @@
 //! rounding, under H-libm and not bounded here. [`Kind::Enclosure`] is an interval that holds the
 //! value under H-libm, its ends outward-rounded unless the output's assumptions say they are rounded
 //! to nearest. [`Kind::Sampled`] is a value a scan located, within a stated distance of a zero of the
-//! function it scanned.
+//! function it scanned. [`Kind::Estimate`] is a computed value with no error bound at its inputs:
+//! the tolerance beside it is the one its output's assumptions state and its gates meet, not a
+//! bound.
 //!
 //! **The record.** The SHA-256 of the scenario's canonical text ([`crate::write_scenario`]); the
 //! library, its version and its source revision ([`Revision`], from `build.rs`); the epoch on UTC;
@@ -73,6 +75,12 @@ pub enum Kind {
     Sampled {
         /// The distance bound, in the number's own unit.
         error: f64,
+    },
+    /// A computed value with no error bound at these inputs; `tolerance` is the one the output's
+    /// assumptions state and the gates meet, not a bound.
+    Estimate {
+        /// The stated tolerance, in the number's own unit.
+        tolerance: f64,
     },
 }
 
@@ -1158,6 +1166,9 @@ impl Out {
             }
             Kind::Sampled { error } => {
                 let _ = write!(text, " SAMPLED {}", format_real(error));
+            }
+            Kind::Estimate { tolerance } => {
+                let _ = write!(text, " ESTIMATE {}", format_real(tolerance));
             }
         }
         if let Some(u) = unit {

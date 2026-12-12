@@ -65,6 +65,11 @@ fn number(out: &mut String, v: crate::Value, u: Option<&str>) {
             unit(u)
         ),
         Kind::Sampled { error } => format!(" $\\pm$ \\texttt{{{}}}{}", format_real(error), unit(u)),
+        Kind::Estimate { tolerance } => format!(
+            " tolerance \\texttt{{{}}}{}",
+            format_real(tolerance),
+            unit(u)
+        ),
     };
     let _ = write!(
         out,

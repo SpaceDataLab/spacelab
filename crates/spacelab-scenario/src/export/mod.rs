@@ -9,9 +9,9 @@
 //! ([`ExportError::ScenarioMismatch`]).
 //!
 //! **Numbers.** A number from the study is written with its kind: in GeoJSON a property object
-//! `{"value": v, "kind": "EXACT"}`, with `"lower"` and `"upper"` for an `ENCLOSURE` and `"error"`
-//! for a `SAMPLED` value; in CZML a custom number property and a `_kind` string property beside it
-//! (and `_error`, `_lower`, `_upper`). A geometry's coordinates are a drawing of numbers that its
+//! `{"value": v, "kind": "EXACT"}`, with `"lower"` and `"upper"` for an `ENCLOSURE`, `"error"` for
+//! a `SAMPLED` value and `"tolerance"` for an `ESTIMATE`; in CZML a custom number property and a
+//! `_kind` string property beside it (and `_error`, `_tolerance`, `_lower`, `_upper`). A geometry's coordinates are a drawing of numbers that its
 //! feature's properties or its packet's custom properties carry with their kinds. Every number goes
 //! through [`crate::format_real`], the shortest decimal that reads back to the same double, so
 //! reading a file back gives each number to the bit (G1, `tests/exports.rs`). A number that is not
@@ -223,6 +223,7 @@ pub(crate) const fn kind_word(kind: Kind) -> &'static str {
         Kind::Exact => "EXACT",
         Kind::Enclosure { .. } => "ENCLOSURE",
         Kind::Sampled { .. } => "SAMPLED",
+        Kind::Estimate { .. } => "ESTIMATE",
     }
 }
 
@@ -239,6 +240,7 @@ pub(crate) fn value(v: Value) -> Json {
             o.push("upper", Json::Num(upper));
         }
         Kind::Sampled { error } => o.push("error", Json::Num(error)),
+        Kind::Estimate { tolerance } => o.push("tolerance", Json::Num(tolerance)),
     }
     o
 }
@@ -380,8 +382,22 @@ pub(crate) fn label(epoch_ns: i128, t: f64) -> Result<String, ExportError> {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use super::{ExportError, Json, label};
+    use super::{ExportError, Json, label, value};
+    use crate::results::{Kind, Value};
     use spacelab_core::UtcDateTime;
+
+    /// An estimate is written with its word and its tolerance, not as a sampled value's error.
+    #[test]
+    fn an_estimate_carries_its_tolerance() {
+        let mut out = String::new();
+        value(Value {
+            value: 0.25,
+            kind: Kind::Estimate { tolerance: 1e-3 },
+        })
+        .write(&mut out)
+        .unwrap();
+        assert_eq!(out, r#"{"value":0.25,"kind":"ESTIMATE","tolerance":0.001}"#);
+    }
 
     #[test]
     fn a_label_carries_every_digit_of_the_offset() {

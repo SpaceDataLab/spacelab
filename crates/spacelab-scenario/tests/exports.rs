@@ -111,6 +111,9 @@ fn same_value(j: &J, v: Value) -> bool {
             Kind::Sampled { error } => {
                 kind == Some("SAMPLED") && bits(j.get("error")) == Some(error.to_bits())
             }
+            Kind::Estimate { tolerance } => {
+                kind == Some("ESTIMATE") && bits(j.get("tolerance")) == Some(tolerance.to_bits())
+            }
             Kind::Enclosure { lower, upper } => {
                 kind == Some("ENCLOSURE")
                     && bits(j.get("lower")) == Some(lower.to_bits())
@@ -209,6 +212,7 @@ fn read_back(scenario: &Scenario, study: &Study, geo: &J, czml: &J) -> Vec<Strin
                             == Some(match v.kind {
                                 Kind::Exact => "EXACT",
                                 Kind::Sampled { .. } => "SAMPLED",
+                                Kind::Estimate { .. } => "ESTIMATE",
                                 _ => "ENCLOSURE",
                             })
                 })

@@ -35,7 +35,7 @@
 \raggedright
 \begin{document}
 {\Large\bfseries \slname{Report \textless{}one pass\textgreater{} \& a \textquotedbl{}Walker\textquotedbl{} pair: 100\% \#1 \{x\} \$5 \textasciitilde{} \textasciicircum{} \_ \textbackslash{} \textquotesingle{}q\textquotesingle{} \textasciigrave{}g\textasciigrave{} -{}-{} end}\par}\medskip
-A feasibility study run by \sltt{spacelab-{}scenario} \sltt{0.4.1}. Every number carries its kind: \sltt{EXACT} is a closed form or a finite exact procedure evaluated in binary64, \sltt{ENCLOSURE} an interval that holds the value, \sltt{SAMPLED} a root a scan located within the stated error. Times are seconds past the epoch on the naive UTC coordinate. Links are repository-{}relative: they resolve from the root of a checkout at the recorded revision.\par
+A feasibility study run by \sltt{spacelab-{}scenario} \sltt{0.4.1}. Every number carries its kind: \sltt{EXACT} is a closed form or a finite exact procedure evaluated in binary64, \sltt{ENCLOSURE} an interval that holds the value, \sltt{SAMPLED} a root a scan located within the stated error, \sltt{ESTIMATE} a computed value with no error bound at its inputs, beside the tolerance its gates meet, which is not a bound. Times are seconds past the epoch on the naive UTC coordinate. Links are repository-{}relative: they resolve from the root of a checkout at the recorded revision.\par
 \hypertarget{record}{}\section*{Record}
 {\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
 \textbf{Scenario SHA-{}256} & \sltt{6421701942601405721ac5b7b577c0b5e4e3e726b18c85015ed23fdcb5f0533a}\\
@@ -565,7 +565,7 @@ Windows: \slnum{EXACT}{0}{}{}\par
 \textbf{Status} & \sltt{DONE}\\
 \textbf{Evidence class} & \sltt{MATHEMATICAL\_GATE}\\
 \textbf{Gates} & \href{derivations/long_run_coverage.mac}{\sltt{derivations/long\_run\_coverage.mac}}\newline \href{derivations/long_run_coverage.gp}{\sltt{derivations/long\_run\_coverage.gp}}\newline \href{derivations/long_run_scenario.mac}{\sltt{derivations/long\_run\_scenario.mac}}\newline \href{derivations/long_run_scenario.gp}{\sltt{derivations/long\_run\_scenario.gp}}\newline \href{derivations/footprint3.mac}{\sltt{derivations/footprint3.mac}}\newline \href{derivations/cone_footprint.mac}{\sltt{derivations/cone\_footprint.mac}}\newline \href{crates/spacelab-constellation/tests/long_run.rs}{\sltt{crates/spacelab-{}constellation/tests/long\_run.rs}}\newline \href{crates/spacelab-scenario/tests/long_run.rs}{\sltt{crates/spacelab-{}scenario/tests/long\_run.rs}}\\
-\textbf{Assumptions} & \slquote{Each orbit is circular; its inclination is the angle between its plane\textquotesingle{}s normal at the epoch, turned into ITRF by the run\textquotesingle{}s frame chain, and the ITRF pole, held fixed over the study: the torus turns the plane about the axis the Earth spins about. Under J2\_SECULAR the runner turns the plane about the GCRF pole, which the CIP leaves by the precession since J2000 (about 0.15 deg in 2026), so the inclination of the runner\textquotesingle{}s own track to the Earth\textquotesingle{}s equator stays within that angle of its inclination to the GCRF equator, and can move by twice that angle from the epoch\textquotesingle{}s over a nodal cycle.}\newline \slquote{The Earth is a sphere of radius 6378137 m turning at the IERS nominal 7.292115146706979e-{}5 rad/s, no LOD; a ground point sits on it at the geocentric latitude atan2(z, sqrt(x**2 + y**2)) of its ITRF position, height included, and at its longitude, and its mask is taken above the sphere\textquotesingle{}s horizon there, not the ellipsoid\textquotesingle{}s geodetic one.}\newline \slquote{FOOTPRINT is the cap half-{}angle acos(R cos e/r) -{} e of the point\textquotesingle{}s mask e at the orbit\textquotesingle{}s radius r; with SENSOR, the smaller of that and the cap of the sensor\textquotesingle{}s cone and minimum elevation, as KFOLD\_COVERAGE takes it.}\newline \slquote{RATE\_RATIO is kappa = (omega\_E -{} Omegadot)/(Mdot + omegadot) on the force model\textquotesingle{}s secular rates, omega\_E/n under TWO\_BODY; PERIOD is the draconitic 2 pi/(Mdot + omegadot), 2 pi/n under TWO\_BODY, and each *\_TIME is its statistic in revolutions times PERIOD.}\newline \slquote{Without REPEAT the rates are declared incommensurate: COVERAGE and PASSES\_PER\_REVOLUTION are limits over all time, the same at every longitude, which a finite study reaches only in the limit; near a repeat track of Np revolutions, one cycle at one longitude can sit 1/Np from COVERAGE.}\newline \slquote{With REPEAT = Np Nd every satellite\textquotesingle{}s track is taken to close after Np revolutions in Nd days, kappa = Nd/Np; a satellite with |kappa -{} Nd/Np| \textgreater{} 1/(10 Np**2), whose node crossings would drift by more than a tenth of a slot 2 pi/Np a cycle, refuses the output (DOMAIN, REPEAT). The statistics are those of the cycle through the epoch at GROUND\_OFFSET = L -{} (L\_node + (Nd/Np) u0): L the point\textquotesingle{}s longitude, L\_node the ITRF longitude of the plane\textquotesingle{}s ascending node and u0 the argument of latitude from it, at the epoch.}\newline \slquote{COVERAGE, PASSES\_PER\_REVOLUTION, PASSES\_PER\_CYCLE, MEAN\_PASS and MEAN\_GAP rest on the library\textquotesingle{}s sampled search for the turns of its boundary curves, 64 samples a piece refined by golden section, and COVERAGE without REPEAT on its 64-{}point Gauss-{}Legendre quadrature; neither has an error bound at every input, and a missed pair of turns lowers the passes. Each is SAMPLED with the tolerance the library\textquotesingle{}s gates meet against 60-{}digit values on their 21 rows, 1e-{}14 relative (2e-{}14 for a mean, 0 for a count): a stated tolerance, not a bound at these inputs.}\newline \slquote{A pass is an entry into coverage; MEAN\_PASS is COVERAGE over PASSES\_PER\_REVOLUTION and MEAN\_GAP is 1 -{} COVERAGE over it, the word NO\_PASSES without passes.}\newline \slquote{Every value is under H-{}libm, not outward-{}rounded.}\newline \slquote{No Earth orientation data: UT1 = UTC, xp = yp = 0.}\\
+\textbf{Assumptions} & \slquote{Each orbit is circular; its inclination is the angle between its plane\textquotesingle{}s normal at the epoch, turned into ITRF by the run\textquotesingle{}s frame chain, and the ITRF pole, held fixed over the study: the torus turns the plane about the axis the Earth spins about. Under J2\_SECULAR the runner turns the plane about the GCRF pole, which the CIP leaves by the precession since J2000 (about 0.15 deg in 2026), so the inclination of the runner\textquotesingle{}s own track to the Earth\textquotesingle{}s equator stays within that angle of its inclination to the GCRF equator, and can move by twice that angle from the epoch\textquotesingle{}s over a nodal cycle.}\newline \slquote{The Earth is a sphere of radius 6378137 m turning at the IERS nominal 7.292115146706979e-{}5 rad/s, no LOD; a ground point sits on it at the geocentric latitude atan2(z, sqrt(x**2 + y**2)) of its ITRF position, height included, and at its longitude, and its mask is taken above the sphere\textquotesingle{}s horizon there, not the ellipsoid\textquotesingle{}s geodetic one.}\newline \slquote{FOOTPRINT is the cap half-{}angle acos(R cos e/r) -{} e of the point\textquotesingle{}s mask e at the orbit\textquotesingle{}s radius r; with SENSOR, the smaller of that and the cap of the sensor\textquotesingle{}s cone and minimum elevation, as KFOLD\_COVERAGE takes it.}\newline \slquote{RATE\_RATIO is kappa = (omega\_E -{} Omegadot)/(Mdot + omegadot) on the force model\textquotesingle{}s secular rates, omega\_E/n under TWO\_BODY; PERIOD is the draconitic 2 pi/(Mdot + omegadot), 2 pi/n under TWO\_BODY, and each *\_TIME is its statistic in revolutions times PERIOD.}\newline \slquote{Without REPEAT the rates are declared incommensurate: COVERAGE and PASSES\_PER\_REVOLUTION are limits over all time, the same at every longitude, which a finite study reaches only in the limit; near a repeat track of Np revolutions, one cycle at one longitude can sit 1/Np from COVERAGE.}\newline \slquote{With REPEAT = Np Nd every satellite\textquotesingle{}s track is taken to close after Np revolutions in Nd days, kappa = Nd/Np; a satellite with |kappa -{} Nd/Np| \textgreater{} 1/(10 Np**2), whose node crossings would drift by more than a tenth of a slot 2 pi/Np a cycle, refuses the output (DOMAIN, REPEAT). The statistics are those of the cycle through the epoch at GROUND\_OFFSET = L -{} (L\_node + (Nd/Np) u0): L the point\textquotesingle{}s longitude, L\_node the ITRF longitude of the plane\textquotesingle{}s ascending node and u0 the argument of latitude from it, at the epoch.}\newline \slquote{COVERAGE, PASSES\_PER\_REVOLUTION, PASSES\_PER\_CYCLE, MEAN\_PASS and MEAN\_GAP rest on the library\textquotesingle{}s sampled search for the turns of its boundary curves, 64 samples a piece refined by golden section: between turns it found, a run is exact, and with REPEAT each level crossing is a bisection root to the last bit, but two turns closer than the samples are missed, which lowers the passes, and a level within the refinement\textquotesingle{}s error of a turn can be counted wrongly; without REPEAT COVERAGE is also a 64-{}point Gauss-{}Legendre quadrature. No bound covers either at every input, so each is ESTIMATE with the tolerance the library\textquotesingle{}s gates meet against 60-{}digit values, a stated tolerance, not a bound at these inputs: without REPEAT 1e-{}14 relative for COVERAGE and PASSES\_PER\_REVOLUTION; with REPEAT 1e-{}14 max(COVERAGE, 1e-{}3) for COVERAGE, and, the gates matching every count exactly and a wrong count being wrong by a whole pass, 1 for PASSES\_PER\_CYCLE and 1/Np for PASSES\_PER\_REVOLUTION, the count over Np. A mean carries the tolerances of COVERAGE and, without REPEAT, of PASSES\_PER\_REVOLUTION through its division, to first order; with REPEAT it is taken at the count, and a pass more or fewer would move it by the factor n/(n + 1) or n/(n -{} 1).}\newline \slquote{A pass is an entry into coverage; MEAN\_PASS is COVERAGE over PASSES\_PER\_REVOLUTION and MEAN\_GAP is 1 -{} COVERAGE over it, the word NO\_PASSES without passes.}\newline \slquote{Every value is under H-{}libm, not outward-{}rounded.}\newline \slquote{No Earth orientation data: UT1 = UTC, xp = yp = 0.}\\
 \textbf{Limitations} & \href{docs/limitations.md\#lim-long-run-coverage}{\sltt{docs/limitations.md\#lim-{}long-{}run-{}coverage}}\newline \href{docs/limitations.md\#lim-long-run-scenario}{\sltt{docs/limitations.md\#lim-{}long-{}run-{}scenario}}\newline \href{docs/limitations.md\#lim-eop-zeroed}{\sltt{docs/limitations.md\#lim-{}eop-{}zeroed}}\\
 \end{longtable}}
 \subsection*{\slname{PASS} to \sltt{STATION} \slname{LIMASSOL}}
@@ -575,10 +575,10 @@ Windows: \slnum{EXACT}{0}{}{}\par
 \textbf{Footprint} & \slnum{EXACT}{0.3690653552530707}{\,rad}{}\\
 \textbf{Rate ratio} & \slnum{EXACT}{0.06878014331419668}{}{}\\
 \textbf{Period} & \slnum{EXACT}{5926.37907113444}{\,s}{}\\
-\textbf{Coverage} & \slnum{SAMPLED}{0.04654396492258286}{}{ $\pm$ \texttt{4.654396492258286e-16}}\\
-\textbf{Passes per revolution} & \slnum{SAMPLED}{0.486040638248327}{}{ $\pm$ \texttt{4.86040638248327e-15}}\\
-\textbf{Mean pass} & \slnum{SAMPLED}{0.09576146778657364}{\,rev}{ $\pm$ \texttt{1.9152293557314727e-15}\,rev}, \slnum{SAMPLED}{567.5187585114649}{\,s}{ $\pm$ \texttt{1.1350375170229298e-11}\,s}\\
-\textbf{Mean gap} & \slnum{SAMPLED}{1.9616796622472525}{\,rev}{ $\pm$ \texttt{3.923359324494505e-14}\,rev}, \slnum{SAMPLED}{11625.657294612194}{\,s}{ $\pm$ \texttt{2.3251314589224388e-10}\,s}\\
+\textbf{Coverage} & \slnum{ESTIMATE}{0.04654396492258286}{}{ tolerance \texttt{4.654396492258286e-16}}\\
+\textbf{Passes per revolution} & \slnum{ESTIMATE}{0.486040638248327}{}{ tolerance \texttt{4.86040638248327e-15}}\\
+\textbf{Mean pass} & \slnum{ESTIMATE}{0.09576146778657364}{\,rev}{ tolerance \texttt{1.9152293557314727e-15}\,rev}, \slnum{ESTIMATE}{567.5187585114649}{\,s}{ tolerance \texttt{1.1350375170229298e-11}\,s}\\
+\textbf{Mean gap} & \slnum{ESTIMATE}{1.9616796622472525}{\,rev}{ tolerance \texttt{2.0574411300338262e-14}\,rev}, \slnum{ESTIMATE}{11625.657294612194}{\,s}{ tolerance \texttt{1.219317605312366e-10}\,s}\\
 \end{longtable}}
 \subsection*{\slname{PASS} to \sltt{STATION} \slname{SINGAPORE}}
 {\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
@@ -587,10 +587,10 @@ Windows: \slnum{EXACT}{0}{}{}\par
 \textbf{Footprint} & \slnum{EXACT}{0.3690653552530707}{\,rad}{}\\
 \textbf{Rate ratio} & \slnum{EXACT}{0.06878014331419668}{}{}\\
 \textbf{Period} & \slnum{EXACT}{5926.37907113444}{\,s}{}\\
-\textbf{Coverage} & \slnum{SAMPLED}{0.027603944160939534}{}{ $\pm$ \texttt{2.7603944160939536e-16}}\\
-\textbf{Passes per revolution} & \slnum{SAMPLED}{0.28603241869791285}{}{ $\pm$ \texttt{2.8603241869791285e-15}}\\
-\textbf{Mean pass} & \slnum{SAMPLED}{0.09650634807970093}{\,rev}{ $\pm$ \texttt{1.9301269615940187e-15}\,rev}, \slnum{SAMPLED}{571.9332014911549}{\,s}{ $\pm$ \texttt{1.14386640298231e-11}\,s}\\
-\textbf{Mean gap} & \slnum{SAMPLED}{3.3996008573630814}{\,rev}{ $\pm$ \texttt{6.799201714726163e-14}\,rev}, \slnum{SAMPLED}{20147.323371287264}{\,s}{ $\pm$ \texttt{4.029464674257453e-10}\,s}\\
+\textbf{Coverage} & \slnum{ESTIMATE}{0.027603944160939534}{}{ tolerance \texttt{2.7603944160939536e-16}}\\
+\textbf{Passes per revolution} & \slnum{ESTIMATE}{0.28603241869791285}{}{ tolerance \texttt{2.8603241869791285e-15}}\\
+\textbf{Mean pass} & \slnum{ESTIMATE}{0.09650634807970093}{\,rev}{ tolerance \texttt{1.9301269615940187e-15}\,rev}, \slnum{ESTIMATE}{571.9332014911549}{\,s}{ tolerance \texttt{1.14386640298231e-11}\,s}\\
+\textbf{Mean gap} & \slnum{ESTIMATE}{3.3996008573630814}{\,rev}{ tolerance \texttt{3.4961072054427824e-14}\,rev}, \slnum{ESTIMATE}{20147.323371287264}{\,s}{ tolerance \texttt{2.071925657277842e-10}\,s}\\
 \end{longtable}}
 \subsection*{\slname{PASS} to \sltt{TARGET} \slname{NICOSIA}}
 {\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
@@ -599,10 +599,10 @@ Windows: \slnum{EXACT}{0}{}{}\par
 \textbf{Footprint} & \slnum{EXACT}{0.30455847923875534}{\,rad}{}\\
 \textbf{Rate ratio} & \slnum{EXACT}{0.06878014331419668}{}{}\\
 \textbf{Period} & \slnum{EXACT}{5926.37907113444}{\,s}{}\\
-\textbf{Coverage} & \slnum{SAMPLED}{0.030159711648356725}{}{ $\pm$ \texttt{3.0159711648356725e-16}}\\
-\textbf{Passes per revolution} & \slnum{SAMPLED}{0.4050956755315428}{}{ $\pm$ \texttt{4.050956755315428e-15}}\\
-\textbf{Mean pass} & \slnum{SAMPLED}{0.07445083586434963}{\,rev}{ $\pm$ \texttt{1.4890167172869925e-15}\,rev}, \slnum{SAMPLED}{441.223875494947}{\,s}{ $\pm$ \texttt{8.82447750989894e-12}\,s}\\
-\textbf{Mean gap} & \slnum{SAMPLED}{2.394101805898263}{\,rev}{ $\pm$ \texttt{4.7882036117965256e-14}\,rev}, \slnum{SAMPLED}{14188.354836640632}{\,s}{ $\pm$ \texttt{2.8376709673281267e-10}\,s}\\
+\textbf{Coverage} & \slnum{ESTIMATE}{0.030159711648356725}{}{ tolerance \texttt{3.0159711648356725e-16}}\\
+\textbf{Passes per revolution} & \slnum{ESTIMATE}{0.4050956755315428}{}{ tolerance \texttt{4.050956755315428e-15}}\\
+\textbf{Mean pass} & \slnum{ESTIMATE}{0.07445083586434963}{\,rev}{ tolerance \texttt{1.4890167172869925e-15}\,rev}, \slnum{ESTIMATE}{441.223875494947}{\,s}{ tolerance \texttt{8.82447750989894e-12}\,s}\\
+\textbf{Mean gap} & \slnum{ESTIMATE}{2.394101805898263}{\,rev}{ tolerance \texttt{2.4685526417626126e-14}\,rev}, \slnum{ESTIMATE}{14188.354836640632}{\,s}{ tolerance \texttt{1.462957871213558e-10}\,s}\\
 \end{longtable}}
 \subsection*{\slname{W-{}1-{}1} to \sltt{STATION} \slname{LIMASSOL}}
 {\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
@@ -611,10 +611,10 @@ Windows: \slnum{EXACT}{0}{}{}\par
 \textbf{Footprint} & \slnum{EXACT}{0.3966721755450384}{\,rad}{}\\
 \textbf{Rate ratio} & \slnum{EXACT}{0.07024286943750412}{}{}\\
 \textbf{Period} & \slnum{EXACT}{6052.413549492112}{\,s}{}\\
-\textbf{Coverage} & \slnum{SAMPLED}{0.053012077217712714}{}{ $\pm$ \texttt{5.301207721771271e-16}}\\
-\textbf{Passes per revolution} & \slnum{SAMPLED}{0.4975899102308266}{}{ $\pm$ \texttt{4.975899102308266e-15}}\\
-\textbf{Mean pass} & \slnum{SAMPLED}{0.10653768520571685}{\,rev}{ $\pm$ \texttt{2.130753704114337e-15}\,rev}, \slnum{SAMPLED}{644.8101294706061}{\,s}{ $\pm$ \texttt{1.289620258941212e-11}\,s}\\
-\textbf{Mean gap} & \slnum{SAMPLED}{1.903149367202783}{\,rev}{ $\pm$ \texttt{3.806298734405566e-14}\,rev}, \slnum{SAMPLED}{11518.647016765462}{\,s}{ $\pm$ \texttt{2.3037294033530926e-10}\,s}\\
+\textbf{Coverage} & \slnum{ESTIMATE}{0.053012077217712714}{}{ tolerance \texttt{5.301207721771271e-16}}\\
+\textbf{Passes per revolution} & \slnum{ESTIMATE}{0.4975899102308266}{}{ tolerance \texttt{4.975899102308266e-15}}\\
+\textbf{Mean pass} & \slnum{ESTIMATE}{0.10653768520571685}{\,rev}{ tolerance \texttt{2.130753704114337e-15}\,rev}, \slnum{ESTIMATE}{644.8101294706061}{\,s}{ tolerance \texttt{1.289620258941212e-11}\,s}\\
+\textbf{Mean gap} & \slnum{ESTIMATE}{1.903149367202783}{\,rev}{ tolerance \texttt{2.0096870524085e-14}\,rev}, \slnum{ESTIMATE}{11518.647016765462}{\,s}{ tolerance \texttt{1.216345714623607e-10}\,s}\\
 \end{longtable}}
 \subsection*{\slname{W-{}1-{}1} to \sltt{STATION} \slname{SINGAPORE}}
 {\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
@@ -623,10 +623,10 @@ Windows: \slnum{EXACT}{0}{}{}\par
 \textbf{Footprint} & \slnum{EXACT}{0.3966721755450384}{\,rad}{}\\
 \textbf{Rate ratio} & \slnum{EXACT}{0.07024286943750412}{}{}\\
 \textbf{Period} & \slnum{EXACT}{6052.413549492112}{\,s}{}\\
-\textbf{Coverage} & \slnum{SAMPLED}{0.03197310901149896}{}{ $\pm$ \texttt{3.197310901149896e-16}}\\
-\textbf{Passes per revolution} & \slnum{SAMPLED}{0.3077749295300127}{}{ $\pm$ \texttt{3.0777492953001266e-15}}\\
-\textbf{Mean pass} & \slnum{SAMPLED}{0.10388470906426153}{\,rev}{ $\pm$ \texttt{2.077694181285231e-15}\,rev}, \slnum{SAMPLED}{628.7532207255825}{\,s}{ $\pm$ \texttt{1.2575064414511652e-11}\,s}\\
-\textbf{Mean gap} & \slnum{SAMPLED}{3.1452428320484884}{\,rev}{ $\pm$ \texttt{6.290485664096977e-14}\,rev}, \slnum{SAMPLED}{19036.310333133213}{\,s}{ $\pm$ \texttt{3.807262066626643e-10}\,s}\\
+\textbf{Coverage} & \slnum{ESTIMATE}{0.03197310901149896}{}{ tolerance \texttt{3.197310901149896e-16}}\\
+\textbf{Passes per revolution} & \slnum{ESTIMATE}{0.3077749295300127}{}{ tolerance \texttt{3.0777492953001266e-15}}\\
+\textbf{Mean pass} & \slnum{ESTIMATE}{0.10388470906426153}{\,rev}{ tolerance \texttt{2.0776941812852304e-15}\,rev}, \slnum{ESTIMATE}{628.7532207255825}{\,s}{ tolerance \texttt{1.2575064414511649e-11}\,s}\\
+\textbf{Mean gap} & \slnum{ESTIMATE}{3.1452428320484884}{\,rev}{ tolerance \texttt{3.2491275411127495e-14}\,rev}, \slnum{ESTIMATE}{19036.310333133213}{\,s}{ tolerance \texttt{1.9665063553858795e-10}\,s}\\
 \end{longtable}}
 \subsection*{\slname{W-{}1-{}1} to \sltt{TARGET} \slname{NICOSIA}}
 {\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
@@ -635,10 +635,10 @@ Windows: \slnum{EXACT}{0}{}{}\par
 \textbf{Footprint} & \slnum{EXACT}{0.3307214218945261}{\,rad}{}\\
 \textbf{Rate ratio} & \slnum{EXACT}{0.07024286943750412}{}{}\\
 \textbf{Period} & \slnum{EXACT}{6052.413549492112}{\,s}{}\\
-\textbf{Coverage} & \slnum{SAMPLED}{0.03775285330503041}{}{ $\pm$ \texttt{3.7752853305030405e-16}}\\
-\textbf{Passes per revolution} & \slnum{SAMPLED}{0.46688812039882344}{}{ $\pm$ \texttt{4.668881203988235e-15}}\\
-\textbf{Mean pass} & \slnum{SAMPLED}{0.08086059947891007}{\,rev}{ $\pm$ \texttt{1.6172119895782013e-15}\,rev}, \slnum{SAMPLED}{489.40178790621013}{\,s}{ $\pm$ \texttt{9.788035758124202e-12}\,s}\\
-\textbf{Mean gap} & \slnum{SAMPLED}{2.0609801463207127}{\,rev}{ $\pm$ \texttt{4.1219602926414255e-14}\,rev}, \slnum{SAMPLED}{12473.904162825716}{\,s}{ $\pm$ \texttt{2.4947808325651436e-10}\,s}\\
+\textbf{Coverage} & \slnum{ESTIMATE}{0.03775285330503041}{}{ tolerance \texttt{3.7752853305030405e-16}}\\
+\textbf{Passes per revolution} & \slnum{ESTIMATE}{0.46688812039882344}{}{ tolerance \texttt{4.668881203988235e-15}}\\
+\textbf{Mean pass} & \slnum{ESTIMATE}{0.08086059947891007}{\,rev}{ tolerance \texttt{1.6172119895782015e-15}\,rev}, \slnum{ESTIMATE}{489.40178790621013}{\,s}{ tolerance \texttt{9.788035758124204e-12}\,s}\\
+\textbf{Mean gap} & \slnum{ESTIMATE}{2.0609801463207127}{\,rev}{ tolerance \texttt{2.1418407457996225e-14}\,rev}, \slnum{ESTIMATE}{12473.904162825716}{\,s}{ tolerance \texttt{1.2963305950731926e-10}\,s}\\
 \end{longtable}}
 \subsection*{\slname{W-{}2-{}1} to \sltt{STATION} \slname{LIMASSOL}}
 {\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
@@ -647,10 +647,10 @@ Windows: \slnum{EXACT}{0}{}{}\par
 \textbf{Footprint} & \slnum{EXACT}{0.3966721755450384}{\,rad}{}\\
 \textbf{Rate ratio} & \slnum{EXACT}{0.07024286943750412}{}{}\\
 \textbf{Period} & \slnum{EXACT}{6052.413549492112}{\,s}{}\\
-\textbf{Coverage} & \slnum{SAMPLED}{0.053015180516949166}{}{ $\pm$ \texttt{5.301518051694916e-16}}\\
-\textbf{Passes per revolution} & \slnum{SAMPLED}{0.4975748228303013}{}{ $\pm$ \texttt{4.975748228303013e-15}}\\
-\textbf{Mean pass} & \slnum{SAMPLED}{0.10654715247726688}{\,rev}{ $\pm$ \texttt{2.1309430495453378e-15}\,rev}, \slnum{SAMPLED}{644.8674293132121}{\,s}{ $\pm$ \texttt{1.2897348586264242e-11}\,s}\\
-\textbf{Mean gap} & \slnum{SAMPLED}{1.9032008374065612}{\,rev}{ $\pm$ \texttt{3.806401674813122e-14}\,rev}, \slnum{SAMPLED}{11518.958535724205}{\,s}{ $\pm$ \texttt{2.303791707144841e-10}\,s}\\
+\textbf{Coverage} & \slnum{ESTIMATE}{0.053015180516949166}{}{ tolerance \texttt{5.301518051694916e-16}}\\
+\textbf{Passes per revolution} & \slnum{ESTIMATE}{0.4975748228303013}{}{ tolerance \texttt{4.975748228303013e-15}}\\
+\textbf{Mean pass} & \slnum{ESTIMATE}{0.10654715247726688}{\,rev}{ tolerance \texttt{2.1309430495453374e-15}\,rev}, \slnum{ESTIMATE}{644.8674293132121}{\,s}{ tolerance \texttt{1.289734858626424e-11}\,s}\\
+\textbf{Mean gap} & \slnum{ESTIMATE}{1.9032008374065612}{\,rev}{ tolerance \texttt{2.009747989883828e-14}\,rev}, \slnum{ESTIMATE}{11518.958535724205}{\,s}{ tolerance \texttt{1.2163825965037416e-10}\,s}\\
 \end{longtable}}
 \subsection*{\slname{W-{}2-{}1} to \sltt{STATION} \slname{SINGAPORE}}
 {\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
@@ -659,10 +659,10 @@ Windows: \slnum{EXACT}{0}{}{}\par
 \textbf{Footprint} & \slnum{EXACT}{0.3966721755450384}{\,rad}{}\\
 \textbf{Rate ratio} & \slnum{EXACT}{0.07024286943750412}{}{}\\
 \textbf{Period} & \slnum{EXACT}{6052.413549492112}{\,s}{}\\
-\textbf{Coverage} & \slnum{SAMPLED}{0.031975008602989054}{}{ $\pm$ \texttt{3.1975008602989055e-16}}\\
-\textbf{Passes per revolution} & \slnum{SAMPLED}{0.3077921670035138}{}{ $\pm$ \texttt{3.077921670035138e-15}}\\
-\textbf{Mean pass} & \slnum{SAMPLED}{0.10388506281455831}{\,rev}{ $\pm$ \texttt{2.077701256291166e-15}\,rev}, \slnum{SAMPLED}{628.7553617686718}{\,s}{ $\pm$ \texttt{1.2575107235373437e-11}\,s}\\
-\textbf{Mean gap} & \slnum{SAMPLED}{3.14506051541578}{\,rev}{ $\pm$ \texttt{6.290121030831559e-14}\,rev}, \slnum{SAMPLED}{19035.20687747511}{\,s}{ $\pm$ \texttt{3.807041375495022e-10}\,s}\\
+\textbf{Coverage} & \slnum{ESTIMATE}{0.031975008602989054}{}{ tolerance \texttt{3.1975008602989055e-16}}\\
+\textbf{Passes per revolution} & \slnum{ESTIMATE}{0.3077921670035138}{}{ tolerance \texttt{3.077921670035138e-15}}\\
+\textbf{Mean pass} & \slnum{ESTIMATE}{0.10388506281455831}{\,rev}{ tolerance \texttt{2.0777012562911665e-15}\,rev}, \slnum{ESTIMATE}{628.7553617686718}{\,s}{ tolerance \texttt{1.257510723537344e-11}\,s}\\
+\textbf{Mean gap} & \slnum{ESTIMATE}{3.14506051541578}{\,rev}{ tolerance \texttt{3.2489455782303375e-14}\,rev}, \slnum{ESTIMATE}{19035.20687747511}{\,s}{ tolerance \texttt{1.966396223924378e-10}\,s}\\
 \end{longtable}}
 \subsection*{\slname{W-{}2-{}1} to \sltt{TARGET} \slname{NICOSIA}}
 {\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}
@@ -671,10 +671,10 @@ Windows: \slnum{EXACT}{0}{}{}\par
 \textbf{Footprint} & \slnum{EXACT}{0.3307214218945261}{\,rad}{}\\
 \textbf{Rate ratio} & \slnum{EXACT}{0.07024286943750412}{}{}\\
 \textbf{Period} & \slnum{EXACT}{6052.413549492112}{\,s}{}\\
-\textbf{Coverage} & \slnum{SAMPLED}{0.03775958864282631}{}{ $\pm$ \texttt{3.775958864282631e-16}}\\
-\textbf{Passes per revolution} & \slnum{SAMPLED}{0.4668712188103946}{}{ $\pm$ \texttt{4.6687121881039465e-15}}\\
-\textbf{Mean pass} & \slnum{SAMPLED}{0.08087795332305803}{\,rev}{ $\pm$ \texttt{1.6175590664611605e-15}\,rev}, \slnum{SAMPLED}{489.50682054766696}{\,s}{ $\pm$ \texttt{9.790136410953339e-12}\,s}\\
-\textbf{Mean gap} & \slnum{SAMPLED}{2.0610403310124754}{\,rev}{ $\pm$ \texttt{4.122080662024951e-14}\,rev}, \slnum{SAMPLED}{12474.268425469614}{\,s}{ $\pm$ \texttt{2.494853685093923e-10}\,s}\\
+\textbf{Coverage} & \slnum{ESTIMATE}{0.03775958864282631}{}{ tolerance \texttt{3.775958864282631e-16}}\\
+\textbf{Passes per revolution} & \slnum{ESTIMATE}{0.4668712188103946}{}{ tolerance \texttt{4.6687121881039465e-15}}\\
+\textbf{Mean pass} & \slnum{ESTIMATE}{0.08087795332305803}{\,rev}{ tolerance \texttt{1.6175590664611607e-15}\,rev}, \slnum{ESTIMATE}{489.50682054766696}{\,s}{ tolerance \texttt{9.79013641095334e-12}\,s}\\
+\textbf{Mean gap} & \slnum{ESTIMATE}{2.0610403310124754}{\,rev}{ tolerance \texttt{2.1419182843355338e-14}\,rev}, \slnum{ESTIMATE}{12474.268425469614}{\,s}{ tolerance \texttt{1.2963775246017283e-10}\,s}\\
 \end{longtable}}
 \hypertarget{output-{}9}{}\section*{\sltt{output/9} \sltt{LONG\_RUN\_COVERAGE}}
 {\small\begin{longtable}{@{}p{0.31\linewidth}p{\dimexpr0.69\linewidth-2\tabcolsep\relax}@{}}

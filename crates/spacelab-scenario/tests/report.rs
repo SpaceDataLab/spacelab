@@ -117,7 +117,7 @@ fn numeric_tokens(text: &str) -> Vec<String> {
         .collect()
 }
 
-const KINDS: [&str; 3] = ["EXACT", "ENCLOSURE", "SAMPLED"];
+const KINDS: [&str; 4] = ["EXACT", "ENCLOSURE", "SAMPLED", "ESTIMATE"];
 
 /// The HTML's numbers that stand outside a number element with its kind, and the count of number
 /// elements. A number element is `<span class="n" data-kind="K">value … <em class="k">K …</em>`;

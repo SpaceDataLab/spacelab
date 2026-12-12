@@ -415,7 +415,7 @@ fn every_contact_number_carries_its_kind_and_every_citation_exists() {
         };
         let words: Vec<&str> = value
             .split_whitespace()
-            .filter(|w| ["EXACT", "ENCLOSURE", "SAMPLED"].contains(w))
+            .filter(|w| ["EXACT", "ENCLOSURE", "SAMPLED", "ESTIMATE"].contains(w))
             .collect();
         assert!(
             words.len() == 1 && kinds.contains(&words[0]),

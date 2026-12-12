@@ -48,7 +48,8 @@ const LONG_RUN: &str = include_str!("golden/long_run.scn");
 const LONG_RUN_RESULTS: &str = include_str!("golden/long_run.results");
 const REPORT_RUN: &str = include_str!("golden/report_run.scn");
 
-/// The tolerance the runner states for a statistic, relative (`run.rs`, `LONG_RUN_GATE`).
+/// The relative tolerance the library's gates meet, which the runner states (`run.rs`,
+/// `LONG_RUN_GATE`).
 const GATE: f64 = 1e-14;
 
 /// The sphere the runner takes a footprint on, rebuilt: WGS 84's `a`, no deflection margin.
@@ -214,12 +215,10 @@ fn point(s: &Scenario, name: &str) -> (f64, f64, ElevationMask) {
     )
 }
 
-fn sampled(value: f64, scale: f64) -> Value {
+fn estimate(value: f64, tolerance: f64) -> Value {
     Value {
         value,
-        kind: Kind::Sampled {
-            error: scale * GATE * value.abs(),
-        },
+        kind: Kind::Estimate { tolerance },
     }
 }
 
@@ -309,34 +308,37 @@ fn mismatches(s: &Scenario, study: &Study) -> Vec<String> {
                 ) => {
                     check(c.ground_offset_rad == exact(offset), "ground offset");
                     check(
-                        c.passes_per_cycle
-                            == (Value {
-                                value: passes_per_cycle as f64,
-                                kind: Kind::Sampled { error: 0.0 },
-                            }),
+                        c.passes_per_cycle == estimate(passes_per_cycle as f64, 1.0),
                         "passes per cycle",
                     );
                 }
                 (None, LongRun::Incommensurate(_), None) => {}
                 _ => check(false, "the repeat cycle's lines"),
             }
+            // The gates' tolerances: P and ν relative without a cycle; with one, P to
+            // GATE·max(P, 1e-3), a count to one pass and ν = n/Np to 1/Np; a mean through its
+            // division, at the count with a cycle.
+            let nu = stats.passes_per_revolution;
+            let (dp, dnu, stated_nu) = match request.repeat {
+                None => (GATE * stats.coverage, GATE * nu, GATE * nu),
+                Some(c) => (
+                    GATE * stats.coverage.max(1e-3),
+                    0.0,
+                    1.0 / f64::from(c.revolutions),
+                ),
+            };
             check(
-                bits(Some(p.coverage)) == bits(Some(sampled(stats.coverage, 1.0))),
+                bits(Some(p.coverage)) == bits(Some(estimate(stats.coverage, dp))),
                 "coverage",
             );
             check(
-                bits(Some(p.passes_per_revolution))
-                    == bits(Some(sampled(stats.passes_per_revolution, 1.0))),
+                bits(Some(p.passes_per_revolution)) == bits(Some(estimate(nu, stated_nu))),
                 "passes per revolution",
             );
-            let seconds = |m: f64| Value {
-                value: m * period,
-                kind: Kind::Sampled {
-                    error: 2.0 * GATE * m.abs() * period,
-                },
-            };
+            let mean = |m: f64| estimate(m, (dp + m * dnu) / nu);
+            let seconds = |m: f64| estimate(m * period, (dp + m * dnu) / nu * period);
             check(
-                bits(p.mean_pass_rev) == bits(stats.mean_pass.map(|m| sampled(m, 2.0))),
+                bits(p.mean_pass_rev) == bits(stats.mean_pass.map(mean)),
                 "mean pass",
             );
             check(
@@ -344,7 +346,7 @@ fn mismatches(s: &Scenario, study: &Study) -> Vec<String> {
                 "mean pass time",
             );
             check(
-                bits(p.mean_gap_rev) == bits(stats.mean_gap.map(|m| sampled(m, 2.0))),
+                bits(p.mean_gap_rev) == bits(stats.mean_gap.map(mean)),
                 "mean gap",
             );
             check(
@@ -833,13 +835,13 @@ fn every_long_run_number_carries_its_kind_and_every_citation_exists() {
             let kinds: &[&str] = match key {
                 "INCLINATION" | "LATITUDE" | "FOOTPRINT" | "RATE_RATIO" | "PERIOD"
                 | "GROUND_OFFSET" => &["EXACT"],
-                "COVERAGE" | "PASSES_PER_REVOLUTION" | "PASSES_PER_CYCLE" => &["SAMPLED"],
+                "COVERAGE" | "PASSES_PER_REVOLUTION" | "PASSES_PER_CYCLE" => &["ESTIMATE"],
                 "MEAN_PASS" | "MEAN_PASS_TIME" | "MEAN_GAP" | "MEAN_GAP_TIME" => {
                     if value == "NO_PASSES" {
                         seen += 1;
                         continue;
                     }
-                    &["SAMPLED"]
+                    &["ESTIMATE"]
                 }
                 "GATE" => {
                     assert!(root.join(value).is_file(), "{value}");
@@ -859,7 +861,7 @@ fn every_long_run_number_carries_its_kind_and_every_citation_exists() {
             };
             let words: Vec<&str> = value
                 .split_whitespace()
-                .filter(|w| ["EXACT", "ENCLOSURE", "SAMPLED"].contains(w))
+                .filter(|w| ["EXACT", "ENCLOSURE", "SAMPLED", "ESTIMATE"].contains(w))
                 .collect();
             assert!(
                 words.len() == 1 && kinds.contains(&words[0]),

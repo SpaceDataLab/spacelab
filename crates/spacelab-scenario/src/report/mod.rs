@@ -23,7 +23,7 @@
 //!
 //! **Numbers.** The document model has one place a number can stand, [`Inline::Number`], and it
 //! holds a [`Value`], so a number cannot be written without its [`Kind`]: `EXACT`, `ENCLOSURE`
-//! with its bounds, `SAMPLED` with its error, beside the value. A number that is not finite is
+//! with its bounds, `SAMPLED` with its error, `ESTIMATE` with its tolerance, beside the value. A number that is not finite is
 //! refused ([`ExportError::NotFinite`]). Text the report quotes from the study (an assumption, a
 //! reason) is quoted as the run wrote it, as the results text writes it. `tests/report.rs` reads
 //! every number of both files and fails on one without a kind (rule 16, planted).
@@ -139,6 +139,7 @@ fn num(v: Value, unit: Option<&'static str>) -> Result<Inline, ExportError> {
             finite(upper)?;
         }
         Kind::Sampled { error } => finite(error)?,
+        Kind::Estimate { tolerance } => finite(tolerance)?,
     }
     Ok(Inline::Number(v, unit))
 }
@@ -193,8 +194,10 @@ fn document(scenario: &Scenario, study: &Study) -> Result<Document, ExportError>
         Code("ENCLOSURE".into()),
         Prose(" an interval that holds the value, "),
         Code("SAMPLED".into()),
+        Prose(" a root a scan located within the stated error, "),
+        Code("ESTIMATE".into()),
         Prose(
-            " a root a scan located within the stated error. Times are seconds past the epoch on the naive UTC coordinate. Links are repository-relative: they resolve from the root of a checkout at the recorded revision.",
+            " a computed value with no error bound at its inputs, beside the tolerance its gates meet, which is not a bound. Times are seconds past the epoch on the naive UTC coordinate. Links are repository-relative: they resolve from the root of a checkout at the recorded revision.",
         ),
     ])];
     record(&mut b, study);

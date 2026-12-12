@@ -220,8 +220,8 @@
 //! (`derivations/long_run_scenario.mac`). A statistic in revolutions times the draconitic period
 //! `2π/(Ṁ + ω̇)` is in seconds. The library's statistics rest on a sampled search for turns and, for
 //! the coverage without `REPEAT`, a fixed quadrature, with no error bound at every input: each is
-//! [`Kind::Sampled`] with the tolerance the library's gates meet, stated as such in the
-//! assumptions; the inputs given to the library are [`Kind::Exact`].
+//! [`Kind::Estimate`] with the tolerance the library's gates meet, a count with one pass, stated as
+//! such in the assumptions; the inputs given to the library are [`Kind::Exact`].
 //!
 //! Nothing here iterates a hash map or a thread pool: the order of every result is the scenario's,
 //! and the same scenario gives the same [`crate::write_results`] bytes on every run.
@@ -1642,7 +1642,7 @@ macro_rules! long_run_assumptions {
             "RATE_RATIO is kappa = (omega_E - Omegadot)/(Mdot + omegadot) on the force model's secular rates, omega_E/n under TWO_BODY; PERIOD is the draconitic 2 pi/(Mdot + omegadot), 2 pi/n under TWO_BODY, and each *_TIME is its statistic in revolutions times PERIOD.",
             "Without REPEAT the rates are declared incommensurate: COVERAGE and PASSES_PER_REVOLUTION are limits over all time, the same at every longitude, which a finite study reaches only in the limit; near a repeat track of Np revolutions, one cycle at one longitude can sit 1/Np from COVERAGE.",
             "With REPEAT = Np Nd every satellite's track is taken to close after Np revolutions in Nd days, kappa = Nd/Np; a satellite with |kappa - Nd/Np| > 1/(10 Np**2), whose node crossings would drift by more than a tenth of a slot 2 pi/Np a cycle, refuses the output (DOMAIN, REPEAT). The statistics are those of the cycle through the epoch at GROUND_OFFSET = L - (L_node + (Nd/Np) u0): L the point's longitude, L_node the ITRF longitude of the plane's ascending node and u0 the argument of latitude from it, at the epoch.",
-            "COVERAGE, PASSES_PER_REVOLUTION, PASSES_PER_CYCLE, MEAN_PASS and MEAN_GAP rest on the library's sampled search for the turns of its boundary curves, 64 samples a piece refined by golden section, and COVERAGE without REPEAT on its 64-point Gauss-Legendre quadrature; neither has an error bound at every input, and a missed pair of turns lowers the passes. Each is SAMPLED with the tolerance the library's gates meet against 60-digit values on their 21 rows, 1e-14 relative (2e-14 for a mean, 0 for a count): a stated tolerance, not a bound at these inputs.",
+            "COVERAGE, PASSES_PER_REVOLUTION, PASSES_PER_CYCLE, MEAN_PASS and MEAN_GAP rest on the library's sampled search for the turns of its boundary curves, 64 samples a piece refined by golden section: between turns it found, a run is exact, and with REPEAT each level crossing is a bisection root to the last bit, but two turns closer than the samples are missed, which lowers the passes, and a level within the refinement's error of a turn can be counted wrongly; without REPEAT COVERAGE is also a 64-point Gauss-Legendre quadrature. No bound covers either at every input, so each is ESTIMATE with the tolerance the library's gates meet against 60-digit values, a stated tolerance, not a bound at these inputs: without REPEAT 1e-14 relative for COVERAGE and PASSES_PER_REVOLUTION; with REPEAT 1e-14 max(COVERAGE, 1e-3) for COVERAGE, and, the gates matching every count exactly and a wrong count being wrong by a whole pass, 1 for PASSES_PER_CYCLE and 1/Np for PASSES_PER_REVOLUTION, the count over Np. A mean carries the tolerances of COVERAGE and, without REPEAT, of PASSES_PER_REVOLUTION through its division, to first order; with REPEAT it is taken at the count, and a pass more or fewer would move it by the factor n/(n + 1) or n/(n - 1).",
             "A pass is an entry into coverage; MEAN_PASS is COVERAGE over PASSES_PER_REVOLUTION and MEAN_GAP is 1 - COVERAGE over it, the word NO_PASSES without passes.",
             "Every value is under H-libm, not outward-rounded.",
             $orientation,
@@ -2409,13 +2409,11 @@ const fn long_run_quantity(e: LongRunError) -> &'static str {
     }
 }
 
-/// A long-run statistic with the gates' tolerance `scale · LONG_RUN_GATE · |value|`.
-fn statistic(value: f64, scale: f64) -> Value {
+/// A long-run statistic with the tolerance `tolerance` its gates meet.
+const fn estimate(value: f64, tolerance: f64) -> Value {
     Value {
         value,
-        kind: Kind::Sampled {
-            error: scale * LONG_RUN_GATE * value.abs(),
-        },
+        kind: Kind::Estimate { tolerance },
     }
 }
 
@@ -2488,7 +2486,7 @@ fn long_run(
                 latitude: p.latitude,
                 footprint,
             };
-            let (rates, offset) = match track {
+            let (rates, cycle) = match track {
                 None => (TorusRates::Incommensurate { kappa }, None),
                 Some(track) => {
                     let ground_offset = p.longitude
@@ -2498,7 +2496,7 @@ fn long_run(
                             track,
                             ground_offset,
                         },
-                        Some(ground_offset),
+                        Some((ground_offset, track.revolutions())),
                     )
                 }
             };
@@ -2517,7 +2515,7 @@ fn long_run(
                 rate_ratio: kappa,
                 period: orbit.period,
             };
-            pairs.push(long_run_pair(&sat.name, p, &torus, answer, offset));
+            pairs.push(long_run_pair(&sat.name, p, &torus, answer, cycle));
         }
     }
     Outcome::Done(Payload::LongRunCoverage(pairs))
@@ -2563,41 +2561,59 @@ struct Torus {
     period: f64,
 }
 
-/// One pair's figures: its inputs exact, the statistics with the gates' tolerance, the means also
-/// in seconds, and the repeat cycle's offset and count.
+/// One pair's figures: its inputs exact, the statistics [`Kind::Estimate`] with the tolerances the
+/// library's gates meet (module docs), the means also in seconds, and the repeat cycle's offset and
+/// count, `cycle` holding the offset and `Np`.
+///
+/// Without a cycle the gates hold `P` and `ν` to `LONG_RUN_GATE` relative. With one they hold `P`
+/// to `LONG_RUN_GATE · max(P, 10⁻³)` and match the count exactly; a count that is wrong is wrong by
+/// a whole pass, so it states one pass, and `ν = n/Np` states `1/Np`. A mean carries the tolerances
+/// of `P` and, without a cycle, of `ν` through its division to first order; with a cycle it is
+/// taken at the count, which the assumptions say.
 fn long_run_pair(
     satellite: &str,
     p: &LongRunPoint<'_>,
     torus: &Torus,
     answer: LongRun,
-    offset: Option<f64>,
+    cycle: Option<(f64, u32)>,
 ) -> LongRunPair {
     let period = torus.period;
     let s = answer.stats();
+    let (p_tolerance, nu_tolerance, nu_stated) = match cycle {
+        None => (
+            LONG_RUN_GATE * s.coverage,
+            LONG_RUN_GATE * s.passes_per_revolution,
+            LONG_RUN_GATE * s.passes_per_revolution,
+        ),
+        Some((_, np)) => (
+            LONG_RUN_GATE * s.coverage.max(1e-3),
+            0.0,
+            1.0 / f64::from(np),
+        ),
+    };
+    let nu = s.passes_per_revolution;
+    let mean = |m: f64| estimate(m, (p_tolerance + m * nu_tolerance) / nu);
     let in_seconds = |v: Value| Value {
         value: v.value * period,
         kind: match v.kind {
-            Kind::Sampled { error } => Kind::Sampled {
-                error: error * period,
+            Kind::Estimate { tolerance } => Kind::Estimate {
+                tolerance: tolerance * period,
             },
             other => other,
         },
     };
-    let mean_pass = s.mean_pass.map(|m| statistic(m, 2.0));
-    let mean_gap = s.mean_gap.map(|m| statistic(m, 2.0));
+    let mean_pass = s.mean_pass.map(mean);
+    let mean_gap = s.mean_gap.map(mean);
     #[expect(clippy::cast_precision_loss, reason = "a pass count is far below 2^53")]
-    let cycle = match (answer, offset) {
+    let cycle = match (answer, cycle) {
         (
             LongRun::Commensurate {
                 passes_per_cycle, ..
             },
-            Some(offset),
+            Some((offset, _)),
         ) => Some(LongRunCycle {
             ground_offset_rad: Value::exact(offset),
-            passes_per_cycle: Value {
-                value: passes_per_cycle as f64,
-                kind: Kind::Sampled { error: 0.0 },
-            },
+            passes_per_cycle: estimate(passes_per_cycle as f64, 1.0),
         }),
         _ => None,
     };
@@ -2611,8 +2627,8 @@ fn long_run_pair(
         rate_ratio: Value::exact(torus.rate_ratio),
         period_s: Value::exact(period),
         cycle,
-        coverage: statistic(s.coverage, 1.0),
-        passes_per_revolution: statistic(s.passes_per_revolution, 1.0),
+        coverage: estimate(s.coverage, p_tolerance),
+        passes_per_revolution: estimate(nu, nu_stated),
         mean_pass_rev: mean_pass,
         mean_pass_s: mean_pass.map(in_seconds),
         mean_gap_rev: mean_gap,

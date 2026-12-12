@@ -13215,6 +13215,154 @@ R1 times storms as the baseline does and holds the phases' level. Its storm-to-s
 in main and recovery and after the storm. It is lower at the peaks of the largest storms: 0.593 is inside the
 baseline's interval [0.554, 0.878], which is all §10.63's clause (2) asked, and it is not a mended peak.
 
+### 10.66 The anatomy of the post-storm drop: the height ratio (Ф23.AC)
+
+F127 says the two named post-storm drops of §10.34 are different things. After Halloween 2003 the log drops of
+GRACE A and GRACE B stand to CHAMP's as 1.22 and 1.25, inside the 1.22–1.26 a pure change of the exospheric
+temperature gives at their heights. On 12 May 2024 Swarm B's log drop stands to Swarm A's and C's as 0.42 and
+0.47, far from that change's 1.06–1.08. Ф23.J aimed one remedy at both. This section asks the same question of
+every storm seen at two heights: what share of the post-storm drops is thermal. It also maps the two named cases'
+residual by magnetic latitude and local time. The criterion below was committed alone, before any storm's density
+at two heights was read (`plans/18` rule 24; ledger row R8 of `docs/sdtm-selection-ledger.md`). Its commit's place
+in the history is the proof of the order: `tools/post-storm-anatomy.py` did not exist in it.
+
+**The height ratio.** Two satellites at heights `z₁ < z₂` see one change of `T∞`, from `T₁` to `T₂`, and nothing
+else. Each sees the log change `D(z) = ln ρ(z, T₂) − ln ρ(z, T₁)`. The height ratio is `R = D(z₂)/D(z₁)`, the upper
+satellite's log change over the lower satellite's. F127's 1.22 is `ln(1 − 0.326)/ln(1 − 0.276)`, GRACE A's over
+CHAMP's (§10.34).
+
+**The mathematics.** `derivations/post_storm_height_ratio.mac` has 11 lines that reduce to 0:
+
+1. The closed form of `∂ln f/∂T∞` that `gen_sdtm_coefficients.profile` evaluates equals `diff()` of one species'
+   `ln f`.
+2. A mixture's log-derivative is the mass-weighted mean of its species' log-derivatives.
+3. A level scale cancels from `D`, so `R` does not depend on the boundary scale or on a satellite's calibration.
+4. As `T₂ → T₁`, the finite ratio tends to `r = (∂ln ρ/∂T∞)(z₂)/(∂ln ρ/∂T∞)(z₁)`, for any two differentiable
+   profiles (G3). Between, `D(z) = ∫ (∂ln ρ/∂T)(z, T) dT` over `[T₁, T₂]`. So `R` is a mean of `r` weighted by
+   `∂ln ρ/∂T` at `z₁`. Where that weight is positive, `R` lies between the least and the greatest `r` on
+   `[T₁, T₂]` (Cauchy's mean value theorem). 4b counts the finite ratios outside that range at 12 sample pairs: 0.
+5. Far above the boundary, one species' `T∞ ∂ln f/∂T∞` is `β x/T∞ + K`, with
+   `K = −(1 + α) + β (ln(T∞/T₀) − 1)/(σ T∞)` (G3, the limit `x → ∞`).
+6. There, one species' ratio is `(x₂ + κ)/(x₁ + κ)` with `κ = T∞ K/β`.
+7. The isothermal limit, `σ → ∞`: `T∞ ∂ln f/∂T∞ → β x/T∞ − (1 + α)` (G3).
+8. A change of one species' boundary density by a factor `eᶜ` moves `ln ρ` by that species' mass fraction `w`. A
+   pure change of oxygen therefore has the height ratio `w_O(z₂)/w_O(z₁)`.
+9. The five-species closed form equals `diff()` of the shipped `ln ρ` at 450 km and 1 000 K, to 1e-30.
+10. On every grid below, `∂ln ρ/∂T∞ > 0` at the lower height, so item 4's bound holds there.
+
+`derivations/post_storm_height_ratio.gp` recomputes every number by another route at 60 digits. It integrates
+`1/T` by `intnum`, where Maxima uses the closed form, and it takes `∂ln ρ/∂T∞` by a central difference. It agrees
+to 1e-13 with Maxima's binary64 grids and to 1e-35 with its 40-digit pinned values.
+
+**F127's band, reproduced (G3).** The least and greatest `r` over `T∞` 800–1 300 K on a 1 K grid:
+
+| heights | R1 `σ` (the default) | frozen baseline `σ` (F127 read it) | solar-wind field `σ` |
+|---|---|---|---|
+| CHAMP 400.9 km, GRACE 490.5 km | 1.2201–1.2621 | 1.2201–1.2621 | 1.2205–1.2625 |
+| Swarm A/C 482.5 km, Swarm B 518.1 km | 1.0603–1.0798 | 1.0604–1.0798 | 1.0602–1.0799 |
+
+F127's 1.22–1.26 and 1.06–1.08 are these bands to two digits. The upper end of the first lies at 870 K, inside the
+span. The three fields' `σ` move the band by less than 5e-4.
+
+**The band depends on `T∞` through the composition.** `r` at R1's `σ`:
+
+| lower / upper km | 600 K | 700 K | 800 K | 1 000 K | 1 300 K | 1 600 K | 2 000 K |
+|---|---|---|---|---|---|---|---|
+| 400.9 / 490.5 | 1.052 | 1.208 | 1.256 | 1.252 | 1.220 | 1.219 | 1.246 |
+| 430 / 500 | 0.969 | 1.118 | 1.172 | 1.182 | 1.159 | 1.153 | 1.168 |
+| 350 / 470 | 1.288 | 1.413 | 1.431 | 1.392 | 1.360 | 1.382 | 1.441 |
+| 300 / 450 | 1.631 | 1.692 | 1.670 | 1.610 | 1.610 | 1.677 | 1.796 |
+| 482.5 / 518.1 | 0.913 | 1.015 | 1.060 | 1.080 | 1.072 | 1.066 | 1.069 |
+| 460 / 520 | 0.891 | 1.048 | 1.116 | 1.143 | 1.127 | 1.118 | 1.125 |
+
+Below about 800 K helium takes a growing share near 500 km: 15.5 % of the mass at 490.5 km and 700 K, 0.9 % at
+1 300 K. Its long scale height flattens the upper satellite's response, so `r` falls to 1.05 at 600 K at
+CHAMP/GRACE's heights and below 1 at Swarm's. A single species gives a larger ratio than the mixture: at 1 000 K
+and 400.9/490.5 km, N₂ alone 1.343, O 1.381, He 1.616, the mixture 1.252. A pure change of oxygen (item 8) gives
+0.900, 1.086 and 1.191 at 700, 1 000 and 1 300 K at CHAMP/GRACE's heights, and 0.897, 1.007 and 1.042 at Swarm's.
+So the test separates a temperature change from an oxygen change by 0.31, 0.17 and 0.03 at CHAMP/GRACE's heights
+(700, 1 000 and 1 300 K), and by 0.12, 0.07 and 0.03 at Swarm's. It separates sharply a change that is smaller at the upper height than the band allows, or
+that changes sign between the heights. "Thermal" below means *consistent with a pure temperature change*. It does
+not exclude a composition change that happens to give the same ratio.
+
+**The criterion, fixed before the read.** `tools/post-storm-anatomy.py` applies it as written here:
+
+- **C1, storms.** §10.14's protocol, as `g.storm_onsets` finds the storms on the 3-hourly `ap`. The pre-storm
+  phase P1 is `[t0 − 30 h, t0 − 18 h)`. The post-storm phase P4 is `[e, e + 12 h)`, with `e` the end of phase 3
+  from `g.storm_windows` (`t0` + 36 h, or 36 h past the last return above the threshold within 9–48 h). P1 is the
+  baseline, and the post-storm change is P4 against P1. Every storm whose P4 ends by 2026-04-30 24:00 UTC is a
+  candidate.
+- **C2, rows.** Only the frozen corpus `data/validation/tudelft-v02/corpus/`, at its own 120 s cadence
+  (`fit.load_corpus(1, windows=…)`), is read. The tool stops on a row from 2026-05-01 on, which is a blind month
+  (`docs/sdtm1-blind-protocol.md`). It also stops on a Swarm row of 2026-03: the corpus holds none (§9 A4), and
+  such a row would be scored apart, never pooled.
+- **C3, pairings.** CHAMP–GRACE: lower CHAMP; upper GRACE A, or GRACE B where GRACE A fails C4. Swarm: lower
+  Swarm A, or Swarm C where Swarm A fails C4; upper Swarm B. A storm counts at most once per pairing. The twin
+  not used (GRACE B, or Swarm C) is printed beside with its own verdict, and counted nowhere.
+- **C4, coverage.** An orbit is a 90 min bin counted from `t0`, `g.orbit_bins`' convention, so P1 and P4 each
+  hold 8. In one satellite and phase, a bin with fewer samples than half the median count of that phase's bins
+  is partial and is dropped. A satellite covers a phase with at least 4 kept bins. A pairing sees a storm at two
+  heights when both satellites cover P1 and P4 and their mean altitudes, over the kept samples of both phases,
+  differ by at least 20 km.
+- **C5, the change.** Each kept bin gives the log of its mean density. For each satellite,
+  `Δ` = mean over P4's bins − mean over P1's bins − `a`. The term `a = L(ζ̄₄, T*) − L(ζ̄₁, T*)` is the profile's own
+  change between the two phases' mean geopotential heights, at the satellite's median P1 temperature `T*` (C6).
+  So `Δ` is a change at a fixed height. Its standard error is `√(s₄²/n₄ + s₁²/n₁)`, with `s` the sample standard
+  deviation (`ddof` 1) of the bin logs. It treats the orbit-to-orbit change inside a phase, the recovery's trend
+  included, as noise. The bins are not independent, so this is a working interval.
+- **C6, temperatures.** Each kept bin's mean density is inverted through the shipped profile:
+  `ln s_b + s_sat + L(ζ̄_bin, T∞) = ln ρ̄_bin`. Here `s_b` is the boundary scale and `s_sat` the satellite's log scale
+  in `coefficients.rs` (R1), and the root is sought in `(T₀ + 1 K, 5 000 K)`. A bin with no root there refuses
+  the storm for that pairing, and the output names it. The bracket is
+  `[max(T₀ + 20 K, T_min − 100 K), T_max + 100 K]`, over every kept bin of both satellites in P1 and P4. The
+  100 K margin is about twice the temperature error that a 20 % level error makes at 400–500 km and 1 000 K
+  (33–42 K, from §10.60's `c_T`); over 700–1 200 K that error is 18–56 K.
+- **C7, the band.** `r(T) = (∂L/∂T∞)(ζ_up, T)/(∂L/∂T∞)(ζ_low, T)` at R1's `σ`, with each `ζ` the satellite's mean
+  geopotential height over the kept samples of both phases, on every whole kelvin of the bracket. The band is
+  `B = [min r − δ, max r + δ]`, with `δ` the largest `|r(T + 1) − r(T)|` on the grid, so that `B` errs wide, toward
+  "thermal". By item 4, `B` holds every finite ratio that a pure temperature change inside the bracket gives at
+  those heights. A grid point with `∂L/∂T∞ ≤ 0` at the lower height refuses the storm.
+- **C8, decisive.** A change is decisive when `|Δ_low| ≥ 3 SE(Δ_low)`. A decisive drop has `Δ_low < 0`, and a
+  decisive rise `Δ_low > 0`. The others are undecided and are counted apart.
+- **C9, the measured ratio.** `R = Δ_up/Δ_low`. Its 95 % interval is Fieller's, with the two `Δ` independent:
+  `{R : (Δ_up − R Δ_low)² ≤ z² (SE_up² + R² SE_low²)}`, `z = 1.959963984540054`. C8 makes it a bounded interval
+  `[R₋, R₊]`.
+- **C10, the verdict.** A decisive change is thermal when `[R₋, R₊]` meets `B`. Otherwise it is not thermal.
+- **C11, the share.** Over the decisive drops of each pairing, and pooled over both: `k` thermal of `n`, the share
+  `k/n`, and its Clopper–Pearson exact two-sided 95 % interval. The pooled share over decisive drops is the
+  primary number. Printed the same way, as secondary numbers: the decisive rises, all decisive changes, and the
+  decisive drops whose interval `[R₋, R₊]` is at most 0.5 wide. With `n = 0` the share is printed as none.
+- **C12, the named cases.** Halloween 2003 and May 2024, with §10.34's `CASES` spans (reference and window).
+  (a) F127's numbers are reproduced first, by §10.34's `case_change` on the measured density and the ratio
+  `ln(1 + upper)/ln(1 + lower)`. They must print 1.22 and 1.25 (GRACE A, B over CHAMP), and 0.42 and 0.47
+  (Swarm B over Swarm A, C); a miss stops the tool. (b) The map uses every orbit, with no region. One additive
+  change `δT` is solved so that the profile reproduces the anchor's whole-window change; the anchor is CHAMP, or
+  Swarm A. For each satellite and bin, the residual is
+  `u = [mean ln ρ, window] − [mean ln ρ, reference] − [L(ζ_w, T_b + δT) − L(ζ_r, T_b)]`. Here `T_b` is the bin's
+  reference temperature by C6's inversion, and `ζ_r`, `ζ_w` are the bin's mean geopotential heights in the two
+  spans. The bins are the centred-dipole magnetic latitude of §10.40 (`tools/residual-maps.py`), in five signed
+  bands, `[−90, −60)`, `[−60, −40)`, `[−40, 40)`, `[40, 60)` and `[60, 90]`, by §10.40's four magnetic local time
+  sectors: night 21–03, dawn 03–09, day 09–15, dusk 15–21. A bin needs 2 passes in each span, a pass being a run
+  of samples with no gap over 30 min. Its standard error comes from the passes' mean logs,
+  `√(var_w/n_w + var_r/n_r)`. The whole-orbit residual of an upper satellite is C9–C10's test in absolute form.
+- **C13, the reading of the map.** A case is uniform when, on every satellite, no two bins differ by more than
+  0.10 with disjoint ±1.96 SE intervals. Otherwise it is regional, and the output names the most negative bin.
+  The remedy's route, as evidence: a thermal ratio and a uniform map point to the flux excess (§10.34, idea I3); a
+  ratio outside the band, or a regional map, points to the composition (Ф23.AD) and to Ф23.E-2 (1). The route
+  decides no form.
+
+**What is printed.** One line per storm and pairing: `t0`, peak `ap`, the storm type, the satellites and their mean
+altitudes, `Δ_low` and `Δ_up` with their standard errors, `R` with `[R₋, R₊]`, the band, the bracket, the class and
+the verdict, and the twin's verdict. Then the shares of C11 and the two named cases of C12.
+
+**Checks of the mathematics.** `mac_zeros post_storm_height_ratio.mac 11` and
+`second_engine post_storm_height_ratio.gp` pass in `derivations/verify.sh`'s helpers. Planted defects (rule 16):
+`+ I₁/T∞` for `− I₁/T∞` in `∂I₁/∂T∞` of the `.mac` leaves 8 of 11 at 0, and FAIL; `T₀` = 390 K in the `.gp` prints
+FAIL.
+
+    timeout --kill-after=10 300 maxima --very-quiet -Q -b derivations/post_storm_height_ratio.mac </dev/null
+    timeout 300 gp -q -f derivations/post_storm_height_ratio.gp </dev/null
+
 ---
 
 ## 11 · Published errata as a second opinion

@@ -1031,6 +1031,7 @@ reachable, and §10.10 is its verdict, its splits and its envelope.
 | Uncertainty beyond six bins | Ф30.I: the shipped six-cell σ against a continuous `ln σ(x)` in the model's inputs and two split-conformal rivals, each built from the other four families' held-out residuals; coverage, half-width, log score and CRPS by cell, family, height, storm phase and the campaign rows; the five fold fits' spread as the parameter part | the normal CRPS from `E|X − y| − E|X − X′|/2` in Maxima (18 identities) and against its defining integral in PARI/GP to 1e-45; Python against PARI to 16 digits; the σ fit recovers a known β; each fold refit reproduces its saved residual to 7e-15 | no method meets the target (the worst family per cell 78–88 %): the limitation stays printed; `continuous` log score −0.019 [−0.027, −0.011], CRPS −0.060 [−0.082, −0.038], GOCE 99.6 → 90.6 %, campaign regime 5 84.4 → 89.4 %; conformal adds nothing (q 1.61–1.63); the parameter part is ≤ 1.5 % of σ² (§10.50) | tools/uncertainty-scores.py, derivations/gaussian_scores.mac |
 | Other benchmarks' cases | Ф25.E: STORM-AI's 4 537 evaluation cases (CC BY 4.0) and AETHER-P3 Nowcast's twelve, as manifests and `windows` folds that keep out every satellite inside any case's span, the benchmarks' held-out satellites and, for AETHER-P3, every row from 2024; SDTM-1 on persistence and on reconstruction against NRLMSISE-00 and the clean-room JB2008 on measured indices | the orbit-mean operator on the measured density against STORM-AI's target (median 0.29 %, 99th percentile 2.3 %); the case count per subset and satellite against the devkit; our NRLMSISE-00 and JB2008 against AETHER-P3's Table 9 (means 0.428 / 0.434 and 0.213 / 0.220); `LeakError` on a padded, held-out or late row | private set: SDTM-1 persistence RMSE 36 % below JB2008; Phase 1.2 52 % above it, the fold having no deep minimum (median ln ratio +0.33 in 2018–2020); AETHER-P3 RE 0.250, between JB2008 0.213 and NRLMSISE-00 0.428, behind HASDM 0.147 and AETHER-P3 0.116 (§10.51) | tools/benchmark-splits.py, tools/evaluate-sdtm.py, tools/test_evaluate_sdtm.py |
 | The hourly Hpo driver beside Zhu et al. | Ф20.F: GFZ Hpo version 3.0 confirmed on the live file; SDTM-1 driven by `ap60` against the 3-hourly `ap` on the same held-out family-fold rows, by the day's `Ap`, beside Zhu et al. (2026) for JB2008 | both fields scored on the same 365 146 rows (checked); a paired interval over storms and 27-day blocks, withheld below ten clusters | `Ap` 15–100: C/O RMSE −1.0 to −1.7 %, MAPE −0.3 to −0.6 points (JB2008 in Zhu et al.: −4 to −11 %); from `Ap` 100 no sign; two storms at ≥ 200 move the wrong way (+8 %); not shipped, D-26 (§10.52) | tools/hpo-driver-table.py |
+| The post-storm drop's anatomy: the height ratio | Ф23.AC: whether a post-storm change is a change of `T∞`: two heights' log changes against the band SDTM-1's profile gives for one change of `T∞`, on every storm seen at two heights, the criterion committed before the read (ledger R8) | `derivations/post_storm_height_ratio.mac` (11 at 0) and its `.gp` by quadrature at 60 digits reproduce F127's 1.22–1.26 and 1.06–1.08 at three `σ`; the tool's band, inversion and profile against Maxima's 40 digits to 1e-12; Fieller and Clopper–Pearson against closed forms, the shares recomputed in PARI/GP; planted swapped heights and a planted regional bin caught | decisive post-storm drops thermal: 47 of 55, 0.855 [0.733, 0.935] (CHAMP–GRACE 23 of 24, Swarm 24 of 31), 9 of them resolved to 0.5; Halloween 2003's whole orbit fits one change of −71 K (GRACE's residual +0.03 ± 0.10); on 12 May 2024 the whole orbit rose 15–19 % and the drop is a northern dawn depletion, −0.18 ± 0.08 (§10.66) | tools/post-storm-anatomy.py, tools/test_post_storm_anatomy.py |
 
 ### Tides
 
@@ -13362,6 +13363,82 @@ FAIL.
 
     timeout --kill-after=10 300 maxima --very-quiet -Q -b derivations/post_storm_height_ratio.mac </dev/null
     timeout 300 gp -q -f derivations/post_storm_height_ratio.gp </dev/null
+
+**The result.** `tools/post-storm-anatomy.py`, run after the criterion's commit, reads 402 205 rows at 120 s. 219
+storms of the protocol since 2000 have P4 ending by 2026-04-30. CHAMP–GRACE sees 69 of them at two heights
+(2002-04 to 2010-08; CHAMP 273–419 km, GRACE 474–506 km). Swarm sees 80 (2014-06 to 2026-04). Four more are
+refused there by C4, because the heights were closer than 20 km: 2014-02, before the constellation separated, and
+three storms of 2023-06 to 2023-09. No bin's temperature fell outside the profile's range. Shares of thermal
+changes, `k` of `n`, with the Clopper–Pearson 95 % interval:
+
+| set (C11) | CHAMP–GRACE | Swarm | pooled |
+|---|---|---|---|
+| storms seen at two heights; undecided (C8) | 69; 14 | 80; 16 | 149; 30 |
+| **decisive drops (primary)** | 23 of 24, 0.958 [0.789, 0.999] | 24 of 31, 0.774 [0.589, 0.904] | **47 of 55, 0.855 [0.733, 0.935]** |
+| decisive rises | 25 of 31, 0.806 [0.625, 0.925] | 25 of 33, 0.758 [0.577, 0.889] | 50 of 64, 0.781 [0.660, 0.875] |
+| all decisive changes | 48 of 55, 0.873 [0.755, 0.947] | 49 of 64, 0.766 [0.643, 0.862] | 97 of 119, 0.815 [0.734, 0.880] |
+| drops with `[R₋, R₊]` at most 0.5 wide | 5 of 5, 1.000 [0.478, 1.000] | 3 of 4, 0.750 [0.194, 0.994] | 8 of 9, 0.889 [0.518, 0.997] |
+
+PARI/GP recomputes every interval at 40 digits by solving the two binomial tails, and agrees to the printed digit.
+
+**Most post-storm drops are consistent with a temperature change, but the test is weak storm by storm.** 47 of the
+55 decisive drops have a ratio interval that meets the band. Only 9 of the 55 have an interval at most 0.5 wide,
+so for most of them "thermal" means "not excluded". Eight drops are not thermal, one of CHAMP–GRACE and seven of
+Swarm. Five fall below the band: the upper satellite's drop is too small, or it rises, as on 12 May 2024. These
+are 2004-11-08 (`R` 0.77 [0.44, 1.25] against 1.30–1.33), 2019-05-14, 2022-03-13, 2024-08-04 and 2025-04-15.
+Three fall above it, where the upper drop is larger than a temperature change allows: 2024-10-10, 2025-11-12 and
+2026-04-02. The twin satellite (GRACE B, or Swarm C) gives the same class and verdict on 140 of the 145 storms
+where it covers both phases. The named storms' own P4 rows decide little: Halloween's (`t0` 2003-10-29 07:30) is a
+drop with `R` 0.97 [0.49, 1.69], thermal; May 2024's (`t0` 2024-05-10 19:30) is a rise with `R` 1.37 [0.96, 1.82],
+thermal.
+
+**Halloween 2003: a temperature change fits the whole orbit.** F127's ratios reproduce: 1.2224 (GRACE A over
+CHAMP) and 1.2512 (GRACE B over CHAMP). Over every orbit, from the pre-storm phase to 2–3 November, CHAMP's log
+change is −0.2065. One additive change `δT` = −71.1 K from 1 257 K gives it at CHAMP's height. At GRACE's height
+the same change leaves residuals of +0.032 ± 0.101 (GRACE A) and +0.030 ± 0.102 (GRACE B), 95 %, both holding 0.
+Below 60° magnetic latitude, every bin of the three satellites is within 0.11 of 0, and every interval holds 0.
+C13 reads the case as regional only through the polar caps: there GRACE's bins have 2–8 reference passes and
+opposite signs. For example, GRACE A reads +0.178 ± 0.168 in the southern night and −0.109 ± 0.096 in the
+northern dusk.
+
+**May 2024: on the whole orbit the density rose; the drop is regional.** F127's ratios reproduce: 0.4230 (Swarm B
+over A) and 0.4690 (B over C). Over every orbit, from 9 May to 12 May, the log density rose: Swarm A +0.149,
+Swarm C +0.149, Swarm B +0.193. One additive change, +37.3 K from 1 179 K on Swarm A, leaves Swarm B a residual of
++0.040 ± 0.069. So the whole-orbit change is itself consistent with a temperature change, and it is not a drop.
+The depletion that §10.34 measured is a region. Against that change, Swarm A and C read −0.177 ± 0.076 and
+−0.176 ± 0.079 at 40–60° magnetic latitude in the dawn sector, and −0.163 and −0.166 at 60–90° in the same sector.
+The southern polar night reads +0.399 ± 0.169 and +0.411 ± 0.186. Swarm B flies in the night and day sectors. It
+reads −0.134 ± 0.051 at 40–60° in the day sector, −0.127 ± 0.074 at 60–90°, and +0.272 ± 0.146 in the southern
+polar night. C13 reads the case as regional, and its most negative bin is Swarm A at 40–60° dawn.
+
+**The route of the remedy, as evidence (C13).** The evidence differs between the two cases, as F127 said. For
+Halloween 2003, the measured change fits one temperature change at both heights on the whole orbit and in F127's
+reduction, and the map is flat outside the polar caps. That points to the flux excess (§10.34, idea I3), the term
+that missed the recovery. For May 2024, the orbit-wide density did not fall. The drop that the literature names
+is a depletion at northern middle and high magnetic latitudes, in the sectors the satellites fly (dawn for Swarm A
+and C, day for Swarm B), with an enhancement in the south. One additive change of `T∞` cannot produce that, and
+SDTM-1's storm response, whose drop §10.42 found flat in latitude on TianMu-1's orbit, cannot either. That points to the composition (Ф23.AD) and to
+Ф23.E-2 (1). A temperature change with this latitude structure is not excluded: a two-height test needs both
+heights in one bin, and Swarm B flies other local times than Swarm A and C. No form is chosen here.
+
+**Limits.** The standard errors treat the orbit-to-orbit change inside a phase as noise, and the bins are
+correlated, so the per-storm intervals are working intervals. The bracket rests on SDTM-1's level through the
+inversion, with a 100 K margin. The map assumes one additive `δT` everywhere, but a real storm heats the high
+latitudes first. "Thermal" does not exclude an oxygen change whose ratio falls in the band.
+
+*One detail filled in after the read.* C12 did not name the standard error of an upper satellite's whole-orbit
+residual. The first run took it from passes, and a whole orbit is one pass, so the run printed `nan`. The tool now
+takes C5's standard error, over 90 min orbit bins from each span's start. No other printed number moved: the
+two runs' outputs differ only on those six lines and numpy's two warnings.
+
+**Checks of the tool.** `tools/test_post_storm_anatomy.py` is in `just harness`. It holds the band, the inversion
+and `L` to Maxima's 40-digit values to 1e-12. It holds Fieller's interval and Clopper–Pearson's interval to their
+closed forms, and a synthetic temperature drop to `R` = 1.2573. Its planted defects: the two satellites' densities
+swapped between the heights give `R` = 1/1.2573, not thermal; a drop smaller above is not thermal; heights 12.5 km
+apart refuse; a −0.30 bin reads regional; a blind row and a Swarm row of 2026-03 stop the tool. Rule 16 on the tool
+itself: with the verdict forced to thermal, the test fails; with the band's two heights swapped, it fails too.
+
+    uv run --project tools --locked python -I tools/post-storm-anatomy.py
 
 ---
 

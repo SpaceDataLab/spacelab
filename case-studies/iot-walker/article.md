@@ -118,7 +118,9 @@ the price of a later start of service. The drag density is Vallado's exponential
 
 - **Revisit statistics and contact plans.** The time between a terminal's contacts, the total
   contact time per gateway, and the data volume are what a store-and-forward design is judged by.
-  The scenario format names `LONG_RUN_COVERAGE` but does not compute it yet. `CONTACT_PLAN`
+  `LONG_RUN_COVERAGE` gives the long-run fraction of time in view, the passes per revolution and
+  the mean pass and gap of a circular orbit over a ground point, but this study does not ask for it
+  and has not checked it against its own windows. `CONTACT_PLAN`
   computes the contact time and the data volume of an adaptive-coding link, but needs a link budget
   this study does not have; so it lists every window rather than summarising them.
 - The k-fold coverage is an instant at the epoch, on a sphere, for footprints made by a cone and an

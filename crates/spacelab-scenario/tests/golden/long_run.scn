@@ -1,0 +1,75 @@
+SCENARIO_VERS = 1.0
+COMMENT A circular orbit of 15 revolutions a day over a station it never sees and three targets:
+COMMENT the scenario whose long-run results bytes tests/long_run.rs pins (S2), with and without its
+COMMENT repeat cycle, and through a sensor narrower than the targets' masks.
+NAME = Long-run coverage of a one-day repeat track
+EPOCH = 2026-03-20T00:00:00
+TIME_SYSTEM = UTC
+DURATION = 600 [s]
+FORCE_MODEL = TWO_BODY
+GM = 398600.4418 [km**3/s**2]
+EARTH_ORIENTATION = NONE
+
+ORBIT_START
+NAME = R15
+SEMI_MAJOR_AXIS = 6932.4 [km]
+ECCENTRICITY = 0
+INCLINATION = 51.6 [deg]
+RA_OF_ASC_NODE = 40 [deg]
+ARG_OF_PERICENTER = 0 [deg]
+TRUE_ANOMALY = 75 [deg]
+ORBIT_STOP
+
+SENSOR_START
+NAME = NARROW
+FOV = CONE
+HALF_ANGLE = 30 [deg]
+MIN_ELEVATION = 10 [deg]
+SENSOR_STOP
+
+STATION_START
+NAME = SVALBARD
+LATITUDE = 78.23 [deg]
+LONGITUDE = 15.39 [deg]
+HEIGHT = 0.5 [km]
+ELEVATION_MASK = 5 [deg]
+STATION_STOP
+
+TARGET_START
+NAME = EQUATOR-WEST
+LATITUDE = 0 [deg]
+LONGITUDE = -40 [deg]
+HEIGHT = 0 [km]
+ELEVATION_MASK = 10 [deg]
+TARGET_STOP
+
+TARGET_START
+NAME = EQUATOR-EAST
+LATITUDE = 0 [deg]
+LONGITUDE = 100 [deg]
+HEIGHT = 0 [km]
+ELEVATION_MASK = 10 [deg]
+TARGET_STOP
+
+TARGET_START
+NAME = NICOSIA
+LATITUDE = 35.17 [deg]
+LONGITUDE = 33.36 [deg]
+HEIGHT = 0.15 [km]
+ELEVATION_MASK = 10 [deg]
+TARGET_STOP
+
+OUTPUT_START
+TYPE = LONG_RUN_COVERAGE
+OUTPUT_STOP
+
+OUTPUT_START
+TYPE = LONG_RUN_COVERAGE
+REPEAT = 15 1
+OUTPUT_STOP
+
+OUTPUT_START
+TYPE = LONG_RUN_COVERAGE
+SENSOR = NARROW
+REPEAT = 15 1
+OUTPUT_STOP

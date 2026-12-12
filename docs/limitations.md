@@ -122,7 +122,7 @@ returned. The worst error the shipped code made on the corpus was 2.2e-8 sr, in 
 Circles more than `10⁻⁶` rad apart (6 m on the ground) lose at most about 7e-10 sr by the worst
 constant; the `10⁻⁶` decade measured 2.2e-10 sr.
 
-**Long-run coverage finds the extrema of `h±` from samples, and the incommensurate case is a declaration.** `long_run_coverage` (Ф31.F) takes the total variation of the boundary curves `h± = κu − α ± Δ` over the extrema it finds: 64 samples a piece between band edges, each sampled turn refined by golden section. Two extrema closer together than the samples are missed and cost twice the height of that wiggle; on the gates' 21 cases nothing was missed (`ν` within 7e-16 of the 60-digit roots of `h′`), but no bound covers every orbit. A floating-point `κ` is rational, so `Rates::Incommensurate` is the caller's statement that the track does not repeat over the time that matters; the time average then equals the space average only in the limit, and a finite span of an orbit near a short repeat track (`κ` near `Nd/Np` with small `Np`) can sit up to `1/Np` from `P` at one ground longitude (the commensurate bound). The orbit is circular with constant rates, the footprint a spherical cap of fixed half-angle on a spherical Earth; eccentricity, a varying altitude and the oblate Earth are outside it. Rates the M0 analysis of plan 18 listed differ in `ν` by up to 0.2 % (0.1111773 against 0.1113953 for the first case); the rows here come from the 60-digit route (two quadratures, the roots of `h′`), which the code matches to 7e-16; the simulation, at 2e-4 standard error, cannot separate the two.
+<a id="lim-long-run-coverage"></a>**Long-run coverage finds the extrema of `h±` from samples, and the incommensurate case is a declaration.** `long_run_coverage` (Ф31.F) takes the total variation of the boundary curves `h± = κu − α ± Δ` over the extrema it finds: 64 samples a piece between band edges, each sampled turn refined by golden section. Two extrema closer together than the samples are missed and cost twice the height of that wiggle; on the gates' 21 cases nothing was missed (`ν` within 7e-16 of the 60-digit roots of `h′`), but no bound covers every orbit. A floating-point `κ` is rational, so `Rates::Incommensurate` is the caller's statement that the track does not repeat over the time that matters; the time average then equals the space average only in the limit, and a finite span of an orbit near a short repeat track (`κ` near `Nd/Np` with small `Np`) can sit up to `1/Np` from `P` at one ground longitude (the commensurate bound). The orbit is circular with constant rates, the footprint a spherical cap of fixed half-angle on a spherical Earth; eccentricity, a varying altitude and the oblate Earth are outside it. Rates the M0 analysis of plan 18 listed differ in `ν` by up to 0.2 % (0.1111773 against 0.1113953 for the first case); the rows here come from the 60-digit route (two quadratures, the roots of `h′`), which the code matches to 7e-16; the simulation, at 2e-4 standard error, cannot separate the two.
 
 **A repeat track's swath rule takes the track near a crossing as its tangent great circle, at the equator.** `RepeatTrack::equator_covered` (Ф27.D) covers the equatorial arc `|x| ≤ asin(sin(W/2R)/sin i′)` about each crossing on a sphere of radius `R`. The true track curves away from that circle as the Earth turns under it. At the swath's edge the distance from the equatorial point to the true track, a 60-digit minimum over the argument of latitude, differs from the rule's by 4.5e-8 (relative) for 233/16 at 98.2° with 185 km, 1.3e-7 for 143/10 at 98.62° with 290 km, 2.5e-6 for 385/27 at 98.65° with 1270 km, and 1.7e-4 for 15/1 at 51.6° with 2000 km (`derivations/repeat_track_gaps.gp` (d') prints them). A gap within that much of the swath is decided by the model, not by the track; the decision's allowance covers rounding only. The rule speaks for the equator, where gaps are widest for a near-polar track; it says nothing about other latitudes, where the ascending and descending crossings are two copies of the node set shifted by a non-integer amount, and their union need not keep the three-gap form (at the equator the shift is `Np − Nd` half-slots, an integer, and it does). The orbit is circular and its rates enter only through `κ = Nd/Np`.
 
@@ -265,6 +265,24 @@ less than a micrometre at the satellite's height can be lost.
   with no hysteresis or acquisition time. The station takes every satellite at once: half-duplex
   operation, antenna slew and handover, and scheduling among satellites it sees together are not
   modelled, so two satellites' volumes over one station add only if it has a channel for each.
+
+- <a id="lim-long-run-scenario"></a>**Long-run coverage in a scenario is a torus on a sphere, fixed at
+  the epoch.** `LONG_RUN_COVERAGE` (Ф31.A) hands each circular satellite and ground point to
+  `long_run_coverage` (see [its row](#lim-long-run-coverage)): an Earth of radius 6 378 137 m turning
+  at the nominal rate with no LOD, the ground point at its geocentric latitude, and its mask taken
+  above the sphere's horizon, where the access scans take it above the ellipsoid's along the
+  geodetic zenith, at the point's height; the two agree only on the equator at height 0, where
+  `crates/spacelab-scenario/tests/long_run.rs` holds them together. The inclination is the plane's to
+  the ITRF equator at the epoch, and the torus keeps it; under `J2_SECULAR` the runner turns the
+  plane about the GCRF pole, about 0.15° from the Earth's in 2026, so its own track's inclination to
+  the equator can move by twice that over a nodal cycle, which the output does not follow. The
+  statistics carry the tolerance the library's gates meet, not a bound at the inputs given: a missed
+  pair of turns of a boundary curve lowers the passes and is not reported. `REPEAT` applies to every
+  satellite of the study, and one off its cycle refuses the output; one within the tolerance has its
+  node crossings drift up to a tenth of a slot over each cycle, so the cycle through the epoch is
+  the one described and later ones move. Without `REPEAT` the statistics are limits over all time,
+  which no finite `DURATION` reaches; the output does not use the duration. An eccentric orbit is
+  refused and a rectangular field of view is not supported, neither having a fixed cap.
 
 - <a id="lim-delta-v-budget"></a>**A Δv budget is impulsive, circular and `J₂`-only.** The items of
   `spacelab_propagation::delta_v` (Ф31.L) are impulsive burns between circular orbits and the

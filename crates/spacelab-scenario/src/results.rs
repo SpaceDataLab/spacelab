@@ -323,6 +323,54 @@ pub struct ContactPair {
     pub volume_per_day_bits: Value,
 }
 
+/// One repeat cycle's figures of a long-run pair (`REPEAT` given).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LongRunCycle {
+    /// The ground point's longitude east of the track's ascending node at the start of the
+    /// revolution the epoch falls in, rad: the library's ground offset, which matters modulo one
+    /// slot `2π/Np`.
+    pub ground_offset_rad: Value,
+    /// The passes over one cycle of `Np` revolutions.
+    pub passes_per_cycle: Value,
+}
+
+/// The long-run coverage statistics of one satellite over one ground point
+/// (`spacelab_constellation::long_run_coverage`), with the inputs the runner gave the library.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LongRunPair {
+    /// The satellite's name.
+    pub satellite: String,
+    /// Station or target.
+    pub role: GroundRole,
+    /// The ground point's name.
+    pub ground: String,
+    /// The orbit plane's inclination to the ITRF equator at the epoch, rad.
+    pub inclination_rad: Value,
+    /// The ground point's geocentric latitude, rad.
+    pub latitude_rad: Value,
+    /// The footprint's Earth-central half-angle, rad.
+    pub footprint_rad: Value,
+    /// `κ = (ω⊕ − Ω̇)/u̇`, the node's westward drift against the Earth per radian of the argument of
+    /// latitude.
+    pub rate_ratio: Value,
+    /// The draconitic period `2π/u̇`, s: one revolution of the argument of latitude.
+    pub period_s: Value,
+    /// The repeat cycle's figures, when the request names one.
+    pub cycle: Option<LongRunCycle>,
+    /// The fraction of time the ground point is covered.
+    pub coverage: Value,
+    /// Passes (entries into coverage) per revolution.
+    pub passes_per_revolution: Value,
+    /// The mean pass, revolutions; `None` without passes.
+    pub mean_pass_rev: Option<Value>,
+    /// The mean pass, s; `None` without passes.
+    pub mean_pass_s: Option<Value>,
+    /// The mean gap, revolutions; `None` without passes.
+    pub mean_gap_rev: Option<Value>,
+    /// The mean gap, s; `None` without passes.
+    pub mean_gap_s: Option<Value>,
+}
+
 /// The access windows of one satellite to one zone.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ZoneWindows {
@@ -913,6 +961,9 @@ pub enum Payload {
     CollisionRisk(CollisionRiskResult),
     /// [`Request::ContactPlan`]: one entry per satellite and station, satellite by satellite.
     ContactPlan(Vec<ContactPair>),
+    /// [`Request::LongRunCoverage`]: one entry per satellite and ground point, satellite by
+    /// satellite, the stations before the targets.
+    LongRunCoverage(Vec<LongRunPair>),
     /// [`Request::Lifetime`].
     Lifetime(LifetimeResult),
 }
@@ -1374,6 +1425,7 @@ fn payload_lines(out: &mut Out, payload: &Payload) {
         Payload::SarDesign(d) => sar_lines(out, d),
         Payload::CollisionRisk(c) => collision_lines(out, c),
         Payload::ContactPlan(pairs) => contact_lines(out, pairs),
+        Payload::LongRunCoverage(pairs) => long_run_lines(out, pairs),
         Payload::Lifetime(l) => lifetime_lines(out, l),
         Payload::KfoldCoverage(k) => {
             out.line("SENSOR", &k.sensor);
@@ -1596,6 +1648,39 @@ fn contact_lines(out: &mut Out, pairs: &[ContactPair]) {
         }
         out.value("VOLUME", "", p.volume_bits, Some("bit"));
         out.value("VOLUME_PER_DAY", "", p.volume_per_day_bits, Some("bit/d"));
+    }
+}
+
+/// A long-run pair's lines: the library's inputs, the cycle's offset and passes under `REPEAT`,
+/// then the statistics; a mean without passes is the word `NO_PASSES`.
+fn long_run_lines(out: &mut Out, pairs: &[LongRunPair]) {
+    for p in pairs {
+        out.line(
+            "PAIR",
+            &format!("{} {} {}", p.satellite, p.role.keyword(), p.ground),
+        );
+        out.value("INCLINATION", "", p.inclination_rad, Some("rad"));
+        out.value("LATITUDE", "", p.latitude_rad, Some("rad"));
+        out.value("FOOTPRINT", "", p.footprint_rad, Some("rad"));
+        out.value("RATE_RATIO", "", p.rate_ratio, None);
+        out.value("PERIOD", "", p.period_s, Some("s"));
+        if let Some(c) = &p.cycle {
+            out.value("GROUND_OFFSET", "", c.ground_offset_rad, Some("rad"));
+            out.value("PASSES_PER_CYCLE", "", c.passes_per_cycle, None);
+        }
+        out.value("COVERAGE", "", p.coverage, None);
+        out.value("PASSES_PER_REVOLUTION", "", p.passes_per_revolution, None);
+        for (keyword, v, unit) in [
+            ("MEAN_PASS", p.mean_pass_rev, "rev"),
+            ("MEAN_PASS_TIME", p.mean_pass_s, "s"),
+            ("MEAN_GAP", p.mean_gap_rev, "rev"),
+            ("MEAN_GAP_TIME", p.mean_gap_s, "s"),
+        ] {
+            match v {
+                Some(v) => out.value(keyword, "", v, Some(unit)),
+                None => out.line(keyword, "NO_PASSES"),
+            }
+        }
     }
 }
 

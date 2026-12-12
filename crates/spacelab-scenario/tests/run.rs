@@ -28,10 +28,10 @@ use spacelab_elements::KeplerianElements;
 use spacelab_fa::utc_to_tai;
 use spacelab_frames::{Gcrf, Position, gcrf_to_itrf};
 use spacelab_scenario::{
-    DataFiles, EarthOrientation, FieldOfView, GroundPoint, InputError, Inputs, Kind, Output,
-    Payload, RecordMismatch, Refusal, Request, Revision, RunError, Scenario, Status, Study, Value,
-    hex, parse_scenario, run, run_with, run_with_data, sha256, to_czml, write_results,
-    write_scenario,
+    DataFiles, EarthOrientation, FieldOfView, GroundPoint, InputError, Inputs, Kind,
+    LongRunCoverage, Output, Payload, RecordMismatch, Refusal, Request, Revision, RunError,
+    Scenario, Status, Study, Value, hex, parse_scenario, run, run_with, run_with_data, sha256,
+    to_czml, write_results, write_scenario,
 };
 
 const SMALL: &str = include_str!("golden/small_run.scn");
@@ -802,7 +802,7 @@ fn every_cited_limitation_and_gate_exists() {
     assert_eq!(missing(&small), Vec::<String>::new());
     assert_eq!(missing(&eop), Vec::<String>::new());
     let cited = small.matches("\nLIMITATION = ").count();
-    assert_eq!(cited, 5, "{small}");
+    assert_eq!(cited, 8, "{small}");
     let planted = small
         .replacen("#lim-refraction", "#lim-no-such-row", 1)
         .replacen(
@@ -813,24 +813,41 @@ fn every_cited_limitation_and_gate_exists() {
     assert_eq!(missing(&planted).len(), 2);
 }
 
-/// Outputs the format admits and the runner does not compute are typed, not a panic.
+/// Outputs the format admits and the runner cannot compute for their inputs are typed, not a
+/// panic: k-fold and long-run coverage through a rectangular field of view, which has no cap
+/// footprint. The pinned long-run output is refused, its first satellite being eccentric.
 #[test]
 fn an_output_not_computed_yet_says_so() {
     let study = run(&without_access(SMALL)).unwrap();
     let last = study.outputs.last().unwrap();
-    assert_eq!(last.request, Request::LongRunCoverage);
-    assert!(matches!(last.status, Status::NotYetSupported { .. }));
+    assert_eq!(last.request.keyword(), "LONG_RUN_COVERAGE");
+    assert!(matches!(
+        last.status,
+        Status::Refused {
+            refusal: Refusal::NotCircular { satellite: 0 },
+            ..
+        }
+    ));
     let mut s = without_access(SMALL);
     s.sensors[0].fov = FieldOfView::Rectangle {
         cross_track_half_angle_deg: 10.0,
         along_track_half_angle_deg: 1.0,
     };
+    s.outputs.push(Output {
+        comments: Vec::new(),
+        request: Request::LongRunCoverage(LongRunCoverage {
+            sensor: Some(s.sensors[0].name.clone()),
+            repeat: None,
+        }),
+    });
     let study = run(&s).unwrap();
     assert_eq!(study.outputs[1].request.keyword(), "KFOLD_COVERAGE");
-    assert!(matches!(
-        study.outputs[1].status,
-        Status::NotYetSupported { .. }
-    ));
+    for k in [1, 3] {
+        assert!(matches!(
+            study.outputs[k].status,
+            Status::NotYetSupported { .. }
+        ));
+    }
 }
 
 /// A TT label is read on TT: 2026-06-21T12:00:32.184 TT is 32.184 s and TAI − UTC = 37 s before it

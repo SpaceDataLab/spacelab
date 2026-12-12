@@ -13,17 +13,18 @@ use spacelab_core::UtcDateTime;
 use spacelab_scenario::{
     CollisionRisk, ContactPlan, ContactRate, DeltaVItem, DeltaVKind, EarthOrientation, Faces,
     FieldOfView, ForceModel, GroundPoint, LifetimeAtmosphere, LifetimeForecast, LifetimeRule,
-    LifetimeScreening, OpticalDesign, Orbit, Output, PanelAttitude, PowerBudget, Request, Rule,
-    SarDesign, Scenario, ScenarioError, Section, Sensor, Shadow, ThermalBalance, ThermalCase,
-    TimeSystem, WalkerPattern, WalkerShell, Zone, ZoneAccess, format_real, parse_scenario,
-    write_scenario,
+    LifetimeScreening, LongRunCoverage, OpticalDesign, Orbit, Output, PanelAttitude, PowerBudget,
+    RepeatCycle, Request, Rule, SarDesign, Scenario, ScenarioError, Section, Sensor, Shadow,
+    ThermalBalance, ThermalCase, TimeSystem, WalkerPattern, WalkerShell, Zone, ZoneAccess,
+    format_real, parse_scenario, write_scenario,
 };
 
-const GOLDEN: [(&str, &str); 5] = [
+const GOLDEN: [(&str, &str); 6] = [
     ("leo_imaging", include_str!("golden/leo_imaging.scn")),
     ("j2_tt", include_str!("golden/j2_tt.scn")),
     ("minimal", include_str!("golden/minimal.scn")),
     ("small_run", include_str!("golden/small_run.scn")),
+    ("long_run", include_str!("golden/long_run.scn")),
     (
         "lifetime_forecast",
         include_str!("golden/lifetime_forecast.scn"),
@@ -686,13 +687,30 @@ fn lifetime() -> impl Strategy<Value = Request> {
         )
 }
 
-/// A request; `sensors` names the sensors a k-fold output may refer to.
+const fn gcd(a: u32, b: u32) -> u32 {
+    if b == 0 { a } else { gcd(b, a % b) }
+}
+
+/// A long-run request: a sensor from `sensors` or none, and a coprime repeat cycle or none.
+fn long_run(sensors: Vec<String>) -> impl Strategy<Value = Request> {
+    let sensor = if sensors.is_empty() {
+        Just(None).boxed()
+    } else {
+        prop::option::of(prop::sample::select(sensors)).boxed()
+    };
+    let repeat = prop::option::of(
+        (1_u32..=u32::MAX, 1_u32..=u32::MAX)
+            .prop_filter("coprime", |&(np, nd)| gcd(np, nd) == 1)
+            .prop_map(|(revolutions, days)| RepeatCycle { revolutions, days }),
+    );
+    (sensor, repeat)
+        .prop_map(|(sensor, repeat)| Request::LongRunCoverage(LongRunCoverage { sensor, repeat }))
+}
+
+/// A request; `sensors` names the sensors a k-fold or long-run output may refer to.
 fn request(sensors: Vec<String>) -> impl Strategy<Value = Request> {
-    let bare = prop::sample::select(vec![
-        Request::Orbits,
-        Request::LongRunCoverage,
-        Request::MinimumSeparation,
-    ]);
+    let bare = prop::sample::select(vec![Request::Orbits, Request::MinimumSeparation]);
+    let long_run = long_run(sensors.clone());
     let delta_v = prop::option::of(non_negative())
         .prop_map(|capacity_m_s| Request::DeltaVBudget { capacity_m_s });
     let design = prop_oneof![
@@ -711,14 +729,15 @@ fn request(sensors: Vec<String>) -> impl Strategy<Value = Request> {
     let thermal = thermal_balance();
     if sensors.is_empty() {
         prop_oneof![
-            bare, access, zones, track, beta, eclipse, power, thermal, delta_v, design
+            bare, access, zones, track, beta, eclipse, power, thermal, delta_v, design, long_run
         ]
         .boxed()
     } else {
         let kfold =
             prop::sample::select(sensors).prop_map(|sensor| Request::KfoldCoverage { sensor });
         prop_oneof![
-            bare, access, zones, track, beta, eclipse, power, thermal, delta_v, design, kfold
+            bare, access, zones, track, beta, eclipse, power, thermal, delta_v, design, kfold,
+            long_run
         ]
         .boxed()
     }
@@ -1368,6 +1387,81 @@ fn every_malformed_file_is_a_typed_error_at_its_line() {
                 line: 11,
                 keyword: "SENSOR",
                 rule: Rule::UnknownReference,
+            },
+        ),
+        (
+            with("OUTPUT_START\nTYPE = LONG_RUN_COVERAGE\nSENSOR = NOPE\nOUTPUT_STOP\n"),
+            ScenarioError::Invalid {
+                line: 11,
+                keyword: "SENSOR",
+                rule: Rule::UnknownReference,
+            },
+        ),
+        (
+            with("OUTPUT_START\nTYPE = LONG_RUN_COVERAGE\nREPEAT = 15\nOUTPUT_STOP\n"),
+            ScenarioError::MalformedValue {
+                line: 11,
+                keyword: "REPEAT",
+            },
+        ),
+        (
+            with("OUTPUT_START\nTYPE = LONG_RUN_COVERAGE\nREPEAT = 15 1 2\nOUTPUT_STOP\n"),
+            ScenarioError::MalformedValue {
+                line: 11,
+                keyword: "REPEAT",
+            },
+        ),
+        (
+            with("OUTPUT_START\nTYPE = LONG_RUN_COVERAGE\nREPEAT = 15.5 1\nOUTPUT_STOP\n"),
+            ScenarioError::MalformedValue {
+                line: 11,
+                keyword: "REPEAT",
+            },
+        ),
+        (
+            with("OUTPUT_START\nTYPE = LONG_RUN_COVERAGE\nREPEAT = 15 1 [d]\nOUTPUT_STOP\n"),
+            ScenarioError::WrongUnit {
+                line: 11,
+                keyword: "REPEAT",
+            },
+        ),
+        (
+            with("OUTPUT_START\nTYPE = LONG_RUN_COVERAGE\nREPEAT = -15 1\nOUTPUT_STOP\n"),
+            ScenarioError::MalformedValue {
+                line: 11,
+                keyword: "REPEAT",
+            },
+        ),
+        (
+            with("OUTPUT_START\nTYPE = LONG_RUN_COVERAGE\nREPEAT = 0 1\nOUTPUT_STOP\n"),
+            ScenarioError::Invalid {
+                line: 11,
+                keyword: "REPEAT",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            with("OUTPUT_START\nTYPE = LONG_RUN_COVERAGE\nREPEAT = 30 2\nOUTPUT_STOP\n"),
+            ScenarioError::Invalid {
+                line: 11,
+                keyword: "REPEAT",
+                rule: Rule::Domain,
+            },
+        ),
+        (
+            with(
+                "OUTPUT_START\nTYPE = LONG_RUN_COVERAGE\nREPEAT = 15 1\nREPEAT = 16 1\nOUTPUT_STOP\n",
+            ),
+            ScenarioError::DuplicateKeyword {
+                line: 12,
+                keyword: "REPEAT",
+            },
+        ),
+        (
+            with("OUTPUT_START\nTYPE = ORBITS\nREPEAT = 15 1\nOUTPUT_STOP\n"),
+            ScenarioError::Inapplicable {
+                line: 11,
+                keyword: "REPEAT",
             },
         ),
         (

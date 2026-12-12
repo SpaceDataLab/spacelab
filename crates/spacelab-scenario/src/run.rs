@@ -202,6 +202,27 @@
 //! `86 400 / DURATION`. A step at `π/2` has no time. An orbit at or below the reference sphere is
 //! [`Refusal::Domain`] (`REFERENCE_ALTITUDE`) at the satellite's index.
 //!
+//! **Long-run coverage** (Ф31.A, through Ф31.F's `spacelab_constellation::long_run_coverage`). Each
+//! satellite, circular, over each station and each target. The torus's inclination is the angle
+//! between the orbit plane's normal `(sin i sin Ω, −sin i cos Ω, cos i)`, turned into ITRF at the
+//! epoch by the access scans' frame chain, and the ITRF pole: the inclination to the equator the
+//! Earth turns about, which the J2000 mean equator of the file's elements leaves by the precession
+//! since J2000. The ground point's latitude is the geocentric latitude `atan2(z, √(x² + y²))` of its
+//! ITRF position, and its footprint the cap of its mask at the orbit's radius on WGS 84's `a`,
+//! narrowed by a `SENSOR`'s cap as k-fold coverage takes it. The rate ratio is
+//! `κ = (ω⊕ − Ω̇)/(Ṁ + ω̇)` on the satellite's secular rates and the IERS nominal `ω⊕`. Without
+//! `REPEAT` the rates are declared incommensurate. With `REPEAT = Np Nd` a satellite whose `κ` is
+//! more than `1/(10 Np²)` from `Nd/Np` refuses the output ([`Refusal::Domain`], `REPEAT`): its node
+//! crossings would drift by more than a tenth of a slot `2π/Np` a cycle. The ground offset is the
+//! point's longitude less `L_Ω + (Nd/Np)·u₀`, `L_Ω` the ITRF longitude of the plane's ascending node
+//! and `u₀` the argument of latitude from it at the epoch: the longitude at which the repeating
+//! track crossed the equator northward at the start of the revolution through the epoch
+//! (`derivations/long_run_scenario.mac`). A statistic in revolutions times the draconitic period
+//! `2π/(Ṁ + ω̇)` is in seconds. The library's statistics rest on a sampled search for turns and, for
+//! the coverage without `REPEAT`, a fixed quadrature, with no error bound at every input: each is
+//! [`Kind::Sampled`] with the tolerance the library's gates meet, stated as such in the
+//! assumptions; the inputs given to the library are [`Kind::Exact`].
+//!
 //! Nothing here iterates a hash map or a thread pool: the order of every result is the scenario's,
 //! and the same scenario gives the same [`crate::write_results`] bytes on every run.
 
@@ -216,7 +237,8 @@ use spacelab::zone::Zone;
 use spacelab::{EarthOrientationError, EopSource, earth_orientation_at};
 use spacelab_astro::lowthrust::{EdelbaumError, edelbaum_delta_v};
 use spacelab_constellation::{
-    SeparationError, SphericalCap, Walker, kfold_areas, walker_min_separation,
+    LongRun, LongRunError, LongRunGeometry, Rates as TorusRates, RepeatTrack, SeparationError,
+    SphericalCap, Walker, kfold_areas, long_run_coverage, walker_min_separation,
 };
 use spacelab_core::calendar::{civil_from_days, days_from_civil};
 use spacelab_core::time::{tai_to_tt, tt_to_tai};
@@ -228,7 +250,7 @@ use spacelab_estimation::exposure::{
     expected_impacts, isotropic_mean_relative_speed, pc_threshold_radii, spatial_density,
 };
 use spacelab_fa::{LeapError, leap_table_status, tai_to_utc, utc_to_tai};
-use spacelab_frames::{EARTH_ROTATION_RATE, Gcrf, Itrf, Position, gcrf_to_itrf};
+use spacelab_frames::{EARTH_ROTATION_RATE, Gcrf, Itrf, Position, Transform, gcrf_to_itrf};
 use spacelab_propagation::delta_v::{
     self, DeltaV, DeltaVBudget, DeltaVError, DeltaVRate, avoidance_allowance, deorbit, drag_makeup,
     hohmann, inclination_correction, phasing, plane_spread_by_drift_orbit, plane_spread_by_time,
@@ -280,19 +302,20 @@ use spacelab_sensors::{
 use crate::model::{
     Breach, CollisionRisk, ContactPlan, DeltaVItem, DeltaVKind, EarthOrientation, Faces,
     FieldOfView, ForceModel, GroundPoint, LifetimeAtmosphere, LifetimeForecast, LifetimeRule,
-    LifetimeScreening, OpticalDesign, PanelAttitude, PowerBudget, Request, SarDesign, Scenario,
-    Sensor, Shadow, ThermalBalance, ThermalCase, TimeSystem, WalkerPattern, WalkerShell,
-    ZoneAccess,
+    LifetimeScreening, LongRunCoverage, OpticalDesign, PanelAttitude, PowerBudget, Request,
+    SarDesign, Scenario, Sensor, Shadow, ThermalBalance, ThermalCase, TimeSystem, WalkerPattern,
+    WalkerShell, ZoneAccess,
 };
 use crate::results::{
     AnalogCycle, BetaSample, BetaTrack, CollisionRiskResult, ContactPair, ContactWindow,
     DeltaVBudgetResult, DeltaVDetail, DeltaVItemResult, Evidence, EvidenceClass, Footprint,
     GroundRole, GroundTrack, InputRecord, Integrator, KfoldCoverage, Kind, LifetimeForecastResult,
-    LifetimeResult, LifetimeWindow, OpticalDesignResult, OutputResult, PairWindows, Payload,
-    Record, Refusal, Revision, RevolutionPower, RuleScreening, SarDesignResult, SarTiming,
-    SatelliteCollision, SatelliteEclipse, SatelliteElements, SatelliteOptical, SatellitePower,
-    SatelliteSar, SatelliteThermal, ScreeningVerdict, ShellSeparation, Status, Study,
-    ThermalCaseResult, TrackSample, Value, WindowValue, ZoneWindows,
+    LifetimeResult, LifetimeWindow, LongRunCycle, LongRunPair, OpticalDesignResult, OutputResult,
+    PairWindows, Payload, Record, Refusal, Revision, RevolutionPower, RuleScreening,
+    SarDesignResult, SarTiming, SatelliteCollision, SatelliteEclipse, SatelliteElements,
+    SatelliteOptical, SatellitePower, SatelliteSar, SatelliteThermal, ScreeningVerdict,
+    ShellSeparation, Status, Study, ThermalCaseResult, TrackSample, Value, WindowValue,
+    ZoneWindows,
 };
 
 /// The factor on an access scan's rate bound: ten per cent over the rotation the bound states,
@@ -563,8 +586,8 @@ impl Clock<'_> {
         Ok(t)
     }
 
-    /// The satellite's ITRF position `t` seconds past the epoch.
-    fn itrf(&self, satellite: &Satellite, t: f64) -> Result<Vec3, Fault> {
+    /// The GCRF to ITRF transform `t` seconds past the epoch, and the TAI seconds since the epoch.
+    fn frame(&self, t: f64) -> Result<(Transform<Gcrf, Itrf>, f64), Fault> {
         let (label, dt) = self.at(t)?;
         let eo = earth_orientation_at(label, self.eop).map_err(|e| match e {
             EarthOrientationError::Eop(_) => Fault::EarthOrientation,
@@ -574,6 +597,12 @@ impl Clock<'_> {
         let zero = Angle::from_radians(0.0);
         let transform =
             gcrf_to_itrf(o.ut1, o.tt, o.xp, o.yp, zero, zero, o.lod_seconds).ok_or(Fault::Frame)?;
+        Ok((transform, dt))
+    }
+
+    /// The satellite's ITRF position `t` seconds past the epoch.
+    fn itrf(&self, satellite: &Satellite, t: f64) -> Result<Vec3, Fault> {
+        let (transform, dt) = self.frame(t)?;
         Ok(transform
             .position(Position::<Gcrf>::new(satellite.position(dt)))
             .vector)
@@ -1591,6 +1620,59 @@ const CONTACT_EOP_EVIDENCE: Evidence = Evidence {
     ],
 };
 
+const LONG_RUN_GATES: &[&str] = &[
+    "derivations/long_run_coverage.mac",
+    "derivations/long_run_coverage.gp",
+    "derivations/long_run_scenario.mac",
+    "derivations/long_run_scenario.gp",
+    "derivations/footprint3.mac",
+    "derivations/cone_footprint.mac",
+    "crates/spacelab-constellation/tests/long_run.rs",
+    "crates/spacelab-scenario/tests/long_run.rs",
+];
+
+/// The long-run coverage's assumptions under either Earth orientation; the last line of each
+/// evidence below is the one that differs.
+macro_rules! long_run_assumptions {
+    ($orientation:literal) => {
+        &[
+            "Each orbit is circular; its inclination is the angle between its plane's normal at the epoch, turned into ITRF by the run's frame chain, and the ITRF pole, held fixed over the study: the torus turns the plane about the axis the Earth spins about. Under J2_SECULAR the runner turns the plane about the GCRF pole, which the CIP leaves by the precession since J2000 (about 0.15 deg in 2026), so the inclination of the runner's own track to the Earth's equator stays within that angle of its inclination to the GCRF equator, and can move by twice that angle from the epoch's over a nodal cycle.",
+            "The Earth is a sphere of radius 6378137 m turning at the IERS nominal 7.292115146706979e-5 rad/s, no LOD; a ground point sits on it at the geocentric latitude atan2(z, sqrt(x**2 + y**2)) of its ITRF position, height included, and at its longitude, and its mask is taken above the sphere's horizon there, not the ellipsoid's geodetic one.",
+            "FOOTPRINT is the cap half-angle acos(R cos e/r) - e of the point's mask e at the orbit's radius r; with SENSOR, the smaller of that and the cap of the sensor's cone and minimum elevation, as KFOLD_COVERAGE takes it.",
+            "RATE_RATIO is kappa = (omega_E - Omegadot)/(Mdot + omegadot) on the force model's secular rates, omega_E/n under TWO_BODY; PERIOD is the draconitic 2 pi/(Mdot + omegadot), 2 pi/n under TWO_BODY, and each *_TIME is its statistic in revolutions times PERIOD.",
+            "Without REPEAT the rates are declared incommensurate: COVERAGE and PASSES_PER_REVOLUTION are limits over all time, the same at every longitude, which a finite study reaches only in the limit; near a repeat track of Np revolutions, one cycle at one longitude can sit 1/Np from COVERAGE.",
+            "With REPEAT = Np Nd every satellite's track is taken to close after Np revolutions in Nd days, kappa = Nd/Np; a satellite with |kappa - Nd/Np| > 1/(10 Np**2), whose node crossings would drift by more than a tenth of a slot 2 pi/Np a cycle, refuses the output (DOMAIN, REPEAT). The statistics are those of the cycle through the epoch at GROUND_OFFSET = L - (L_node + (Nd/Np) u0): L the point's longitude, L_node the ITRF longitude of the plane's ascending node and u0 the argument of latitude from it, at the epoch.",
+            "COVERAGE, PASSES_PER_REVOLUTION, PASSES_PER_CYCLE, MEAN_PASS and MEAN_GAP rest on the library's sampled search for the turns of its boundary curves, 64 samples a piece refined by golden section, and COVERAGE without REPEAT on its 64-point Gauss-Legendre quadrature; neither has an error bound at every input, and a missed pair of turns lowers the passes. Each is SAMPLED with the tolerance the library's gates meet against 60-digit values on their 21 rows, 1e-14 relative (2e-14 for a mean, 0 for a count): a stated tolerance, not a bound at these inputs.",
+            "A pass is an entry into coverage; MEAN_PASS is COVERAGE over PASSES_PER_REVOLUTION and MEAN_GAP is 1 - COVERAGE over it, the word NO_PASSES without passes.",
+            "Every value is under H-libm, not outward-rounded.",
+            $orientation,
+        ]
+    };
+}
+
+const LONG_RUN_EVIDENCE: Evidence = Evidence {
+    class: EvidenceClass::MathematicalGate,
+    gates: LONG_RUN_GATES,
+    assumptions: long_run_assumptions!("No Earth orientation data: UT1 = UTC, xp = yp = 0."),
+    limitations: &[
+        "docs/limitations.md#lim-long-run-coverage",
+        "docs/limitations.md#lim-long-run-scenario",
+        "docs/limitations.md#lim-eop-zeroed",
+    ],
+};
+
+const LONG_RUN_EOP_EVIDENCE: Evidence = Evidence {
+    class: EvidenceClass::MathematicalGate,
+    gates: LONG_RUN_GATES,
+    assumptions: long_run_assumptions!(
+        "UT1 - UTC, the pole and LOD are interpolated from the supplied IERS series at the epoch; the celestial-pole offsets dX, dY are not applied."
+    ),
+    limitations: &[
+        "docs/limitations.md#lim-long-run-coverage",
+        "docs/limitations.md#lim-long-run-scenario",
+    ],
+};
+
 const OPTICAL_EVIDENCE: Evidence = Evidence {
     class: EvidenceClass::MathematicalGate,
     gates: &[
@@ -1718,6 +1800,12 @@ fn output(
             (true, None) => LIFETIME_MEASURED_EVIDENCE,
             (false, _) => LIFETIME_CYCLE_EVIDENCE,
         }),
+        Request::LongRunCoverage(l) => {
+            long_run(scenario, clock, sats, l).with(match scenario.earth_orientation {
+                EarthOrientation::None => LONG_RUN_EVIDENCE,
+                EarthOrientation::IersFinals2000A => LONG_RUN_EOP_EVIDENCE,
+            })
+        }
         Request::KfoldCoverage { sensor } => {
             // `validate` has checked that the sensor exists.
             match scenario.sensors.iter().find(|s| &s.name == sensor) {
@@ -1727,9 +1815,6 @@ fn output(
                 },
             }
         }
-        _ => Status::NotYetSupported {
-            reason: "the runner does not compute this output yet",
-        },
     };
     OutputResult {
         request: request.clone(),
@@ -2258,6 +2343,281 @@ fn circular(index: usize, sat: &Satellite) -> Result<CircularOrbit, Refusal> {
         node_rate: sat.rates.node,
         period: core::f64::consts::TAU / (sat.rates.mean + sat.rates.perigee),
     })
+}
+
+/// The relative tolerance the library's long-run gates hold its statistics to against 60-digit
+/// values (`crates/spacelab-constellation/tests/long_run.rs`): the error a long-run statistic
+/// states, which is not a bound (module docs).
+const LONG_RUN_GATE: f64 = 1e-14;
+
+/// How far `κ` may sit from a repeat cycle's `Nd/Np`: a tenth of a slot `2π/Np` of drift of the
+/// node crossings over the cycle's `2πNp` of argument of latitude,
+/// `2πNp·|κ − Nd/Np| ≤ (1/10)·2π/Np` (`derivations/long_run_scenario.mac`).
+fn repeat_tolerance(revolutions: u32) -> f64 {
+    let np = f64::from(revolutions);
+    0.1 / (np * np)
+}
+
+/// An orbit plane at the epoch in ITRF: its inclination to the ITRF equator, its ascending node's
+/// longitude, and the satellite's argument of latitude from that node.
+struct EpochPlane {
+    inclination: f64,
+    node_longitude: f64,
+    argument_of_latitude: f64,
+}
+
+impl EpochPlane {
+    /// The plane of `sat`'s elements at the epoch, turned by `transform`, with its position `dt`
+    /// TAI seconds past the epoch (`derivations/long_run_scenario.mac`).
+    fn new(sat: &Satellite, transform: Transform<Gcrf, Itrf>, dt: f64) -> Self {
+        let e = &sat.elements;
+        let (sin_i, cos_i) = libm::sincos(e.inclination.radians());
+        let (sin_o, cos_o) = libm::sincos(e.raan.radians());
+        let normal = transform
+            .position(Position::<Gcrf>::new(Vec3::new(
+                sin_i * sin_o,
+                -sin_i * cos_o,
+                cos_i,
+            )))
+            .vector;
+        let inclination = libm::atan2(libm::hypot(normal.x, normal.y), normal.z);
+        let node_longitude = libm::atan2(normal.x, -normal.y);
+        let (sin_l, cos_l) = libm::sincos(node_longitude);
+        let node = Vec3::new(cos_l, sin_l, 0.0);
+        let r = transform
+            .position(Position::<Gcrf>::new(sat.position(dt)))
+            .vector;
+        let argument_of_latitude = libm::atan2(normal.cross(node).dot(r), node.dot(r));
+        Self {
+            inclination,
+            node_longitude,
+            argument_of_latitude,
+        }
+    }
+}
+
+/// The name a long-run refusal gives: the library error's in upper case.
+const fn long_run_quantity(e: LongRunError) -> &'static str {
+    match e {
+        LongRunError::BadInclination => "BAD_INCLINATION",
+        LongRunError::BadLatitude => "BAD_LATITUDE",
+        LongRunError::BadFootprint => "BAD_FOOTPRINT",
+        LongRunError::BadRateRatio => "BAD_RATE_RATIO",
+        LongRunError::BadOffset => "BAD_OFFSET",
+        // `LongRunError` is non-exhaustive: a refusal it learns later is still a domain refusal.
+        _ => "LONG_RUN",
+    }
+}
+
+/// A long-run statistic with the gates' tolerance `scale · LONG_RUN_GATE · |value|`.
+fn statistic(value: f64, scale: f64) -> Value {
+    Value {
+        value,
+        kind: Kind::Sampled {
+            error: scale * LONG_RUN_GATE * value.abs(),
+        },
+    }
+}
+
+/// A ground point of a long-run output: its role, name, geocentric latitude, longitude and mask.
+struct LongRunPoint<'a> {
+    role: GroundRole,
+    name: &'a str,
+    latitude: f64,
+    longitude: f64,
+    mask: ElevationMask,
+}
+
+fn long_run(
+    scenario: &Scenario,
+    clock: &Clock<'_>,
+    sats: &[Satellite],
+    request: &LongRunCoverage,
+) -> Outcome {
+    let sensor = match &request.sensor {
+        None => None,
+        // `validate` has checked that the sensor exists.
+        Some(name) => match scenario.sensors.iter().find(|s| &s.name == name) {
+            Some(s) => match sensor_footprint(s) {
+                Ok(f) => Some(f),
+                Err(reason) => return Outcome::NotYetSupported(reason),
+            },
+            None => return Outcome::NotYetSupported("no such sensor"),
+        },
+    };
+    let points = match long_run_points(scenario) {
+        Ok(p) => p,
+        Err(reason) => return Outcome::NotYetSupported(reason),
+    };
+    let (transform, dt) = match clock.frame(0.0) {
+        Ok(f) => f,
+        Err(f) => return Outcome::Refused(refused(f, 0.0)),
+    };
+    let mut pairs = Vec::with_capacity(sats.len() * points.len());
+    for (i, sat) in sats.iter().enumerate() {
+        let orbit = match circular(i, sat) {
+            Ok(o) => o,
+            Err(r) => return Outcome::Refused(r),
+        };
+        let kappa = (EARTH_ROTATION_RATE - sat.rates.node) / (sat.rates.mean + sat.rates.perigee);
+        let track = match request.repeat {
+            None => None,
+            Some(r) => match RepeatTrack::new(r.revolutions, r.days) {
+                Ok(t) if (kappa - t.rate_ratio()).abs() <= repeat_tolerance(r.revolutions) => {
+                    Some(t)
+                }
+                _ => {
+                    return Outcome::Refused(Refusal::Domain {
+                        index: i,
+                        quantity: "REPEAT",
+                    });
+                }
+            },
+        };
+        let plane = EpochPlane::new(sat, transform, dt);
+        for p in &points {
+            let footprint = match sensor {
+                Some(f) => And(f, p.mask).reach(orbit.radius, FOOTPRINT_SPHERE),
+                None => p.mask.reach(orbit.radius, FOOTPRINT_SPHERE),
+            };
+            if !(footprint > 0.0 && footprint < core::f64::consts::PI) {
+                return Outcome::Refused(Refusal::Footprint { satellite: i });
+            }
+            let geometry = LongRunGeometry {
+                inclination: plane.inclination,
+                latitude: p.latitude,
+                footprint,
+            };
+            let (rates, offset) = match track {
+                None => (TorusRates::Incommensurate { kappa }, None),
+                Some(track) => {
+                    let ground_offset = p.longitude
+                        - (plane.node_longitude + track.rate_ratio() * plane.argument_of_latitude);
+                    (
+                        TorusRates::Commensurate {
+                            track,
+                            ground_offset,
+                        },
+                        Some(ground_offset),
+                    )
+                }
+            };
+            let answer = match long_run_coverage(&geometry, rates) {
+                Ok(a) => a,
+                Err(e) => {
+                    return Outcome::Refused(Refusal::Domain {
+                        index: i,
+                        quantity: long_run_quantity(e),
+                    });
+                }
+            };
+            let torus = Torus {
+                inclination: plane.inclination,
+                footprint,
+                rate_ratio: kappa,
+                period: orbit.period,
+            };
+            pairs.push(long_run_pair(&sat.name, p, &torus, answer, offset));
+        }
+    }
+    Outcome::Done(Payload::LongRunCoverage(pairs))
+}
+
+/// The stations, then the targets, as long-run ground points; or why one has no footprint.
+fn long_run_points(scenario: &Scenario) -> Result<Vec<LongRunPoint<'_>>, &'static str> {
+    let ground = scenario
+        .stations
+        .iter()
+        .map(|p| (GroundRole::Station, p))
+        .chain(scenario.targets.iter().map(|p| (GroundRole::Target, p)));
+    let mut points = Vec::with_capacity(scenario.stations.len() + scenario.targets.len());
+    for (role, p) in ground {
+        // `validate` holds the coordinates and the mask inside the domains these refuse.
+        let (Ok(station), Ok(mask)) = (
+            Station::geodetic(
+                Angle::from_degrees(p.latitude_deg).radians(),
+                Angle::from_degrees(p.longitude_deg).radians(),
+                p.height_km * M_PER_KM,
+            ),
+            ElevationMask::new(Angle::from_degrees(p.elevation_mask_deg).radians()),
+        ) else {
+            return Err("a ground point the footprint model refuses");
+        };
+        let r = station.position();
+        points.push(LongRunPoint {
+            role,
+            name: &p.name,
+            latitude: libm::atan2(r.z, libm::hypot(r.x, r.y)),
+            longitude: Angle::from_degrees(p.longitude_deg).radians(),
+            mask,
+        });
+    }
+    Ok(points)
+}
+
+/// What a pair hands the library besides the point's latitude, and the draconitic period.
+struct Torus {
+    inclination: f64,
+    footprint: f64,
+    rate_ratio: f64,
+    period: f64,
+}
+
+/// One pair's figures: its inputs exact, the statistics with the gates' tolerance, the means also
+/// in seconds, and the repeat cycle's offset and count.
+fn long_run_pair(
+    satellite: &str,
+    p: &LongRunPoint<'_>,
+    torus: &Torus,
+    answer: LongRun,
+    offset: Option<f64>,
+) -> LongRunPair {
+    let period = torus.period;
+    let s = answer.stats();
+    let in_seconds = |v: Value| Value {
+        value: v.value * period,
+        kind: match v.kind {
+            Kind::Sampled { error } => Kind::Sampled {
+                error: error * period,
+            },
+            other => other,
+        },
+    };
+    let mean_pass = s.mean_pass.map(|m| statistic(m, 2.0));
+    let mean_gap = s.mean_gap.map(|m| statistic(m, 2.0));
+    #[expect(clippy::cast_precision_loss, reason = "a pass count is far below 2^53")]
+    let cycle = match (answer, offset) {
+        (
+            LongRun::Commensurate {
+                passes_per_cycle, ..
+            },
+            Some(offset),
+        ) => Some(LongRunCycle {
+            ground_offset_rad: Value::exact(offset),
+            passes_per_cycle: Value {
+                value: passes_per_cycle as f64,
+                kind: Kind::Sampled { error: 0.0 },
+            },
+        }),
+        _ => None,
+    };
+    LongRunPair {
+        satellite: satellite.to_owned(),
+        role: p.role,
+        ground: p.name.to_owned(),
+        inclination_rad: Value::exact(torus.inclination),
+        latitude_rad: Value::exact(p.latitude),
+        footprint_rad: Value::exact(torus.footprint),
+        rate_ratio: Value::exact(torus.rate_ratio),
+        period_s: Value::exact(period),
+        cycle,
+        coverage: statistic(s.coverage, 1.0),
+        passes_per_revolution: statistic(s.passes_per_revolution, 1.0),
+        mean_pass_rev: mean_pass,
+        mean_pass_s: mean_pass.map(in_seconds),
+        mean_gap_rev: mean_gap,
+        mean_gap_s: mean_gap.map(in_seconds),
+    }
 }
 
 /// The refusal of an eclipse computation for satellite `index` at `at_s`: the Sun's span, or the
@@ -3585,20 +3945,32 @@ fn delta_v_budget(scenario: &Scenario, capacity_m_s: Option<f64>) -> Outcome {
     }))
 }
 
-fn kfold(sensor: &Sensor, clock: &Clock<'_>, sats: &[Satellite]) -> Outcome {
+/// The sphere every footprint cap is taken on: WGS 84's `a`, with no deflection margin.
+const FOOTPRINT_SPHERE: CullBody = CullBody {
+    min_radius_m: spacelab_earth::EQUATORIAL_RADIUS,
+    deflection_margin_rad: 0.0,
+};
+
+/// The constraint a sensor's footprint is the cap of: its cone and its minimum elevation, the
+/// horizon if it states none; or why it has no cap footprint.
+fn sensor_footprint(sensor: &Sensor) -> Result<And<Cone, ElevationMask>, &'static str> {
     let FieldOfView::Cone { half_angle_deg } = sensor.fov else {
-        return Outcome::NotYetSupported("a rectangular field of view has no cap footprint");
+        return Err("a rectangular field of view has no cap footprint");
     };
     // `validate` holds both inside the domains these constructors refuse.
     let (Ok(cone), Ok(mask)) = (
         Cone::new(Angle::from_degrees(half_angle_deg).radians()),
         ElevationMask::new(Angle::from_degrees(sensor.min_elevation_deg.unwrap_or(0.0)).radians()),
     ) else {
-        return Outcome::NotYetSupported("a sensor the footprint model refuses");
+        return Err("a sensor the footprint model refuses");
     };
-    let sphere = CullBody {
-        min_radius_m: spacelab_earth::EQUATORIAL_RADIUS,
-        deflection_margin_rad: 0.0,
+    Ok(And(cone, mask))
+}
+
+fn kfold(sensor: &Sensor, clock: &Clock<'_>, sats: &[Satellite]) -> Outcome {
+    let footprint = match sensor_footprint(sensor) {
+        Ok(f) => f,
+        Err(reason) => return Outcome::NotYetSupported(reason),
     };
     let mut caps = Vec::with_capacity(sats.len());
     let mut footprints = Vec::with_capacity(sats.len());
@@ -3609,7 +3981,7 @@ fn kfold(sensor: &Sensor, clock: &Clock<'_>, sats: &[Satellite]) -> Outcome {
         // orbit's is its semi-major axis exactly, so the satellites of one shell share one cap.
         let radius =
             at.semi_latus_rectum() / (1.0 + at.eccentricity * libm::cos(at.true_anomaly.radians()));
-        let half_angle = And(cone, mask).reach(radius, sphere);
+        let half_angle = footprint.reach(radius, FOOTPRINT_SPHERE);
         if !(radius.is_finite() && half_angle > 0.0 && half_angle < core::f64::consts::PI) {
             return Outcome::Refused(Refusal::Footprint { satellite: i });
         }

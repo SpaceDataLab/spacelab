@@ -200,6 +200,14 @@ fn request(out: &mut Out, r: &Request) {
         Request::CollisionRisk(c) => collision_risk(out, c),
         Request::ContactPlan(c) => contact_plan(out, c),
         Request::Lifetime(l) => lifetime(out, l),
+        Request::LongRunCoverage(l) => {
+            if let Some(sensor) = &l.sensor {
+                out.line("SENSOR", sensor, None);
+            }
+            if let Some(r) = l.repeat {
+                out.line("REPEAT", &format!("{} {}", r.revolutions, r.days), None);
+            }
+        }
         _ => {}
     }
 }

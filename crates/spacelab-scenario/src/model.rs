@@ -11,6 +11,7 @@
 //! whatever it is handed, so a scenario built in code meets the same rules as one read from a file.
 //! The rules are gated, with the reader, in `tests/round_trip.rs`.
 
+use spacelab_constellation::RepeatTrack;
 use spacelab_core::UtcDateTime;
 
 /// The version keyword a scenario file opens with.
@@ -338,8 +339,9 @@ pub struct Output {
 /// The runner computes orbits, access windows, k-fold coverage, zone access, ground tracks, the
 /// minimum separation inside each Walker shell, the beta angle, the eclipse statistics, the power
 /// budget, the thermal balance, the Δv budget, the optical and SAR design figures, the collision
-/// exposure, the lifetime screening and the contact plan. The others are read, written and reported
-/// as not yet supported; each takes its parameters when its own ticket defines them.
+/// exposure, the lifetime screening, the contact plan and the long-run coverage. An output the
+/// format admits and the runner cannot compute for its inputs (a rectangular field of view where a
+/// cap footprint is needed) is reported as not yet supported.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum Request {
@@ -368,8 +370,10 @@ pub enum Request {
         /// The sampling step, seconds, positive.
         step_s: f64,
     },
-    /// Long-run coverage statistics of a ground point (`spacelab_constellation::long_run_coverage`).
-    LongRunCoverage,
+    /// Each satellite's long-run coverage statistics over each station and each target
+    /// (`spacelab_constellation::long_run_coverage`): the fraction of time covered, the passes per
+    /// revolution, the mean pass and the mean gap, over all time or over one repeat cycle.
+    LongRunCoverage(LongRunCoverage),
     /// Each satellite's beta angle, the Sun's elevation above its orbit plane
     /// (`spacelab_propagation::eclipse::beta_at`), at the instants of a ground track of the same
     /// step.
@@ -428,7 +432,7 @@ impl Request {
             Self::KfoldCoverage { .. } => "KFOLD_COVERAGE",
             Self::ZoneAccess { .. } => "ZONE_ACCESS",
             Self::GroundTrack { .. } => "GROUND_TRACK",
-            Self::LongRunCoverage => "LONG_RUN_COVERAGE",
+            Self::LongRunCoverage(_) => "LONG_RUN_COVERAGE",
             Self::BetaAngle { .. } => "BETA_ANGLE",
             Self::Eclipse { .. } => "ECLIPSE",
             Self::MinimumSeparation => "MINIMUM_SEPARATION",
@@ -445,7 +449,7 @@ impl Request {
 
     /// The parameterless request named `text`, or `None`.
     pub(crate) fn bare(text: &str) -> Option<Self> {
-        [Self::Orbits, Self::LongRunCoverage, Self::MinimumSeparation]
+        [Self::Orbits, Self::MinimumSeparation]
             .into_iter()
             .find(|r| r.keyword() == text)
     }
@@ -1006,6 +1010,28 @@ impl ContactPlan {
         .find(|(ok, _, _)| !ok)
         .map(|(_, keyword, occurrence)| (keyword, occurrence))
     }
+}
+
+/// A repeat track's cycle: `Np` revolutions of the argument of latitude in `Nd` days of the node,
+/// `REPEAT = <Np> <Nd>` (`spacelab_constellation::RepeatTrack`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RepeatCycle {
+    /// `Np`, at least 1.
+    pub revolutions: u32,
+    /// `Nd`, at least 1 and coprime with `Np`.
+    pub days: u32,
+}
+
+/// What a `LONG_RUN_COVERAGE` output asks for: the sensor whose cone, if any, narrows each
+/// ground point's footprint, and the repeat cycle, if any, the orbits are taken to close.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LongRunCoverage {
+    /// The sensor whose cone and minimum elevation narrow the footprint of each ground point's
+    /// mask; absent, the mask alone makes it.
+    pub sensor: Option<String>,
+    /// The cycle every satellite is taken to repeat; absent, the rates are declared
+    /// incommensurate and the statistics are long-run limits.
+    pub repeat: Option<RepeatCycle>,
 }
 
 /// The atmosphere a `LIFETIME` output decays through.
@@ -1871,6 +1897,18 @@ impl Scenario {
                     if !self.sensors.iter().any(|x| &x.name == sensor) =>
                 {
                     return breach(s, k, "SENSOR", Rule::UnknownReference);
+                }
+                Request::LongRunCoverage(l) => {
+                    if let Some(sensor) = &l.sensor
+                        && !self.sensors.iter().any(|x| &x.name == sensor)
+                    {
+                        return breach(s, k, "SENSOR", Rule::UnknownReference);
+                    }
+                    if let Some(r) = l.repeat
+                        && RepeatTrack::new(r.revolutions, r.days).is_err()
+                    {
+                        return breach(s, k, "REPEAT", Rule::Domain);
+                    }
                 }
                 Request::GroundTrack { step_s } | Request::BetaAngle { step_s }
                     if !(step_s.is_finite() && *step_s > 0.0) =>

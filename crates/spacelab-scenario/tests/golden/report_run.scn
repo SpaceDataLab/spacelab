@@ -1,5 +1,6 @@
 SCENARIO_VERS = 1.0
-COMMENT export_run.scn with a target, the orbits, a contact plan and an output not computed yet:
+COMMENT export_run.scn with a target, the orbits, a contact plan, the long-run coverage and an output
+COMMENT not computed yet:
 COMMENT the scenario whose results, HTML and LaTeX bytes tests/report.rs pins (S2). Its name holds
 COMMENT every character HTML or LaTeX gives a meaning to.
 NAME = Report <one pass> & a "Walker" pair: 100% #1 {x} $5 ~ ^ _ \ 'q' `g` -- end
@@ -35,6 +36,13 @@ NAME = WIDE
 FOV = CONE
 HALF_ANGLE = 40 [deg]
 MIN_ELEVATION = 10 [deg]
+SENSOR_STOP
+
+SENSOR_START
+NAME = SLIT
+FOV = RECTANGLE
+CROSS_TRACK_HALF_ANGLE = 10 [deg]
+ALONG_TRACK_HALF_ANGLE = 1 [deg]
 SENSOR_STOP
 
 STATION_START
@@ -124,4 +132,9 @@ OUTPUT_STOP
 
 OUTPUT_START
 TYPE = LONG_RUN_COVERAGE
+OUTPUT_STOP
+
+OUTPUT_START
+TYPE = LONG_RUN_COVERAGE
+SENSOR = SLIT
 OUTPUT_STOP

@@ -124,6 +124,29 @@ OUTPUT_STOP
 
 OUTPUT_START
 TYPE = LONG_RUN_COVERAGE
-STATUS = NOT_YET_SUPPORTED
-REASON = the runner does not compute this output yet
+EVIDENCE = MATHEMATICAL_GATE
+GATE = derivations/long_run_coverage.mac
+GATE = derivations/long_run_coverage.gp
+GATE = derivations/long_run_scenario.mac
+GATE = derivations/long_run_scenario.gp
+GATE = derivations/footprint3.mac
+GATE = derivations/cone_footprint.mac
+GATE = crates/spacelab-constellation/tests/long_run.rs
+GATE = crates/spacelab-scenario/tests/long_run.rs
+ASSUMPTION = Each orbit is circular; its inclination is the angle between its plane's normal at the epoch, turned into ITRF by the run's frame chain, and the ITRF pole, held fixed over the study: the torus turns the plane about the axis the Earth spins about. Under J2_SECULAR the runner turns the plane about the GCRF pole, which the CIP leaves by the precession since J2000 (about 0.15 deg in 2026), so the inclination of the runner's own track to the Earth's equator stays within that angle of its inclination to the GCRF equator, and can move by twice that angle from the epoch's over a nodal cycle.
+ASSUMPTION = The Earth is a sphere of radius 6378137 m turning at the IERS nominal 7.292115146706979e-5 rad/s, no LOD; a ground point sits on it at the geocentric latitude atan2(z, sqrt(x**2 + y**2)) of its ITRF position, height included, and at its longitude, and its mask is taken above the sphere's horizon there, not the ellipsoid's geodetic one.
+ASSUMPTION = FOOTPRINT is the cap half-angle acos(R cos e/r) - e of the point's mask e at the orbit's radius r; with SENSOR, the smaller of that and the cap of the sensor's cone and minimum elevation, as KFOLD_COVERAGE takes it.
+ASSUMPTION = RATE_RATIO is kappa = (omega_E - Omegadot)/(Mdot + omegadot) on the force model's secular rates, omega_E/n under TWO_BODY; PERIOD is the draconitic 2 pi/(Mdot + omegadot), 2 pi/n under TWO_BODY, and each *_TIME is its statistic in revolutions times PERIOD.
+ASSUMPTION = Without REPEAT the rates are declared incommensurate: COVERAGE and PASSES_PER_REVOLUTION are limits over all time, the same at every longitude, which a finite study reaches only in the limit; near a repeat track of Np revolutions, one cycle at one longitude can sit 1/Np from COVERAGE.
+ASSUMPTION = With REPEAT = Np Nd every satellite's track is taken to close after Np revolutions in Nd days, kappa = Nd/Np; a satellite with |kappa - Nd/Np| > 1/(10 Np**2), whose node crossings would drift by more than a tenth of a slot 2 pi/Np a cycle, refuses the output (DOMAIN, REPEAT). The statistics are those of the cycle through the epoch at GROUND_OFFSET = L - (L_node + (Nd/Np) u0): L the point's longitude, L_node the ITRF longitude of the plane's ascending node and u0 the argument of latitude from it, at the epoch.
+ASSUMPTION = COVERAGE, PASSES_PER_REVOLUTION, PASSES_PER_CYCLE, MEAN_PASS and MEAN_GAP rest on the library's sampled search for the turns of its boundary curves, 64 samples a piece refined by golden section, and COVERAGE without REPEAT on its 64-point Gauss-Legendre quadrature; neither has an error bound at every input, and a missed pair of turns lowers the passes. Each is SAMPLED with the tolerance the library's gates meet against 60-digit values on their 21 rows, 1e-14 relative (2e-14 for a mean, 0 for a count): a stated tolerance, not a bound at these inputs.
+ASSUMPTION = A pass is an entry into coverage; MEAN_PASS is COVERAGE over PASSES_PER_REVOLUTION and MEAN_GAP is 1 - COVERAGE over it, the word NO_PASSES without passes.
+ASSUMPTION = Every value is under H-libm, not outward-rounded.
+ASSUMPTION = No Earth orientation data: UT1 = UTC, xp = yp = 0.
+LIMITATION = docs/limitations.md#lim-long-run-coverage
+LIMITATION = docs/limitations.md#lim-long-run-scenario
+LIMITATION = docs/limitations.md#lim-eop-zeroed
+STATUS = REFUSED
+REASON = NOT_CIRCULAR
+SATELLITE_INDEX = 0
 OUTPUT_STOP

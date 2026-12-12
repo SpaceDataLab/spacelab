@@ -54,13 +54,13 @@ mod tex;
 use crate::export::geometry::{self, LonLat, Polygon};
 use crate::export::{ExportError, FOOTPRINT_VERTICES, origin, output_id, zone_boundary};
 use crate::model::{
-    CollisionRisk, ContactPlan, GroundPoint, LifetimeAtmosphere, LifetimeScreening, Request,
-    Scenario,
+    CollisionRisk, ContactPlan, GroundPoint, LifetimeAtmosphere, LifetimeScreening,
+    LongRunCoverage, Request, Scenario,
 };
 use crate::results::{
     AnalogCycle, BetaTrack, CollisionRiskResult, ContactPair, DeltaVBudgetResult, DeltaVDetail,
     Evidence, Integrator, KfoldCoverage, Kind, LifetimeForecastResult, LifetimeResult,
-    LifetimeWindow, OpticalDesignResult, Payload, Refusal, Revision, RevolutionPower,
+    LifetimeWindow, LongRunPair, OpticalDesignResult, Payload, Refusal, Revision, RevolutionPower,
     SarDesignResult, SarTiming, SatelliteEclipse, SatellitePower, SatelliteThermal, Status, Study,
     ThermalCaseResult, Value, WindowValue,
 };
@@ -518,6 +518,7 @@ fn request_fields(r: &Request) -> Result<Vec<(&'static str, Vec<Inline>)>, Expor
         Request::CollisionRisk(c) => collision_fields(c)?,
         Request::ContactPlan(c) => contact_fields(c)?,
         Request::Lifetime(l) => lifetime_fields(l)?,
+        Request::LongRunCoverage(l) => long_run_fields(l)?,
         Request::PowerBudget(p) => {
             let mut f = vec![
                 ("Shadow", vec![Code(p.shadow.keyword().into())]),
@@ -602,6 +603,25 @@ fn request_fields(r: &Request) -> Result<Vec<(&'static str, Vec<Inline>)>, Expor
         }
         _ => Vec::new(),
     })
+}
+
+/// A long-run request's sensor and repeat cycle, each only when given.
+fn long_run_fields(l: &LongRunCoverage) -> Result<Vec<(&'static str, Vec<Inline>)>, ExportError> {
+    let mut f = Vec::new();
+    if let Some(sensor) = &l.sensor {
+        f.push(("Sensor", vec![Name(sensor.clone())]));
+    }
+    if let Some(r) = l.repeat {
+        f.push((
+            "Repeat cycle",
+            vec![
+                exact(f64::from(r.revolutions), Some("rev"))?,
+                Prose(" in "),
+                exact(f64::from(r.days), Some("d"))?,
+            ],
+        ));
+    }
+    Ok(f)
 }
 
 /// A collision request's numbers, each flux on its own line.
@@ -1037,6 +1057,7 @@ fn payload_blocks(b: &mut Vec<Block>, payload: &Payload) -> Result<(), ExportErr
         Payload::CollisionRisk(c) => collision_blocks(b, c)?,
         Payload::ContactPlan(pairs) => contact_blocks(b, pairs)?,
         Payload::Lifetime(l) => lifetime_blocks(b, l)?,
+        Payload::LongRunCoverage(pairs) => long_run_blocks(b, pairs)?,
     }
     Ok(())
 }
@@ -1188,6 +1209,64 @@ fn delta_v_blocks(b: &mut Vec<Block>, budget: &DeltaVBudgetResult) -> Result<(),
 
 /// Each pair of a contact plan: a heading, the totals, each closing step's elevation and time, the
 /// windows with their volumes.
+fn long_run_blocks(b: &mut Vec<Block>, pairs: &[LongRunPair]) -> Result<(), ExportError> {
+    for p in pairs {
+        b.push(heading(
+            3,
+            None,
+            vec![
+                Name(p.satellite.clone()),
+                Prose(" to "),
+                Code(p.role.keyword().into()),
+                Prose(" "),
+                Name(p.ground.clone()),
+            ],
+        ));
+        let mut f = vec![
+            ("Inclination", vec![num(p.inclination_rad, Some("rad"))?]),
+            (
+                "Geocentric latitude",
+                vec![num(p.latitude_rad, Some("rad"))?],
+            ),
+            ("Footprint", vec![num(p.footprint_rad, Some("rad"))?]),
+            ("Rate ratio", vec![num(p.rate_ratio, None)?]),
+            ("Period", vec![num(p.period_s, Some("s"))?]),
+        ];
+        if let Some(c) = &p.cycle {
+            f.extend([
+                (
+                    "Ground offset",
+                    vec![num(c.ground_offset_rad, Some("rad"))?],
+                ),
+                ("Passes per cycle", vec![num(c.passes_per_cycle, None)?]),
+            ]);
+        }
+        f.extend([
+            ("Coverage", vec![num(p.coverage, None)?]),
+            (
+                "Passes per revolution",
+                vec![num(p.passes_per_revolution, None)?],
+            ),
+        ]);
+        for (head, rev, s) in [
+            ("Mean pass", p.mean_pass_rev, p.mean_pass_s),
+            ("Mean gap", p.mean_gap_rev, p.mean_gap_s),
+        ] {
+            f.push((
+                head,
+                match (rev, s) {
+                    (Some(rev), Some(s)) => {
+                        vec![num(rev, Some("rev"))?, Prose(", "), num(s, Some("s"))?]
+                    }
+                    _ => vec![Prose("no passes")],
+                },
+            ));
+        }
+        b.push(Block::Fields(f));
+    }
+    Ok(())
+}
+
 fn contact_blocks(b: &mut Vec<Block>, pairs: &[ContactPair]) -> Result<(), ExportError> {
     for p in pairs {
         b.push(heading(

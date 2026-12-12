@@ -1,0 +1,86 @@
+/* The mathematics the scenario layer adds to the long-run coverage of
+   `crates/spacelab-constellation/src/long_run.rs` (plan 18 Ф31.A, `LONG_RUN_COVERAGE` in
+   `crates/spacelab-scenario/src/run.rs`): how a circular orbit's elements and a ground point become
+   the torus's inclination, rate ratio and ground offset.
+
+   The orbit plane of inclination i and node Omega holds r(u) = R3(Omega) R1(i) (cos u, sin u, 0),
+   u the argument of latitude, R3 and R1 the active rotations about z and x. Turned into ITRF by
+   any rotation, it is again such a plane, with the inclination i' and the node longitude L the
+   runner reads from the turned normal; so the identities below, true for every (i, Omega), hold in
+   ITRF with (i', L). They derive: the normal (sin i sin Omega, -sin i cos Omega, cos i); the
+   inclination atan2(sqrt(nx^2 + ny^2), nz); the node direction z x n / sin i and its longitude
+   atan2(nx, -ny); the in-plane basis (N, n x N) and u = atan2((n x N).r, N.r); for a circular
+   orbit u = omega + M, so u' = M' + omega'; the node's ITRF longitude L(u) = L0 - kappa (u - u0)
+   with kappa = (omega_E - Omega')/u' when the Earth turns at omega_E about the ITRF pole; the
+   track in the frame of the point's meridian as the library's R3(x)(cos u, cos i sin u,
+   sin i sin u) with x = x0 - kappa u, x0 = -GROUND_OFFSET, GROUND_OFFSET = Lp - (L0 + kappa u0);
+   that on a repeat cycle kappa = Nd/Np another branch of u0 moves the offset by whole slots
+   2 pi/Np, where the answer is periodic; and the drift tolerance: a drift of the node crossings of
+   at most a tenth of a slot over the cycle's 2 pi Np of u is |kappa - Nd/Np| <= 1/(10 Np^2).
+   The footprint's cap half-angle acos(R cos e/r) - e is access_horizon_crossing.mac's and
+   footprint3.mac's. Every identity prints `<name>: 0`.
+   Run: timeout 300 maxima --very-quiet -Q -b derivations/long_run_scenario.mac </dev/null */
+
+display2d: false$
+chk(name, e) := printf(true, "~a: ~a~%", name, e)$
+simp(e) := ratsimp(trigsimp(trigexpand(e)))$
+vsimp(v) := simp(v . v)$
+R3(t) := matrix([cos(t), -sin(t), 0], [sin(t), cos(t), 0], [0, 0, 1])$
+R1(t) := matrix([1, 0, 0], [0, cos(t), -sin(t)], [0, sin(t), cos(t)])$
+col(v) := transpose(matrix(v))$
+flat(m) := [m[1][1], m[2][1], m[3][1]]$
+cross(a, b) := [a[2]*b[3] - a[3]*b[2], a[3]*b[1] - a[1]*b[3], a[1]*b[2] - a[2]*b[1]]$
+
+/* ---- 1. The plane, its normal, inclination and node ---- */
+r(v) := flat(R3(Om) . R1(i) . col([cos(v), sin(v), 0]))$
+n: flat(R3(Om) . R1(i) . col([0, 0, 1]))$
+chk("normal_is_sin_i_sin_om_minus_sin_i_cos_om_cos_i",
+    vsimp(n - [sin(i)*sin(Om), -sin(i)*cos(Om), cos(i)]))$
+chk("normal_is_r0_cross_r_quarter", vsimp(n - cross(r(0), r(%pi/2))))$
+chk("nz_is_cos_i", simp(n[3] - cos(i)))$
+chk("nx2_plus_ny2_is_sin2_i", simp(n[1]^2 + n[2]^2 - sin(i)^2))$
+N: [cos(Om), sin(Om), 0]$
+chk("ascending_node_is_r0", vsimp(N - r(0)))$
+chk("z_cross_n_is_sin_i_times_node", vsimp(cross([0, 0, 1], n) - sin(i)*N))$
+/* so for sin i > 0 the node longitude atan2(nx, -ny) is Omega */
+chk("node_longitude_from_nx_minus_ny", vsimp([n[1], -n[2]] - sin(i)*[sin(Om), cos(Om)]))$
+
+/* ---- 2. The argument of latitude from the in-plane basis ---- */
+chk("n_cross_node_is_r_quarter", vsimp(cross(n, N) - r(%pi/2)))$
+chk("node_dot_r_is_cos_u", simp(N . r(u) - cos(u)))$
+chk("n_cross_node_dot_r_is_sin_u", simp(cross(n, N) . r(u) - sin(u)))$
+/* a circular orbit: the true anomaly is the mean anomaly, u = omega + M */
+chk("argument_of_latitude_rate_is_mean_plus_perigee_rate",
+    ratsimp(diff(w0 + wd*t + (M0 + Md*t), t) - (Md + wd)))$
+
+/* ---- 3. The node's ITRF longitude and the rate ratio ---- */
+/* inertial node Omega0 + Omegad t, Earth angle theta0 + omegaE t: ITRF longitude L(t) */
+Lt: (Om0 + Omd*t) - (th0 + omE*t)$
+L0: Om0 - th0$
+kappa: (omE - Omd)/ud$
+chk("node_longitude_is_l0_minus_kappa_u_minus_u0",
+    ratsimp(subst(t = (u - u0)/ud, Lt) - (L0 - kappa*(u - u0))))$
+/* the ITRF track R3(L) R1(i') (cos u, sin u, 0) is R3(L)(cos u, cos i' sin u, sin i' sin u) */
+chk("track_is_r3_l_of_the_library_s_vector",
+    vsimp(flat(R3(L) . R1(ip) . col([cos(u), sin(u), 0]))
+          - flat(R3(L) . col([cos(u), cos(ip)*sin(u), sin(ip)*sin(u)]))))$
+/* in the frame of the point's meridian, R3(-Lp): the node at x = L - Lp east of the point */
+chk("meridian_frame_turns_by_l_minus_lp",
+    vsimp(flat(R3(-Lp) . R3(L) . col([a1, a2, a3])) - flat(R3(L - Lp) . col([a1, a2, a3]))))$
+offset: Lp - (L0 + kappa*u0)$
+x0: -offset$
+chk("node_east_of_point_is_x0_minus_kappa_u",
+    ratsimp((L0 - kappa*(u - u0)) - Lp - (x0 - kappa*u)))$
+/* at u = 0 the track crosses the equator northward at L0 + kappa u0, GROUND_OFFSET west of Lp */
+chk("ground_offset_is_point_east_of_the_crossing",
+    ratsimp(Lp - (L0 - kappa*(0 - u0)) - offset))$
+
+/* ---- 4. A repeat cycle: branch invariance and the drift tolerance ---- */
+krep: Nd/Np$
+off(v) := Lp - (L0 + krep*v)$
+slot: 2*%pi/Np$
+chk("another_branch_moves_the_offset_by_nd_k_slots",
+    ratsimp((off(u0 + 2*%pi*k) - off(u0))/slot + Nd*k))$
+/* the crossings drift (kappa - Nd/Np) 2 pi Np over the cycle; a tenth of a slot at the tolerance */
+tol: 1/(10*Np^2)$
+chk("drift_at_the_tolerance_is_a_tenth_of_a_slot", ratsimp(tol*2*%pi*Np - slot/10))$

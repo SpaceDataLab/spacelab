@@ -21,9 +21,10 @@ use crate::error::ScenarioError;
 use crate::model::{
     Breach, CollisionRisk, ContactPlan, ContactRate, DeltaVItem, DeltaVKind, EarthOrientation,
     FORMAT_VERSION, Faces, FieldOfView, ForceModel, GroundPoint, LifetimeAtmosphere,
-    LifetimeForecast, LifetimeRule, LifetimeScreening, OpticalDesign, Orbit, Output, PanelAttitude,
-    PowerBudget, Request, SarDesign, Scenario, Section, Sensor, Shadow, ThermalBalance,
-    ThermalCase, TimeSystem, VERSION_KEYWORD, WalkerPattern, WalkerShell, Zone, ZoneAccess,
+    LifetimeForecast, LifetimeRule, LifetimeScreening, LongRunCoverage, OpticalDesign, Orbit,
+    Output, PanelAttitude, PowerBudget, RepeatCycle, Request, SarDesign, Scenario, Section, Sensor,
+    Shadow, ThermalBalance, ThermalCase, TimeSystem, VERSION_KEYWORD, WalkerPattern, WalkerShell,
+    Zone, ZoneAccess,
 };
 
 /// A keyword of a section's table and the unit the format gives it.
@@ -224,7 +225,10 @@ pub(crate) const REQUESTS: &[(&str, &[Field])] = &[
     ("KFOLD_COVERAGE", &[field("SENSOR", None)]),
     ("ZONE_ACCESS", &[field("TOLERANCE", S)]),
     ("GROUND_TRACK", &[field("STEP", S)]),
-    ("LONG_RUN_COVERAGE", &[]),
+    (
+        "LONG_RUN_COVERAGE",
+        &[field("SENSOR", None), field("REPEAT", None)],
+    ),
     ("BETA_ANGLE", &[field("STEP", S)]),
     ("ECLIPSE", &[field("TOLERANCE", S)]),
     ("MINIMUM_SEPARATION", &[]),
@@ -989,6 +993,7 @@ fn request(raw: &Raw<'_>) -> Result<Request, ScenarioError> {
         "SAR_DESIGN" => Request::SarDesign(sar_design(raw)?),
         "COLLISION_RISK" => Request::CollisionRisk(collision_risk(raw)?),
         "CONTACT_PLAN" => Request::ContactPlan(contact_plan(raw)?),
+        "LONG_RUN_COVERAGE" => Request::LongRunCoverage(long_run(raw)?),
         "LIFETIME" => Request::Lifetime(lifetime(raw)?),
         "DELTA_V_BUDGET" => Request::DeltaVBudget {
             capacity_m_s: match raw.get("CAPACITY") {
@@ -1144,6 +1149,33 @@ fn contact_plan(raw: &Raw<'_>) -> Result<ContactPlan, ScenarioError> {
         frequency_hz: r("FREQUENCY")?,
         zenith_loss_db: r("ZENITH_ATMOSPHERIC_LOSS")?,
         rates,
+    })
+}
+
+/// A `LONG_RUN_COVERAGE` request: both keywords optional, `REPEAT = <Np> <Nd>` two unsigned
+/// integers.
+fn long_run(raw: &Raw<'_>) -> Result<LongRunCoverage, ScenarioError> {
+    let repeat = match raw.get("REPEAT") {
+        Some((line, text)) => {
+            let keyword = "REPEAT";
+            let mut parts = text.split_whitespace();
+            let (Some(np), Some(nd), None) = (parts.next(), parts.next(), parts.next()) else {
+                return Err(ScenarioError::MalformedValue { line, keyword });
+            };
+            let count = |t: &str| {
+                t.parse::<u32>()
+                    .map_err(|_| ScenarioError::MalformedValue { line, keyword })
+            };
+            Some(RepeatCycle {
+                revolutions: count(np)?,
+                days: count(nd)?,
+            })
+        }
+        None => None,
+    };
+    Ok(LongRunCoverage {
+        sensor: raw.get("SENSOR").map(|(_, text)| text.to_owned()),
+        repeat,
     })
 }
 

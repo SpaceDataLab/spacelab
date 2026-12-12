@@ -1470,6 +1470,7 @@ if have maxima; then
     mac_zeros sdtm_weimer_loss.mac 9 "Weimer's nitric-oxide loss as the delta form: the rescaled pair, the loss on T_inf - eps, the shipped limit, steady state, thermostat, overcooling, the frozen step with delta held, R1's constants"
     mac_zeros sdtm_sigma_flux.mac 5 "Ф23.AA's flux-dependent profile shape sigma0 (F/150)^p: the shipped limit, the elasticity, sigma0 at 150, the p and sigma0 columns"
     mac_zeros sdtm_lyman_excess.mac 5 "Ф23.AA's Lyman-alpha excess: a proportional proxy gives back F, units cancel, the excess, none at the mean, its elasticity"
+    mac_zeros post_storm_height_ratio.mac 11 "Ф23.AC's height ratio of a pure temperature change: the closed d ln f/d T_inf, the mixture's mean, a level scale cancels, the finite ratio's limit and Cauchy bound, the far-above and isothermal limits, the composition's ratio; F127's 1.22-1.26 and 1.06-1.08"
     mac_zeros gaussian_scores.mac 18 "the normal CRPS's closed form from E|X - y| - E|X - X'|/2, its derivative and its value at 0 against the defining integral, the log score, and the convexity of the continuous sigma's fit"
     mac_zeros central_difference.mac 3 "the nine-node central difference: its weights exact to degree 8, the Lagrange slope at the centre, the first missed term -h^8 f^(9)/630"
     mac_zeros drag_error_growth.mac 6 "a constant along-track force in Clohessy-Wiltshire and in mean elements: the along-track error of a density error eps grows as (3/2) eps a_D t^2"
@@ -1673,7 +1674,7 @@ if have gp; then
         soc_street_geometry flower_phasing draim_tetrahedral shell_surveillance analysis_alpha_closed_form analysis_alpha_exact kfold_coverage_area walker_min_separation outward_rounding repeat_track_gaps long_run_coverage long_run_scenario \
         rk4_order rkn1210_order gauss_jackson8_generating symplectic_composition taylor_jet_recurrences \
         cr3bp cr3bp_variational cw lowthrust optimal_pmp lambert_universal lambert_izzo gpu_porkchop gpu_screen_bound iod_classical patched_conics \
-        targeting_hohmann powered_zem_zev edl_allen_eggers sdtm_uncertainty sdtm_no_cooling sdtm_flux_excess sdtm_storm_gain sdtm_solar_wind sdtm_ablation sdtm_no_step sdtm_column sdtm_composition sdtm_overcooling sdtm_nitric_flux sdtm_flux_memory sdtm_profile_identifiability sdtm_two_scale_excess sdtm_storm_kelvin sdtm_weimer_loss sdtm_sigma_flux sdtm_lyman_excess gaussian_scores drag_error_growth drag_weighted_drift central_difference \
+        targeting_hohmann powered_zem_zev edl_allen_eggers sdtm_uncertainty sdtm_no_cooling sdtm_flux_excess sdtm_storm_gain sdtm_solar_wind sdtm_ablation sdtm_no_step sdtm_column sdtm_composition sdtm_overcooling sdtm_nitric_flux sdtm_flux_memory sdtm_profile_identifiability sdtm_two_scale_excess sdtm_storm_kelvin sdtm_weimer_loss sdtm_sigma_flux sdtm_lyman_excess post_storm_height_ratio gaussian_scores drag_error_growth drag_weighted_drift central_difference \
         density_calibration_ridge \
         wind_model_vsh attitude_law_frames analytic_ephemeris eclipse_beta power_budget power_margin_floor thermal_balance node_local_time launch_injection delta_v_budget thermosphere_legendre_terms nrlmsise00_flux_domain \
         chi_square_quantiles robust_weights se3_exponential log1p_expm1_sites particle_resampling sampling_transforms \

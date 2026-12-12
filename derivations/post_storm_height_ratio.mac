@@ -1,0 +1,198 @@
+/* The height ratio a pure temperature change gives under SDTM-1's own profile: plans/18 Ф23.AC (F127).
+
+   Two satellites at geometric altitudes z1 < z2 see one change of the exospheric temperature, T∞ from T1 to
+   T2, and nothing else. Each sees the log change D(z) = ln rho(z, T2) - ln rho(z, T1). The height ratio is
+
+       R = D(z2)/D(z1),                    upper satellite's log change over the lower satellite's,
+
+   the ratio F127 quotes: GRACE A over CHAMP, ln(1 - 0.326)/ln(1 - 0.276) = 1.22, after Halloween 2003.
+   The profile is derivations/sdtm_bates.mac's, x the geopotential height above 120 km:
+     T(x) = T∞ - (T∞ - T0) exp(-sigma x),  I1 = (sigma x + ln(T/T0))/(sigma T∞),
+     ln f_i = -(1 + alpha_i) ln(T/T0) - beta_i I1,  beta_i = m_i g0/k,  rho = s sum_i m_i n_i0 f_i.
+
+   Shown here, each line printing `<name>: 0`:
+     1.  d ln f/d T∞ in the closed form that tools/gen_sdtm_coefficients.py `profile` evaluates, against diff();
+     2.  a mixture's log-derivative is the mass-fraction mean of its species' (two species, any profiles);
+     3.  a level scale s -- the boundary scale, a satellite's calibration scale -- cancels from D, so R reads
+         no level;
+     4.  as T2 -> T1 the finite ratio tends to r = (d ln rho/d T∞)(z2)/(d ln rho/d T∞)(z1), for any two
+         differentiable profiles (G3). Between, D(z) = int_T1^T2 (d ln rho/dT)(z, T) dT, so
+         R = int r(T) w(T) dT/int w(T) dT with w = d ln rho(z1)/dT: where w > 0 on [T1, T2] (checked below on
+         the grids), R lies between the least and the greatest r on [T1, T2] -- Cauchy's mean value theorem.
+         The band of a pure temperature change is therefore [min r, max r] over the temperatures crossed;
+     5.  far above the boundary one species' T∞ d ln f/d T∞ is beta x/T∞ + K,
+         K = -(1 + alpha) + beta (ln(T∞/T0) - 1)/(sigma T∞) (G3, the limit x -> inf);
+     6.  so there one species' ratio is (x2 + kappa)/(x1 + kappa), kappa = T∞ K/beta: the ratio of the two
+         heights' distances above a shifted origin;
+     7.  the isothermal limit, sigma -> inf: T∞ d ln f/d T∞ -> beta x/T∞ - (1 + alpha) (G3);
+     8.  a change of one species' boundary density by e^c moves ln rho by that species' mass fraction w, so a
+         pure oxygen change has the height ratio w_O(z2)/w_O(z1) -- the composition's ratio, beside the
+         temperature's;
+     9.  the five-species closed form against diff() of the shipped ln rho at 450 km and 1000 K, to 1e-30;
+     10. no grid point below has w <= 0: d ln rho/d T∞ > 0 on every grid this file reads, so item 4's bound
+         holds there. Item 4b counts the finite ratios that fall outside item 4's bound at 12 sample pairs.
+   Then the numbers, at the shipped sigma of each field (sdtm/coefficients.rs: R1, the default; the frozen
+   baseline e06f607 that F127 read; sdtm/solar_wind_coefficients.rs):
+     - F127's band: CHAMP 400.9 km and GRACE 490.5 km, Swarm A/C 482.5 km and Swarm B 518.1 km, over
+       T∞ 800-1300 K on a 1 K grid -- 1.22-1.26 and 1.06-1.08;
+     - r against T∞ from 600 to 2000 K at those and other heights the two pairings flew;
+     - the composition: N2, O and He mass fractions; one species' thermal ratio; the oxygen-change ratio;
+     - pinned values for tools/test_post_storm_anatomy.py, in 40-digit bfloat.
+   derivations/post_storm_height_ratio.gp recomputes the numbers by quadrature of 1/T at 60 digits.
+
+   Run: timeout --kill-after=10 300 maxima --very-quiet -Q -b derivations/post_storm_height_ratio.mac </dev/null */
+
+ratprint : false$
+display2d : false$
+linel : 200$
+assume(Ti > T0, T0 > 0, sg > 0, x > 0, b > 0)$
+
+T(x) := Ti - (Ti - T0)*exp(-sg*x)$
+I1 : (sg*x + log(T(x)/T0))/(sg*Ti)$
+lnf : -(1 + al)*log(T(x)/T0) - b*I1$
+
+/* 1. The closed form of d ln f/d T∞. */
+dTdTi : 1 - exp(-sg*x)$
+dIdTi : (dTdTi/T(x))/(sg*Ti) - I1/Ti$
+cTi : -(1 + al)*dTdTi/T(x) - b*dIdTi$
+print("1 d ln f/d T_inf closed form:", ratsimp(radcan(diff(lnf, Ti) - cTi)))$
+
+/* 2. Two species with any profiles of a parameter q. */
+mix : log(exp(L1(q)) + exp(L2(q)))$
+wsum : (exp(L1(q))*diff(L1(q), q) + exp(L2(q))*diff(L2(q), q))/(exp(L1(q)) + exp(L2(q)))$
+print("2 the mixture's log-derivative is the mass-weighted mean:", ratsimp(diff(mix, q) - wsum))$
+
+/* 3. A level scale cancels from the log change. */
+print("3 a level scale cancels from D:",
+      radcan((log(s*P(T2)) - log(s*P(T1))) - (log(P(T2)) - log(P(T1)))))$
+
+/* 4. The finite ratio's limit, for any two differentiable profiles F (upper) and G (lower) of T∞, with
+   derivatives Fp and Gp. */
+gradef(F(u), Fp(u))$
+gradef(G(u), Gp(u))$
+fin : taylor((F(t + e) - F(t))/(G(t + e) - G(t)), e, 0, 0)$
+print("4 the finite ratio tends to the derivative ratio:", ratsimp(fin - Fp(t)/Gp(t)))$
+
+/* 5-6. Far above the boundary. */
+K : -(1 + al) + b*(log(Ti/T0) - 1)/(sg*Ti)$
+print("5 far above, T_inf d ln f/d T_inf is beta x/T_inf + K:",
+      ratsimp(radcan(limit(Ti*cTi - (b*x/Ti + K), x, inf))))$
+kap : Ti*K/b$
+print("6 there one species' ratio is (x2 + kappa)/(x1 + kappa):",
+      ratsimp((b*x2/Ti + K)/(b*x1/Ti + K) - (x2 + kap)/(x1 + kap)))$
+
+/* 7. The isothermal limit. */
+print("7 the isothermal limit sigma -> inf:",
+      ratsimp(limit(Ti*cTi, sg, inf) - (b*x/Ti - (1 + al))))$
+
+/* 8. One species' boundary density times e^c, the others held. */
+print("8 d ln rho/dc is that species' mass fraction:",
+      ratsimp(subst(c = 0, diff(log(p1*exp(c) + p2 + p3), c)) - p1/(p1 + p2 + p3)))$
+
+/* The shipped profile, exact from its decimal literals as derivations/sdtm_profile_identifiability.mac. */
+fpprec : 40$
+R : 6356766$
+z0 : 120000$
+g0 : 980665/100000*(R/(R + z0))^2$
+kB : 1380649/10^29$
+amu : 166053906892/10^38$
+TB : 380$
+/* sigma, m^-1: R1 (the default field, sdtm/coefficients.rs), the frozen baseline of e06f607 that F127 read,
+   and the solar-wind field (sdtm/solar_wind_coefficients.rs). */
+sgR1 : 33370562963336444/10^21$
+sgBase : 3341439818644104/10^20$
+sgWind : 3260713128312733/10^20$
+species : [[280134/10^4, 4*10^17, 0], [319988/10^4, 75*10^15, 0], [159994/10^4, 76*10^15, 0],
+           [39948/10^3, 18*10^14, 0], [40026/10^4, 34*10^12, -38/100]]$
+geo(z) := (z - z0)*(R + z0)/(R + z)$
+spart(sp, t, s, h) := block([tt : t - (t - TB)*exp(-s*h), i],
+  i : (s*h + log(tt/TB))/(s*t),
+  sp[1]*amu*sp[2]*(TB/tt)^(1 + sp[3])*exp(-sp[1]*amu*g0/kB*i))$
+lnrho(t, s, h) := log(sum(spart(species[k], t, s, h), k, 1, 5))$
+/* d ln rho/d T∞ by items 1 and 2: each species' closed form, mass-averaged. */
+dlnrho(t, s, h) := block([tt : t - (t - TB)*exp(-s*h), i, dti, dii, p, tot, out : 0],
+  i : (s*h + log(tt/TB))/(s*t),
+  dti : 1 - exp(-s*h), dii : (dti/tt)/(s*t) - i/t,
+  p : map(lambda([sp], spart(sp, t, s, h)), species), tot : apply("+", p),
+  for k thru 5 do out : out + p[k]/tot*(-(1 + species[k][3])*dti/tt - species[k][1]*amu*g0/kB*dii),
+  out)$
+/* One species alone (its index k), the same closed form. */
+dlnf(k, t, s, h) := block([tt : t - (t - TB)*exp(-s*h), i, dti, dii],
+  i : (s*h + log(tt/TB))/(s*t),
+  dti : 1 - exp(-s*h), dii : (dti/tt)/(s*t) - i/t,
+  -(1 + species[k][3])*dti/tt - species[k][1]*amu*g0/kB*dii)$
+wsp(k, t, s, h) := block([p : map(lambda([sp], spart(sp, t, s, h)), species)], p[k]/apply("+", p))$
+
+/* 9. The closed form against diff() of the five-species ln rho. */
+block([hh : geo(450000), d],
+  d : subst(tv = 1000, diff(lnrho(tv, sgR1, hh), tv)),
+  print("9 the five-species closed form equals diff() at 450 km and 1000 K, to 1e-30:",
+        if abs(bfloat(dlnrho(1000, sgR1, hh) - d)) < 10^-30 then 0 else 1))$
+
+/* r on a grid, in binary64: the band's least and greatest value, and where; and item 10's count of grid points
+   where the lower height's d ln rho/d T∞ is not positive. */
+nonpositive : 0$
+rgrid(s, za, zb, tlo, thi) := block([ha : float(geo(za)), hb : float(geo(zb)), sf : float(s), lo : inf, hi : minf, tl, th, da, r],
+  for t from tlo thru thi do (
+    da : dlnrho(float(t), sf, ha),
+    if da <= 0 then nonpositive : nonpositive + 1,
+    r : dlnrho(float(t), sf, hb)/da,
+    if r < lo then (lo : r, tl : t),
+    if r > hi then (hi : r, th : t)),
+  [lo, tl, hi, th])$
+
+print("F127's band, r = (d ln rho/d T_inf)(upper)/(d ln rho/d T_inf)(lower), T_inf 800-1300 K on a 1 K grid:")$
+for sv in [["R1 (default)", sgR1], ["frozen baseline e06f607", sgBase], ["solar-wind field", sgWind]] do (
+  print("  sigma", sv[1], ": CHAMP 400.9 / GRACE 490.5 km", rgrid(sv[2], 400900, 490500, 800, 1300)),
+  print("  sigma", sv[1], ": Swarm A/C 482.5 / Swarm B 518.1 km", rgrid(sv[2], 482500, 518100, 800, 1300)))$
+
+/* The dependence on T∞ and on the heights, at R1's sigma. CHAMP flew about 430 km in 2002 and 300 km in 2010,
+   GRACE about 500 and 450 km; Swarm A/C about 460 km in 2014 and 430 km in 2023, Swarm B about 520 km and 500 km
+   (the corpus's mean altitudes decide each storm's band; these are for the reader). */
+pairs : [[400900, 490500], [430000, 500000], [350000, 470000], [300000, 450000], [482500, 518100], [460000, 520000],
+         [430000, 500000]]$
+print("r against T_inf (rows: lower/upper km; columns: 600 700 800 1000 1300 1600 2000 K), R1's sigma:")$
+for pr in pairs do
+  print("  ", pr[1]/1000, "/", pr[2]/1000, ":",
+        map(lambda([t], dlnrho(float(t), float(sgR1), float(geo(pr[2])))/dlnrho(float(t), float(sgR1), float(geo(pr[1])))),
+            [600, 700, 800, 1000, 1300, 1600, 2000]))$
+
+/* The composition. */
+print("mass fractions N2 / O / He at 400.9, 490.5, 482.5, 518.1 km, R1's sigma:")$
+for t in [700, 1000, 1300] do
+  print("  T_inf", t, "K:", map(lambda([z], map(lambda([k], float(wsp(k, t, sgR1, geo(z)))), [1, 3, 5])),
+                               [400900, 490500, 482500, 518100]))$
+print("one species alone, its thermal ratio, and the oxygen-change ratio w_O(upper)/w_O(lower), R1's sigma:")$
+for t in [700, 1000, 1300] do (
+  print("  T_inf", t, "K, CHAMP/GRACE 400.9/490.5 km: N2", float(dlnf(1, t, sgR1, geo(490500))/dlnf(1, t, sgR1, geo(400900))),
+        " O", float(dlnf(3, t, sgR1, geo(490500))/dlnf(3, t, sgR1, geo(400900))),
+        " He", float(dlnf(5, t, sgR1, geo(490500))/dlnf(5, t, sgR1, geo(400900))),
+        " mixture", float(dlnrho(t, sgR1, geo(490500))/dlnrho(t, sgR1, geo(400900))),
+        " oxygen change", float(wsp(3, t, sgR1, geo(490500))/wsp(3, t, sgR1, geo(400900)))),
+  print("  T_inf", t, "K, Swarm 482.5/518.1 km: N2", float(dlnf(1, t, sgR1, geo(518100))/dlnf(1, t, sgR1, geo(482500))),
+        " O", float(dlnf(3, t, sgR1, geo(518100))/dlnf(3, t, sgR1, geo(482500))),
+        " He", float(dlnf(5, t, sgR1, geo(518100))/dlnf(5, t, sgR1, geo(482500))),
+        " mixture", float(dlnrho(t, sgR1, geo(518100))/dlnrho(t, sgR1, geo(482500))),
+        " oxygen change", float(wsp(3, t, sgR1, geo(518100))/wsp(3, t, sgR1, geo(482500)))))$
+
+/* Item 4's bound at sample pairs: the finite ratio between the least and greatest r on [T1, T2] (5 K grid). */
+block([bad : 0, n : 0],
+  for pr in [[400900, 490500], [300000, 450000], [482500, 518100]] do
+    for tt in [[700, 600], [1000, 800], [1300, 900], [900, 1400]] do block([ha : float(geo(pr[1])), hb : float(geo(pr[2])), fr, rs],
+      fr : float((lnrho(tt[2], sgR1, hb) - lnrho(tt[1], sgR1, hb))/(lnrho(tt[2], sgR1, ha) - lnrho(tt[1], sgR1, ha))),
+      rs : makelist(dlnrho(float(t), float(sgR1), hb)/dlnrho(float(t), float(sgR1), ha), t, min(tt[1], tt[2]), max(tt[1], tt[2]), 5),
+      n : n + 1,
+      if fr < lmin(rs) - 1e-4 or fr > lmax(rs) + 1e-4 then bad : bad + 1),
+  print("4b finite ratios outside the derivative ratio's range at", n, "sample pairs:", bad))$
+
+/* Item 10 reads the grids above (F127's band: 2 pairs x 3 sigmas x 501 points). */
+block([], rgrid(sgR1, 300000, 450000, 600, 2000), rgrid(sgR1, 482500, 518100, 600, 2000),
+  print("10 grid points with d ln rho/d T_inf <= 0 at the lower height:", nonpositive))$
+
+/* Pinned values for tools/test_post_storm_anatomy.py, R1's sigma, 40-digit bfloat. */
+print("pinned r(1000 K) at 400.9/490.5 km:", bfloat(dlnrho(1000, sgR1, geo(490500))/dlnrho(1000, sgR1, geo(400900))))$
+print("pinned r(700 K) at 482.5/518.1 km:", bfloat(dlnrho(700, sgR1, geo(518100))/dlnrho(700, sgR1, geo(482500))))$
+print("pinned finite R, 1000 -> 900 K, at 400.9/490.5 km:",
+      bfloat((lnrho(900, sgR1, geo(490500)) - lnrho(1000, sgR1, geo(490500)))
+            /(lnrho(900, sgR1, geo(400900)) - lnrho(1000, sgR1, geo(400900)))))$
+print("pinned ln(rho/s) at 450 km and 1000 K, kg/m^3:", bfloat(lnrho(1000, sgR1, geo(450000))))$

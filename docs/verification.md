@@ -7681,7 +7681,8 @@ that is what the verdicts rest on rather than on someone's reading of a web page
 | SDO/EVE ESP 27.16–33.8 nm band, MEGS-P Ly-α diode | CC0 1.0, in the file | 2010-04-30 → 2026-09-12, 5959 / 5938 days | **1 d** | **admitted from 2010-04** |
 | SDO/EVE He II 30.4 nm *line* | CC0 1.0 | 2010-04-30 → **2014-05-26** | dead | admitted, unusable alone — MEGS-A failed |
 | LISIRD composite Lyman-α (Machol 2019) | **CC0 1.0** since v4.26.1 (2026-10-28): `lds:license lds:cc0` in the catalogue and `LICENSE.txt` in the data directory (7 049 bytes, sha256 `7179683e…6f1309`), read 2026-10-31; it was *no licence stated* when this table was first printed (2026-09-14) | 1947-02-14 → 2026-09-10 | 4 d | terms **admitted**; **rejected: latency** as an operational driver → the historical driver for 2000–2010 (Y10, Ф18.A′) |
-| Bremen composite Mg II (and the F30-extended form) | **no terms on the page or in the files** | 1978.85 → 2026.69 (17 476 rows) | 2 d | **rejected: terms** → oracle |
+| Bremen composite Mg II | **CC BY 4.0**, by its author's e-mail of 2026-12-16 (`bremen-mgii`); it was *no terms on the page or in the files* when this table was first printed (2026-09-14) | 1978.85 → 2026.69 (17 476 rows) | 2 d | terms **admitted**; **rejected: latency** as an operational driver → the historical Mg II record before GOES-R (M10) |
+| Bremen F30-extended Mg II | **no terms on the page or in the files**; the grant of 2026-12-16 names the composite only | 1947– | — | **rejected: terms** → oracle |
 | Viereck composite Mg II, SORCE Mg II, SOHO/SEM, CLS F30 | **no licence stated** (LISIRD catalogue) | various | — | **rejected: terms** |
 | USGS Dst4, Dst3 | U.S. public domain, credit "U.S. Geological Survey" (`usgs-dst`) | 2015-09-24 → | **~45 min** (2026-10-28) | **admitted from 2015-09, screened**: the 2026-09 "all-null" was the wrong element id (Ф14.O); the hourly product carries artefacts (§10.7) |
 | WDC Kyoto Dst | *"does not allow commercial applications of the geomagnetic indices"* | 1957– | — | **rejected: terms** → oracle |
@@ -7733,7 +7734,8 @@ available model,
 which is why Ф15.B's answer is not "F10.7 is enough":
 it is that **SDTM-1 v1 is fitted on F10.7 and Hp60 because those are what the whole corpus admits**, and
 that an EUV term is worth building the moment either the fit is restricted to 2010-onwards missions or
-IUP Bremen answers the letter.
+IUP Bremen answers the letter. It answered on 2026-12-16 with CC BY 4.0, so the composite Mg II now
+covers the whole corpus as a historical driver.
 
 **Credit, as the two admitted sources ask for it.** SDO/EVE: *"Courtesy of NASA/SDO and the AIA, EVE,
 and HMI science teams."* — Woods, T. N. et al., *Extreme Ultraviolet Variability Experiment (EVE) on the
@@ -7748,7 +7750,7 @@ these three sources as "US Government / NASA-funded / citation-only respectively
 assumed (redistribution without restriction, not merely government works), SDO/EVE is explicitly CC0,
 and the two composites state **no terms at all** — "citation-only" was an inference from the presence of
 a citation request. The row is now `noaa-goes-euvs`, `sdo-eve`, `lisird-composites` and `bremen-mgii`,
-each dated 2026-09-14, two of them **internal-only**.
+each dated 2026-09-14, two of them **internal-only**; `bremen-mgii` became **ship+attr** on 2026-12-16.
 
 ### 10.10 SDTM-1's first fitted coefficients, and the three splits that disagree about them
 

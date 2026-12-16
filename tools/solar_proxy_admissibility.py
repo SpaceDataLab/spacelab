@@ -87,6 +87,12 @@ OTHER = {
     "latest_EVE_L3_merged_1nm.ncdf": "https://lasp.colorado.edu/eve/data_access/eve_data/products/merged/latest_EVE_L3_merged_1nm.ncdf",
 }
 
+# Terms a provider granted by letter, which its metadata does not carry; the evidence is the named row
+# of `docs/provenance.md`.
+GRANTED = {
+    "bremen_composite_mgii": "CC BY 4.0 by letter, 2026-12-16, row `bremen-mgii`"
+}
+
 # LISIRD identifiers for every candidate `plans/16` Ф15.B lists, plus the F10.7 sources for contrast.
 CANDIDATES = [
     "noaa_goes16_euvs_1d",
@@ -413,7 +419,7 @@ def main() -> None:
                 str(epoch + dt.timedelta(days=float(row.split(",")[0])))
                 for row in (rows[0], rows[-1])
             )
-        licence = licences.get(dataset, NONE_STATED)
+        licence = GRANTED.get(dataset) or licences.get(dataset, NONE_STATED)
         verdict = "oracle only" if licence == NONE_STATED else "admitted"
         print(f"  {name:<22} {span}  {len(rows)} rows  ({licence}: {verdict})")
 

@@ -502,6 +502,16 @@ miri target="x86_64-unknown-linux-gnu":
         "binary_id(spacelab-capi::bridge_parity) & test(=both_bridges_name_the_same_sdtm1_surface)"
         "binary_id(spacelab-capi::bridge_parity) & test(=both_bridges_name_the_same_time_surface)"
         "binary_id(spacelab-capi::bridge_parity) & test(=both_bridges_quote_the_hourly_history_the_solar_wind_field_needs)"
+        # parses the C header and the Python bridge as text; no unsafe code runs
+        "binary_id(spacelab-capi::bridge_parity) & test(=both_bridges_name_the_same_feasibility_surface)"
+        # the same parse, once for each planted defect
+        "binary_id(spacelab-capi::bridge_parity) & test(=the_feasibility_comparison_sees_a_planted_defect)"
+        # every row of the feasibility reference through the Rust API; no unsafe code runs
+        "binary_id(spacelab-capi::feasibility) & test(=the_reference_is_the_rust_api)"
+        # the same rows, computed again for each planted defect
+        "binary_id(spacelab-capi::feasibility) & test(=the_reference_comparison_sees_a_planted_defect)"
+        # two thermal balances integrated round the orbit (50 minutes)
+        "binary_id(spacelab-capi::feasibility) & test(=the_long_rows_are_the_c_abi_s_answer_to_the_bit)"
         # a full SGP4 access scan before the null pointers
         "binary_id(spacelab-capi::access) & test(=the_access_entry_point_refuses_a_short_buffer_and_null_pointers)"
         # every SGP4 access scan of the reference, batched and per station

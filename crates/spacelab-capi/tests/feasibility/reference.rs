@@ -59,7 +59,7 @@ pub enum Tok {
     /// A count, an index or a tag.
     I(u64),
     /// A word.
-    S(&'static str),
+    S(String),
     /// A text, carried as the hex of its bytes.
     T(String),
     /// An absent value.
@@ -67,6 +67,10 @@ pub enum Tok {
 }
 
 impl Tok {
+    pub fn word(w: &str) -> Self {
+        Self::S(w.to_owned())
+    }
+
     pub fn render(&self) -> String {
         match self {
             Self::F(x) => format!("0x{:016x}", x.to_bits()),
@@ -89,7 +93,7 @@ impl Tok {
                 u64::from_str_radix(hex, 16).expect("16 hex digits"),
             ))
         } else if let Some(word) = text.strip_prefix("s:") {
-            Self::S(Box::leak(word.to_owned().into_boxed_str()))
+            Self::word(word)
         } else if let Some(hex) = text.strip_prefix("t:") {
             let bytes: Vec<u8> = (0..hex.len())
                 .step_by(2)
@@ -117,7 +121,7 @@ impl Tok {
         }
     }
 
-    pub fn s(&self) -> &'static str {
+    pub fn s(&self) -> &str {
         match self {
             Self::S(w) => w,
             other => panic!("{other:?} is not a word"),
@@ -405,7 +409,7 @@ pub fn rows() -> Vec<Row> {
         other => panic!("no law {other}"),
     };
     let panel = |law: &'static str, n: [f64; 3]| {
-        let mut t = vec![Tok::S(law)];
+        let mut t = vec![Tok::word(law)];
         t.extend(fl(&n));
         t
     };
@@ -500,7 +504,7 @@ pub fn rows() -> Vec<Row> {
         ("beta-two", 2.0, "cones"),
     ] {
         let mut args = fl(&[r700, RE, AU, beta]);
-        args.push(Tok::S(w));
+        args.push(Tok::word(w));
         push(
             "eclipse_half_angles",
             case,
@@ -619,7 +623,7 @@ pub fn rows() -> Vec<Row> {
         ),
     ] {
         let mut args = fl(&[r, RE, AU, beta, period]);
-        args.push(Tok::S(w));
+        args.push(Tok::word(w));
         args.extend(panel(law, n));
         args.extend(fl(&good_array));
         args.push(Tok::F(load));
@@ -704,7 +708,7 @@ pub fn rows() -> Vec<Row> {
     };
     let exposure_args = |e: Expo| {
         let mut t = fl(&[e.0, RE, AU, e.1]);
-        t.push(Tok::S(e.2));
+        t.push(Tok::word(e.2));
         t.extend(fl(&[0.3, 230.0]));
         t.extend(fl(&e.3));
         t.push(Tok::I(e.4));
@@ -994,7 +998,7 @@ pub fn rows() -> Vec<Row> {
         let mut budget = DeltaVBudget::new();
         let mut result = Ok(());
         for &(kind, value, seconds, margin) in &items {
-            args.push(Tok::S(kind));
+            args.push(Tok::word(kind));
             args.extend(fl(&[value, seconds, margin]));
             if result.is_ok() {
                 result = if kind == "impulse" {
@@ -1084,12 +1088,16 @@ pub fn rows() -> Vec<Row> {
                     Lifetime::Reentry {
                         seconds,
                         perigee_altitude,
-                    } => vec![Tok::S("reentry"), Tok::F(seconds), Tok::F(perigee_altitude)],
+                    } => vec![
+                        Tok::word("reentry"),
+                        Tok::F(seconds),
+                        Tok::F(perigee_altitude),
+                    ],
                     Lifetime::Survives {
                         horizon,
                         perigee_altitude,
                     } => vec![
-                        Tok::S("survives"),
+                        Tok::word("survives"),
                         Tok::F(horizon),
                         Tok::F(perigee_altitude),
                     ],
@@ -1097,7 +1105,7 @@ pub fn rows() -> Vec<Row> {
                         seconds,
                         perigee_altitude,
                     } => vec![
-                        Tok::S("unresolved"),
+                        Tok::word("unresolved"),
                         Tok::F(seconds),
                         Tok::F(perigee_altitude),
                     ],
@@ -1115,7 +1123,7 @@ pub fn rows() -> Vec<Row> {
                 Tok::T(rule.document.to_owned()),
                 Tok::T(rule.clause.to_owned()),
                 Tok::T(rule.date.to_owned()),
-                Tok::S(match rule.status {
+                Tok::word(match rule.status {
                     RuleStatus::InForce => "in_force",
                     RuleStatus::Guideline => "guideline",
                     RuleStatus::Proposed => "proposed",
@@ -1142,7 +1150,7 @@ pub fn rows() -> Vec<Row> {
             LifetimeInterval::new(lower, upper)
                 .map(|w| {
                     let verdict = screen(&RULES[usize::try_from(rule).expect("an index")], &w);
-                    vec![Tok::S(match verdict {
+                    vec![Tok::word(match verdict {
                         ScreeningVerdict::Pass => "pass",
                         ScreeningVerdict::Fail => "fail",
                         ScreeningVerdict::Undetermined(Undetermined::Straddles) => "straddles",
@@ -1650,8 +1658,8 @@ pub fn rows() -> Vec<Row> {
             fl(&[s0, n]),
             distributed_target_snr(s0, n)
                 .map(|s| match s {
-                    Snr::Finite(x) => vec![Tok::S("finite"), Tok::F(x)],
-                    Snr::NoiseFree => vec![Tok::S("noise_free")],
+                    Snr::Finite(x) => vec![Tok::word("finite"), Tok::F(x)],
+                    Snr::NoiseFree => vec![Tok::word("noise_free")],
                 })
                 .map_err(|e| variant(&e)),
         );
@@ -1720,11 +1728,13 @@ pub fn rows() -> Vec<Row> {
                 p.timing(prf)
                     .map(|t| match t {
                         Timing::Clear { pulses_in_flight } => {
-                            vec![Tok::S("clear"), Tok::I(u64::from(pulses_in_flight))]
+                            vec![Tok::word("clear"), Tok::I(u64::from(pulses_in_flight))]
                         }
-                        Timing::TransmitInWindow => vec![Tok::S("transmit_in_window"), Tok::I(0)],
+                        Timing::TransmitInWindow => {
+                            vec![Tok::word("transmit_in_window"), Tok::I(0)]
+                        }
                         Timing::NadirInWindow { pulses_back } => {
-                            vec![Tok::S("nadir_in_window"), Tok::I(u64::from(pulses_back))]
+                            vec![Tok::word("nadir_in_window"), Tok::I(u64::from(pulses_back))]
                         }
                     })
                     .map_err(|e| variant(&e))

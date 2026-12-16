@@ -556,7 +556,7 @@ fn through_the_c_abi(row: &Row) -> Result<Vec<Tok>, i32> {
                         other => panic!("no outcome {other}"),
                     };
                     vec![
-                        Tok::S(word),
+                        Tok::word(word),
                         Tok::F(l.seconds),
                         Tok::F(l.perigee_altitude_m),
                     ]
@@ -582,7 +582,7 @@ fn through_the_c_abi(row: &Row) -> Result<Vec<Tok>, i32> {
                         Tok::T(rule_text(rule, 1)),
                         Tok::T(rule_text(rule, 2)),
                         Tok::T(rule_text(rule, 3)),
-                        Tok::S(status),
+                        Tok::word(status),
                         limit,
                         Tok::T(rule_text(rule, 4)),
                     ]
@@ -590,7 +590,7 @@ fn through_the_c_abi(row: &Row) -> Result<Vec<Tok>, i32> {
             }
             "screen_lifetime" => {
                 run(|o| sl_screen_lifetime(index(&a[0]), f(1), f(2), o)).map(|v| {
-                    vec![Tok::S(match v {
+                    vec![Tok::word(match v {
                         0 => "pass",
                         1 => "fail",
                         2 => "straddles",
@@ -759,9 +759,9 @@ fn through_the_c_abi(row: &Row) -> Result<Vec<Tok>, i32> {
                 run(|o| sl_distributed_target_snr(f(0), f(1), o)).map(|s| {
                     if s.noise_free {
                         assert_eq!(s.ratio.to_bits(), 0, "noise-free carries +0");
-                        vec![Tok::S("noise_free")]
+                        vec![Tok::word("noise_free")]
                     } else {
-                        vec![Tok::S("finite"), Tok::F(s.ratio)]
+                        vec![Tok::word("finite"), Tok::F(s.ratio)]
                     }
                 })
             }
@@ -787,7 +787,7 @@ fn through_the_c_abi(row: &Row) -> Result<Vec<Tok>, i32> {
                         2 => "nadir_in_window",
                         other => panic!("no timing {other}"),
                     };
-                    vec![Tok::S(word), Tok::I(u64::from(v.pulses))]
+                    vec![Tok::word(word), Tok::I(u64::from(v.pulses))]
                 })
             }
             other => panic!("{other} has no C entry point in this test"),
@@ -846,13 +846,21 @@ fn check(row: &Row) -> Result<(), String> {
     }
 }
 
-/// S2: every row of the reference through its `sl_*` entry point, to the bit or to the status.
-#[test]
-fn every_row_is_the_c_abi_s_answer_to_the_bit() {
+/// The rows whose orbit integral Miri does not finish in five minutes, held by a test of their own
+/// that `just miri` excludes by name; every other row, and so every function, stays under Miri.
+const LONG_UNDER_MIRI: [(&str, &str); 2] = [
+    ("thermal_balance", "quasi-static"),
+    ("thermal_balance", "two-faces-light"),
+];
+
+/// Checks the rows `LONG_UNDER_MIRI` names, or all the others, and returns how many were checked and
+/// how many of them are refusals.
+fn check_rows(long: bool) -> (usize, usize) {
     let rows: Vec<Row> = fixture()
         .lines()
         .filter(|l| !l.starts_with('#'))
         .map(Row::parse)
+        .filter(|r| LONG_UNDER_MIRI.contains(&(r.function.as_str(), r.case.as_str())) == long)
         .collect();
     let failures: Vec<String> = rows
         .iter()
@@ -864,7 +872,20 @@ fn every_row_is_the_c_abi_s_answer_to_the_bit() {
         .collect();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
     let refused = rows.iter().filter(|r| r.result.is_err()).count();
-    assert_eq!((rows.len(), refused), (279, 118), "every row is counted");
+    (rows.len(), refused)
+}
+
+/// S2: every row of the reference but the two long ones through its `sl_*` entry point, to the bit
+/// or to the status.
+#[test]
+fn every_row_is_the_c_abi_s_answer_to_the_bit() {
+    assert_eq!(check_rows(false), (277, 118), "every row is counted");
+}
+
+/// S2: the two rows left, so that the two tests hold all 279.
+#[test]
+fn the_long_rows_are_the_c_abi_s_answer_to_the_bit() {
+    assert_eq!(check_rows(true), (2, 0), "every row is counted");
 }
 
 /// Rule 16: the row check sees a flipped bit, a refusal answered, and a wrong status.

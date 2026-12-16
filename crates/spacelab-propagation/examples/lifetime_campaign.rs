@@ -23,7 +23,9 @@
 //! shipped [`FIELD`]; its storm state runs over the shipped `HISTORY` (a candidate's over the whole
 //! feed, `DriverHistory::for_candidate`), and it is read inside the shipped envelope, so that two fields switch to NRLMSISE-00 at the same place. `lifetime_campaign --write-field`
 //! prints the shipped field in that format, so the baseline enters a comparison by the same reader as any
-//! rival, and `--check-field` reads that text back and asserts it is the shipped field, bit for bit.
+//! rival: its cooling state's steps and flux-scaled nitric-oxide time (R1) as the candidate keys
+//! `substeps` and `nitric_flux_exponent`. `--check-field` reads that text back and asserts that it
+//! rebuilds the shipped field, bit for bit, and names no other candidate term.
 //!
 //! **A candidate of Ф23.AA's batch.** A field file may add the keys of a candidate form
 //! (`spacelab_propagation::sdtm_candidate`, `docs/sdtm-selection-ledger.md` R4): `substeps`,
@@ -267,18 +269,11 @@ fn candidate_form(
 }
 
 /// `field` in [`parse_field`]'s format, every number as `write` writes it: [`shortest`] for a file.
+/// A nitric-oxide time scaled by the flux and more than one step are written as the candidate keys
+/// `nitric_flux_exponent` and `substeps`, which [`CandidateForm::cooling`] puts back.
 fn field_text(field: &Thermosphere<HARMONICS>, write: fn(f64) -> String) -> String {
-    let StormResponse::Cooling(
-        cooling @ NitricOxideCooling {
-            nitric_flux: NitricFlux::Constant,
-            substeps: 1,
-            ..
-        },
-    ) = field.storm()
-    else {
-        panic!(
-            "the format holds the nitric-oxide cooling state at a constant time and one step only"
-        );
+    let StormResponse::Cooling(cooling) = field.storm() else {
+        panic!("the format holds the nitric-oxide cooling state only");
     };
     let FluxExcess::Saturated { scale } = field.flux_excess() else {
         panic!("the format holds the saturated flux excess only");
@@ -300,6 +295,12 @@ fn field_text(field: &Thermosphere<HARMONICS>, write: fn(f64) -> String) -> Stri
     );
     for (key, number) in FIELD_KEYS.iter().zip(numbers) {
         writeln!(text, "{key} {}", write(number)).expect("a string takes text");
+    }
+    if cooling.substeps != 1 {
+        writeln!(text, "substeps {}", cooling.substeps).expect("a string takes text");
+    }
+    if let NitricFlux::Power { exponent } = cooling.nitric_flux {
+        writeln!(text, "nitric_flux_exponent {}", write(exponent)).expect("a string takes text");
     }
     for row in field.coefficients() {
         let cells: Vec<String> = row.iter().copied().map(write).collect();
@@ -461,10 +462,35 @@ fn conformal(alpha: f64) {
     );
 }
 
+/// `field` with `form`'s steps and nitric-oxide time put back into its cooling state: the shipped
+/// field a file of [`field_text`] describes.
+fn with_form(
+    field: &Thermosphere<HARMONICS>,
+    form: &CandidateForm,
+) -> Option<Thermosphere<HARMONICS>> {
+    let StormResponse::Cooling(cooling) = field.storm() else {
+        return None;
+    };
+    Thermosphere::from_coefficients(
+        *field.coefficients(),
+        field.sigma(),
+        field.boundary_scale(),
+        StormResponse::Cooling(form.cooling(cooling)),
+    )
+    .and_then(|f| f.with_flux_excess(*field.flux_excess()))
+    .and_then(|f| f.with_storm_gain(*field.storm_gain()))
+}
+
 fn check_field() {
+    let (field, form) = parse_field(&field_text(&FIELD, shortest), "--write-field");
+    // Only the two terms the shipped cooling state carries may come back as candidate keys.
+    let rest = CandidateForm {
+        substeps: None,
+        nitric_flux_exponent: None,
+        ..form
+    };
     assert!(
-        parse_field(&field_text(&FIELD, shortest), "--write-field")
-            == (FIELD, CandidateForm::SHIPPED),
+        rest == CandidateForm::SHIPPED && with_form(&field, &form) == Some(FIELD),
         "the shipped field does not read back from its own text"
     );
     // The planted defect the check must see: the same field written to six digits.

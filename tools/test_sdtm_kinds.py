@@ -2,13 +2,16 @@
 """The two field kinds of `tools/evaluate-sdtm.py`, spheres and lifetimes, held to what they reproduce
 (`plans/18` Ф30.O).
 
-* **The regression row**, our output against our own earlier output (`plans/18` §6): the baseline, written
-  by `lifetime_campaign --write-field` and read back as any exported field is, reproduces to the printed
+* **The regression row**, our output against our own earlier output (`plans/18` §6): the frozen baseline,
+  `docs/sdtm1-baseline-fields/default.field` read as any exported field is, reproduces to the printed
   digits the `C_d` tables of `docs/verification.md` §10.39 and §10.43, §10.43's arms, and §10.37's paired
   row on the calibration part. The printed numbers are read from the document itself.
-* **S2, a field exported twice gives the same scores**: the baseline compiled in, as the fit's `--emit`
-  wrote it, and the baseline as a field file give the worker's output bit for bit, on ODERACS E's lifetimes
-  and on the calibration part at 7 days.
+* **S2, a field exported twice gives the same scores**: the shipped field compiled in, as the fit's `--emit`
+  wrote it, and as `lifetime_campaign --write-field` writes it give the worker's output bit for bit, on
+  ODERACS E's lifetimes and on the calibration part at 7 days. The file names R1's cooling terms as
+  candidate keys, and a candidate's storm state starts at the feed's first interval, the shipped one's at
+  its `HISTORY` window; so the calibration part runs both with `--whole-history`, as fields are compared
+  (`docs/sdtm-selection-ledger.md` R6).
 
 Each check also runs on a planted defect and must fail on it (`plans/18` rule 16): a field whose boundary
 scale is read as the logarithm the fit holds it as does not reproduce §10.39's Starshine 3; §10.37's row,
@@ -43,6 +46,7 @@ import numpy as np
 
 HERE = pathlib.Path(__file__).resolve().parent
 DOC = HERE.parent / "docs" / "verification.md"
+BASELINE = HERE.parent / "docs" / "sdtm1-baseline-fields" / "default.field"
 spec = importlib.util.spec_from_file_location(
     "evaluate_sdtm", HERE / "evaluate-sdtm.py"
 )
@@ -206,13 +210,17 @@ def calibration_mismatches(by: dict) -> list[str]:
     ] * (mine != printed[2:])
 
 
-def field_file(directory: pathlib.Path, name: str, edit=None) -> pathlib.Path:
-    """The shipped field as `--write-field` writes it, through `edit` if given."""
-    text = subprocess.run(
+def shipped_text() -> str:
+    """The shipped field as `--write-field` writes it."""
+    return subprocess.run(
         [str(lc.WORKER), "--write-field"], capture_output=True, text=True, check=True
     ).stdout
+
+
+def field_file(directory: pathlib.Path, name: str, text: str) -> pathlib.Path:
+    """`text` as the field file `name` in `directory`."""
     path = directory / name
-    path.write_text(text if edit is None else edit(text))
+    path.write_text(text)
     return path
 
 
@@ -278,12 +286,20 @@ def main() -> int:
     results = []
     with tempfile.TemporaryDirectory() as scratch:
         directory = pathlib.Path(scratch)
-        baseline = field_file(directory, "baseline.field")
-        boundary = field_file(directory, "boundary.field", boundary_as_log)
-        rounded = field_file(directory, "rounded.field", six_digits)
+        shipped = shipped_text()
+        baseline = BASELINE
+        boundary = field_file(
+            directory, "boundary.field", boundary_as_log(BASELINE.read_text())
+        )
+        files = {
+            "shipped": field_file(directory, "shipped.field", shipped),
+            "rounded": field_file(directory, "rounded.field", six_digits(shipped)),
+            "baseline": baseline,
+            "boundary": boundary,
+        }
         chosen = [s for s in lc.SPHERES if s[0] == ODERACS_E]
         if "quick" in parts:
-            results += quick(args.processes, chosen, baseline, boundary, rounded)
+            results += quick(args.processes, chosen, files)
         if "spheres" in parts:
             rows = harness.sphere_rows(
                 lc,
@@ -321,21 +337,26 @@ def main() -> int:
     return 0 if all(results) else 1
 
 
-def quick(processes: int, chosen, baseline, boundary, rounded) -> list[bool]:
+def quick(processes: int, chosen, files: dict[str, pathlib.Path]) -> list[bool]:
     """S2 and the planted defects: minutes."""
     results = []
-    # S2: compiled in, and as a file; the file at six digits must not pass.
+    # S2: the shipped field compiled in, and as a file; the file at six digits must not pass.
     runs = {
         label: lc.sphere_needs(chosen, ("sdtm",), processes, extra)[1]
         for label, extra in (
             ("compiled", ()),
-            ("file", ("--field", str(baseline))),
-            ("rounded", ("--field", str(rounded))),
+            ("file", ("--field", str(files["shipped"]))),
+            ("rounded", ("--field", str(files["rounded"]))),
         )
     }
     lives = {
-        label: lc.calibration_scores(("sdtm",), processes, extra, (7,))
-        for label, extra in (("compiled", ()), ("file", ("--field", str(baseline))))
+        label: lc.calibration_scores(
+            ("sdtm",), processes, ("--whole-history", *extra), (7,)
+        )
+        for label, extra in (
+            ("compiled", ()),
+            ("file", ("--field", str(files["shipped"]))),
+        )
     }
     raw = ("b", "seconds_observed", "seconds_persistence")
 
@@ -382,8 +403,8 @@ def quick(processes: int, chosen, baseline, boundary, rounded) -> list[bool]:
     # The regression row on one sphere, then its planted defect.
     three = {STARSHINE_3}
     for label, path, want_bad in (
-        ("the baseline as a file", baseline, False),
-        ("planted: the boundary scale read as its log", boundary, True),
+        ("the baseline as a file", files["baseline"], False),
+        ("planted: the boundary scale read as its log", files["boundary"], True),
     ):
         rows = harness.sphere_rows(
             lc,

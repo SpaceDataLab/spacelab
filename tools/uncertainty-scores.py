@@ -236,6 +236,12 @@ def rule_r11(
         )
     raw_all, cont_all = nested_logs(every)
     print("\nthe shipped table (V9): the same estimator on all five families")
+    for base, logs in (("cells", raw_all), ("continuous", cont_all)):
+        for c, cell in enumerate(logs):
+            print(
+                f"{base} log scales, cell {c}: "
+                + ", ".join(f"{fam} {value!r}" for fam, value in sorted(cell.items()))
+            )
     for m in tol.CANDIDATES:
         logs = raw_all if "_cells_" in m else cont_all
         s = tol.predictive_scale(logs, tol.gamma_of(m))

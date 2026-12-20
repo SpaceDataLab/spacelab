@@ -14017,6 +14017,94 @@ predictive interval on the seen families' log scales (`derivations/interval_tole
     timeout 300 gp -q -f derivations/interval_tolerance.gp </dev/null
     uv run --project tools --locked python -I tools/uncertainty-scores.py --field nitric_flux_wang_k2 --no-spread --rule r11
 
+**The order.** R11 is commit `a0c6088`, 2026-12-21 00:00:07 +02:00, on top of the gate (`565fea6`) and before
+the candidates' code (`34327b8`, 00:06:07). The first run that computed a candidate's coverage started at
+00:06:13. A second run, after a change that only prints the shipped estimator's inputs, printed the same lines.
+
+**The read.** `tools/uncertainty-scores.py --field nitric_flux_wang_k2 --no-spread --rule r11` on the 365 214
+rows. The methods of §10.50 and §10.67 print R1's numbers of §10.65 and §10.67 to the digit: the worst family
+per cell 84.1 / 83.1 / 85.3 / 82.7 / 82.2 / 87.8 %, `continuous` −0.0194 [−0.0272, −0.0110] and `location`
+−0.0046 [−0.0137, +0.0044] in log score. Coverage at 90 %, the mean half-width in `ln ρ`, the mean log score
+and its paired difference against `bins6` with its 27-day-block interval:
+
+| form | covered | half-width × 100 | log score | − `bins6` | worst family by cell 0–5, % |
+|---|---|---|---|---|---|
+| `bins6`, shipped | 90.5 | 43.2 | +0.0908 | — | 84.1 / 83.1 / 85.3 / 82.7 / 82.2 / 87.8 |
+| `bins6_q95` | 94.9 | 51.5 | +0.1139 | +0.0231 [+0.0148, +0.0309] | 90.3 / 89.5 / 91.8 / 89.1 / 87.3 / 92.2 |
+| `tolerance_cells_90` | 95.6 | 54.0 | +0.1321 | +0.0413 [+0.0303, +0.0512] | 89.9 / 90.8 / 92.4 / 91.1 / 90.2 / 94.5 |
+| `tolerance_cells_95` | 97.0 | 59.5 | +0.1703 | +0.0795 [+0.0656, +0.0923] | 92.6 / 94.2 / 94.7 / 93.5 / 92.4 / 96.1 |
+| `tolerance_cells_99` | 98.8 | 72.5 | +0.2787 | +0.1880 [+0.1695, +0.2066] | 96.5 / 97.5 / 97.7 / 96.7 / 96.8 / 98.6 |
+| `tolerance_continuous_90` | 97.4 | 59.7 | +0.1502 | +0.0594 [+0.0447, +0.0732] | 96.4 / 93.8 / 95.2 / 93.7 / 90.4 / 94.5 |
+| `tolerance_continuous_95` | 98.3 | 65.5 | +0.1985 | +0.1078 [+0.0907, +0.1247] | 97.6 / 96.2 / 96.7 / 96.0 / 93.2 / 96.7 |
+| `tolerance_continuous_99` | 99.4 | 79.5 | +0.3213 | +0.2305 [+0.2089, +0.2508] | 99.0 / 98.4 / 98.8 / 98.4 / 97.8 / 98.4 |
+
+**The target (V5).** `K` = 33 gated sets: 28 (family, cell) pairs and 5 campaign cells (regime 1's campaign
+holds 23 rows). `z_K` = 3.171766. The worst family in each cell, with `p̂ ± z_K se`:
+
+| cell | `bins6` | `bins6_q95` | `tolerance_cells_90` |
+|---|---|---|---|
+| 0 low-flux quiet | GRACE-FO 84.1 [80.9, 87.3] | GRACE-FO 90.3 [88.0, 92.7] | GRACE-FO 89.9 [87.4, 92.3] |
+| 1 low-flux active | GRACE 83.1 [77.7, 88.5] | GRACE 89.5 [85.1, 93.8] | GRACE-FO 90.8 [84.3, 97.3] |
+| 2 moderate-flux quiet | GRACE 85.3 [81.6, 89.1] | GRACE 91.8 [88.9, 94.6] | GRACE 92.4 [89.7, 95.2] |
+| 3 moderate-flux active | GRACE 82.7 [75.9, 89.6] | GRACE 89.1 [83.4, 94.9] | GRACE 91.1 [86.0, 96.3] |
+| 4 high-flux quiet | CHAMP 82.2 [67.3, 97.1] | CHAMP 87.3 [73.7, 100.8] | CHAMP 90.2 [78.0, 102.5] |
+| 5 high-flux active | GRACE-FO 87.8 [81.9, 93.6] | GRACE-FO 92.2 [86.7, 97.6] | GRACE-FO 94.5 [90.8, 98.2] |
+
+- **The guard holds (V6).** `bins6` fails six sets: GRACE in cells 1, 2 and 3 (upper ends 88.5, 89.1, 89.6 %),
+  GRACE-FO in cell 0 (87.3 %), and the campaign's cells 2 and 5 (88.6 % and 86.7 % on 4 blocks, no interval).
+- **`bins6_q95` meets the target,** and so do all six candidates. Every gated set of each is consistent with 90 %.
+- **Where the tolerance is wide.** CHAMP's high-flux quiet cell has 9 182 rows in 35 blocks, and its misses sit in
+  a few of them: its joint half-width is ±13.6 points (`bins6_q95`) to ±14.9 (`bins6`). It cannot tell 82.2 % from 90 %, and it decides nothing
+  for any form. The sets that decide are GRACE's cells 1–3 and GRACE-FO's cell 0, at ±2.3 to ±6.8 points.
+
+**The price (V7).** Each candidate's mean log score minus `bins6_q95`'s, paired, 27-day blocks:
+
+| candidate | − `bins6_q95` | passes |
+|---|---|---|
+| `tolerance_cells_90` | +0.0182 [+0.0149, +0.0218] | no |
+| `tolerance_cells_95` | +0.0564 [+0.0503, +0.0628] | no |
+| `tolerance_cells_99` | +0.1649 [+0.1536, +0.1760] | no |
+| `tolerance_continuous_90` | +0.0363 [+0.0277, +0.0447] | no |
+| `tolerance_continuous_95` | +0.0847 [+0.0741, +0.0950] | no |
+| `tolerance_continuous_99` | +0.2074 [+0.1933, +0.2215] | no |
+
+**The decision (V8).** No candidate is admitted: each meets the target, and each is a worse forecast than the
+shipped table read at 95 %. Nothing is selected among m = 6, and no shipped change is prepared (V10). Because
+`bins6_q95` meets the target, the section states: **the shipped six cells at `NORMAL_95` are a 90 % interval for
+every family and cell held out**, within the joint sampling tolerance of V5. Its worst point coverage is 87.3 %
+(CHAMP, cell 4) and 89.1–92.2 % elsewhere. Against the shipped 90 % interval it is 19 % wider in `ln ρ` (51.5
+against 43.2 × 10⁻²), and its log score is +0.0231 [+0.0148, +0.0309] worse on the pooled rows. `docs/limitations.md`
+says so. No code changes: `NORMAL_95` and `DensityUncertainty::interval` ship already.
+
+**The shipped estimator (V9),** on all five families: `J` 5 / 5 / 5 / 5 / 4 / 4, `ν` 22, `ω̂` 0.1976 for the cells
+and 0.1646 for the continuous σ. `tolerance_cells_90`'s table would be σ = 0.3534, 0.3588, 0.2862, 0.3190,
+0.3064, 0.3261 by cell, against the shipped `UNCERTAINTY`'s 0.293, 0.275, 0.241, 0.267, 0.230, 0.249. Per fold, `ω̂` is 0.142 (GOCE out) to 0.225 (Swarm out) for
+the cells; for the continuous σ it is 0.181–0.199, except CHAMP out at 0.305, where CHAMP's own log scale in cell 4
+is +0.41 above the continuous σ's.
+
+**Checks.** PARI/GP recomputes, from the printed family log scales at 60 digits and Student's quantile by
+quadrature, the shipped scales of the three cell candidates to 2.6e-16 relative; and, from the block sums, the
+coverage, the sandwich `se` and the upper end of the eight closest sets (`bins6` and `bins6_q95` in CHAMP 4,
+GRACE 2, GRACE 3 and GRACE-FO 0) to the printed digits. `z_33` is `derivations/interval_tolerance.gp`'s
+3.1717657833516. `tools/test_interval_tolerance.py` (in `just harness`) holds scipy's quantiles to PARI/GP's to
+1e-12, the scale at the .gp's exact sample to 1e-12, and the sandwich to its enumerated expectation. Over 24 000
+simulated new families it finds the bound holding 0.8985, 0.9491 and 0.9900 at `γ` 0.90, 0.95 and 0.99. Its
+planted bounds fall short: the widest seen family holds 0.797, near the 4/5 of exchangeability, and the bound
+without `1 + 1/J` holds 0.931 at `γ` 0.95.
+
+**Findings.**
+
+- **The target is met by the simplest form, the shipped table at 95 %.** A per-cell predictive bound also meets
+  it, at `γ` = 0.90 with a better worst cell (89.9 % against 87.3 %), but at +0.018 more log score per row. A wider
+  interval was not free, and the rule paid for the uniform widening.
+- **The continuous σ makes the families differ more, not less.** Taking the height out flattens GOCE, but CHAMP's
+  high-flux quiet residual stands out against it (+0.41 in log scale), and every continuous candidate costs more
+  than its cell twin.
+- **The trade-off is now explicit.** For the pooled rows, `bins6` at `NORMAL_90` is the better forecast. For a new
+  satellite, which is a new family, `NORMAL_95` is the 90 % claim this corpus supports. The choice of which
+  quantile the documentation names for which use is the user's. A blind confirmation would need an amendment of
+  `docs/sdtm1-blind-protocol.md` before the first fetch, and the blind months hold only GRACE-FO and Swarm.
+
 ---
 
 ## 11 · Published errata as a second opinion

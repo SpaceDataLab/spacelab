@@ -462,7 +462,11 @@ less than a micrometre at the satellite's height can be lost.
   than the rest in each cell (`docs/verification.md` §10.50). The shortfall is a scale, not a satellite's level:
   the between-satellite share of the held-out standardised residual is 0.026 [0.011, 0.106], and a level term
   with a Student quantile buys nothing (§10.67). The interval is calibrated for a satellite like the corpus's:
-  held out, a family is covered 87.8–99.6 %, and its worst cell 82.2–87.8 %.
+  held out, a family is covered 87.8–99.6 %, and its worst cell 82.2–87.8 %. **For a new satellite, ask the
+  table for 95 %:** at `NORMAL_95` the six cells cover every family and cell held out at 90 %, within the
+  joint sampling tolerance of 33 sets (worst point 87.3 %, CHAMP at high flux; 89.1–92.2 % elsewhere). The
+  interval is 19 % wider in `ln ρ`. A per-cell scale that bounds a new family's spread also meets the target,
+  but it is a worse forecast than that (`docs/verification.md` §10.70).
 - **SDTM-1's composition is Jacchia's at 120 km, held fixed, and it is not a product.** Its column O/N₂ is
   52 % below GOLD's in every storm phase and latitude band, 0.49 against 1.04, where NRLMSISE-00 is 6–15 % below;
   its column does not respond to a storm, and at a fixed height its storm response is heating alone

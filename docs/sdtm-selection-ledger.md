@@ -115,13 +115,13 @@ first read on 2026-12-21 (§10.70); until then it was 25 + 38 = 63.
 | `r1_oxygen_quiet` | `evaluate-sdtm.py` | 2026-12-20 | §10.69 | family, storm, frozen, storm protocol | Ф23.AD's batch (R10), m = 3: fails clause (1) against R1, does not enter; nothing selected (§10.69) |
 | `r1_oxygen_depletion` | `evaluate-sdtm.py` | 2026-12-20 | §10.69 | family, storm, frozen, storm protocol | Ф23.AD's batch (R10), m = 3: fails clause (1) against R1, does not enter; nothing selected (§10.69) |
 | `r1_oxygen_two_part` | `evaluate-sdtm.py` | 2026-12-20 | §10.69 | family, storm, frozen, storm protocol | Ф23.AD's batch (R10), m = 3: fails clause (1) against R1, does not enter; nothing selected (§10.69) |
-| `bins6_q95` | `uncertainty-scores.py` | 2026-12-21 | §10.70 | family | R2 W3's reference row (R11 V3): read by R11's rule in §10.70 |
-| `tolerance_cells_90` | `uncertainty-scores.py` | 2026-12-21 | §10.70 | family | R2 W3's batch (R11), m = 6: read by R11's rule in §10.70 |
-| `tolerance_cells_95` | `uncertainty-scores.py` | 2026-12-21 | §10.70 | family | R2 W3's batch (R11), m = 6: read by R11's rule in §10.70 |
-| `tolerance_cells_99` | `uncertainty-scores.py` | 2026-12-21 | §10.70 | family | R2 W3's batch (R11), m = 6: read by R11's rule in §10.70 |
-| `tolerance_continuous_90` | `uncertainty-scores.py` | 2026-12-21 | §10.70 | family | R2 W3's batch (R11), m = 6: read by R11's rule in §10.70 |
-| `tolerance_continuous_95` | `uncertainty-scores.py` | 2026-12-21 | §10.70 | family | R2 W3's batch (R11), m = 6: read by R11's rule in §10.70 |
-| `tolerance_continuous_99` | `uncertainty-scores.py` | 2026-12-21 | §10.70 | family | R2 W3's batch (R11), m = 6: read by R11's rule in §10.70 |
+| `bins6_q95` | `uncertainty-scores.py` | 2026-12-21 | §10.70 | family | R11's reference row: meets the target (V5); by V8 a statement in `docs/limitations.md`, no code |
+| `tolerance_cells_90` | `uncertainty-scores.py` | 2026-12-21 | §10.70 | family | R2 W3's batch (R11), m = 6: meets the target, fails the price against `bins6_q95` (V7); not admitted, nothing selected |
+| `tolerance_cells_95` | `uncertainty-scores.py` | 2026-12-21 | §10.70 | family | R2 W3's batch (R11), m = 6: meets the target, fails the price against `bins6_q95` (V7); not admitted, nothing selected |
+| `tolerance_cells_99` | `uncertainty-scores.py` | 2026-12-21 | §10.70 | family | R2 W3's batch (R11), m = 6: meets the target, fails the price against `bins6_q95` (V7); not admitted, nothing selected |
+| `tolerance_continuous_90` | `uncertainty-scores.py` | 2026-12-21 | §10.70 | family | R2 W3's batch (R11), m = 6: meets the target, fails the price against `bins6_q95` (V7); not admitted, nothing selected |
+| `tolerance_continuous_95` | `uncertainty-scores.py` | 2026-12-21 | §10.70 | family | R2 W3's batch (R11), m = 6: meets the target, fails the price against `bins6_q95` (V7); not admitted, nothing selected |
+| `tolerance_continuous_99` | `uncertainty-scores.py` | 2026-12-21 | §10.70 | family | R2 W3's batch (R11), m = 6: meets the target, fails the price against `bins6_q95` (V7); not admitted, nothing selected |
 
 **Read on the folds, but not a form.** `default-legacy` is the shipped form under the fit tool's penalty, a
 reproduction of rows 1–8 (§10.36). §10.47's thinnings fit the shipped form on every 5th and every 15th row; the

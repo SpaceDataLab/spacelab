@@ -1692,6 +1692,7 @@ if have gp; then
         second_engine "$f.gp" "second engine for $f.mac"
     done
     second_engine linear_filters.gp "second engine for the Kalman, RTS, consider, H-infinity and UT fixtures"
+    second_engine ap60_storm_tail.gp "tools/storm-events.py's chances, 18.6-year gap and generalized Pareto tail of the ap60 event peaks, at 38 digits (§10.68)"
     second_engine multistatic_observables.gp "multistatic rates as numerical derivatives of the separation"
     second_engine radiometric_corona.gp "the corona electron column in arc length against its closed form"
     second_engine rpc00b_inverse.gp "the RPC inverse roots on the Pleiades fixture at 60 digits"

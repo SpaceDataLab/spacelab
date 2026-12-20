@@ -7,6 +7,8 @@ uv run --no-project python -I tools/test_storm_events.py
 from __future__ import annotations
 
 import importlib.util
+import math
+import statistics
 import sys
 import tempfile
 from datetime import datetime, timedelta
@@ -86,6 +88,44 @@ def test_a_hole_in_the_series_is_refused() -> None:
 def test_years_to_ten_storms_follow_the_covered_share() -> None:
     assert storms.years_to_storms(5.0, 24) == storms.years_to_storms(5.0, 72) == 2.0
     assert abs(storms.years_to_storms(5.0, 168) - 2.0 * 168 / 72) < 1e-12
+
+
+def test_a_window_counts_its_last_hour_and_a_chance_is_poisson() -> None:
+    assert storms.length_years(START, START) == 1 / 24 / 365.25
+    assert storms.chance(0.0, 1.0) == 0.0
+    assert abs(storms.chance(2.0, 0.5) - (1 - math.exp(-1.0))) < 1e-15
+
+
+def quantiles(shape: float, scale: float, n: int) -> list[float]:
+    """A sample that sits at a generalized Pareto distribution's quantiles (i - 1/2)/n."""
+    return [
+        scale / shape * ((1 - (i - 0.5) / n) ** -shape - 1) for i in range(1, n + 1)
+    ]
+
+
+def test_the_tail_fit_solves_its_score_equations_and_its_interval_drops_by_the_quantile() -> (
+    None
+):
+    y = quantiles(0.2, 50.0, 200)
+    shape, scale, best, low, high = storms.gpd_fit(y)
+    assert abs(shape - 0.2) < 0.05 and abs(scale - 50.0) < 5.0
+    by_scale = -len(y) + (1 + shape) * sum(v / (scale + shape * v) for v in y)
+    by_shape = sum(math.log1p(shape * v / scale) for v in y) / shape**2 - (
+        1 + 1 / shape
+    ) * sum(v / (scale + shape * v) for v in y)
+    assert abs(by_scale) < 1e-9 and abs(by_shape) < 1e-4
+    assert abs(best - storms.gpd_loglik(shape, scale, y)) < 1e-12
+    for end in (low, high):
+        assert abs(storms.profile(end, y) - (best - storms.DROP)) < 1e-6
+    assert low < shape < high
+    assert abs(statistics.NormalDist().cdf(math.sqrt(2 * storms.DROP)) - 0.975) < 1e-12
+
+
+def test_the_tail_likelihood_is_continuous_at_shape_zero() -> None:
+    y = quantiles(0.1, 30.0, 50)
+    assert (
+        abs(storms.gpd_loglik(0.0, 30.0, y) - storms.gpd_loglik(1e-9, 30.0, y)) < 1e-5
+    )
 
 
 def main() -> int:

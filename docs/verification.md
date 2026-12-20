@@ -13664,6 +13664,108 @@ the straddling test fails; with the block noise not taken out, the block test fa
     uv run --project tools --locked python -I tools/uncertainty-scores.py --field nitric_flux_wang_k2 --no-spread
     uv run --project tools --locked python -I tools/uncertainty-scores.py --field solar_wind --no-spread
 
+### 10.68 Extreme storms in the ap60 record: how many, the 18.6-year gap, and what they can show (Ф30.R)
+
+`plans/20`'s R4 counted the geomagnetic storms of GFZ's hourly index in Julia and PARI/GP, outside this
+repository. This section recounts them with `tools/storm-events.py` on the repository's own index file, adds the
+chance of an extreme event and the tail of the event peaks, and states the evidence class that the paper gives to
+SDTM-1's numbers on the largest storms. It reads the index only, `data/validation/density/Hp60_ap60_complete_series.txt`
+(`gfz-hpo` in `docs/provenance.md`): 365 544 hours from 1985-01-01 to 2026-09-13 23 h, none missing, the largest
+`ap60` 705. No density row is read, so nothing of the blind window is spent (`docs/sdtm1-blind-protocol.md`).
+
+**The definition, R4's, fixed before the tool ran.** At a threshold `u`, an hour with `ap60 ≥ u` opens a new event
+when more than 48 h have passed since the last hour with `ap60 ≥ u` (runs declustering). An event's size is its
+largest `ap60`, its date the first hour that reaches it, and it is counted in the window that holds that hour. The
+windows are the corpus's span, 2000-07-29 00 h to 2026-04-30 23 h (§10.67's corpus load); its part from 2020-01-01,
+the rows `frozen-2020` scores (§10.38); and the blind window from 2026-05-01, as far as the file reaches. A window's
+length counts its hours, the last one included. This is R4's own definition of an event. The 11 storms of the
+storm protocol (§10.22, §10.63) and `plans/18` F122's 14 clusters are other sets, defined otherwise, and are not compared here.
+
+**The counts.**
+
+| window | from | to | ap60 >= 100 | ap60 >= 200 | ap60 >= 300 | ap60 >= 400 | ap60 >= 600 |
+|---|---|---|---|---|---|---|---|
+| record | 1985-01-01 | 2026-09-13 | 403 | 104 | 27 | 8 | 1 |
+| corpus | 2000-07-29 | 2026-04-30 | 196 | 49 | 16 | 4 | 0 |
+| frozen-2020's span | 2020-01-01 | 2026-04-30 | 50 | 14 | 6 | 3 | 0 |
+| blind window so far | 2026-05-01 | 2026-09-13 | 3 | 0 | 0 | 0 | 0 |
+
+The 16 events of `ap60 ≥ 300` in the corpus's span:
+
+| event | peak (UT) | ap60 |
+|---|---|---|
+| 1 | 2000-09-17 21 h | 324 |
+| 2 | 2001-03-31 06 h | 355 |
+| 3 | 2001-11-06 02 h | 388 |
+| 4 | 2001-11-24 07 h | 388 |
+| 5 | 2003-10-30 21 h | 574 |
+| 6 | 2003-11-20 17 h | 388 |
+| 7 | 2004-07-27 13 h | 324 |
+| 8 | 2004-11-08 01 h | 388 |
+| 9 | 2005-05-15 06 h | 355 |
+| 10 | 2005-08-24 10 h | 324 |
+| 11 | 2024-03-24 16 h | 324 |
+| 12 | 2024-05-10 22 h | 456 |
+| 13 | 2024-10-10 23 h | 456 |
+| 14 | 2025-01-01 17 h | 324 |
+| 15 | 2025-11-12 03 h | 324 |
+| 16 | 2026-01-19 21 h | 421 |
+
+**The gap.** From event 10 to event 11, 2005-08-24 10 h to 2024-03-24 16 h, the index holds no event of
+`ap60 ≥ 300`: **18.6 years without an event**, the longest gap between two of the 16. So the corpus's extreme storms
+are two clusters, 10 events in 2000-09 … 2005-08 and 6 in 2024-03 … 2026-01, and every statement on them pools those
+two. The corpus's largest event is 574 (2003-10-30); the record's one event of `ap60 ≥ 600` is before the corpus.
+
+**The chance of an event.** The rate is the corpus's events over its 25.755 years, and the chance of at least one
+event in `t` years is `1 − exp(−rate · t)`:
+
+| ap60 | events | events a year | 0.5 years | 1.0 years | 1.5 years |
+|---|---|---|---|---|---|
+| >= 200 | 49 | 1.903 | 0.614 | 0.851 | 0.942 |
+| >= 300 | 16 | 0.621 | 0.267 | 0.463 | 0.606 |
+| >= 400 | 4 | 0.155 | 0.075 | 0.144 | 0.208 |
+
+A rate is a ratio: numerator the events of the corpus's span, denominator its years. The Poisson model is a cycle
+mean and not a forecast. The events come in bursts, as the gap shows, so near a solar minimum the chance is lower and
+near a maximum higher. At the corpus's rate, a blind year holds no event of `ap60 ≥ 300` with chance 0.537, one minus
+the 0.463 above.
+
+**The tail.** A generalized Pareto distribution, fitted by maximum likelihood to the peaks of the 104 events of
+`ap60 ≥ 200` on the record from 1985-01-01 to the corpus's end, minus 200. The blind window holds no such event to
+2026-09-13, so ending the set at the corpus's end changes nothing today and keeps the fit fixed as the file grows.
+**Shape ξ = 0.062, 95 % profile interval [−0.111, 0.325]; scale σ = 76.41; log-likelihood −561.45138.** The interval
+holds 0: an exponential tail is not excluded, and neither is a heavy one. `ap60` takes discrete values, so the
+excesses are 7, 36, 65, 94 and so on; the likelihood treats them as continuous. The fit describes the tail for
+Ф25.F's scenario generator and decides nothing here.
+
+**Cross-check.** `derivations/ap60_storm_tail.gp` recomputes at 38 digits by another route. It takes the maximum as
+the root of the two analytic score equations, and the interval's ends as roots of the profile's drop, with the drop
+`Φ⁻¹(0.975)²/2` solved from `erfc`. It counts dates in Julian day numbers. It gives ξ̂ = 0.0624419598…,
+σ̂ = 76.4111820919…, log-likelihood −561.451384808…, and the interval [−0.110552613641…, 0.325396041212…]. The tool's
+golden section stops at ξ̂ = 0.06244192, and its interval's ends agree to 1e-12. Every printed digit of the tool
+passes: the shape, its interval, the scale and the log-likelihood; the 25.755 years, the three rates and nine
+chances; the 18.6 years; the years to ten storms of `docs/sdtm1-forecast-design.md` §5. A planted −0.110 or 0.207
+fails it.
+
+**Against R4.** Every count agrees, in each window and at each threshold, and so do the 16 events, the gap, ξ, σ and
+the log-likelihood. Two last digits differ, and both are R4's. The shape's lower end is −0.111, not −0.110: R4's Julia
+scanned ξ on a grid of step 0.0025 and printed the last grid point inside, and the crossing is −0.11055. The chance of
+an event of `ap60 ≥ 400` in 1.5 years is 0.208, not 0.207: R4's PARI file took the rate rounded to 0.155, and
+4/25.755 = 0.15531 gives 0.2079. R4's corpus also started on 2000-08-01, three days late; no event lies in those days.
+
+**The evidence class on the largest storms, as the paper states it.** For storms of `ap60 ≥ 300`, every number of
+SDTM-1 is **in-sample only**. The corpus holds 16 such events, all inside the span on which the form was chosen.
+The storm-out folds (§10.36) and §10.63's peak ratio at `peak_ap ≥ 300` hold such storms out of a fit, but the same
+folds chose the form, so they are validation inside the design sample (`held-out-fold` in
+`docs/sdtm1-paper-numbers.toml`). `frozen-2020`'s span holds 6 of them, and its form was chosen on folds that hold
+them too. The blind window is the only set no choice has read, and it holds 0 events of `ap60 ≥ 300` to 2026-09-13.
+The class changes only when the blind window holds such an event. That event is printed as a case
+(`blind.extremes`, pending in the numbers list); no hypothesis attaches to it, and one event carries no interval. The
+blind test cannot resolve SDTM-1 on the largest storms with useful power within a year, as `plans/18` F122 says too.
+
+    uv run --no-project python -I tools/storm-events.py --markdown
+    timeout 300 gp -q -f derivations/ap60_storm_tail.gp </dev/null
+
 ---
 
 ## 11 · Published errata as a second opinion

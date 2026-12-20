@@ -1352,6 +1352,18 @@ command = "storm-events"
 pattern = '^\| corpus \| \S+ \| \S+ \| \d+ \| \d+ \| \d+ \| (\d+) \|'
 
 [[numbers]]
+id = "events.frozen-ap300"
+value = "6"
+metric = "events with peak ap60 ≥ 300"
+set = "independent events of ap60, 48 h runs declustering, at frozen-2020's span 2020-01-01 to 2026-04-30"
+state = "model-free"
+evidence = "count"
+section = "10.68"
+stated = "| frozen-2020's span | 2020-01-01 | 2026-04-30 | 50 | 14 | {} |"
+command = "storm-events"
+pattern = "^\\| frozen-2020's span \\| \\S+ \\| \\S+ \\| \\d+ \\| \\d+ \\| (\\d+) \\|"
+
+[[numbers]]
 id = "events.gap"
 value = "18.6"
 metric = "years without an event of ap60 ≥ 300, 2005-08-24 to 2024-03-24"

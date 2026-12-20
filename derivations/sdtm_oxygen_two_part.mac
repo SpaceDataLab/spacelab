@@ -1,0 +1,96 @@
+/* Ф23.AD (plans/18): SDTM-1's boundary oxygen in two parts, a quiet level and a storm depletion with latitude.
+
+   The boundary's atomic oxygen is n_O0 e^c, every other species where it is, and every species carries the
+   fitted boundary scale e^s, with
+     c = cq - S (d0 + d2 (sin^2 phi - 1/3)),   S = log(1 + X/15),
+   X the storm drive through the unit-gain filter dX/dt = (H - X)/tau, H held over each interval, phi the
+   geographic latitude. cq is the quiet level, d0 the depletion per unit of S averaged over the sphere, d2 its
+   rise toward the poles.
+
+   G1 (the ticket's gate). The column O/N2 at the N2 depth, where N2's column is N* (Strickland et al. 1995),
+   does not depend on T∞ or sigma: along the depth the derivative of the ratio with respect to either is 0
+   (1, 2), for the Bates profile, by implicit differentiation of the depth. It is
+     SigmaO/N2 = (bN/bO) (nO0 e^c/nN0) (nN0 e^s T0/(bN N*))^(1 - bO/bN),
+   so the candidate moves it by e^c e^((1 - bO/bN) s) and by nothing else (3). No T∞ term can reach it: only
+   cq and the depletion can. The rest: d0 is the sphere's mean depletion because the latitude weight averages
+   to 0 over the sphere (4); sin^2 phi is Y10^2/3 in the field's basis (5); the filter's held step is its
+   exact solution (6, 7); S rises from 0 with slope 1/(15 + X) (8); and the three columns a fit takes of
+   ln rho are the oxygen mass fraction w times 1, -S and -S (sin^2 phi - 1/3) (9-11), so a coefficient that
+   moves c moves ln rho at a satellite by at most its change of c (w <= 1, sdtm_composition.mac 2). Every
+   identity prints 0.
+
+   Then R1's boundary in numbers (sdtm/coefficients.rs's sigma and boundary scale, exact from their decimal
+   literals, as sdtm_column.mac): the column ratio at c = 0 and at the pinned sample of
+   tools/test_oxygen_two_part.py, and, for contrast, the local O/N2 at 520 km, which does depend on T∞.
+   derivations/sdtm_oxygen_two_part.gp checks the identities' claims at 60 digits by quadrature. */
+
+ratprint : false$
+display2d : false$
+linel : 200$
+assume(T0 > 0, Ti > T0, sg > 0, x > 0, bN > bO, bO > 0, nN0 > 0, nO0 > 0, Ns > 0, tau > 0)$
+
+/* The Bates profile's I1 = int_0^x dx'/T (sdtm_bates.mac), and N2's column above x, n T/b
+   (sdtm_column.mac 1, 5). */
+TB(x, Ti, sg) := Ti - (Ti - T0)*exp(-sg*x)$
+I1(x, Ti, sg) := (sg*x + log(TB(x, Ti, sg)/T0))/(sg*Ti)$
+colN : nN0*T0/bN*exp(-bN*I1(x, Ti, sg))$
+/* O's column over N2's at the same height: (bO-scaled) n T/b of each, oxygen carrying e^c. */
+ratioO : (bN/bO)*(nO0*exp(c)/nN0)*exp((bN - bO)*I1(x, Ti, sg))$
+
+/* Along the depth x*(Ti, sg), defined by colN = N*: d/dq ratio = R_q - R_x F_q/F_x. */
+along(q) := diff(ratioO, q) - diff(ratioO, x)*diff(colN, q)/diff(colN, x)$
+print("1 the column O/N2 along the N2 depth does not change with T∞:", radcan(along(Ti)))$
+print("2 nor with sigma:", radcan(along(sg)))$
+
+shipped : (bN/bO)*(nO0/nN0)*(nN0*T0/(bN*Ns))^(1 - bO/bN)$
+cand : (bN/bO)*(nO0*exp(c + s)/(nN0*exp(s)))*(nN0*exp(s)*T0/(bN*Ns))^(1 - bO/bN)$
+print("3 the candidate's column O/N2 is the shipped one times e^c e^((1 - bO/bN) s):",
+      radcan(cand/shipped - exp(c)*exp((1 - bO/bN)*s)))$
+
+print("4 the latitude weight sin^2 phi - 1/3 averages to 0 over the sphere:",
+      integrate((sin(phi)^2 - 1/3)*cos(phi), phi, -%pi/2, %pi/2))$
+y10 : sqrt(3)*sin(phi)$
+print("5 sin^2 phi is Y10^2/3, Y10 the basis's fully normalised sqrt(3) sin phi:",
+      ratsimp(y10^2/3 - sin(phi)^2))$
+
+/* The filter's held step: X(t) = H + (X0 - H) e^(-t/tau), fit-sdtm-corpus.py's fast_grid. */
+Xt : H + (X0 - H)*exp(-t/tau)$
+print("6 the held step solves dX/dt = (H - X)/tau:", ratsimp(diff(Xt, t) - (H - Xt)/tau))$
+print("7 and starts at X0:", ratsimp(subst(t = 0, Xt) - X0))$
+S : log(1 + X/15)$
+print("8 S = log(1 + X/15) has slope 1/(15 + X):", ratsimp(diff(S, X) - 1/(15 + X)))$
+
+/* ln rho at fixed T∞ and sigma, the shapes fN, fO, fX of the species' profiles, oxygen's own e^c. */
+cc : cq - S*(d0 + d2*(sin(phi)^2 - 1/3))$
+rho : mN*nN0*fN + mO*nO0*exp(cc)*fO + mX*nX0*fX$
+w : mO*nO0*exp(cc)*fO/rho$
+print("9 d ln rho/d cq is the oxygen mass fraction w:", ratsimp(diff(log(rho), cq) - w))$
+print("10 d ln rho/d d0 is -S w:", ratsimp(diff(log(rho), d0) + S*w))$
+print("11 d ln rho/d d2 is -S (sin^2 phi - 1/3) w:", ratsimp(diff(log(rho), d2) + S*(sin(phi)^2 - 1/3)*w))$
+
+/* R1's boundary, exact from sdtm/coefficients.rs's literals (as sdtm_column.mac). */
+fpprec : 40$
+R : 6356766$
+z0 : 120000$
+g0 : 980665/100000*(R/(R + z0))^2$
+kB : 1380649/10^29$
+amu : 166053906892/10^38$
+T0v : 380$
+sgR1 : 33370562963336444/10^21$
+scR1 : 49658530379170274/10^17$
+bNv : 280134/10^4*amu*g0/kB$
+bOv : 159994/10^4*amu*g0/kB$
+Nst : 10^21$
+col(cv, sv) := (bNv/bOv)*(76*10^15*exp(cv)/(4*10^17))*(4*10^17*scR1*exp(sv)*T0v/(bNv*Nst))^(1 - bOv/bNv)$
+print("R1's column O/N2, c = 0:", bfloat(col(0, 0)))$
+print("exponent of the boundary scale, 1 - bO/bN:", bfloat(1 - bOv/bNv))$
+/* The pinned sample of tools/test_oxygen_two_part.py: cq 0.3, d0 0.1, d2 0.2, X 120, phi 50 degrees, and the
+   boundary's log scale 0.05 above R1's. */
+csample : 3/10 - log(1 + 120/15)*(1/10 + 2/10*(sin(50*%pi/180)^2 - 1/3))$
+print("sample c:", bfloat(csample))$
+print("sample column O/N2:", bfloat(col(csample, 5/100)))$
+
+/* For contrast: the local O/N2 at 520 km, at c = 0, depends on T∞. */
+geo(z) := (z - z0)*(R + z0)/(R + z)$
+local(t) := (76/400)*exp((bNv - bOv)*subst([x = geo(520000), Ti = t, sg = sgR1, T0 = T0v], I1(x, Ti, sg)))$
+print("local O/N2 at 520 km, T∞ 800 / 1000 / 1200 K:", map(lambda([t], float(bfloat(local(t)))), [800, 1000, 1200]))$

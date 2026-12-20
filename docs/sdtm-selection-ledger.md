@@ -58,7 +58,7 @@ directories are on disk, each one must name a key.
 
 **46 forms in the harness's registries, 38 of them read since 2026-11-11.** Before 2026-11-11 the harness read
 eight forms. Six are rows 3–7 above or their limits, read again by §10.36. `centred` is §10.36's window of the
-flux, which row 9 also rejects, and `bins6` is the shipped uncertainty. Since then it has read 20 fields of the
+flux, which row 9 also rejects, and `bins6` is the shipped uncertainty. Since then it has read 34 fields of the
 density and 4 rival uncertainties. Two ablation rungs, `two_constant` and `nitric`, restate the two sides of row 3.
 The harness read them on the eleven storm-out folds as well, which row 3 never had, so they count again here. The
 table adds to rows 1–8's "at least 25", and so the paper's statement of the forks is at least 25 + 38 = 63 forms

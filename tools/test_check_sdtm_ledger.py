@@ -3,7 +3,8 @@
 
     python3 tools/test_check_sdtm_ledger.py
 
-Builds a throwaway tree with both registries and a ledger section that agree, checks that it is green,
+Builds a throwaway tree with both registries and a ledger section (its count line and the sentence that
+splits it by registry) that agree, checks that it is green,
 then plants each defect and checks that it is red. Standard library only, like the check.
 """
 
@@ -28,7 +29,8 @@ SECTION = """# Ledger
 
 ## Every form the harness has read
 
-**4 forms in the harness's registries, 2 of them read since 2026-11-11.** Prose.
+**4 forms in the harness's registries, 2 of them read since 2026-11-11.** Prose. Since then it has read 1
+fields of the density and 1 rival uncertainties.
 
 | form | registry | first read | where | read on | what it chose |
 |---|---|---|---|---|---|
@@ -116,6 +118,21 @@ def main() -> int:
         ),
         "a since-count that is not the table's": lambda r: edit(
             r, ledger.LEDGER, "2 of them read", "3 of them read"
+        ),
+        "a split sentence whose fields are not the table's": lambda r: edit(
+            r, ledger.LEDGER, "read 1\nfields", "read 2\nfields"
+        ),
+        "a split sentence whose uncertainties are not the table's": lambda r: edit(
+            r, ledger.LEDGER, "and 1 rival", "and 0 rival"
+        ),
+        "a split that moves one form between registries": lambda r: edit(
+            r,
+            ledger.LEDGER,
+            "read 1\nfields of the density and 1 rival",
+            "read 2\nfields of the density and 0 rival",
+        ),
+        "no split sentence": lambda r: edit(
+            r, ledger.LEDGER, "Since then it has read", "It read"
         ),
         "a row dated across the cut": lambda r: edit(
             r,

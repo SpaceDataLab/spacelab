@@ -33,6 +33,7 @@ gates:
         "generated       uv run --no-project python -I tools/check-generated.py --check"
         "credibility     uv run --no-project python -I tools/check-credibility.py --check"
         "platform-libm   uv run --no-project python -I tools/check-platform-libm.py --check"
+        "paper-numbers   uv run --no-project python -I tools/paper-numbers.py --check"
     )
     logs=$(mktemp -d)
     trap 'rm -rf "$logs"' EXIT
@@ -84,6 +85,8 @@ checker-tests:
     uv run --no-project python -I tools/test_celestrak_client.py
     uv run --no-project python -I tools/test_archive_hpo_forecast.py
     uv run --no-project python -I tools/test_verify_strict.py
+    uv run --no-project python -I tools/test_paper_numbers.py
+    uv run --no-project python -I tools/test_storm_events.py
     uv run --no-project python -I tools/test_tool_manifest.py
 
 # The gate a release passes before its tag (Ф32.A), run in the tree the tag will point at: the
@@ -224,6 +227,17 @@ kinds *args:
     cargo build -q -p spacelab-propagation --release --example lifetime_campaign
     cargo build -q -p spacelab --release --example cpf_mean_state
     uv run --project tools --locked python -I tools/test_sdtm_kinds.py {{args}}
+
+# Ф30.R. What each command printed stays in `out`, for `paper-figures`; `--fast` skips the commands that
+# run a model.
+# Run every command of `docs/sdtm1-paper-numbers.toml` and compare every number.
+paper-numbers out *args:
+    cargo build -q -p spacelab-propagation --release --example lifetime_campaign
+    uv run --no-project python -I tools/paper-numbers.py --out {{out}} {{args}}
+
+# The paper's figures, from the outputs a `paper-numbers` run saved in `run`.
+paper-figures run out *args:
+    uv run --project tools --locked --group figures python -I tools/paper-figures.py {{run}} --out {{out}} {{args}}
 
 # The comparator suite (Ф19.C): every test parked as a comparator, run, and its distances written to
 # docs/comparisons.md. On demand, never a gate: a distance to another code decides nothing.

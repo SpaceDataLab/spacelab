@@ -1,0 +1,1434 @@
+# The numbers of the SDTM-1 paper: each with the command that prints it and the section that states it.
+#
+#     just paper-numbers DIR          # runs every command, compares every number, saves the outputs in DIR
+#     uv run --no-project python -I tools/paper-numbers.py --check      # offline, in `just gates`
+#
+# How the numbers were chosen. A number is here when a claim of the paper falls without it: the skill against
+# NRLMSISE-00 on each kind of held-out row, what each mechanism buys, the level, the storm phases and the peak,
+# the interval's coverage, the cases of others, and every place where SDTM-1 is not ahead. A number that only
+# explains one of these stays in its section. So the list holds the unfavourable results beside the headline, and
+# leaves out most of §10.
+#
+# What it leaves out on purpose. Columns whose publication is not settled (`docs/provenance.md`, the classes
+# `number-private` and `number-public` under terms) are not here. The frozen comparison with NRLMSISE-00 is. The
+# whole-storm counts of §10.65 are not here: they are summed over fold logs that are not kept, so no command of
+# this repository prints them without a refit.
+#
+# Fields of a number:
+#   value      as the section prints it; a list where `stated` has more than one {}
+#   metric     what it is, with its unit; `numerator` and `denominator` where it is a ratio of two counts or two
+#              quantities of this list
+#   set        the rows, arcs or objects it is taken on
+#   state      baseline: the field frozen at `e06f607`, which shipped when the section was written
+#              R1: `nitric_flux_wang_k2`, shipped since `fffabad` (§10.65)
+#              solar-wind: the opt-in field of §10.32
+#              model-free: a count, or a property of the data or of another model
+#   r1         for a baseline number, what R1 does to it: `twin ID` names R1's own number; `not run: …` says that
+#              the result was not repeated with R1, and `not stated: …` that it was but no section states R1's
+#              value; in both the paper prints the baseline's
+#   evidence   in-sample: the model was fitted on these rows
+#              held-out-fold: the rows were held out of the fit, but the same folds chose the form, so this is a
+#              validation number and not a test
+#              frozen-2020: the coefficients saw no row after 2019. The form was chosen on folds that hold later
+#              rows, so this is out of sample for the fit and not for the design
+#              external: objects or cases that no fit and no choice of form read
+#              count: a count, with no model in it
+#   section    of docs/verification.md
+#   stated     the text around the value in that section, `{}` for the value and `{*}` for any text between;
+#              it must match once, after emphasis and line breaks are taken out
+#   command    the command that prints it
+#   block      the first line of the block to read, up to the next blank line; the whole output without it
+#   pattern    matches once in the block; one group per number of the value, in order
+#   tolerance  only with `reason`; without it the output rounds to the value's printed digits
+#
+# A command is `fast` when it reads saved results only, and `slow` when it runs a model over a corpus or an orbit.
+# `data` are the files it needs: without one of them the command is a named skip. They are made by the runs that
+# the cited sections list, and are never committed.
+
+[sets]
+family = ["CHAMP", "GOCE", "GRACE", "GRACE-FO", "Swarm"]
+storm = [
+  "2001-03-31T04", "2001-11-06T01", "2003-10-29T07", "2003-11-20T07", "2004-07-27T01", "2004-11-08T01",
+  "2005-08-24T10", "2024-05-10T19", "2024-10-10T22", "2025-11-12T01", "2026-01-19T22",
+]
+origin = ["2005", "2008", "2011", "2014", "2017", "2020", "2023"]
+joint = [
+  "2003-10-29T07-CHAMP", "2003-10-29T07-GRACE", "2024-05-10T19-GRACE-FO", "2024-05-10T19-Swarm",
+  "2024-10-10T22-GRACE-FO", "2024-10-10T22-Swarm",
+]
+
+[[commands]]
+id = "storm-events"
+run = "uv run --no-project python -I tools/storm-events.py"
+cost = "fast"
+data = ["data/validation/density/Hp60_ap60_complete_series.txt"]
+
+[[commands]]
+id = "summary"
+run = "uv run --project tools --locked python -I tools/evaluate-sdtm.py summary --field default"
+cost = "fast"
+data = [
+  "data/validation/sdtm-eval/default/family-{family}.npz",
+  "data/validation/sdtm-eval/default/storm-{storm}.npz",
+  "data/validation/sdtm-eval/default/origin-{origin}.npz",
+  "data/validation/sdtm-eval/default/joint-{joint}.npz",
+  "data/validation/sdtm-eval/default/frozen-2020.npz",
+]
+
+[[commands]]
+id = "summary-r1"
+run = "uv run --project tools --locked python -I tools/evaluate-sdtm.py summary --field nitric_flux_wang_k2"
+cost = "fast"
+data = [
+  "data/validation/sdtm-eval/nitric_flux_wang_k2/family-{family}.npz",
+  "data/validation/sdtm-eval/nitric_flux_wang_k2/storm-{storm}.npz",
+  "data/validation/sdtm-eval/nitric_flux_wang_k2/frozen-2020.npz",
+]
+
+[[commands]]
+id = "clusters-family"
+run = "uv run --project tools --locked python -I tools/cluster-intervals.py --kind family"
+cost = "fast"
+data = [
+  "data/validation/sdtm-eval/default/family-{family}.npz",
+  "data/validation/tudelft-v02/corpus/manifest.json",
+]
+
+[[commands]]
+id = "clusters-origin"
+run = "uv run --project tools --locked python -I tools/cluster-intervals.py --kind origin"
+cost = "fast"
+data = [
+  "data/validation/sdtm-eval/default/origin-{origin}.npz",
+  "data/validation/tudelft-v02/corpus/manifest.json",
+]
+
+[[commands]]
+id = "clusters-frozen"
+run = "uv run --project tools --locked python -I tools/cluster-intervals.py --kind frozen"
+cost = "fast"
+data = [
+  "data/validation/sdtm-eval/default/frozen-2020.npz",
+  "data/validation/tudelft-v02/corpus/manifest.json",
+]
+
+[[commands]]
+id = "gain-family-r1"
+run = "uv run --project tools --locked python -I tools/cluster-intervals.py --kind family --field nitric_flux_wang_k2 --against default"
+cost = "fast"
+data = [
+  "data/validation/sdtm-eval/nitric_flux_wang_k2/family-{family}.npz",
+  "data/validation/sdtm-eval/default/family-{family}.npz",
+  "data/validation/tudelft-v02/corpus/manifest.json",
+]
+
+[[commands]]
+id = "gain-storm-r1"
+run = "uv run --project tools --locked python -I tools/cluster-intervals.py --kind storm --field nitric_flux_wang_k2 --against default"
+cost = "fast"
+data = [
+  "data/validation/sdtm-eval/nitric_flux_wang_k2/storm-{storm}.npz",
+  "data/validation/sdtm-eval/default/storm-{storm}.npz",
+  "data/validation/tudelft-v02/corpus/manifest.json",
+]
+
+[[commands]]
+id = "ablation"
+run = "uv run --project tools --locked python -I tools/ablation-table.py"
+cost = "fast"
+data = [
+  "data/validation/sdtm-eval/bates/family-{family}.npz",
+  "data/validation/sdtm-eval/bates/storm-{storm}.npz",
+  "data/validation/sdtm-eval/harmonics/family-{family}.npz",
+  "data/validation/sdtm-eval/harmonics/storm-{storm}.npz",
+  "data/validation/sdtm-eval/instant/family-{family}.npz",
+  "data/validation/sdtm-eval/instant/storm-{storm}.npz",
+  "data/validation/sdtm-eval/first_order/family-{family}.npz",
+  "data/validation/sdtm-eval/first_order/storm-{storm}.npz",
+  "data/validation/sdtm-eval/two_constant/family-{family}.npz",
+  "data/validation/sdtm-eval/two_constant/storm-{storm}.npz",
+  "data/validation/sdtm-eval/nitric/family-{family}.npz",
+  "data/validation/sdtm-eval/nitric/storm-{storm}.npz",
+  "data/validation/sdtm-eval/no_gain/family-{family}.npz",
+  "data/validation/sdtm-eval/no_gain/storm-{storm}.npz",
+  "data/validation/sdtm-eval/default/family-{family}.npz",
+  "data/validation/sdtm-eval/default/storm-{storm}.npz",
+  "data/validation/sdtm-eval/solar_wind/family-{family}.npz",
+  "data/validation/sdtm-eval/solar_wind/storm-{storm}.npz",
+]
+
+[[commands]]
+id = "level"
+run = "uv run --project tools --locked python -I tools/satellite-scale.py"
+cost = "fast"
+data = ["data/validation/sdtm-eval/default/family-{family}.npz"]
+
+[[commands]]
+id = "phases"
+run = "uv run --project tools --locked python -I tools/cluster-intervals.py --phases data/validation/sdtm-eval/storm-tables-aa/default-CHAMP.csv data/validation/sdtm-eval/storm-tables-aa/default-GOCE.csv data/validation/sdtm-eval/storm-tables-aa/default-GRACE.csv data/validation/sdtm-eval/storm-tables-aa/default-GRACE-FO.csv data/validation/sdtm-eval/storm-tables-aa/default-Swarm.csv"
+cost = "fast"
+data = ["data/validation/sdtm-eval/storm-tables-aa/default-{family}.csv"]
+
+[[commands]]
+id = "peaks"
+run = "uv run --project tools --locked python -I tools/batch-rule.py quantities --form default --storm-tables data/validation/sdtm-eval/storm-tables-aa/default-CHAMP.csv data/validation/sdtm-eval/storm-tables-aa/default-GOCE.csv data/validation/sdtm-eval/storm-tables-aa/default-GRACE.csv data/validation/sdtm-eval/storm-tables-aa/default-GRACE-FO.csv data/validation/sdtm-eval/storm-tables-aa/default-Swarm.csv --spheres data/validation/sdtm-eval/spheres-aa/default-family-CHAMP.tsv data/validation/sdtm-eval/spheres-aa/default-family-GOCE.tsv data/validation/sdtm-eval/spheres-aa/default-family-GRACE.tsv data/validation/sdtm-eval/spheres-aa/default-family-GRACE-FO.tsv data/validation/sdtm-eval/spheres-aa/default-family-Swarm.tsv data/validation/sdtm-eval/spheres-aa/default-frozen-2020.tsv --baseline"
+cost = "fast"
+data = [
+  "data/validation/sdtm-eval/storm-tables-aa/default-{family}.csv",
+  "data/validation/sdtm-eval/spheres-aa/default-family-{family}.tsv",
+  "data/validation/sdtm-eval/spheres-aa/default-frozen-2020.tsv",
+]
+
+[[commands]]
+id = "peaks-r1"
+run = "uv run --project tools --locked python -I tools/batch-rule.py quantities --form nitric_flux_wang_k2 --storm-tables data/validation/sdtm-eval/storm-tables-aa/nitric_flux_wang_k2-CHAMP.csv data/validation/sdtm-eval/storm-tables-aa/nitric_flux_wang_k2-GOCE.csv data/validation/sdtm-eval/storm-tables-aa/nitric_flux_wang_k2-GRACE.csv data/validation/sdtm-eval/storm-tables-aa/nitric_flux_wang_k2-GRACE-FO.csv data/validation/sdtm-eval/storm-tables-aa/nitric_flux_wang_k2-Swarm.csv --spheres data/validation/sdtm-eval/spheres-aa/nitric_flux_wang_k2.tsv"
+cost = "fast"
+data = [
+  "data/validation/sdtm-eval/storm-tables-aa/nitric_flux_wang_k2-{family}.csv",
+  "data/validation/sdtm-eval/spheres-aa/nitric_flux_wang_k2.tsv",
+]
+
+[[commands]]
+id = "uncertainty-r1"
+run = "uv run --project tools --locked python -I tools/uncertainty-scores.py --field nitric_flux_wang_k2 --no-spread"
+cost = "slow"
+data = [
+  "data/validation/sdtm-eval/nitric_flux_wang_k2/family-{family}.npz",
+  "data/validation/tudelft-v02/corpus/manifest.json",
+]
+
+[[commands]]
+id = "interval-r1"
+run = "uv run --project tools --locked python -I tools/interval-location-scale.py"
+cost = "slow"
+data = [
+  "data/validation/sdtm-eval/nitric_flux_wang_k2/family-{family}.npz",
+  "data/validation/sdtm-eval/solar_wind/family-{family}.npz",
+  "data/validation/tudelft-v02/corpus/manifest.json",
+]
+
+[[commands]]
+id = "storm-ai"
+run = "uv run --project tools --locked python -I tools/benchmark-splits.py table storm-ai"
+cost = "fast"
+data = [
+  "data/validation/sdtm-eval/default/storm-ai.npz",
+  "data/validation/sdtm-eval/default/storm-ai-orbit-means.npz",
+]
+
+[[commands]]
+id = "aether"
+run = "uv run --project tools --locked python -I tools/benchmark-splits.py table aether-p3"
+cost = "fast"
+data = ["data/validation/sdtm-eval/default/aether-p3-re.json"]
+
+[[commands]]
+id = "hpo-driver"
+run = "uv run --project tools --locked python -I tools/hpo-driver-table.py"
+cost = "fast"
+data = [
+  "data/validation/sdtm-eval/default/family-{family}.npz",
+  "data/validation/sdtm-eval/ap60/family-{family}.npz",
+  "data/validation/tudelft-v02/corpus/manifest.json",
+]
+
+[[commands]]
+id = "post-storm"
+run = "uv run --project tools --locked python -I tools/post-storm-anatomy.py"
+cost = "slow"
+data = ["data/validation/tudelft-v02/corpus/manifest.json"]
+
+[[commands]]
+id = "orbit"
+run = "uv run --no-project python -I tools/orbit-pilot.py score"
+cost = "fast"
+data = ["data/validation/orbit-pilot"]
+
+[[commands]]
+id = "lifetime"
+run = "uv run --no-project python -I tools/lifetime-campaign.py score --scores {out}/lifetime-scores.tsv"
+cost = "fast"
+data = [
+  "data/validation/reentry/results.tsv",
+  "data/validation/reentry/jobs.tsv",
+  "target/release/examples/lifetime_campaign",
+]
+
+[[numbers]]
+id = "family.rows"
+value = "365 146"
+metric = "rows scored"
+set = "family folds: each mission family scored by the fit without it"
+state = "model-free"
+evidence = "count"
+section = "10.36"
+stated = "| one family out | {} |"
+command = "summary"
+pattern = '^pooled family: (\d+) rows'
+
+[[numbers]]
+id = "family.mape"
+value = "20.8"
+metric = "MAPE, %"
+set = "family folds: each mission family scored by the fit without it"
+state = "baseline"
+r1 = "twin family.mape-r1"
+evidence = "held-out-fold"
+section = "10.36"
+stated = "| one family out | 365 146 | {} %"
+command = "summary"
+pattern = '^pooled family: \d+ rows, MAPE (\S+) %'
+
+[[numbers]]
+id = "family.mape-r1"
+value = "20.8"
+metric = "MAPE, %"
+set = "family folds: each mission family scored by the fit without it"
+state = "R1"
+evidence = "held-out-fold"
+section = "10.65"
+stated = "| all | 365 146 | 20.8 % | {} % |"
+command = "summary-r1"
+pattern = '^pooled family: \d+ rows, MAPE (\S+) %'
+
+[[numbers]]
+id = "family.mape-debiased"
+value = "21.0"
+metric = "MAPE with each satellite's mean removed in the fold, %"
+set = "family folds: each mission family scored by the fit without it"
+state = "baseline"
+r1 = "not stated: summary-r1 prints R1's value on the saved R1 folds, and no section of docs/verification.md states it"
+evidence = "held-out-fold"
+section = "10.36"
+stated = "| one family out | 365 146 | 20.8 % | {} %"
+command = "summary"
+pattern = '^pooled family: .*debiased by fold (\S+) %'
+
+[[numbers]]
+id = "family.mape-msis"
+value = "45.7"
+metric = "NRLMSISE-00's MAPE, %"
+set = "family folds: each mission family scored by the fit without it"
+state = "model-free"
+evidence = "held-out-fold"
+section = "10.36"
+stated = "| one family out | 365 146 | 20.8 % | 21.0 % | {} %"
+command = "summary"
+pattern = '^pooled family: .*NRLMSISE-00 (\S+) %'
+
+[[numbers]]
+id = "origin.rows"
+value = "325 874"
+metric = "rows scored"
+set = "rolling-origin folds: each cut scored by the fit on the rows before it"
+state = "model-free"
+evidence = "count"
+section = "10.36"
+stated = "| rolling origin | {} |"
+command = "summary"
+pattern = '^pooled origin: (\d+) rows'
+
+[[numbers]]
+id = "origin.mape"
+value = "25.8"
+metric = "MAPE, %"
+set = "rolling-origin folds: each cut scored by the fit on the rows before it"
+state = "baseline"
+r1 = "not run: R1 has no such fold"
+evidence = "held-out-fold"
+section = "10.36"
+stated = "| rolling origin | 325 874 | {} %"
+command = "summary"
+pattern = '^pooled origin: \d+ rows, MAPE (\S+) %'
+
+[[numbers]]
+id = "origin.mape-debiased"
+value = "21.5"
+metric = "MAPE with each satellite's mean removed in the fold, %"
+set = "rolling-origin folds: each cut scored by the fit on the rows before it"
+state = "baseline"
+r1 = "not run: R1 has no such fold"
+evidence = "held-out-fold"
+section = "10.36"
+stated = "| rolling origin | 325 874 | 25.8 % | {} %"
+command = "summary"
+pattern = '^pooled origin: .*debiased by fold (\S+) %'
+
+[[numbers]]
+id = "origin.mape-msis"
+value = "47.6"
+metric = "NRLMSISE-00's MAPE, %"
+set = "rolling-origin folds: each cut scored by the fit on the rows before it"
+state = "model-free"
+evidence = "held-out-fold"
+section = "10.36"
+stated = "| rolling origin | 325 874 | 25.8 % | 21.5 % | {} %"
+command = "summary"
+pattern = '^pooled origin: .*NRLMSISE-00 (\S+) %'
+
+[[numbers]]
+id = "storm.rows"
+value = "2 645"
+metric = "rows scored"
+set = "storm-out folds: 11 storms, each scored by the fit without it and its recovery"
+state = "model-free"
+evidence = "count"
+section = "10.36"
+stated = "| one storm out, recovery masked | {} |"
+command = "summary"
+pattern = '^pooled storm: (\d+) rows'
+
+[[numbers]]
+id = "storm.mape"
+value = "23.8"
+metric = "MAPE, %"
+set = "storm-out folds: 11 storms, each scored by the fit without it and its recovery"
+state = "baseline"
+r1 = "not stated: summary-r1 prints R1's value on the saved R1 folds, and no section of docs/verification.md states it"
+evidence = "held-out-fold"
+section = "10.36"
+stated = "| one storm out, recovery masked | 2 645 | {} %"
+command = "summary"
+pattern = '^pooled storm: \d+ rows, MAPE (\S+) %'
+
+[[numbers]]
+id = "storm.mape-debiased"
+value = "18.2"
+metric = "MAPE with each satellite's mean removed in the fold, %"
+set = "storm-out folds: 11 storms, each scored by the fit without it and its recovery"
+state = "baseline"
+r1 = "not stated: summary-r1 prints R1's value on the saved R1 folds, and no section of docs/verification.md states it"
+evidence = "held-out-fold"
+section = "10.36"
+stated = "| one storm out, recovery masked | 2 645 | 23.8 % | {} %"
+command = "summary"
+pattern = '^pooled storm: .*debiased by fold (\S+) %'
+
+[[numbers]]
+id = "storm.mape-msis"
+value = "56.6"
+metric = "NRLMSISE-00's MAPE, %"
+set = "storm-out folds: 11 storms, each scored by the fit without it and its recovery"
+state = "model-free"
+evidence = "held-out-fold"
+section = "10.36"
+stated = "| one storm out, recovery masked | 2 645 | 23.8 % | 18.2 % | {} %"
+command = "summary"
+pattern = '^pooled storm: .*NRLMSISE-00 (\S+) %'
+
+[[numbers]]
+id = "joint.rows"
+value = "898"
+metric = "rows scored"
+set = "joint folds: a storm and a family out together, 6 folds"
+state = "model-free"
+evidence = "count"
+section = "10.36"
+stated = "| storm and family out together | {} |"
+command = "summary"
+pattern = '^pooled joint: (\d+) rows'
+
+[[numbers]]
+id = "joint.mape"
+value = "21.8"
+metric = "MAPE, %"
+set = "joint folds: a storm and a family out together, 6 folds"
+state = "baseline"
+r1 = "not run: R1 has no such fold"
+evidence = "held-out-fold"
+section = "10.36"
+stated = "| storm and family out together | 898 | {} %"
+command = "summary"
+pattern = '^pooled joint: \d+ rows, MAPE (\S+) %'
+
+[[numbers]]
+id = "joint.mape-debiased"
+value = "18.8"
+metric = "MAPE with each satellite's mean removed in the fold, %"
+set = "joint folds: a storm and a family out together, 6 folds"
+state = "baseline"
+r1 = "not run: R1 has no such fold"
+evidence = "held-out-fold"
+section = "10.36"
+stated = "| storm and family out together | 898 | 21.8 % | {} %"
+command = "summary"
+pattern = '^pooled joint: .*debiased by fold (\S+) %'
+
+[[numbers]]
+id = "joint.mape-msis"
+value = "73.4"
+metric = "NRLMSISE-00's MAPE, %"
+set = "joint folds: a storm and a family out together, 6 folds"
+state = "model-free"
+evidence = "held-out-fold"
+section = "10.36"
+stated = "| storm and family out together | 898 | 21.8 % | 18.8 % | {} %"
+command = "summary"
+pattern = '^pooled joint: .*NRLMSISE-00 (\S+) %'
+
+[[numbers]]
+id = "origin.2005-mape"
+value = "45.5"
+metric = "MAPE, %"
+set = "the fold cut at 2005, one of the two worst of seven"
+state = "baseline"
+r1 = "not run: R1 has no rolling-origin fold"
+evidence = "held-out-fold"
+section = "10.36"
+stated = "The cut at 2005 scores {} %"
+command = "summary"
+pattern = '^origin-2005 \| \d+ \| \d+ \| (\S+) %'
+
+[[numbers]]
+id = "origin.2005-median"
+value = "1.349"
+metric = "median model/measured"
+set = "the fold cut at 2005"
+state = "baseline"
+r1 = "not run: R1 has no rolling-origin fold"
+evidence = "held-out-fold"
+section = "10.36"
+stated = "median model/measured of {} (23.4"
+command = "summary"
+pattern = '^origin-2005 \|.*\| (\S+)$'
+
+[[numbers]]
+id = "origin.2017-mape"
+value = "32.5"
+metric = "MAPE, %"
+set = "the fold cut at 2017, one of the two worst of seven"
+state = "baseline"
+r1 = "not run: R1 has no rolling-origin fold"
+evidence = "held-out-fold"
+section = "10.36"
+stated = "the cut at 2017 scores {} %"
+command = "summary"
+pattern = '^origin-2017 \| \d+ \| \d+ \| (\S+) %'
+
+[[numbers]]
+id = "origin.2017-median"
+value = "1.167"
+metric = "median model/measured"
+set = "the fold cut at 2017"
+state = "baseline"
+r1 = "not run: R1 has no rolling-origin fold"
+evidence = "held-out-fold"
+section = "10.36"
+stated = "scores 32.5 % at {} (23.9"
+command = "summary"
+pattern = '^origin-2017 \|.*\| (\S+)$'
+
+[[numbers]]
+id = "family.diff-years"
+value = ["−24.84", "[−34.60, −16.16]"]
+metric = "MAPE, SDTM-1 minus NRLMSISE-00, points, 95 % interval by year"
+set = "family folds: each mission family scored by the fit without it"
+state = "baseline"
+r1 = "not stated: no section of docs/verification.md states R1's clustered difference to NRLMSISE-00 on the family folds"
+evidence = "held-out-fold"
+section = "10.36"
+stated = "| {} [−25.00, −24.69] | {} |"
+command = "clusters-family"
+block = "^all rows: "
+pattern = '^year \| .*\| (\S+) \[(\S+), (\S+)\].* \| \d+$'
+
+[[numbers]]
+id = "family.diff-families"
+value = ["−24.84", "[−28.88, −19.09]"]
+metric = "MAPE, SDTM-1 minus NRLMSISE-00, points, 95 % interval by family"
+set = "family folds: each mission family scored by the fit without it"
+state = "baseline"
+r1 = "not stated: no section of docs/verification.md states R1's clustered difference to NRLMSISE-00 on the family folds"
+evidence = "held-out-fold"
+section = "10.36"
+stated = "| {} [−25.00, −24.69] | [−34.60, −16.16] | [−27.65, −21.98] | {} |"
+command = "clusters-family"
+block = "^all rows: "
+pattern = '^family \| .*\| (\S+) \[(\S+), (\S+)\].* \| \d+$'
+
+[[numbers]]
+id = "family.ap50-diff-years"
+value = ["−11.55", "[−16.68, −5.64]"]
+metric = "MAPE, SDTM-1 minus NRLMSISE-00, points, 95 % interval by year"
+set = "family folds: each mission family scored by the fit without it, days of Ap ≥ 50"
+state = "baseline"
+r1 = "not stated: no section of docs/verification.md states R1's clustered difference to NRLMSISE-00 on the family folds"
+evidence = "held-out-fold"
+section = "10.36"
+stated = "| {} [−12.51, −10.67] | {} |"
+command = "clusters-family"
+block = "^Ap >= 50: "
+pattern = '^year \| .*\| (\S+) \[(\S+), (\S+)\].* \| \d+$'
+
+[[numbers]]
+id = "family.ap100-diff-storms"
+value = ["−21.68", "[−35.13, −10.99]"]
+metric = "MAPE, SDTM-1 minus NRLMSISE-00, points, 95 % interval by storm"
+set = "family folds: each mission family scored by the fit without it, days of Ap ≥ 100"
+state = "baseline"
+r1 = "not stated: no section of docs/verification.md states R1's clustered difference to NRLMSISE-00 on the family folds"
+evidence = "held-out-fold"
+section = "10.36"
+stated = "| {} [−24.59, −18.90] | [−31.23, −9.34] | {} |"
+command = "clusters-family"
+block = "^Ap >= 100: "
+pattern = '^storm \| .*\| (\S+) \[(\S+), (\S+)\].* \| \d+$'
+
+[[numbers]]
+id = "origin.diff-years"
+value = "−21.89 [−31.95, −13.34]"
+metric = "MAPE, SDTM-1 minus NRLMSISE-00, points, 95 % interval by year"
+set = "rolling-origin folds: each cut scored by the fit on the rows before it"
+state = "baseline"
+r1 = "not run: R1 has no rolling-origin fold"
+evidence = "held-out-fold"
+section = "10.36"
+stated = "a difference of {}"
+command = "clusters-origin"
+block = "^all rows: "
+pattern = '^year \| .*\| (\S+) \[(\S+), (\S+)\].* \| \d+$'
+
+[[numbers]]
+id = "origin.ap50-diff-years"
+value = "−6.66 [−12.89, −0.31]"
+metric = "MAPE, SDTM-1 minus NRLMSISE-00, points, 95 % interval by year"
+set = "rolling-origin folds: each cut scored by the fit on the rows before it, days of Ap ≥ 50"
+state = "baseline"
+r1 = "not run: R1 has no rolling-origin fold"
+evidence = "held-out-fold"
+section = "10.36"
+stated = "27.21 against 33.87, {}"
+command = "clusters-origin"
+block = "^Ap >= 50: "
+pattern = '^year \| .*\| (\S+) \[(\S+), (\S+)\].* \| \d+$'
+
+[[numbers]]
+id = "frozen.train-rows"
+value = "255 993"
+metric = "rows fitted"
+set = "corpus rows before 2020-01-01"
+state = "model-free"
+evidence = "count"
+section = "10.38"
+stated = "before 2020-01-01 ({} rows)"
+command = "summary"
+pattern = '^frozen-2020 \| (\d+) \|'
+
+[[numbers]]
+id = "frozen.rows"
+value = "109 221"
+metric = "rows scored"
+set = "109 221 rows of 2020-01-01 to 2026-04-30, GRACE-FO C and Swarm A, B, C"
+state = "model-free"
+evidence = "count"
+section = "10.38"
+stated = "on every row after: {} rows of"
+command = "summary"
+pattern = '^frozen-2020 \| \d+ \| (\d+) \|'
+
+[[numbers]]
+id = "frozen.mape"
+value = "21.2"
+metric = "MAPE, %"
+set = "109 221 rows of 2020-01-01 to 2026-04-30, GRACE-FO C and Swarm A, B, C"
+state = "baseline"
+r1 = "not stated: summary-r1 prints R1's value on the saved R1 folds, and no section of docs/verification.md states it"
+evidence = "frozen-2020"
+section = "10.38"
+stated = "ours: public | {} % | 21.2 % |"
+command = "summary"
+pattern = '^frozen-2020 \| \d+ \| \d+ \| (\S+) %'
+
+[[numbers]]
+id = "frozen.mape-msis"
+value = "44.9"
+metric = "NRLMSISE-00's MAPE, %"
+set = "109 221 rows of 2020-01-01 to 2026-04-30, GRACE-FO C and Swarm A, B, C"
+state = "model-free"
+evidence = "external"
+section = "10.38"
+stated = "our port: public | {} %"
+command = "summary"
+pattern = '^frozen-2020 \| \d+ \| \d+ \| \S+ % \| \S+ % \| (\S+) %'
+
+[[numbers]]
+id = "frozen.ap50-mape"
+value = "26.5"
+metric = "MAPE, %"
+set = "109 221 rows of 2020-01-01 to 2026-04-30, GRACE-FO C and Swarm A, B, C, days of Ap ≥ 50"
+state = "baseline"
+r1 = "not stated: summary-r1 prints R1's value on the saved R1 folds, and no section of docs/verification.md states it"
+evidence = "frozen-2020"
+section = "10.38"
+stated = "ours: public | 21.2 % | 21.2 % | {} %"
+command = "summary"
+pattern = '^frozen-2020 \| \d+ \| \d+ \| \S+ % \| \S+ % \| \S+ % \| (\S+) %'
+
+[[numbers]]
+id = "frozen.median"
+value = "0.980"
+metric = "median model/measured"
+set = "109 221 rows of 2020-01-01 to 2026-04-30, GRACE-FO C and Swarm A, B, C"
+state = "baseline"
+r1 = "not stated: summary-r1 prints R1's value on the saved R1 folds, and no section of docs/verification.md states it"
+evidence = "frozen-2020"
+section = "10.38"
+stated = "26.5 % | 20.4 | {} |"
+command = "summary"
+pattern = '^frozen-2020 \| .*\| (\S+)$'
+
+[[numbers]]
+id = "frozen.diff-days"
+value = ["−23.74", "[−24.93, −22.52]"]
+metric = "MAPE, SDTM-1 minus NRLMSISE-00, points, 95 % interval by day"
+set = "109 221 rows of 2020-01-01 to 2026-04-30, GRACE-FO C and Swarm A, B, C"
+state = "baseline"
+r1 = "not stated: no section of docs/verification.md states R1's frozen-2020 difference to NRLMSISE-00"
+evidence = "frozen-2020"
+section = "10.38"
+stated = "| NRLMSISE-00 | all | MAPE | {} | {} |"
+command = "clusters-frozen"
+block = "^all rows: "
+pattern = '^day \| .*\| (\S+) \[(\S+), (\S+)\].* \| \d+$'
+
+[[numbers]]
+id = "frozen.diff-years"
+value = ["−23.74", "[−42.30, −10.59]"]
+metric = "MAPE, SDTM-1 minus NRLMSISE-00, points, 95 % interval by year"
+set = "109 221 rows of 2020-01-01 to 2026-04-30, GRACE-FO C and Swarm A, B, C"
+state = "baseline"
+r1 = "not stated: no section of docs/verification.md states R1's frozen-2020 difference to NRLMSISE-00"
+evidence = "frozen-2020"
+section = "10.38"
+stated = "| NRLMSISE-00 | all | MAPE | {} | [−24.93, −22.52] | {} |"
+command = "clusters-frozen"
+block = "^all rows: "
+pattern = '^year \| .*\| (\S+) \[(\S+), (\S+)\].* \| \d+$'
+
+[[numbers]]
+id = "frozen.diff-storms"
+value = ["−23.74", "[−29.17, −18.55]"]
+metric = "MAPE, SDTM-1 minus NRLMSISE-00, points, 95 % interval by storm"
+set = "109 221 rows of 2020-01-01 to 2026-04-30, GRACE-FO C and Swarm A, B, C"
+state = "baseline"
+r1 = "not stated: no section of docs/verification.md states R1's frozen-2020 difference to NRLMSISE-00"
+evidence = "frozen-2020"
+section = "10.38"
+stated = "| NRLMSISE-00 | all | MAPE | {} | [−24.93, −22.52] | [−42.30, −10.59] | {} |"
+command = "clusters-frozen"
+block = "^all rows: "
+pattern = '^storm \| .*\| (\S+) \[(\S+), (\S+)\].* \| \d+$'
+
+[[numbers]]
+id = "frozen.ap50-diff-years"
+value = ["−8.38", "[−19.12, +1.40]"]
+metric = "MAPE, SDTM-1 minus NRLMSISE-00, points, 95 % interval by year"
+set = "109 221 rows of 2020-01-01 to 2026-04-30, GRACE-FO C and Swarm A, B, C, days of Ap ≥ 50: an interval that spans zero"
+state = "baseline"
+r1 = "not stated: no section of docs/verification.md states R1's frozen-2020 difference to NRLMSISE-00"
+evidence = "frozen-2020"
+section = "10.38"
+stated = "| NRLMSISE-00 | Ap ≥ 50 | MAPE | {} | [−15.37, −2.47] | {} |"
+command = "clusters-frozen"
+block = "^Ap >= 50: "
+pattern = '^year \| .*\| (\S+) \[(\S+), (\S+)\].* \| \d+$'
+
+[[numbers]]
+id = "ladder.bates"
+value = "46.72"
+metric = "MAPE, %"
+set = "family folds: each mission family scored by the fit without it"
+state = "baseline"
+r1 = "not run: the ladder was fitted on the baseline's form"
+evidence = "held-out-fold"
+section = "10.44"
+stated = "| Bates on the flux | 12 | {} |"
+command = "ablation"
+pattern = '^[^|\n]+ \| bates \| \d+ \| (\S+) \|'
+
+[[numbers]]
+id = "ladder.harmonics"
+value = "26.12"
+metric = "MAPE, %"
+set = "family folds: each mission family scored by the fit without it"
+state = "baseline"
+r1 = "not run: the ladder was fitted on the baseline's form"
+evidence = "held-out-fold"
+section = "10.44"
+stated = "| + geography and season | 39 | {} |"
+command = "ablation"
+pattern = '^[^|\n]+ \| harmonics \| \d+ \| (\S+) \|'
+
+[[numbers]]
+id = "ladder.harmonics-gain"
+value = "-20.60 [-22.05, -19.19]"
+metric = "MAPE minus that of the rung it extends, points, 95 % interval by storm"
+set = "family folds: each mission family scored by the fit without it"
+state = "baseline"
+r1 = "not run: the ladder was fitted on the baseline's form"
+evidence = "held-out-fold"
+section = "10.44"
+stated = "| + geography and season | Bates on the flux | {} |"
+command = "ablation"
+pattern = '^\+\ geography\ and\ season \| bates \| (\S+) \[(\S+), (\S+)\]'
+
+[[numbers]]
+id = "ladder.instant"
+value = "23.99"
+metric = "MAPE, %"
+set = "family folds: each mission family scored by the fit without it"
+state = "baseline"
+r1 = "not run: the ladder was fitted on the baseline's form"
+evidence = "held-out-fold"
+section = "10.44"
+stated = "| + ap, held over its interval | 44 | {} |"
+command = "ablation"
+pattern = '^[^|\n]+ \| instant \| \d+ \| (\S+) \|'
+
+[[numbers]]
+id = "ladder.instant-gain"
+value = "-2.13 [-2.46, -1.79]"
+metric = "MAPE minus that of the rung it extends, points, 95 % interval by storm"
+set = "family folds: each mission family scored by the fit without it"
+state = "baseline"
+r1 = "not run: the ladder was fitted on the baseline's form"
+evidence = "held-out-fold"
+section = "10.44"
+stated = "| + ap, held over its interval | geography and season | {} |"
+command = "ablation"
+pattern = '^\+\ ap,\ held\ over\ its\ interval \| harmonics \| (\S+) \[(\S+), (\S+)\]'
+
+[[numbers]]
+id = "ladder.first_order"
+value = "23.44"
+metric = "MAPE, %"
+set = "family folds: each mission family scored by the fit without it"
+state = "baseline"
+r1 = "not run: the ladder was fitted on the baseline's form"
+evidence = "held-out-fold"
+section = "10.44"
+stated = "| + first-order heating | 45 | {} |"
+command = "ablation"
+pattern = '^[^|\n]+ \| first_order \| \d+ \| (\S+) \|'
+
+[[numbers]]
+id = "ladder.first_order-gain"
+value = "-0.56 [-0.68, -0.43]"
+metric = "MAPE minus that of the rung it extends, points, 95 % interval by storm"
+set = "family folds: each mission family scored by the fit without it"
+state = "baseline"
+r1 = "not run: the ladder was fitted on the baseline's form"
+evidence = "held-out-fold"
+section = "10.44"
+stated = "| + first-order heating | the index | {} |"
+command = "ablation"
+pattern = '^\+\ first\-order\ heating \| instant \| (\S+) \[(\S+), (\S+)\]'
+
+[[numbers]]
+id = "ladder.nitric"
+value = "23.05"
+metric = "MAPE, %"
+set = "family folds: each mission family scored by the fit without it"
+state = "baseline"
+r1 = "not run: the ladder was fitted on the baseline's form"
+evidence = "held-out-fold"
+section = "10.44"
+stated = "| + nitric-oxide cooling | 47 | {} |"
+command = "ablation"
+pattern = '^[^|\n]+ \| nitric \| \d+ \| (\S+) \|'
+
+[[numbers]]
+id = "ladder.nitric-gain"
+value = "-0.39 [-0.52, -0.26]"
+metric = "MAPE minus that of the rung it extends, points, 95 % interval by storm"
+set = "family folds: each mission family scored by the fit without it"
+state = "baseline"
+r1 = "not run: the ladder was fitted on the baseline's form"
+evidence = "held-out-fold"
+section = "10.44"
+stated = "| + nitric-oxide cooling | first-order heating | {} |"
+command = "ablation"
+pattern = '^\+\ nitric\-oxide\ cooling \| first_order \| (\S+) \[(\S+), (\S+)\]'
+
+[[numbers]]
+id = "ladder.no_gain"
+value = "21.38"
+metric = "MAPE, %"
+set = "family folds: each mission family scored by the fit without it"
+state = "baseline"
+r1 = "not run: the ladder was fitted on the baseline's form"
+evidence = "held-out-fold"
+section = "10.44"
+stated = "| + flux saturation | 48 | {} |"
+command = "ablation"
+pattern = '^[^|\n]+ \| no_gain \| \d+ \| (\S+) \|'
+
+[[numbers]]
+id = "ladder.no_gain-gain"
+value = "-1.67 [-2.87, -0.77]"
+metric = "MAPE minus that of the rung it extends, points, 95 % interval by storm"
+set = "family folds: each mission family scored by the fit without it"
+state = "baseline"
+r1 = "not run: the ladder was fitted on the baseline's form"
+evidence = "held-out-fold"
+section = "10.44"
+stated = "| + flux saturation | nitric-oxide cooling | {} |"
+command = "ablation"
+pattern = '^\+\ flux\ saturation \| nitric \| (\S+) \[(\S+), (\S+)\]'
+
+[[numbers]]
+id = "ladder.default"
+value = "20.83"
+metric = "MAPE, %"
+set = "family folds: each mission family scored by the fit without it"
+state = "baseline"
+r1 = "not run: the ladder was fitted on the baseline's form; R1's family MAPE is family.mape-r1"
+evidence = "held-out-fold"
+section = "10.44"
+stated = "| + flux gain: shipped | 49 | {} |"
+command = "ablation"
+pattern = '^[^|\n]+ \| default \| \d+ \| (\S+) \|'
+
+[[numbers]]
+id = "ladder.default-gain"
+value = "-0.54 [-0.64, -0.45]"
+metric = "MAPE minus that of the rung it extends, points, 95 % interval by storm"
+set = "family folds: each mission family scored by the fit without it"
+state = "baseline"
+r1 = "not run: the ladder was fitted on the baseline's form; R1's family MAPE is family.mape-r1"
+evidence = "held-out-fold"
+section = "10.44"
+stated = "| + flux gain: shipped | flux saturation | {} |"
+command = "ablation"
+pattern = '^\+\ flux\ gain:\ shipped \| no_gain \| (\S+) \[(\S+), (\S+)\]'
+
+[[numbers]]
+id = "ladder.solar_wind"
+value = "20.46"
+metric = "MAPE, %"
+set = "family folds: each mission family scored by the fit without it"
+state = "solar-wind"
+evidence = "held-out-fold"
+section = "10.44"
+stated = "| + solar wind | 50 | {} |"
+command = "ablation"
+pattern = '^[^|\n]+ \| solar_wind \| \d+ \| (\S+) \|'
+
+[[numbers]]
+id = "ladder.solar_wind-gain"
+value = "-0.38 [-0.48, -0.27]"
+metric = "MAPE minus that of the rung it extends, points, 95 % interval by storm"
+set = "family folds: each mission family scored by the fit without it"
+state = "solar-wind"
+evidence = "held-out-fold"
+section = "10.44"
+stated = "| + solar wind | shipped | {} |"
+command = "ablation"
+pattern = '^\+\ solar\ wind \| default \| (\S+) \[(\S+), (\S+)\]'
+
+[[numbers]]
+id = "ladder.nitric-storm-gain"
+value = "-14.03 [-19.16, -8.40]"
+metric = "MAPE, nitric-oxide cooling minus first-order heating, points, 95 % interval by storm"
+set = "storm-out folds: 11 storms, each scored by the fit without it and its recovery"
+state = "baseline"
+r1 = "not run: the ladder was fitted on the baseline's form"
+evidence = "held-out-fold"
+section = "10.44"
+stated = "| + nitric-oxide cooling | first-order heating | {*} | {} | | + flux saturation"
+command = "ablation"
+pattern = '^\+ nitric-oxide cooling \| first_order \| .*\| (\S+) \[(\S+), (\S+)\]$'
+
+[[numbers]]
+id = "level.best"
+value = "20.47"
+metric = "MAPE with the best constant per satellite, chosen on the test rows, %"
+set = "family folds: each mission family scored by the fit without it"
+state = "baseline"
+r1 = "not stated: no section of docs/verification.md states the level of R1's folds"
+evidence = "held-out-fold"
+section = "10.45"
+stated = "| pooled | 20.83 | {} |"
+command = "level"
+pattern = '^pooled \| \S+ % \| (\S+) % \|'
+
+[[numbers]]
+id = "level.best-msis"
+value = "24.41"
+metric = "NRLMSISE-00's MAPE with the best constant per satellite, %"
+set = "family folds: each mission family scored by the fit without it"
+state = "model-free"
+evidence = "held-out-fold"
+section = "10.45"
+stated = "| 20.41 | 45.67 | {} |"
+command = "level"
+pattern = '^pooled \|.* \| (\S+) % \|$'
+
+[[numbers]]
+id = "phases.onset"
+value = "+0.020 [+0.004, +0.034]"
+metric = "|ln⟨O/C⟩| at onset, SDTM-1 minus NRLMSISE-00, 95 % interval by storm"
+set = "291 comparisons of 165 storms, 2001–2023, held out by family"
+state = "baseline"
+r1 = "not stated: §10.65 states R1's phases as Wang et al.'s <O/C>, not as these clustered differences"
+evidence = "held-out-fold"
+section = "10.36"
+stated = "[1.017, 1.053] | {} |"
+command = "phases"
+block = "^Wang et al"
+pattern = '^onset \| 291 \| 165 \| \S+ \[\S+, \S+\] \| \S+ \[\S+, \S+\] \| (\S+) \[(\S+), (\S+)\] \|'
+
+[[numbers]]
+id = "phases.main"
+value = "−0.085 [−0.104, −0.066]"
+metric = "|ln⟨O/C⟩| in main and recovery, SDTM-1 minus NRLMSISE-00, 95 % interval by storm"
+set = "291 comparisons of 165 storms, 2001–2023, held out by family"
+state = "baseline"
+r1 = "not stated: §10.65 states R1's phases as Wang et al.'s <O/C>, not as these clustered differences"
+evidence = "held-out-fold"
+section = "10.36"
+stated = "[1.081, 1.142] | {} |"
+command = "phases"
+block = "^Wang et al"
+pattern = '^main and recovery \| 291 \| 165 \| \S+ \[\S+, \S+\] \| \S+ \[\S+, \S+\] \| (\S+) \[(\S+), (\S+)\] \|'
+
+[[numbers]]
+id = "r1.family-gain-family"
+value = "−0.06 [−0.06, −0.05]"
+metric = "MAPE, R1 minus the baseline, points, 95 % interval by family"
+set = "family folds: each mission family scored by the fit without it"
+state = "R1"
+evidence = "held-out-fold"
+section = "10.63"
+stated = "| nitric_flux_wang_k2 | default | {} | −0.06 [−0.09, −0.03] |"
+command = "gain-family-r1"
+block = "^all rows: "
+pattern = '^family \| .*\| (\S+) \[(\S+), (\S+)\].* \| \d+$'
+
+[[numbers]]
+id = "r1.family-gain-storm"
+value = "−0.06 [−0.09, −0.03]"
+metric = "MAPE, R1 minus the baseline, points, 95 % interval by storm"
+set = "family folds: each mission family scored by the fit without it"
+state = "R1"
+evidence = "held-out-fold"
+section = "10.63"
+stated = "| nitric_flux_wang_k2 | default | −0.06 [−0.06, −0.05] | {} |"
+command = "gain-family-r1"
+block = "^all rows: "
+pattern = '^storm \| .*\| (\S+) \[(\S+), (\S+)\].* \| \d+$'
+
+[[numbers]]
+id = "r1.storm-gain-family"
+value = "−0.45 [−0.56, −0.26]"
+metric = "MAPE, R1 minus the baseline, points, 95 % interval by family"
+set = "storm-out folds: 11 storms, each scored by the fit without it and its recovery"
+state = "R1"
+evidence = "held-out-fold"
+section = "10.63"
+stated = "| nitric_flux_wang_k2 | default | −0.06 [−0.06, −0.05] | −0.06 [−0.09, −0.03] | {} |"
+command = "gain-storm-r1"
+block = "^all rows: "
+pattern = '^family \| .*\| (\S+) \[(\S+), (\S+)\].* \| \d+$'
+
+[[numbers]]
+id = "r1.storm-gain-storm"
+value = "−0.45 [−0.83, −0.04]"
+metric = "MAPE, R1 minus the baseline, points, 95 % interval by storm"
+set = "storm-out folds: 11 storms, each scored by the fit without it and its recovery"
+state = "R1"
+evidence = "held-out-fold"
+section = "10.63"
+stated = "| nitric_flux_wang_k2 | default | −0.06 [−0.06, −0.05] | −0.06 [−0.09, −0.03] | −0.45 [−0.56, −0.26] | {} |"
+command = "gain-storm-r1"
+block = "^all rows: "
+pattern = '^storm \| .*\| (\S+) \[(\S+), (\S+)\].* \| \d+$'
+
+[[numbers]]
+id = "peak.ap300"
+value = "0.633 [0.554, 0.878]"
+metric = "median peak ratio, model over measured, 95 % interval by storm"
+set = "33 comparisons of 11 storms with peak ap ≥ 300, held out by family"
+numerator = "the model's peak over its quiet level"
+denominator = "the measured peak over its quiet level"
+state = "baseline"
+r1 = "twin peak.ap300-r1"
+evidence = "held-out-fold"
+section = "10.63"
+stated = "| default, interval or band | {} |"
+command = "peaks"
+pattern = '^default\tpeak_ratio_ap300\t\S*\t\S*\t(\S+)\t(\S+)\t(\S+)$'
+
+[[numbers]]
+id = "peak.ap300-r1"
+value = "0.593"
+metric = "median peak ratio, model over measured"
+set = "33 comparisons of 11 storms with peak ap ≥ 300, held out by family"
+numerator = "the model's peak over its quiet level"
+denominator = "the measured peak over its quiet level"
+state = "R1"
+evidence = "held-out-fold"
+section = "10.63"
+stated = "| nitric_flux_wang_k2 | {} | 3.093"
+command = "peaks-r1"
+pattern = '^nitric_flux_wang_k2\tpeak_ratio_ap300\t\S*\t\S*\t(\S+)'
+
+[[numbers]]
+id = "post-storm.thermal"
+value = "47 of 55, 0.855 [0.733, 0.935]"
+metric = "decisive post-storm drops that one change of T∞ explains: the count, the share, its 95 % interval"
+set = "decisive drops in storms seen at two heights, R1's profile"
+numerator = "drops inside the band of one change of T∞"
+denominator = "decisive drops"
+state = "R1"
+evidence = "external"
+section = "10.66"
+stated = "| decisive drops (primary) | {*} | {} |"
+command = "post-storm"
+pattern = '^pooled: .*\n  decisive drops \(primary\): (\d+) of (\d+), (\S+) \[(\S+), (\S+)\]$'
+
+[[numbers]]
+id = "coverage.worst"
+value = "84.1 / 83.1 / 85.3 / 82.7 / 82.2 / 87.8"
+metric = "coverage of the 90 % interval in the worst family, regime cells 0–5, %"
+set = "family folds: each mission family scored by the fit without it"
+state = "R1"
+evidence = "held-out-fold"
+section = "10.65"
+stated = "its worst family {} %"
+command = "uncertainty-r1"
+pattern = '^bins6 \| worst family (\S+) \([^)]+\) / (\S+) \([^)]+\) / (\S+) \([^)]+\) / (\S+) \([^)]+\) / (\S+) \([^)]+\) / (\S+) \([^)]+\)$'
+
+[[numbers]]
+id = "coverage.continuous"
+value = "−0.0194 [−0.0272, −0.0110]"
+metric = "mean log score, the continuous σ minus the six cells, 95 % interval by 27-day block"
+set = "family folds: each mission family scored by the fit without it"
+state = "R1"
+evidence = "held-out-fold"
+section = "10.65"
+stated = "log score {}, CRPS"
+command = "uncertainty-r1"
+pattern = '^continuous \| \S+ \| \S+ \| \S+ \| \S+ \| (\S+) \[(\S+), (\S+)\]'
+
+[[numbers]]
+id = "coverage.between"
+value = "0.026 [0.011, 0.106]"
+metric = "share of the standardised residual's variance between satellites, 95 % interval"
+set = "eight satellites, held out by family"
+numerator = "between-satellite variance"
+denominator = "between plus within-satellite variance"
+state = "R1"
+evidence = "held-out-fold"
+section = "10.67"
+stated = "[0.0105, 0.1158] | {} | scale-led"
+command = "interval-r1"
+pattern = 'rho (\S+) \[(\S+), (\S+)\]\nL5: threshold \S+ nitric_flux_wang_k2: '
+
+[[numbers]]
+id = "storm-ai.persistence"
+value = "4.267"
+metric = "RMSE of the orbit-mean density, 1e-13 kg/m³, persistence"
+set = "STORM-AI: 4 536 cases, 1 920 804 ticks"
+state = "baseline"
+r1 = "not run: the fold was fitted on the baseline's form"
+evidence = "external"
+section = "10.51"
+stated = "| all | 4536 | 1 920 804 | {} |"
+command = "storm-ai"
+pattern = '^all \| 4536 \| 1920804 \| (\S+) \|'
+
+[[numbers]]
+id = "storm-ai.reconstruction"
+value = "3.307"
+metric = "RMSE of the orbit-mean density, 1e-13 kg/m³, reconstruction"
+set = "STORM-AI: 4 536 cases, 1 920 804 ticks"
+state = "baseline"
+r1 = "not run: the fold was fitted on the baseline's form"
+evidence = "external"
+section = "10.51"
+stated = "| all | 4536 | 1 920 804 | 4.267 | {} |"
+command = "storm-ai"
+pattern = '^all \| 4536 \| 1920804 \| \S+ \| (\S+) \|'
+
+[[numbers]]
+id = "storm-ai.msis"
+value = "6.327"
+metric = "RMSE of the orbit-mean density, 1e-13 kg/m³, NRLMSISE-00"
+set = "STORM-AI: 4 536 cases, 1 920 804 ticks"
+state = "model-free"
+evidence = "external"
+section = "10.51"
+stated = "| all | 4536 | 1 920 804 | 4.267 | 3.307 | {} |"
+command = "storm-ai"
+pattern = '^all \| 4536 \| 1920804 \| \S+ \| \S+ \| (\S+) \|'
+
+[[numbers]]
+id = "aether.sdtm"
+value = "0.250"
+metric = "mean over cases of the mean |M/O − 1|, SDTM-1"
+set = "AETHER-P3 Nowcast: 12 cases of 2015 and 2024"
+state = "baseline"
+r1 = "not run: the fold was fitted on the baseline's form"
+evidence = "external"
+section = "10.51"
+stated = "| mean | | | | {} |"
+command = "aether"
+pattern = '^mean \|  \|  \|  \| (\S+) \|'
+
+[[numbers]]
+id = "aether.msis"
+value = "0.428"
+metric = "mean over cases of the mean |M/O − 1|, NRLMSISE-00"
+set = "AETHER-P3 Nowcast: 12 cases of 2015 and 2024"
+state = "model-free"
+evidence = "external"
+section = "10.51"
+stated = "| mean | | | | 0.250 | {} |"
+command = "aether"
+pattern = '^mean \|  \|  \|  \| \S+ \| (\S+) \|'
+
+[[numbers]]
+id = "hpo.rmse"
+value = "−1.1 [−1.7, −0.6]"
+metric = "RMSE of C/O, hourly ap60 minus 3-hourly ap as the driver, %, 95 % interval by storm"
+set = "47 849 rows on days of Ap 15–30, family folds"
+state = "baseline"
+r1 = "not run: the ap60 field has the baseline's form"
+evidence = "held-out-fold"
+section = "10.52"
+stated = "0.271, 0.268 | {} %"
+command = "hpo-driver"
+pattern = '^15-30 \| 47849 \| \d+ \| \S+ \S+ \| \S+ \S+ \| (\S+) \[(\S+), (\S+)\] %'
+
+[[numbers]]
+id = "orbit.arcs"
+value = "598"
+metric = "arcs kept by the fit's RMS rule"
+set = "600 arcs, one every 14 days"
+state = "model-free"
+evidence = "count"
+section = "10.57"
+stated = "{} arcs remain"
+command = "orbit"
+pattern = '^600 arcs run, 600 with all four fits, (\d+) kept$'
+
+[[numbers]]
+id = "orbit.72h"
+value = ["1 794", "1 802"]
+metric = "median along-track error at 72 h, m: SDTM-1, NRLMSISE-00"
+set = "598 arcs of 2020–2025, GRACE-FO C and Swarm A, B, C, drag scale held from the day before"
+state = "baseline"
+r1 = "not run: R1's frozen-2020 field was not run through the arcs"
+evidence = "external"
+section = "10.57"
+stated = "| forecast | 72 h | {} m | {} m |"
+command = "orbit"
+pattern = '^forecast \| 72 \| along \| 598 \| (\d+) \| (\d+) \|'
+
+[[numbers]]
+id = "orbit.72h-ratio"
+value = "−0.014 [−0.071, +0.012]"
+metric = "median ln(error under SDTM-1 / under NRLMSISE-00) at 72 h, 95 % interval by epoch: the primary"
+set = "598 arcs of 2020–2025, GRACE-FO C and Swarm A, B, C, drag scale held from the day before"
+state = "baseline"
+r1 = "not run: R1's frozen-2020 field was not run through the arcs"
+evidence = "external"
+section = "10.57"
+stated = "1 802 m | {} |"
+command = "orbit"
+pattern = '^primary \(forecast, 72 h, along-track\): (\S+) \[(\S+), (\S+)\] '
+
+[[numbers]]
+id = "orbit.24h-ratio"
+value = "−0.043 [−0.096, −0.006]"
+metric = "median ln(error under SDTM-1 / under NRLMSISE-00) at 24 h, 95 % interval by epoch: a description"
+set = "598 arcs of 2020–2025, GRACE-FO C and Swarm A, B, C, drag scale held from the day before"
+state = "baseline"
+r1 = "not run: R1's frozen-2020 field was not run through the arcs"
+evidence = "external"
+section = "10.57"
+stated = "| 241 m | 251 m | {} |"
+command = "orbit"
+pattern = '^forecast \| 24 \| along \| 598 \| \d+ \| \d+ \| (\S+) \[(\S+), (\S+)\] \|'
+
+[[numbers]]
+id = "orbit.calibrated-ratio"
+value = "+0.009 [−0.026, +0.065]"
+metric = "median ln(96 h fit RMS under SDTM-1 / under NRLMSISE-00), 95 % interval by epoch"
+set = "149 arcs fitted over 96 h on the measured indices"
+state = "baseline"
+r1 = "not run: R1's frozen-2020 field was not run through the arcs"
+evidence = "external"
+section = "10.57"
+stated = "| 30.0 m | 29.5 m | {} |"
+command = "orbit"
+pattern = '^all \| 149 \| \S+ \| \S+ \| (\S+) \[(\S+), (\S+)\] \|'
+
+[[numbers]]
+id = "lifetime.objects"
+value = "146"
+metric = "objects in the held-out part"
+set = "re-entries with a known decay date"
+state = "model-free"
+evidence = "count"
+section = "10.37"
+stated = "| test | all | {} |"
+command = "lifetime"
+pattern = '^test \| all \| (\d+) \|'
+
+[[numbers]]
+id = "lifetime.mean"
+value = "+0.010 [−0.003, +0.023]"
+metric = "mean |ln T/T_true|, SDTM-1 minus NRLMSISE-00, 95 % interval by launch"
+set = "146 re-entries held out, one object a launch, ballistic coefficient fitted"
+state = "baseline"
+r1 = "not run: the held-out part is read once, and was read with the baseline"
+evidence = "external"
+section = "10.37"
+stated = "| test | all | 146 | {} |"
+command = "lifetime"
+pattern = '^test \| all \| 146 \| (\S+) \[(\S+), (\S+)\] \|'
+
+[[numbers]]
+id = "lifetime.median"
+value = "+0.025 [+0.004, +0.042]"
+metric = "median |ln T/T_true|, SDTM-1 minus NRLMSISE-00, 95 % interval by launch: SDTM-1 is behind"
+set = "146 re-entries held out, one object a launch, ballistic coefficient fitted"
+state = "baseline"
+r1 = "not run: the held-out part is read once, and was read with the baseline"
+evidence = "external"
+section = "10.37"
+stated = "| test | all | 146 | +0.010 [−0.003, +0.023] | {} |"
+command = "lifetime"
+pattern = '^test \| all \| 146 \| \S+ \[\S+, \S+\] \| (\S+) \[(\S+), (\S+)\] \|'
+
+[[numbers]]
+id = "events.ap100"
+value = "196"
+metric = "events with peak ap60 ≥ 100"
+set = "independent events of ap60, 48 h runs declustering, at the corpus's span 2000-07-29 to 2026-04-30"
+state = "model-free"
+evidence = "count"
+section = "10.68"
+stated = "| corpus | 2000-07-29 | 2026-04-30 | {} |"
+command = "storm-events"
+pattern = '^\| corpus \| \S+ \| \S+ \| (\d+) \|'
+
+[[numbers]]
+id = "events.ap200"
+value = "49"
+metric = "events with peak ap60 ≥ 200"
+set = "independent events of ap60, 48 h runs declustering, at the corpus's span 2000-07-29 to 2026-04-30"
+state = "model-free"
+evidence = "count"
+section = "10.68"
+stated = "| corpus | 2000-07-29 | 2026-04-30 | 196 | {} |"
+command = "storm-events"
+pattern = '^\| corpus \| \S+ \| \S+ \| \d+ \| (\d+) \|'
+
+[[numbers]]
+id = "events.ap300"
+value = "16"
+metric = "events with peak ap60 ≥ 300"
+set = "independent events of ap60, 48 h runs declustering, at the corpus's span 2000-07-29 to 2026-04-30"
+state = "model-free"
+evidence = "count"
+section = "10.68"
+stated = "| corpus | 2000-07-29 | 2026-04-30 | 196 | 49 | {} |"
+command = "storm-events"
+pattern = '^\| corpus \| \S+ \| \S+ \| \d+ \| \d+ \| (\d+) \|'
+
+[[numbers]]
+id = "events.ap400"
+value = "4"
+metric = "events with peak ap60 ≥ 400"
+set = "independent events of ap60, 48 h runs declustering, at the corpus's span 2000-07-29 to 2026-04-30"
+state = "model-free"
+evidence = "count"
+section = "10.68"
+stated = "| corpus | 2000-07-29 | 2026-04-30 | 196 | 49 | 16 | {} |"
+command = "storm-events"
+pattern = '^\| corpus \| \S+ \| \S+ \| \d+ \| \d+ \| \d+ \| (\d+) \|'
+
+[[numbers]]
+id = "events.gap"
+value = "18.6"
+metric = "years without an event of ap60 ≥ 300, 2005-08-24 to 2024-03-24"
+set = "independent events of ap60, 48 h runs declustering, at the corpus's span 2000-07-29 to 2026-04-30"
+state = "model-free"
+evidence = "count"
+section = "10.68"
+stated = "{} years without an event"
+command = "storm-events"
+pattern = '^longest gap: 2005-08-24 to 2024-03-24, (\S+) years'
+
+[[numbers]]
+id = "events.blind-ap300"
+value = "0"
+metric = "events with peak ap60 ≥ 300 in the blind window so far"
+set = "2026-05-01 to 2026-09-13, the end of the index file"
+state = "model-free"
+evidence = "count"
+section = "10.68"
+stated = "| blind window so far | 2026-05-01 | 2026-09-13 | 3 | 0 | {} |"
+command = "storm-events"
+pattern = '^\| blind window so far \| 2026-05-01 \| 2026-09-13 \| \d+ \| \d+ \| (\d+) \|'
+
+# The numbers the blind rows will give. Each is an id and a rule, and holds no value until its one read.
+
+[[pending]]
+id = "blind.b1"
+metric = "MAPE, the frozen baseline minus NRLMSISE-00, points, with its word"
+set = "blind rows, all"
+evidence = "blind-pending"
+protocol = "docs/sdtm1-blind-protocol.md §5 B1"
+
+[[pending]]
+id = "blind.b1-r1"
+metric = "MAPE, R1 minus NRLMSISE-00, points, with its word"
+set = "blind rows, all"
+evidence = "blind-pending"
+protocol = "docs/sdtm1-blind-protocol.md §9 A9, B1′; the tripwire of A7"
+
+[[pending]]
+id = "blind.b3"
+metric = "median model/measured, the frozen baseline"
+set = "blind rows, all"
+evidence = "blind-pending"
+protocol = "docs/sdtm1-blind-protocol.md §5 B3"
+
+[[pending]]
+id = "blind.b3-r1"
+metric = "median model/measured, R1"
+set = "blind rows, all"
+evidence = "blind-pending"
+protocol = "docs/sdtm1-blind-protocol.md §9 A9, B3′"
+
+[[pending]]
+id = "blind.b4"
+metric = "mean 100 ln(model/measured) at onset, dayside, high magnetic latitude, the frozen baseline and R1"
+set = "blind rows in the onset phase, at the first read with 10 such storms"
+evidence = "blind-pending"
+protocol = "docs/sdtm1-blind-protocol.md §5 B4, §9 A1 and A9"
+
+[[pending]]
+id = "blind.b5"
+metric = "MAPE, the field flux_boundary_latitude minus the frozen baseline and minus R1, points"
+set = "blind rows, all, at the looks of §9 A2"
+evidence = "blind-pending"
+protocol = "docs/sdtm1-blind-protocol.md §5 B5, §9 A2 and A9"
+
+[[pending]]
+id = "blind.b6"
+metric = "MAPE, R1 minus the frozen baseline, points"
+set = "blind rows, all, at the looks of §9 A2"
+evidence = "blind-pending"
+protocol = "docs/sdtm1-blind-protocol.md §9 A9, B6"
+
+[[pending]]
+id = "blind.extremes"
+metric = "peak ratio and MAPE in an event of ap60 >= 300"
+set = "the first blind event of that size; none to 2026-09-13 (§10.68)"
+evidence = "blind-pending"
+protocol = "no hypothesis: printed as a case when it exists"

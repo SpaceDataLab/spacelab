@@ -497,7 +497,7 @@ def beta_binomial_band(m: int, n: int, alpha: float) -> tuple[int, int]:
     return lo if lo is not None else m, m
 
 
-def score(_args) -> int:
+def score(args) -> int:
     catalogue = read_catalogue()
     members: dict[str, dict[int, tuple[float, float | None]]] = {}
     with (OUT / "results.tsv").open() as handle:
@@ -551,7 +551,7 @@ def score(_args) -> int:
         "5-95 % coverage | radius | conformal hits/m | 5-95 % band"
     )
     print(header)
-    with (OUT / "scores.tsv").open("w") as out:
+    with args.scores.open("w") as out:
         out.write(
             "lead\tmodel\tobject_launch\tsplit\tln_observed\tln_persistence\tln_median\tcovered_raw\tcovered_conformal\n"
         )
@@ -621,15 +621,15 @@ def score(_args) -> int:
                 f"{statistics.median(err(r, 'median') for r in test):.3f} | "
                 f"{raw}/{len(test)} | {radius:.3f} | {hits}/{len(test)} | {lo}–{hi}"
             )
-    paired_table()
+    paired_table(args.scores)
     return 0
 
 
-def paired_table() -> None:
+def paired_table(scores: pathlib.Path) -> None:
     """SDTM-1 minus NRLMSISE-00 in `|ln T/T_true|` on the objects both fitted: `paired_lines` on
-    `scores.tsv`."""
+    the table `score` wrote."""
     by: dict[tuple[str, int, str], dict[str, dict[str, str]]] = {}
-    with (OUT / "scores.tsv").open() as handle:
+    with scores.open() as handle:
         for r in csv.DictReader(handle, delimiter="\t"):
             by.setdefault((r["split"], int(r["lead"]), r["object_launch"]), {})[
                 r["model"]
@@ -1293,7 +1293,11 @@ def main() -> int:
     check.add_argument("--objects", type=int, default=8)
     check.add_argument("--processes", type=int, default=(os.cpu_count() or 2) // 2)
     check.set_defaults(func=converge)
-    sub.add_parser("score").set_defaults(func=score)
+    scorer = sub.add_parser("score")
+    scorer.add_argument(
+        "--scores", type=pathlib.Path, default=OUT / "scores.tsv", help="write the table here"
+    )
+    scorer.set_defaults(func=score)
     sub.add_parser("cases").set_defaults(func=cases)
     sphere = sub.add_parser("spheres")
     sphere.add_argument("--processes", type=int, default=(os.cpu_count() or 2) // 2)

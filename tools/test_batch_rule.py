@@ -7,7 +7,8 @@ Every input is synthetic and written as it would be printed. The batch holds a w
 storm-out storm-level cell spans zero; a loser at a printed `-0.00`; a candidate that passes (1) and fails
 (2) on the peak ratio, on the peak ratio past 1 and on a sphere arm's `C_d`; and a nested pair, the larger
 failing (1) against the smaller. Then the same batch with the larger passing it, two entrants that nest
-neither other, a missing cell, and a cluster-intervals printout read back to its cells. Last, row R5's draw of
+neither other, a missing cell, row R10's batch whose every candidate fails (1) decided without its sphere
+arms, and a cluster-intervals printout read back to its cells. Last, row R5's draw of
 B4's two quantities from storm tables and sphere tables.
 """
 
@@ -449,6 +450,50 @@ def main() -> int:
         "(1) against mid",
         "(2) against default",
     ]
+
+    # Row R10's order: the spheres are read only for a candidate that passes (1). A batch whose every
+    # candidate fails (1) is decided on the peak ratio alone, with nothing selected and the arms not run;
+    # one candidate passing (1) without the baseline's arms is refused.
+    r10 = frame(
+        [
+            {"candidate": "quiet", "nests": ""},
+            {"candidate": "depletion", "nests": ""},
+            {"candidate": "two_part", "nests": "quiet, depletion"},
+        ],
+        "candidates",
+    )
+    r10_cells = (
+        cells("quiet", BASE, spans)
+        + cells("depletion", BASE, spans)
+        + cells("two_part", BASE, spans)
+        + cells("two_part", "quiet", spans)
+        + cells("two_part", "depletion", spans)
+    )
+    peak_only = quantities(
+        {"quiet": ("0.80", ""), "depletion": ("0.80", ""), "two_part": ("0.80", "")}
+    ).filter(pl.col("quantity") == rule.PEAK)
+    verdict = rule.decide(r10, frame(r10_cells, "differences"), peak_only, BASE)
+    assert verdict.m == 3 and verdict.selected is None and not entered(verdict)
+    lines = rule.report(verdict)
+    assert sum("not run" in line for line in lines) == 3, lines
+    assert (
+        lines[-1].lstrip().startswith("Selected: none; no candidate of m = 3 enters")
+    ), lines
+    for o in verdict.outcomes:
+        assert (
+            o.failures["(1) against default"] and not o.failures["(2) against default"]
+        )
+    one_passes = frame(
+        cells("quiet", BASE) + [r for r in r10_cells if r["candidate"] != "quiet"],
+        "differences",
+    )
+    try:
+        rule.decide(r10, one_passes, peak_only, BASE)
+    except rule.InputError as error:
+        assert "quiet pass(es) (1)" in str(error), error
+        print(f"refused: {error}")
+    else:
+        raise AssertionError("a candidate passing (1) was decided without the spheres")
 
     # Malformed batches are refused, not guessed around.
     for broken in (

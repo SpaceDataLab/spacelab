@@ -10,6 +10,10 @@ code and before any joint fit (`plans/18` rule 24). This tool applies them and a
 * (2) against the baseline: no quantity's printed value lies on the worse side of the baseline's own 95 %
   interval, worse meaning `d(x) > 0` and `d(x) >= max(d(lo), d(hi))`, `d` the distance to the target;
 * a candidate enters on (1) and (2) against the baseline and (1) against every candidate it nests;
+* (2)'s sphere arms are needed only when some candidate passes every (1) it is read on. A rule may read them
+  only then (row R10: "the sphere part is read only for a candidate that passes (1)"), and a rule that reads
+  them for all (row R3) decides the same: (2) can only refuse, so a candidate that fails (1) does not enter
+  whatever its spheres show. Without them a candidate that fails (1) has its arms printed as not run;
 * the selected form is the one entrant that no other entrant nests; m is printed beside its every number.
 
 Numbers are read as the decimal text that was printed, never through a binary float, so a tie stays a tie.
@@ -291,12 +295,9 @@ def decide(
             low, high, number(row["value"]), number(row["low"]), number(row["high"])
         )
     base_quantities = by_form.get(baseline, {})
-    if PEAK not in base_quantities or not any(
-        n.startswith(SPHERES) for n in base_quantities
-    ):
-        raise InputError(
-            f"quantities: B4 needs the baseline's {PEAK} and at least one {SPHERES}<arm>"
-        )
+    if PEAK not in base_quantities:
+        raise InputError(f"quantities: B4 needs the baseline's {PEAK}")
+    spheres = any(n.startswith(SPHERES) for n in base_quantities)
     extra = {q for form in by_form.values() for q in form} - set(base_quantities)
     if extra:
         raise InputError(f"quantities: {sorted(extra)} printed without the baseline's")
@@ -311,10 +312,23 @@ def decide(
             failures, numbers = clause_one(cells.get((c, against), {}), against)
             outcome.failures[f"(1) against {against}"] = failures
             outcome.numbers += numbers
-        failures, numbers = clause_two(base_quantities, by_form.get(c, {}))
+        outcomes.append(outcome)
+    passing = [o.candidate for o in outcomes if o.enters]
+    if passing and not spheres:
+        raise InputError(
+            f"quantities: B4 needs at least one {SPHERES}<arm> of the baseline, as "
+            f"{', '.join(passing)} pass(es) (1)"
+        )
+    for outcome in outcomes:
+        failures, numbers = clause_two(
+            base_quantities, by_form.get(outcome.candidate, {})
+        )
+        if not spheres:
+            numbers.append(
+                f"{SPHERES}<arm>: not run; no candidate passes (1), so (2) cannot change the outcome"
+            )
         outcome.failures[f"(2) against {baseline}"] = failures
         outcome.numbers += numbers
-        outcomes.append(outcome)
     entrants = {o.candidate for o in outcomes if o.enters}
     top = tuple(
         sorted(e for e in entrants if not any(e in inside[o] for o in entrants))

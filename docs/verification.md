@@ -13855,7 +13855,9 @@ the intervals of two cells exclude 0.
 no R2 candidate. R1 stays the shipped field. By R10, the spheres are printed as not run. `tools/batch-rule.py
 decide` refuses this input: "B4 needs the baseline's peak_ratio_ap300 and at least one cd_<arm>". It asks for
 clause (2)'s inputs even when no candidate passes (1). That cannot change the outcome, because (2) can only
-refuse, but the tool does not yet read R10's clause order.
+refuse, but the tool does not yet read R10's clause order. It now does: `decide` asks for
+the sphere arms only when a candidate passes (1), and on this batch's printed numbers, with the peak ratio
+alone, it prints each candidate's failures as above, the arms as not run, and "Selected: none".
 
 **Printed, deciding nothing.**
 

@@ -61,9 +61,10 @@ eight forms. Six are rows 3–7 above or their limits, read again by §10.36. `c
 flux, which row 9 also rejects, and `bins6` is the shipped uncertainty. Since then it has read 20 fields of the
 density and 4 rival uncertainties. Two ablation rungs, `two_constant` and `nitric`, restate the two sides of row 3.
 The harness read them on the eleven storm-out folds as well, which row 3 never had, so they count again here. The
-table adds to rows 1–8's "at least 25", and so the paper's statement of the forks is at least 25 + 35 = 60 forms
-read on the same five families. Eleven of the 35 are Ф23.AA's batch (R4), first read on 2026-12-06 (§10.63); until
-then the statement was 25 + 23 = 48.
+table adds to rows 1–8's "at least 25", and so the paper's statement of the forks is at least 25 + 38 = 63 forms
+read on the same five families. Eleven of them are Ф23.AA's batch (R4), first read on 2026-12-06 (§10.63); until
+then the statement was 25 + 23 = 48. Three more are Ф23.AD's batch (R10), first read on 2026-12-20 (§10.69);
+until then it was 25 + 35 = 60.
 
 | form | registry | first read | where | read on | what it chose |
 |---|---|---|---|---|---|
@@ -110,9 +111,9 @@ then the statement was 25 + 23 = 48.
 | `goce_zero` | `evaluate-sdtm.py` | 2026-12-06 | §10.63 | family, storm, storm protocol, spheres | Nothing: fails (1) (B3) |
 | `lyman_alpha` | `evaluate-sdtm.py` | 2026-12-06 | §10.63 | family, storm, storm protocol, spheres | Nothing: fails (1) and (2) (B3, B4); Ф23.AF's target not met |
 | `location` | `uncertainty-scores.py` | 2026-12-12 | §10.67 | family | Nothing: R9 reads scale-led for R1 and the solar-wind field; the form buys nothing |
-| `r1_oxygen_quiet` | `evaluate-sdtm.py` | 2026-12-20 | §10.69 | family, storm, frozen, storm protocol | Ф23.AD's batch (R10), m = 3: read by R10's rule in §10.69 |
-| `r1_oxygen_depletion` | `evaluate-sdtm.py` | 2026-12-20 | §10.69 | family, storm, frozen, storm protocol | Ф23.AD's batch (R10), m = 3: read by R10's rule in §10.69 |
-| `r1_oxygen_two_part` | `evaluate-sdtm.py` | 2026-12-20 | §10.69 | family, storm, frozen, storm protocol | Ф23.AD's batch (R10), m = 3: read by R10's rule in §10.69 |
+| `r1_oxygen_quiet` | `evaluate-sdtm.py` | 2026-12-20 | §10.69 | family, storm, frozen, storm protocol | Ф23.AD's batch (R10), m = 3: fails clause (1) against R1, does not enter; nothing selected (§10.69) |
+| `r1_oxygen_depletion` | `evaluate-sdtm.py` | 2026-12-20 | §10.69 | family, storm, frozen, storm protocol | Ф23.AD's batch (R10), m = 3: fails clause (1) against R1, does not enter; nothing selected (§10.69) |
+| `r1_oxygen_two_part` | `evaluate-sdtm.py` | 2026-12-20 | §10.69 | family, storm, frozen, storm protocol | Ф23.AD's batch (R10), m = 3: fails clause (1) against R1, does not enter; nothing selected (§10.69) |
 
 **Read on the folds, but not a form.** `default-legacy` is the shipped form under the fit tool's penalty, a
 reproduction of rows 1–8 (§10.36). §10.47's thinnings fit the shipped form on every 5th and every 15th row; the

@@ -13819,6 +13819,99 @@ over 40 intervals against the explicit convolution sum to 1e-55, and item 4 by `
 | the ratio's derivative taken at a fixed height, not along the depth | `mac_zeros sdtm_oxygen_two_part.mac 11` | FAIL, 9 at 0 |
 | the closed form with a stray factor `e^(s/100)` | `second_engine sdtm_oxygen_two_part.gp` | FAIL |
 
+**The order.** R10 is commit `eb62347`, 2026-12-20 19:46:13 +02:00, on top of the gate (`96c2ed3`) and before
+the candidates' code (`6b77901`, 19:46:21). The first fit started at 19:51:31, and the first held-out score was
+read at 20:38:57.
+
+**The run.** Every fit ran in a scratch mirror of `data/`, `~/.cache/spacelab-wt/f23ad-runs/data`, so the
+read-only tree is not written:
+
+```
+uv run --project tools python -I tools/evaluate-sdtm.py run --field F --split S        # 17 splits per field
+uv run --project tools python -I tools/fit-sdtm-corpus.py --fit-sigma --cooling --excess-saturation fit \
+    --storm-gain input-power --caps storm-log1-lin --storms --folds FAMILY --storm-table T --rival F
+uv run --project tools python -I tools/cluster-intervals.py --field F --against B --kind K
+uv run --project tools python -I tools/oxygen-rows.py params|storms|gold|tianmu|guvi
+```
+
+R1's rerun reproduces its shipped numbers. Its storm-2024-05-10 fold gives 24.16 % again, and its five storm
+tables are byte-identical to the shipped ones.
+
+**Clause (1).** MAPE differences from R1 are in points, with 95 % intervals over whole clusters:
+
+| candidate | family folds, family level | family folds, storm level | storm folds, family level | storm folds, storm level | passes |
+|---|---|---|---|---|---|
+| `r1_oxygen_quiet` | −0.04 [−0.22, +0.05] | −0.04 [−0.08, −0.01] | +0.08 [−0.14, +0.34] | +0.08 [−0.00, +0.18] | no |
+| `r1_oxygen_depletion` | −0.03 [−0.23, +0.24] | −0.03 [−0.10, +0.04] | +0.56 [+0.02, +1.42] | +0.56 [−0.03, +1.26] | no |
+| `r1_oxygen_two_part` | −0.08 [−0.28, +0.15] | −0.08 [−0.14, −0.02] | +0.67 [+0.09, +1.54] | +0.67 [+0.03, +1.44] | no |
+| `r1_oxygen_two_part` − `r1_oxygen_quiet` | −0.03 [−0.25, +0.21] | −0.03 [−0.10, +0.04] | +0.58 [−0.03, +1.56] | +0.58 [−0.04, +1.32] | no |
+| `r1_oxygen_two_part` − `r1_oxygen_depletion` | −0.05 [−0.29, +0.04] | −0.05 [−0.07, −0.02] | +0.11 [+0.04, +0.20] | +0.11 [+0.04, +0.20] | no |
+
+The family folds' MAPE is 20.78 % for R1 and 20.73, 20.74 and 20.70 % for the candidates. The storm-out folds'
+MAPE is 23.34 % for R1 and 23.42, 23.90 and 24.01 %. On the storm-out folds the depletion is worse than R1, and
+the intervals of two cells exclude 0.
+
+**The decision.** No candidate passes (1), so by B5 none enters, and by B7 nothing is selected. Ф23.AD gives
+no R2 candidate. R1 stays the shipped field. By R10, the spheres are printed as not run. `tools/batch-rule.py
+decide` refuses this input: "B4 needs the baseline's peak_ratio_ap300 and at least one cd_<arm>". It asks for
+clause (2)'s inputs even when no candidate passes (1). That cannot change the outcome, because (2) can only
+refuse, but the tool does not yet read R10's clause order.
+
+**Printed, deciding nothing.**
+
+- *The parameters* (`oxygen-rows.py params`). `c_q` is −0.05 to −0.25 alone and +0.06 to −0.17 in row 3. In
+  every fold of rows 2 and 3, `τ_c` ends at its upper bound of 480 h. `d₀` is −0.08 to −0.29 and `d₂` is +0.43 to
+  +0.66. With these values the oxygen rises with `S` at low latitudes, where `c` = −S(d₀ − d₂/3) > 0. It falls
+  only poleward of about 55°. With `τ_c` at 20 days, the term is a slow measure of activity, not a storm
+  depletion. The fit used the slot to move the density with latitude and activity, not to model composition.
+- *The peak ratio at first-peak `ap` ≥ 300* is 0.593 [0.473, 0.823] for R1. The candidates give 0.598, 0.594 and
+  0.601, all inside R1's interval. By `peak_ap` bin, the main-and-recovery `<O/C>` at ≥ 300 is 1.136 for R1. The
+  candidates give 1.134, 1.119 and 1.117 (33 comparisons). The other bins move by at most 0.004. The mean
+  `|peak M/O − 1|` over the 627 comparisons is 0.34 for all four fields. By family, it moves by at most 0.01. This
+  section does not print the value over §10.14's 16 comparisons.
+- *Halloween 2003* (storm-out fold 2003-10-29, 251 rows): R1 21.76 %, quiet 21.84 (+0.08), depletion 22.85
+  (+1.09), two-part 22.99 (+1.23). The recovery case (measured GRACE A −32.6 %, CHAMP −27.6 %) is −1.9 % and
+  −4.4 % for R1. The depletion gives +1.8 % and −0.7 %, which moves away from the measurement. Main-and-recovery
+  `<O/C>` falls from 0.833 to 0.799 for GRACE A and from 0.728 to 0.687 for GRACE B.
+- *May 2024* (storm-out fold 2024-05-10, 340 rows): R1 24.16 %, quiet 24.01 (−0.14), depletion 24.82 (+0.67),
+  two-part 24.86 (+0.70). The table below gives the mean `ln(model/measured)` by geographic latitude, columns in
+  the order R1 / quiet / depletion / two-part:
+
+  | band | rows | R1 | quiet | depletion | two-part |
+  |---|---|---|---|---|---|
+  | [−90, −60) | 55 | +0.161 | +0.155 | +0.101 | +0.103 |
+  | [−60, −30) | 57 | +0.117 | +0.114 | +0.130 | +0.131 |
+  | [−30, 0) | 58 | +0.047 | +0.045 | +0.136 | +0.134 |
+  | [0, +30) | 59 | +0.061 | +0.061 | +0.158 | +0.157 |
+  | [+30, +60) | 54 | +0.131 | +0.131 | +0.146 | +0.148 |
+  | [+60, +90) | 57 | +0.183 | +0.182 | +0.124 | +0.128 |
+
+  The depletion lowers the polar bias and raises the low-latitude bias. At 30–60° N it does not reduce the bias.
+  The 12 May case gives a measured −27.4 % (Swarm A) and −12.7 % (Swarm B). R1 gives −6.3 % and −6.2 %. The
+  depletion gives −11.3 % and −11.5 %, and the two-part gives −10.7 % and −10.8 %. This case moves toward the
+  measurement. February 2022 (GRACE-FO C +122.7 %, Swarm A +99.4 %) is +113.8 % and +84.7 % for R1. All
+  candidates stay within 1.3 points of R1.
+- *GOLD* (`oxygen-rows.py gold`, 52 storms, 575 761 of the pixels fall inside a storm's phases; the area factor is
+  1.009 to 1.021). The bias at 0–60° before the storm is −52.2 % [−53.6, −51.0] for R1, −62.7 % for quiet,
+  −44.0 % for depletion and −52.3 % for two-part. The quiet level fitted to density moves the column further
+  from GOLD. In the main-and-recovery phase at 0–60°, the change from each pixel's pre-storm mean is +0.6 %
+  [−1.0, +2.5] for GOLD. It is +0.1 % for R1 and quiet, +3.0 % [+2.0, +4.8] for depletion and +3.2 % for
+  two-part. At 30–60° GOLD falls by 4.9 % [−7.6, −1.8], but the depletion rises by 2.0 %. At first-peak `ap`
+  ≥ 300 and 30–60°, GOLD falls by 17.7 % and the depletion rises by 10.0 %. The sign is wrong at mid latitudes.
+- *TianMu-1* (local O/N₂ at 520 km, quiet level, measured / R1 / quiet / depletion / two-part): ascending 0–30°
+  gives 55.1 / 29.0 / 19.4 / 43.2 / 33.3, and descending 0–30° gives 23.6 / 12.0 / 8.4 / 17.4 / 13.7. The
+  storm changes are within 1 point of R1 in the main phase. In the recovery phase, at ascending 30–60°, TianMu
+  measures −32.0 %, R1 gives −5.2 % and the depletion gives −1.8 %. At descending 0–30° the depletion gives
+  +11.0 %, where TianMu measures +2.4 %.
+- *GUVI*: there are no files under `data/validation/guvi-on2`, so this row is not run. GOLD's TDISK has no data
+  on disk, so its row is not run either.
+
+**What this means.** A boundary oxygen in the form R10 registered does not improve held-out density, and the
+validation rows reject the depletion that the fit found. Density alone does not identify the composition. The fit
+chose a slow, equator-enhancing term, and GOLD and TianMu measure the opposite sign at mid latitudes. Fitting
+composition terms to density would need the column ratio as a constraint in the fit. That is a new design and
+would need its own registration, because GOLD is a validation row under rule 8.
+
 ---
 
 ## 11 · Published errata as a second opinion

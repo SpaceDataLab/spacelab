@@ -195,6 +195,12 @@ FIELDS: dict[str, dict[str, Any]] = {
     "level_reference": {**FORM, **fit.RIVALS["level_reference"], "reuse": "default"},
     "goce_zero": {**FORM, **fit.RIVALS["goce_zero"]},
     "lyman_alpha": {**FORM, "euv": "lyman-alpha"},
+    # `plans/18` Ф23.AD's batch, registered before its first fit (`docs/sdtm-selection-ledger.md` R10): R1 with the
+    # boundary's oxygen as a quiet level, a storm depletion with latitude, or both
+    # (`derivations/sdtm_oxygen_two_part.mac`).
+    "r1_oxygen_quiet": {**FORM, **fit.RIVALS["r1_oxygen_quiet"]},
+    "r1_oxygen_depletion": {**FORM, **fit.RIVALS["r1_oxygen_depletion"]},
+    "r1_oxygen_two_part": {**FORM, **fit.RIVALS["r1_oxygen_two_part"]},
 }
 # The fields `export` writes, which `examples/lifetime_campaign.rs` rebuilds: the shipped form and its solar-wind
 # one, the one-step forms two of the batch take in sub-steps, and Ф23.AA's batch (`docs/sdtm-selection-ledger.md`
@@ -520,6 +526,7 @@ def fold_model(
         level=settings.get("level"),
         zero_scales=settings.get("zero_scales", ()),
         boundary_bound=settings.get("boundary_bound", 0.7),
+        oxygen=settings.get("oxygen"),
     )
 
 

@@ -78,6 +78,11 @@ import gen_sdtm_coefficients as g
 
 CORPUS = g.ROOT / "data" / "validation" / "tudelft-v02" / "corpus"
 SATELLITES = ("GC", "SA", "SB", "SC", "GA", "GB", "CH", "GO")
+VALIDATION_ONLY = tuple(
+    g.ROOT / "data" / "validation" / name for name in ("gold-on2", "tianmu-ngms", "guvi-on2")
+)
+"""Composition data that validate a field and never fit one (`plans/18` rule 8, Ф23.P, Ф23.AD): `load_corpus`
+refuses a corpus inside any of them."""
 FAMILY = {
     "CH": "CHAMP",
     "GA": "GRACE",
@@ -223,10 +228,30 @@ RIVALS: dict[str, dict] = {
     "sigma_flux": {"sigma_flux": True},
     "level_reference": {"level": "mean-goce300"},
     "goce_zero": {"zero_scales": ("GO",), "boundary_bound": 3.0},
+    # Ф23.AD's batch (`docs/sdtm-selection-ledger.md` R10): R1 with the boundary's oxygen in one or two parts.
+    "r1_oxygen_quiet": {"nitric_flux": WANG_KN, "substeps": 2, "oxygen": "quiet"},
+    "r1_oxygen_depletion": {
+        "nitric_flux": WANG_KN,
+        "substeps": 2,
+        "oxygen": "depletion",
+    },
+    "r1_oxygen_two_part": {"nitric_flux": WANG_KN, "substeps": 2, "oxygen": "two-part"},
 }
 """Ф23.AA's candidates (`docs/sdtm-selection-ledger.md` R4) as `CorpusModel`'s keywords. `storm_kelvin` and
 `storm_kelvin_weimer` take the caps `storm-kelvin` and no gain, `season_flux` is only the caps
 `storm-log1-lin-season`, and `lyman_alpha` is `load_corpus`'s `euv`."""
+OXYGEN_FORMS = (None, "quiet", "depletion", "two-part")
+"""`CorpusModel`'s `oxygen`: Ф23.AD's boundary oxygen in no, one or two parts (ledger R10)."""
+OXYGEN_QUIET_BOUNDS = (-1.0, 1.5)
+"""`c_q`'s bounds (ledger R10): oxygen from e^-1 to e^1.5 of Jacchia's, as Ф23.J's; its start is 0."""
+OXYGEN_DEPLETION_START = (0.05, 0.05, float(np.log(24.0)))
+OXYGEN_DEPLETION_BOUNDS = (
+    (-1.0, -3.0, float(np.log(3.0))),
+    (1.0, 3.0, float(np.log(480.0))),
+)
+"""`d0`, `d2` and `ln tau_c` (hours), ledger R10: a depletion of either sign up to one e-fold per unit of `S`, `d2`
+three times that because its weight is 2/3 at the pole, the time from a heating's 3 h to 20 days; started off 0
+so that `tau_c` has a gradient."""
 EPOCH_2000 = dt.datetime.fromisoformat("2000-01-01")
 OUT_RS = g.ROOT / "crates" / "spacelab-propagation" / "src" / "sdtm" / "coefficients.rs"
 OUT_FIXTURE = (
@@ -249,6 +274,14 @@ HISTORY_TOLERANCE = 0.01
 hundredth of the index's own resolution."""
 
 
+def refuse_validation(path: pathlib.Path) -> None:
+    """Stop when `path` lies inside a `VALIDATION_ONLY` directory, symlinks resolved: rule 8."""
+    resolved = path.resolve()
+    for root in VALIDATION_ONLY:
+        if resolved == root.resolve() or root.resolve() in resolved.parents:
+            sys.exit(f"{path}: validation data ({root.name}) never enter a fit (plans/18 rule 8)")
+
+
 def load_corpus(
     step: int,
     trailing_mean: bool = True,
@@ -269,8 +302,10 @@ def load_corpus(
     `wind`, with `ap60`, adds `newell_driver`'s series on the same hourly grid as the drivers' `wind`,
     and the map that put it on `ap60`'s scale as their `wind_map`. `corpus` is the directory read: a
     variant from `tools/corpus-variant.py` has the same rows. `satellites` are the files it must hold: a
-    directory of blind months holds only the missions still flying (`plans/17` Ф30.J).
+    directory of blind months holds only the missions still flying (`plans/17` Ф30.J). A directory under
+    `VALIDATION_ONLY` is refused: those files are never fitted (rule 8).
     """
+    refuse_validation(corpus)
     frames = []
     for sat in satellites:
         path = corpus / f"corpus_{sat}.npz"
@@ -311,7 +346,38 @@ def load_corpus(
         mission=pl.lit("corpus"),
     )
 
-    # The drivers exactly as `gen_sdtm_coefficients.load` joins them.
+    rows, drivers = corpus_drivers(rows, trailing_mean)
+    t = rows["t"].to_numpy()
+    if ap60:
+        hourly, hourly_epoch = g.load_ap60()
+        elapsed = (t - np.datetime64(hourly_epoch, "us")) / np.timedelta64(1, "s")
+        offset = np.floor(elapsed / g.AP60_CADENCE).astype(int)
+        if offset.min() < 1 or offset.max() >= hourly.size:
+            sys.exit("the ap60 series does not span the corpus")
+        rows = rows.with_columns(pl.Series("interval", offset - 1))
+        drivers = dataclasses.replace(
+            drivers,
+            driver=hourly,
+            driver_epoch=hourly_epoch,
+            driver_cadence=g.AP60_CADENCE,
+            flux_grid=None,
+        )
+        if wind:
+            drivers.wind, drivers.wind_map = newell_driver(hourly, hourly_epoch)
+    if not (
+        np.isfinite(rows["f107"].to_numpy()).all()
+        and np.isfinite(rows["f107a"].to_numpy()).all()
+    ):
+        sys.exit("SW-All.csv lacks a flux for some corpus day")
+    return rows, drivers
+
+
+def corpus_drivers(
+    rows: pl.DataFrame, trailing_mean: bool = True
+) -> tuple[pl.DataFrame, g.Drivers]:
+    """`rows` (a `t` column) with the 3-hourly field's drivers joined exactly as `gen_sdtm_coefficients.load`
+    joins them: the day before's F10.7, the 81-day mean, the day before's place in the daily series and each
+    row's previous 3-hourly interval; and the drivers themselves."""
     mean_column = "F10.7_OBS_LAST81" if trailing_mean else "F10.7_OBS_CENTER81"
     flux = g.load_flux(mean_column)
     t = rows["t"].to_numpy()
@@ -340,27 +406,6 @@ def load_corpus(
         flux_grid=np.repeat(flux[mean_column].to_numpy(), 8),
         f107_daily=flux["F10.7_OBS"].to_numpy(),
     )
-    if ap60:
-        hourly, hourly_epoch = g.load_ap60()
-        elapsed = (t - np.datetime64(hourly_epoch, "us")) / np.timedelta64(1, "s")
-        offset = np.floor(elapsed / g.AP60_CADENCE).astype(int)
-        if offset.min() < 1 or offset.max() >= hourly.size:
-            sys.exit("the ap60 series does not span the corpus")
-        rows = rows.with_columns(pl.Series("interval", offset - 1))
-        drivers = dataclasses.replace(
-            drivers,
-            driver=hourly,
-            driver_epoch=hourly_epoch,
-            driver_cadence=g.AP60_CADENCE,
-            flux_grid=None,
-        )
-        if wind:
-            drivers.wind, drivers.wind_map = newell_driver(hourly, hourly_epoch)
-    if not (
-        np.isfinite(rows["f107"].to_numpy()).all()
-        and np.isfinite(rows["f107a"].to_numpy()).all()
-    ):
-        sys.exit("SW-All.csv lacks a flux for some corpus day")
     return rows, drivers
 
 
@@ -584,7 +629,14 @@ class Packing:
     """With `kelvin`, Weimer's loss `delta = (T_g - eps)/theta_0`: `eps` in K, after the `theta_k`
     (`derivations/sdtm_weimer_loss.mac`)."""
     sigma_flux: bool = False
-    """Ф23.AA's profile shape `sigma0 (F10.7a/150)^p`: `p`, last (`derivations/sdtm_sigma_flux.mac`)."""
+    """Ф23.AA's profile shape `sigma0 (F10.7a/150)^p`: `p`, after the batch's other slots
+    (`derivations/sdtm_sigma_flux.mac`)."""
+    oxygen_quiet: bool = False
+    """Ф23.AD's quiet level of the boundary's oxygen, `c_q` of `e^c`, after every other slot
+    (`docs/sdtm-selection-ledger.md` R10, `derivations/sdtm_oxygen_two_part.mac`)."""
+    oxygen_depletion: bool = False
+    """Ф23.AD's storm depletion `-S (d0 + d2 (sin^2 phi - 1/3))`, `S = ln(1 + X/15)`, `X` the drive filtered with
+    `tau_c`: `d0`, `d2` and `ln tau_c` in hours, last."""
     limit: str | None = None
     """A rung of the ablation below the kernels (Ф30.F, `derivations/sdtm_ablation.mac`):
     `"first-order"`, the heating alone, `cooling_grid` at `H_s -> inf`, with its time in the onset slot;
@@ -715,7 +767,7 @@ class Packing:
     @property
     def tail_end(self) -> int:
         """One past the rivals' tail: where the boundary's latitude slots start."""
-        return self.size - self.n_latitude - self.n_batch
+        return self.size - self.n_latitude - self.n_batch - self.n_oxygen
 
     @property
     def n_batch(self) -> int:
@@ -741,12 +793,28 @@ class Packing:
 
     @property
     def i_p(self) -> int:
-        return self.size - 1 if self.sigma_flux else -1
+        return self.size - 1 - self.n_oxygen if self.sigma_flux else -1
+
+    @property
+    def n_oxygen(self) -> int:
+        """Ф23.AD's slots, after the batch's: `c_q`, then `d0`, `d2` and `ln tau_c`."""
+        return int(self.oxygen_quiet) + 3 * int(self.oxygen_depletion)
+
+    @property
+    def i_quiet(self) -> int:
+        """`c_q`; absent without the quiet level."""
+        return self.size - self.n_oxygen if self.oxygen_quiet else -1
+
+    @property
+    def i_depletion(self) -> int:
+        """`d0`, then `d2` and `ln tau_c`; absent without the depletion."""
+        return self.size - 3 if self.oxygen_depletion else -1
 
     @property
     def size(self) -> int:
         return (
-            self.n_batch
+            self.n_oxygen
+            + self.n_batch
             + self.n_latitude
             + self.i_scale
             + len(self.scaled)
@@ -965,6 +1033,7 @@ class CorpusModel:
         level: str | None = None,
         zero_scales: tuple[str, ...] = (),
         boundary_bound: float = 0.7,
+        oxygen: str | None = None,
     ):
         """`penalty_rows` are the rows whose scale sets the ridge, every row when `None`; a harness
         that holds rows out passes the training rows, so that nothing of a test row reaches the fit
@@ -998,7 +1067,11 @@ class CorpusModel:
         without drivers 4-7 and no gain; `weimer`, with `kelvin`, cools `D + delta`, `delta = (T_g - eps)/theta_0`;
         `sigma_flux` makes the shape `sigma0 (F10.7a/150)^p`; `level="mean-goce300"` sets the level of a row
         whose satellite has no scale; `zero_scales` holds those satellites' scales at 0, as the reference's,
-        and `boundary_bound` bounds the boundary's log scale."""
+        and `boundary_bound` bounds the boundary's log scale.
+
+        Ф23.AD's batch (`docs/sdtm-selection-ledger.md` R10): `oxygen` multiplies the boundary's atomic oxygen by
+        `e^c`, `"quiet"` with `c = c_q`, `"depletion"` with `c = -S (d0 + d2 (sin^2 phi - 1/3))`, `"two-part"` with
+        both; not with Ф23.J's `composition`, which moves the same oxygen."""
         if limit is not None and (cooling or mix or fast or wind):
             raise ValueError(f"the {limit} rung has no cooling, mix, fast mode or wind")
         rivals = int(delta) + int(linear) + int(nitric_flux is not None)
@@ -1044,6 +1117,10 @@ class CorpusModel:
             raise ValueError("the flux-dependent shape scales a fitted sigma0")
         if level not in (None, "mean-goce300"):
             raise ValueError(f"level is None or 'mean-goce300', not {level!r}")
+        if oxygen not in OXYGEN_FORMS:
+            raise ValueError(f"oxygen is one of {OXYGEN_FORMS}, not {oxygen!r}")
+        if oxygen is not None and composition:
+            raise ValueError("Ф23.AD's oxygen and Ф23.J's composition move the same oxygen")
         self.a = arg
         self.sat = sat
         self.sigma = sigma
@@ -1095,6 +1172,8 @@ class CorpusModel:
             weimer=weimer,
             sigma_flux=sigma_flux,
             limit=limit,
+            oxygen_quiet=oxygen in ("quiet", "two-part"),
+            oxygen_depletion=oxygen in ("depletion", "two-part"),
         )
         self.gain_form = gain
         # 120 days before the first sample: the slowest admitted state (480 h) has forgotten its
@@ -1122,6 +1201,13 @@ class CorpusModel:
         self._design: np.ndarray | None = None
         self._depletion_key: tuple[float, ...] | None = None
         self._depletion: np.ndarray | None = None
+        # Ф23.AD: `sin^2 phi - 1/3` from the basis's `Y10 = sqrt(3) sin phi`
+        # (`derivations/sdtm_oxygen_two_part.mac` 4, 5).
+        self.oxygen_weight = (
+            arg["harmonics"][:, 1] ** 2 / 3.0 - 1.0 / 3.0
+            if oxygen in ("depletion", "two-part")
+            else None
+        )
         reference = self.design(
             *(
                 (
@@ -1415,8 +1501,11 @@ class CorpusModel:
         return residual, d_ln * (t_inf - g.BOUNDARY_TEMPERATURE)
 
     def oxygen(self, p: np.ndarray, index: np.ndarray) -> np.ndarray | None:
-        """`c` of the boundary's atomic oxygen on `index`, or `None` without the composition rival."""
+        """`c` of the boundary's atomic oxygen on `index`, or `None` without the composition rival or Ф23.AD's
+        oxygen."""
         pk = self.pack
+        if pk.oxygen_quiet or pk.oxygen_depletion:
+            return self.oxygen_two_part(p, index)
         if not pk.composition:
             return None
         quiet, depletion, tau = p[pk.i_oxygen : pk.i_oxygen + 3]
@@ -1428,6 +1517,28 @@ class CorpusModel:
             self._depletion_key = key
             self._depletion = np.log1p(state[self.a["interval"]] / 15.0)
         return quiet - depletion * self._depletion[index]
+
+    def depletion_state(self, p: np.ndarray, tau: float) -> np.ndarray:
+        """`S = ln(1 + X/15)` on every row, `X` the drive through `fast_grid`'s filter with `tau` hours, from 0 at
+        `first`; cached on the drive's share and `tau`."""
+        key = (self.share(self.kernel(p)) or 0.0, float(tau))
+        if self._depletion_key != key or self._depletion is None:
+            state = fast_grid(
+                self.drive(self.kernel(p)), tau, self.a["cadence"], self.first
+            )
+            self._depletion_key = key
+            self._depletion = np.log1p(state[self.a["interval"]] / 15.0)
+        return self._depletion
+
+    def oxygen_two_part(self, p: np.ndarray, index: np.ndarray) -> np.ndarray:
+        """Ф23.AD's `c = c_q - S (d0 + d2 (sin^2 phi - 1/3))` on `index`, each part 0 where the form lacks it."""
+        pk = self.pack
+        c = np.full(index.size, p[pk.i_quiet] if pk.oxygen_quiet else 0.0)
+        if pk.oxygen_depletion:
+            d0, d2, tau = p[pk.i_depletion : pk.i_depletion + 3]
+            state = self.depletion_state(p, np.exp(tau))[index]
+            c = c - state * (d0 + d2 * self.oxygen_weight[index])
+        return c
 
     def residual(self, p: np.ndarray, index: np.ndarray) -> np.ndarray:
         r, _ = self.score(p, index)
@@ -1468,6 +1579,12 @@ class CorpusModel:
         # Weimer's loss reads three quiet coefficients, so their columns carry the state's path too.
         slots += (pk.i_eps, *self.quiet_global) if pk.weimer else ()
         slots += (pk.i_p,) if pk.sigma_flux else ()
+        slots += (pk.i_quiet,) if pk.oxygen_quiet else ()
+        slots += (
+            tuple(range(pk.i_depletion, pk.i_depletion + 3))
+            if pk.oxygen_depletion
+            else ()
+        )
         for j in slots:
             shifted = p.copy()
             shifted[j] += step
@@ -1567,6 +1684,12 @@ class CorpusModel:
             start[o : o + 3] = 0.0, 0.05, np.log(24.0)
             lower[o : o + 3] = -1.0, -1.0, np.log(3.0)
             upper[o : o + 3] = 1.5, 1.0, np.log(480.0)
+        if pk.oxygen_quiet:
+            lower[pk.i_quiet], upper[pk.i_quiet] = OXYGEN_QUIET_BOUNDS
+        if pk.oxygen_depletion:
+            o = pk.i_depletion
+            start[o : o + 3] = OXYGEN_DEPLETION_START
+            lower[o : o + 3], upper[o : o + 3] = OXYGEN_DEPLETION_BOUNDS
         if pk.nitric_flux:
             # The time from e^-1 to e^3 per unit of ln(F10.7a/150); Wang et al.'s 3-4 between 70 and 200
             # sfu is 1.05-1.32 (`derivations/sdtm_nitric_flux.mac`). The shipped constant time starts it.

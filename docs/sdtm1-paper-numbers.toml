@@ -68,6 +68,7 @@ id = "summary"
 run = "uv run --project tools --locked python -I tools/evaluate-sdtm.py summary --field default"
 cost = "fast"
 data = [
+  "data/validation/sdtm-eval/msis.json",
   "data/validation/sdtm-eval/default/family-{family}.npz",
   "data/validation/sdtm-eval/default/storm-{storm}.npz",
   "data/validation/sdtm-eval/default/origin-{origin}.npz",
@@ -80,6 +81,7 @@ id = "summary-r1"
 run = "uv run --project tools --locked python -I tools/evaluate-sdtm.py summary --field nitric_flux_wang_k2"
 cost = "fast"
 data = [
+  "data/validation/sdtm-eval/msis.json",
   "data/validation/sdtm-eval/nitric_flux_wang_k2/family-{family}.npz",
   "data/validation/sdtm-eval/nitric_flux_wang_k2/storm-{storm}.npz",
   "data/validation/sdtm-eval/nitric_flux_wang_k2/frozen-2020.npz",
@@ -90,6 +92,7 @@ id = "clusters-family"
 run = "uv run --project tools --locked python -I tools/cluster-intervals.py --kind family"
 cost = "fast"
 data = [
+  "data/validation/sdtm-eval/msis.json",
   "data/validation/sdtm-eval/default/family-{family}.npz",
   "data/validation/tudelft-v02/corpus/manifest.json",
 ]
@@ -99,6 +102,7 @@ id = "clusters-origin"
 run = "uv run --project tools --locked python -I tools/cluster-intervals.py --kind origin"
 cost = "fast"
 data = [
+  "data/validation/sdtm-eval/msis.json",
   "data/validation/sdtm-eval/default/origin-{origin}.npz",
   "data/validation/tudelft-v02/corpus/manifest.json",
 ]
@@ -108,6 +112,7 @@ id = "clusters-frozen"
 run = "uv run --project tools --locked python -I tools/cluster-intervals.py --kind frozen"
 cost = "fast"
 data = [
+  "data/validation/sdtm-eval/msis.json",
   "data/validation/sdtm-eval/default/frozen-2020.npz",
   "data/validation/tudelft-v02/corpus/manifest.json",
 ]
@@ -161,7 +166,7 @@ data = [
 id = "level"
 run = "uv run --project tools --locked python -I tools/satellite-scale.py"
 cost = "fast"
-data = ["data/validation/sdtm-eval/default/family-{family}.npz"]
+data = ["data/validation/sdtm-eval/msis.json", "data/validation/sdtm-eval/default/family-{family}.npz"]
 
 [[commands]]
 id = "phases"
@@ -227,6 +232,7 @@ id = "hpo-driver"
 run = "uv run --project tools --locked python -I tools/hpo-driver-table.py"
 cost = "fast"
 data = [
+  "data/validation/sdtm-eval/msis.json",
   "data/validation/sdtm-eval/default/family-{family}.npz",
   "data/validation/sdtm-eval/ap60/family-{family}.npz",
   "data/validation/tudelft-v02/corpus/manifest.json",
@@ -548,28 +554,28 @@ pattern = '^family \| .*\| (\S+) \[(\S+), (\S+)\].* \| \d+$'
 
 [[numbers]]
 id = "family.ap50-diff-years"
-value = ["−11.55", "[−16.68, −5.64]"]
+value = ["−11.55", "[−16.71, −5.65]"]
 metric = "MAPE, SDTM-1 minus NRLMSISE-00, points, 95 % interval by year"
 set = "family folds: each mission family scored by the fit without it, days of Ap ≥ 50"
 state = "baseline"
 r1 = "not stated: no section of docs/verification.md states R1's clustered difference to NRLMSISE-00 on the family folds"
 evidence = "held-out-fold"
 section = "10.36"
-stated = "| {} [−12.51, −10.67] | {} |"
+stated = "| {} [−12.51, −10.64] | {} |"
 command = "clusters-family"
 block = "^Ap >= 50: "
 pattern = '^year \| .*\| (\S+) \[(\S+), (\S+)\].* \| \d+$'
 
 [[numbers]]
 id = "family.ap100-diff-storms"
-value = ["−21.68", "[−35.13, −10.99]"]
+value = ["−21.68", "[−35.13, −11.09]"]
 metric = "MAPE, SDTM-1 minus NRLMSISE-00, points, 95 % interval by storm"
 set = "family folds: each mission family scored by the fit without it, days of Ap ≥ 100"
 state = "baseline"
 r1 = "not stated: no section of docs/verification.md states R1's clustered difference to NRLMSISE-00 on the family folds"
 evidence = "held-out-fold"
 section = "10.36"
-stated = "| {} [−24.59, −18.90] | [−31.23, −9.34] | {} |"
+stated = "| {} [−24.63, −18.89] | [−31.38, −9.30] | {} |"
 command = "clusters-family"
 block = "^Ap >= 100: "
 pattern = '^storm \| .*\| (\S+) \[(\S+), (\S+)\].* \| \d+$'
@@ -590,7 +596,7 @@ pattern = '^year \| .*\| (\S+) \[(\S+), (\S+)\].* \| \d+$'
 
 [[numbers]]
 id = "origin.ap50-diff-years"
-value = "−6.66 [−12.89, −0.31]"
+value = "−6.66 [−12.84, −0.33]"
 metric = "MAPE, SDTM-1 minus NRLMSISE-00, points, 95 % interval by year"
 set = "rolling-origin folds: each cut scored by the fit on the rows before it, days of Ap ≥ 50"
 state = "baseline"

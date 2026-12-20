@@ -10590,19 +10590,19 @@ window goes to its rotation) and the family, whose 5 clusters it enumerates exac
 | all, 365 146 | 20.83 [19.33, 22.69] | 45.67 [35.60, 57.10] | −24.84 [−25.00, −24.69] | [−34.60, −16.16] | [−27.65, −21.98] | [−28.88, −19.09] |
 | Ap < 15 | 20.93 [19.16, 23.07] | 47.92 [36.45, 60.20] | −26.99 [−27.17, −26.82] | [−37.40, −17.20] | [−30.05, −23.98] | [−31.42, −20.55] |
 | 15 ≤ Ap < 50 | 20.08 [18.94, 21.20] | 34.86 [30.81, 40.18] | −14.79 [−15.07, −14.51] | [−19.92, −11.02] | [−16.94, −12.61] | [−16.55, −12.46] |
-| Ap ≥ 50, 4 299 | 23.88 [21.18, 25.86] | 35.43 [28.16, 41.45] | −11.55 [−12.51, −10.67] | [−16.68, −5.64] | [−15.91, −7.28] | [−13.36, −9.85] |
-| Ap ≥ 100, 814 | 23.65 [21.70, 26.01] | 45.33 [32.17, 55.14] | −21.68 [−24.59, −18.90] | [−31.23, −9.34] | [−35.13, −10.99] | [−26.84, −15.17] |
+| Ap ≥ 50, 4 299 | 23.88 [21.24, 25.90] | 35.43 [28.10, 41.48] | −11.55 [−12.51, −10.64] | [−16.71, −5.65] | [−16.11, −7.36] | [−13.36, −9.85] |
+| Ap ≥ 100, 814 | 23.65 [21.66, 26.00] | 45.33 [31.99, 55.39] | −21.68 [−24.63, −18.89] | [−31.38, −9.30] | [−35.13, −11.09] | [−26.84, −15.17] |
 | inside a storm window, 23 653 | 21.28 [20.03, 22.51] | 35.18 [30.68, 39.81] | −13.90 [−14.35, −13.48] | [−17.81, −9.93] | [−16.60, −11.24] | [−15.24, −12.24] |
 
 The two models' columns are on years. Rolling origin, on years: all rows 25.75 against 47.64, a difference of
-−21.89 [−31.95, −13.34]; Ap ≥ 50, 27.21 against 33.87, −6.66 [−12.89, −0.31]; Ap ≥ 100, 26.31 against 38.59,
+−21.89 [−31.95, −13.34]; Ap ≥ 50, 27.21 against 33.87, −6.66 [−12.84, −0.33]; Ap ≥ 100, 26.31 against 38.59,
 −12.28 [−17.46, −3.63].
 
 **What the clustering changes.** A row-level interval on the difference is about sixty times too narrow: its
 design effect at the year level is 3 600, against a `ρ` of only 0.035 for the absolute error inside a 27-day
 block (0.087 out of time). The small `ρ` hides a large `m`. **What it does not change:** the lead over
 NRLMSISE-00 survives at every level in every row of the table, and out of time too, where Ap ≥ 50 on years is
-the closest call, with its upper end at −0.31.
+the closest call, with its upper end at −0.33.
 
 **NRLMSISE-00's own number was unstable, and its refusal removes the cause.** At a flux excess `d ≥ 0.5` it
 scores 56.0 %, year-level interval [49.2, 70.8], on 6 750 rows: about 1.0 of its 45.7 points. Before the
@@ -10670,6 +10670,15 @@ held 204 storms. Two readings change. NRLMSISE-00's number is no longer unstable
 goes from 40 to 3 600, so a row-level interval is about sixty times too narrow, not six: the refused rows had
 widened the row-level interval, not the year-level one. The lead survives every level, and the onset reading
 stands.
+
+*Correction (2026-12-20, Ф30.R): the rows kept from the first run, rerun.* The `Ap ≥ 50` and `Ap ≥ 100` rows, and
+`Ap ≥ 50` out of time, kept the first run's intervals. That run predates `tools/uv.lock` (2026-11-12), and no
+locked environment reproduces its resampling stream, so `docs/sdtm1-paper-numbers.toml` could not regenerate
+them. They are now the locked tool's, on the same rows and points; the families' intervals, enumerated exactly,
+do not move. The first run's values: `Ap ≥ 50` 23.88 [21.18, 25.86], 35.43 [28.16, 41.45], −11.55 [−12.51,
+−10.67], [−16.68, −5.64], [−15.91, −7.28]; `Ap ≥ 100` 23.65 [21.70, 26.01], 45.33 [32.17, 55.14], −21.68 [−24.59,
+−18.90], [−31.23, −9.34], [−35.13, −10.99]; out of time, `Ap ≥ 50` [−12.89, −0.31]. No end moves by more than 0.2,
+and no reading changes.
 
 **What this does not settle.** §10.34's named storms are one storm each, so no interval by storm exists for them,
 and the 28–33 % fall in density after Halloween 2003, which SDTM-1 reads as at most 3 %, stays a case. No rival model has a row yet: JB2008, DTM2020 and a field

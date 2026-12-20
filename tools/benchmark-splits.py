@@ -378,6 +378,15 @@ def centred_means(
     return np.where(full[:, None], means, np.nan)
 
 
+def check_msis(path: pathlib.Path, fingerprint: str | None, benchmark: str) -> None:
+    """Refuse a saved score whose NRLMSISE-00 column another NRLMSISE-00 made (`evaluate-sdtm.py` `msis_fingerprint`)."""
+    if fingerprint != harness.msis_fingerprint(None):
+        sys.exit(
+            f"{path.name}: its NRLMSISE-00 column was made by another NRLMSISE-00, driver file or corpus "
+            f"than today's, or before scores kept a fingerprint: run tools/benchmark-splits.py score {benchmark}"
+        )
+
+
 def comparator_columns(rows: pl.DataFrame) -> dict[str, np.ndarray]:
     """`ln rho` of each comparator on `rows`, from the measured indices."""
     columns = {"NRLMSISE-00": fit.nrlmsise00(rows)}
@@ -428,7 +437,11 @@ def score_storm_ai(field: str) -> int:
             for name, m in zip(names + list(comparators), means.T, strict=True):
                 out.setdefault(name, []).append(m)
     target = harness.OUT / field / "storm-ai-orbit-means.npz"
-    np.savez_compressed(target, **{k: np.concatenate(v) for k, v in out.items()})
+    np.savez_compressed(
+        target,
+        msis_fingerprint=np.array(harness.msis_fingerprint(None)),
+        **{k: np.concatenate(v) for k, v in out.items()},
+    )
     print(f"{target}: {sum(len(v) for v in out['case'])} ticks")
     return 0
 
@@ -454,7 +467,8 @@ def score_aether(field: str) -> int:
                 float(np.mean(np.abs(np.expm1(ln_model - measured))))
             )
     target = harness.OUT / field / "aether-p3-re.json"
-    target.write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8")
+    saved = {"msis_fingerprint": harness.msis_fingerprint(None), **out}
+    target.write_text(json.dumps(saved, indent=1) + "\n", encoding="utf-8")
     print(f"{target}")
     return 0
 
@@ -484,7 +498,10 @@ def weighted_skill(
 
 
 def table_storm_ai(field: str) -> int:
-    z = dict(np.load(harness.OUT / field / "storm-ai-orbit-means.npz"))
+    path = harness.OUT / field / "storm-ai-orbit-means.npz"
+    z = dict(np.load(path))
+    stamp = z.pop("msis_fingerprint", None)
+    check_msis(path, None if stamp is None else str(stamp), "storm-ai")
     cases = manifest_cases(SPLIT["storm-ai"])
     models = [k for k in z if k not in ("case", "tick", "target", "measured")]
     every = np.isfinite(z["target"]) & np.all(
@@ -535,9 +552,9 @@ def table_storm_ai(field: str) -> int:
 
 
 def table_aether(field: str) -> int:
-    ours = json.loads(
-        (harness.OUT / field / "aether-p3-re.json").read_text(encoding="utf-8")
-    )
+    path = harness.OUT / field / "aether-p3-re.json"
+    ours = json.loads(path.read_text(encoding="utf-8"))
+    check_msis(path, ours.pop("msis_fingerprint", None), "aether-p3")
     names = [k for k in ours if k != "rows"]
     print(
         "case | satellite | label | rows | "

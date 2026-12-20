@@ -113,7 +113,7 @@ def main() -> int:
         held = np.full(len(rows), np.nan)
         msis = np.full(len(rows), np.nan)
         for family in FAMILIES:
-            z = np.load(harness.OUT / field / f"family-{family}.npz")
+            z = harness.load_fold(harness.OUT / field / f"family-{family}.npz")
             held[z["test"]] = z["residual"]
             msis[z["test"]] = z["msis"]
             ap_daily[z["test"]] = z["ap_daily"]

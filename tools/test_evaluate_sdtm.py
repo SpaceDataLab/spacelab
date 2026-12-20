@@ -567,6 +567,104 @@ def test_the_whole_history_flag_reaches_the_worker_with_or_without_a_field_file(
                 assert harness.worker_field(args) == before + flag, (field_file, whole)
 
 
+def in_msis_tree(test) -> None:
+    """Run `test(root)` with the harness pointed at a throwaway tree: sources, lock, drivers, corpus, OUT."""
+    saved = harness.ROOT, harness.OUT, harness.g.DENSITY, harness.fit.CORPUS
+    with tempfile.TemporaryDirectory() as directory:
+        root = pathlib.Path(directory)
+        for source in harness.MSIS_SOURCES:
+            path = root / source
+            if path.suffix:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("// evaluator\n")
+            else:
+                path.mkdir(parents=True)
+                (path / "mod.rs").write_text("// module\n")
+        (root / "Cargo.lock").write_text('[[package]]\nname = "libm"\nversion = "0.2.15"\n')
+        (root / "density").mkdir()
+        (root / "density" / "SW-All.csv").write_text("drivers\n")
+        (root / "corpus").mkdir()
+        (root / "corpus" / "manifest.json").write_text("{}\n")
+        (root / "out" / "default").mkdir(parents=True)
+        harness.ROOT, harness.OUT = root, root / "out"
+        harness.g.DENSITY, harness.fit.CORPUS = root / "density", root / "corpus"
+        try:
+            test(root)
+        finally:
+            harness.ROOT, harness.OUT, harness.g.DENSITY, harness.fit.CORPUS = saved
+
+
+def exits(call) -> str:
+    try:
+        call()
+    except SystemExit as stop:
+        return str(stop)
+    raise AssertionError("not refused")
+
+
+def test_the_msis_fingerprint_moves_with_each_thing_the_column_depends_on() -> None:
+    def moves(root: pathlib.Path) -> None:
+        first = harness.msis_fingerprint(None)
+        assert harness.msis_fingerprint(None) == first
+        for path, text in (
+            (root / harness.MSIS_SOURCES[0] / "mod.rs", "// refuse a row\n"),
+            (root / harness.MSIS_SOURCES[2], "// another evaluator\n"),
+            (root / "Cargo.lock", '[[package]]\nname = "libm"\nversion = "0.2.16"\n'),
+            (root / "density" / "SW-All.csv", "revised drivers\n"),
+            (root / "corpus" / "manifest.json", '{"months": 1}\n'),
+        ):
+            before = path.read_text()
+            path.write_text(text)
+            assert harness.msis_fingerprint(None) != first, path
+            path.write_text(before)
+        assert harness.msis_fingerprint(None) == first
+
+    in_msis_tree(moves)
+
+
+def test_a_stale_or_unstamped_msis_cache_is_refused_and_a_fold_reads_the_cache() -> None:
+    def stale(root: pathlib.Path) -> None:
+        column = np.array([0.1, np.nan, -0.2, 0.3])
+        cache, stamp = harness.msis_files(None)
+        np.save(cache, column)
+        assert "no fingerprint" in exits(lambda: harness.msis_column(None))
+        harness.write_msis(None, column)
+        assert np.array_equal(harness.msis_column(None), column, equal_nan=True)
+        # The planted defect: NRLMSISE-00 changes after the cache was made.
+        (root / harness.MSIS_SOURCES[0] / "mod.rs").write_text("// refuse a row\n")
+        assert "another NRLMSISE-00" in exits(lambda: harness.msis_column(None))
+        harness.write_msis(None, column)
+        # A fold written before the rule carries its own, older column; the cache's is the one read.
+        fold = root / "out" / "default" / "family-X.npz"
+        np.savez(fold, test=np.array([2, 0]), residual=np.zeros(2), msis=np.array([9.0, 9.0]))
+        assert np.array_equal(harness.load_fold(fold)["msis"], [-0.2, 0.1])
+        np.savez(fold, test=np.array([4]), residual=np.zeros(1))
+        assert "reach past" in exits(lambda: harness.load_fold(fold))
+
+    in_msis_tree(stale)
+
+
+def test_a_benchmark_score_with_another_msis_column_is_refused() -> None:
+    bench_spec = importlib.util.spec_from_file_location(
+        "benchmark_splits", HERE / "benchmark-splits.py"
+    )
+    assert bench_spec is not None and bench_spec.loader is not None
+    bench = importlib.util.module_from_spec(bench_spec)
+    bench_spec.loader.exec_module(bench)
+    bench.harness = harness
+    sys.modules["evaluate_sdtm"] = harness
+
+    def scores(root: pathlib.Path) -> None:
+        path = root / "out" / "default" / "storm-ai-orbit-means.npz"
+        bench.check_msis(path, harness.msis_fingerprint(None), "storm-ai")
+        assert "fingerprint" in exits(lambda: bench.check_msis(path, None, "storm-ai"))
+        made = harness.msis_fingerprint(None)
+        (root / harness.MSIS_SOURCES[1]).write_text("// a changed driver reader\n")
+        assert "another NRLMSISE-00" in exits(lambda: bench.check_msis(path, made, "storm-ai"))
+
+    in_msis_tree(scores)
+
+
 if __name__ == "__main__":
     for name, test in sorted(globals().items()):
         if name.startswith("test_"):

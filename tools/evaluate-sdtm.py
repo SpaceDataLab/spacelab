@@ -37,9 +37,17 @@ reconstruction: every fold reads the measured indices, as `plans/17` rule 12 say
     tools/evaluate-sdtm.py run --kind family --legacy-penalty
     tools/evaluate-sdtm.py run --kind origin [--field solar_wind]
     tools/evaluate-sdtm.py summary [--field default]
+    tools/evaluate-sdtm.py msis [--field gc_v02]       # NRLMSISE-00 on the corpus rows, with its fingerprint
     tools/evaluate-sdtm.py export --split frozen-2020 [--field solar_wind]   # for a Rust caller (Ф30.H, J)
     tools/evaluate-sdtm.py spheres [--field-file F] [--msis] [--whole-history] [--out T]    # needs the lifetime worker built
     tools/evaluate-sdtm.py lifetimes [--field-file F] [--msis] [--whole-history] [--against T] [--out T]
+
+NRLMSISE-00's answer on the corpus rows is computed once per corpus and cached as `msis.npy`, beside a JSON
+file that holds a fingerprint of what made it: the NRLMSISE-00 sources and the evaluator, the locked `libm`,
+the driver file, the corpus's manifest, and the step and phase that pick the rows. Every reader takes the
+column from that cache through `load_fold`, never from a fold's file, and a cache whose fingerprint is not
+today's is refused by name: a change to NRLMSISE-00 cannot pass unseen. A fold's file therefore carries no
+NRLMSISE-00 column; one written before this rule keeps its column, and `load_fold` ignores it.
 
 `--whole-history` hands the worker its flag of the same name: every field, the shipped one included, runs its
 storm state once over the whole feed, as the arms of Ф23.AA's batch read it (`docs/sdtm-selection-ledger.md`
@@ -54,10 +62,12 @@ from __future__ import annotations
 import argparse
 import collections
 import datetime as dt
+import hashlib
 import importlib.util
 import itertools
 import json
 import pathlib
+import re
 import sys
 import time
 from typing import Any
@@ -81,6 +91,12 @@ SPLITS = ROOT / "docs" / "sdtm-splits.json"
 OUT = ROOT / "data" / "validation" / "sdtm-eval"
 
 STEP, PHASE = 60, 0
+# What NRLMSISE-00's column depends on, besides the rows: `fit.nrlmsise00` runs this example on that module.
+MSIS_SOURCES = (
+    "crates/spacelab-propagation/src/nrlmsise00",
+    "crates/spacelab-propagation/src/space_weather.rs",
+    "crates/spacelab-propagation/examples/nrlmsise00_rows.rs",
+)
 ORIGINS = ("2005", "2008", "2011", "2014", "2017", "2020", "2023")
 FROZEN = "2020"
 # The storms large enough to carry a peak the gate names: the first-peak `ap` of the G4-G5 storms.
@@ -507,6 +523,95 @@ def fold_model(
     )
 
 
+def corpus_dir(variant: str | None) -> pathlib.Path:
+    return fit.CORPUS if variant is None else fit.CORPUS.parent / variant
+
+
+def msis_files(variant: str | None) -> tuple[pathlib.Path, pathlib.Path]:
+    """The cache of NRLMSISE-00's `ln(model/measured)` on a corpus's rows, and its fingerprint file."""
+    stem = "msis" if variant is None else f"msis-{variant}"
+    return OUT / f"{stem}.npy", OUT / f"{stem}.json"
+
+
+def msis_fingerprint(variant: str | None) -> str:
+    """A hash of everything NRLMSISE-00's column on these rows depends on, read from the files themselves."""
+    files: list[pathlib.Path] = []
+    for source in MSIS_SOURCES:
+        path = ROOT / source
+        files += sorted(p for p in path.rglob("*") if p.is_file()) if path.is_dir() else [path]
+    files += [g.DENSITY / "SW-All.csv", corpus_dir(variant) / "manifest.json"]
+    lock = (ROOT / "Cargo.lock").read_text(encoding="utf-8")
+    libm = re.search(r'^name = "libm"\nversion = "([^"]+)"', lock, re.MULTILINE)
+    if libm is None:
+        sys.exit("Cargo.lock locks no libm, which NRLMSISE-00 calls")
+    digest = hashlib.sha256(f"step {STEP} phase {PHASE} libm {libm.group(1)}\n".encode())
+    for path in files:
+        digest.update(path.name.encode() + b"\0" + hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def write_msis(variant: str | None, column: np.ndarray) -> None:
+    cache, stamp = msis_files(variant)
+    np.save(cache, column)
+    stamp.write_text(
+        json.dumps({"fingerprint": msis_fingerprint(variant), "rows": int(column.size)}, indent=1) + "\n",
+        encoding="utf-8",
+    )
+
+
+def msis_column(variant: str | None) -> np.ndarray:
+    """The cached column, refused unless its fingerprint is today's."""
+    cache, stamp = msis_files(variant)
+    rebuild = f"tools/evaluate-sdtm.py msis{'' if variant is None else ' --field ' + variant_field(variant)}"
+    if not cache.exists():
+        sys.exit(f"no {cache.name}: run {rebuild}")
+    if not stamp.exists():
+        sys.exit(f"{cache.name} has no fingerprint, so what made it is unknown: run {rebuild}")
+    made = json.loads(stamp.read_text(encoding="utf-8"))
+    if made["fingerprint"] != msis_fingerprint(variant):
+        sys.exit(
+            f"{cache.name} was made by another NRLMSISE-00, driver file or corpus than today's: run {rebuild}"
+        )
+    column = np.load(cache)
+    if column.size != made["rows"]:
+        sys.exit(f"{cache.name} holds {column.size} rows, its fingerprint file {made['rows']}")
+    return column
+
+
+def variant_field(variant: str) -> str:
+    return next(name for name, settings in FIELDS.items() if settings.get("corpus") == variant)
+
+
+def load_fold(path: pathlib.Path) -> dict[str, np.ndarray]:
+    """A saved fold, with NRLMSISE-00's column on its rows taken from the fingerprinted cache.
+
+    The field is the fold's directory, `-legacy` folded into its field; a column the file may carry from
+    before the cache was fingerprinted is replaced, never read.
+    """
+    field = path.parent.name.removesuffix("-legacy")
+    if field not in FIELDS:
+        sys.exit(f"{path}: {field!r} is not a field of this harness")
+    fold = dict(np.load(path))
+    column = msis_column(FIELDS[field].get("corpus"))
+    if fold["test"].size and fold["test"].max() >= column.size:
+        sys.exit(f"{path}: its rows reach past the {column.size} of NRLMSISE-00's cache")
+    fold["msis"] = column[fold["test"]]
+    return fold
+
+
+def command_msis(args) -> int:
+    variant = FIELDS[args.field].get("corpus")
+    rows, _ = fit.load_corpus(STEP, phase=PHASE, corpus=corpus_dir(variant))
+    began = time.time()
+    column = fit.nrlmsise00(rows) - np.log(rows["rho"].to_numpy())
+    write_msis(variant, column)
+    print(
+        f"{msis_files(variant)[0].name}: {column.size} rows, {int((~np.isfinite(column)).sum())} refused, "
+        f"{time.time() - began:.0f} s"
+    )
+    return 0
+
+
 def command_run(args) -> int:
     settings = FIELDS[args.field]
     variant = settings.get("corpus")
@@ -516,7 +621,7 @@ def command_run(args) -> int:
         phase=PHASE,
         ap60=settings["ap60"],
         wind=settings["wind"] is not None,
-        corpus=fit.CORPUS if variant is None else fit.CORPUS.parent / variant,
+        corpus=corpus_dir(variant),
     )
     arg = g.fit_arguments(rows, drivers, settings.get("degree", 2))
     arg["wind"] = drivers.wind
@@ -531,11 +636,9 @@ def command_run(args) -> int:
     suffix = "-legacy" if args.legacy_penalty else ""
     out_dir = OUT / f"{args.field}{suffix}"
     out_dir.mkdir(parents=True, exist_ok=True)
-    # NRLMSISE-00 against the measured densities: a corpus variant measures differently.
-    msis_path = OUT / ("msis.npy" if variant is None else f"msis-{variant}.npy")
-    if not msis_path.exists():
-        np.save(msis_path, fit.nrlmsise00(rows) - arg["ln_rho"])
-    msis = np.load(msis_path)
+    # Refuse a stale NRLMSISE-00 before any fit: every reader of these folds takes its column.
+    if msis_column(variant).size != len(rows):
+        sys.exit("NRLMSISE-00's cache and this field's corpus hold different rows")
     if settings["wind"] is not None:
         hourly, hourly_epoch = drivers.driver, drivers.driver_epoch
         on_grid = fit.coupling_on_grid(hourly, hourly_epoch)
@@ -577,7 +680,6 @@ def command_run(args) -> int:
             target,
             test=test,
             residual=residual,
-            msis=msis[test],
             sat=sat[test].astype("U2"),
             ap_daily=ap_daily[test],
             train_rows=train.size,
@@ -630,7 +732,7 @@ def command_summary(args) -> int:
         path = in_dir / f"{split['name']}.npz"
         if not path.exists():
             continue
-        z = np.load(path)
+        z = load_fold(path)
         residual, msis = z["residual"], z["msis"]
         done = np.isfinite(msis)
         storm = z["ap_daily"] >= 50.0
@@ -1019,6 +1121,9 @@ def main() -> int:
         help="scale the ridge over every row, as the fit tool does: the reproduction gate only",
     )
     runner.set_defaults(func=command_run)
+    cache = sub.add_parser("msis", help="compute NRLMSISE-00 on a corpus's rows, and fingerprint it")
+    cache.add_argument("--field", default="default", choices=sorted(FIELDS))
+    cache.set_defaults(func=command_msis)
     summary = sub.add_parser("summary")
     summary.add_argument("--field", default="default")
     summary.set_defaults(func=command_summary)

@@ -299,7 +299,7 @@ def main() -> int:
         path = harness.OUT / args.field / f"{split['name']}.npz"
         if split["kind"] != args.kind or not path.exists():
             continue
-        z = np.load(path)
+        z = harness.load_fold(path)
         part = {k: z[k] for k in ("test", "residual", "msis", "sat", "ap_daily")}
         if args.against:
             other = np.load(harness.OUT / args.against / f"{split['name']}.npz")

@@ -822,7 +822,7 @@ def cut_rows(harness):
             sys.exit(
                 f"no {path}; run tools/evaluate-sdtm.py export --split {SPLIT} [--field solar_wind]"
             )
-    saved = {field: np.load(harness.OUT / field / f"{SPLIT}.npz") for field in FIELDS}
+    saved = {field: harness.load_fold(harness.OUT / field / f"{SPLIT}.npz") for field in FIELDS}
     test = saved["default"]["test"]
     if not np.array_equal(test, saved["solar_wind"]["test"]):
         sys.exit("the two fields' folds scored different rows")

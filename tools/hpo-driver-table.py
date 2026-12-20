@@ -49,7 +49,7 @@ def family_folds(harness, field: str) -> dict[str, np.ndarray]:
     missing = [str(p) for p in paths if not p.exists()]
     if missing:
         sys.exit(f"not yet run: {', '.join(missing)}")
-    parts = [np.load(p) for p in paths]
+    parts = [harness.load_fold(p) for p in paths]
     return {
         k: np.concatenate([z[k] for z in parts])
         for k in ("test", "residual", "msis", "ap_daily")

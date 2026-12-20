@@ -180,7 +180,7 @@ def main() -> int:
     fit, g = harness.fit, harness.g
     rows, drivers = fit.load_corpus(harness.STEP, phase=harness.PHASE)
     parts = [
-        np.load(harness.OUT / args.field / f"{s['name']}.npz")
+        harness.load_fold(harness.OUT / args.field / f"{s['name']}.npz")
         for s in harness.read_splits()
         if s["kind"] == "family"
     ]

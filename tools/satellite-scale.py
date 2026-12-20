@@ -20,14 +20,14 @@ with `--field no_scales` scores the fit that gives no satellite a scale (Ф30.G'
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import pathlib
 import sys
 
 import numpy as np
 from scipy.optimize import minimize_scalar
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-EVAL = ROOT / "data" / "validation" / "sdtm-eval"
+HERE = pathlib.Path(__file__).resolve().parent
 # `tools/fit-sdtm-corpus.py`'s order: a fold's reference is the first of these it trains on.
 SATELLITES = ("GC", "SA", "SB", "SC", "GA", "GB", "CH", "GO")
 FAMILY = {
@@ -41,6 +41,18 @@ FAMILY = {
     "GO": "GOCE",
 }
 FAMILIES = ("CHAMP", "GOCE", "GRACE", "GRACE-FO", "Swarm")
+
+
+def load_harness():
+    """`tools/evaluate-sdtm.py`, whose `load_fold` gives a fold with NRLMSISE-00's fingerprinted column."""
+    spec = importlib.util.spec_from_file_location(
+        "evaluate_sdtm", HERE / "evaluate-sdtm.py"
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["evaluate_sdtm"] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 def mape(residual: np.ndarray) -> float:
@@ -78,13 +90,14 @@ def main() -> int:
     parser.add_argument("--i-scale", type=int, default=40)
     args = parser.parse_args()
     scaled = args.field != "no_scales"
+    harness = load_harness()
     print(
         "family | SDTM-1 as scored | best constant per satellite | training mean level | "
         "NRLMSISE-00 as scored | its best constant | fitted training scales, %"
     )
     pooled: dict[str, list[np.ndarray]] = {}
     for family in FAMILIES:
-        z = np.load(EVAL / args.field / f"family-{family}.npz")
+        z = harness.load_fold(harness.OUT / args.field / f"family-{family}.npz")
         done = np.isfinite(z["msis"])
         residual, msis, sat = z["residual"][done], z["msis"][done], z["sat"][done]
         scales = (

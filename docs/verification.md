@@ -13914,6 +13914,109 @@ chose a slow, equator-enhancing term, and GOLD and TianMu measure the opposite s
 composition terms to density would need the column ratio as a constraint in the fit. That is a new design and
 would need its own registration, because GOLD is a validation row under rule 8.
 
+### 10.70 The interval for every family: a family-robust scale (R2 W3)
+
+`plans/20` §5.11 W3: SDTM-1's 90 % interval is to cover 90 % on held-out data in every family and regime cell.
+R1's interval does not: its worst family per cell covers 84.1 / 83.1 / 85.3 / 82.7 / 82.2 / 87.8 % (§10.65).
+§10.67 found the shortfall scale-led: the binding family is wider (`k` 1.09–1.25), and its level moves its
+coverage by at most 2.9 points. This section registers the rule that decides whether a recalibrated scale meets
+the target. The rule, its six candidates and its reference rows were committed alone as ledger row R11
+(`docs/sdtm-selection-ledger.md`), before the candidates' code and before any coverage of them was computed;
+that commit's place in the history is the proof of the order. The point field, R1, does not change: only the
+interval's scale does.
+
+**What was seen before this rule.** The candidates were designed after §10.50's tables and §10.67's L3 table
+(`m / k` per family and cell). From those printed numbers alone, the spread of the families' log scales about
+their cell's mean is about 0.23 (0.18 without GOCE). No residual was read to compute it. The folds are
+therefore validation numbers for these forms, not a test; their test is a blind row (V10).
+
+**Why a predictive bound.** Each family is forecast from the other four (leave one family out). A per-cell σ
+that is calibrated on the pooled rows of four families covers the pooled rows; it cannot cover a held-out
+family that is wider than they are. Under exchangeable families, in each cell one family of five is the widest,
+and held out it is calibrated on narrower ones: so a scale taken from the four seen families (their pooled σ,
+their widest, or a conformal rank) misses the target by construction. To cover a new family, the scale must
+reach past the families seen, by their spread. The rule bounds a new family's log scale by Student's
+predictive interval on the seen families' log scales (`derivations/interval_tolerance.mac` 3–5).
+
+**The rule.**
+
+- **V1, the rows.** §10.67 L1's 365 214 rows of R1's (`nitric_flux_wang_k2`) five family folds. Each row has one
+  residual `r = ln(model/measured)`, from the fold that held its family out. A row's regime cell is
+  `gen_sdtm_coefficients.regime` of its 81-day flux and the shipped storm state. The five families are CHAMP,
+  GOCE, GRACE, GRACE-FO and Swarm. Only R1 is read. No row of 2026-05-01 or later is read, and the tool stops
+  on one (`docs/sdtm1-blind-protocol.md`).
+- **V2, the candidates, m = 6.** For a held-out family `F`, from the other four only:
+  - a family `G` counts in cell `c` when it has at least 50 rows there; `J_c` is the number that count, and a
+    cell with `J_c` < 2 is refused;
+  - `l_{G,c}`, the family's log scale in the cell. For `tolerance_cells_*`, `½ ln mean(r²)` over `G`'s rows in
+    `c`, the spread about zero that `gen_sdtm_coefficients.uncertainty` takes. For `tolerance_continuous_*`,
+    `½ ln mean((r/σ₋F₋G(x))²)`, with `σ₋F₋G` D-36's continuous σ (`fit_log_sigma`) fitted on the families other
+    than `F` and `G`: a nested hold-out, so that `G`'s scale is measured as a new family's is;
+  - `μ_c = mean_G l_{G,c}`, each family weighted equally, because a new family is one draw whatever its row
+    count. The family is the unit, not the satellite, because GRACE A and B, and Swarm A and C, fly together
+    (§10.67 L9);
+  - `ω̂² = Σ_c Σ_G (l_{G,c} − μ_c)²/ν`, pooled over the cells, `ν = Σ_c (J_c − 1)` (item 4);
+  - the cell's scale `S_c = exp(μ_c + t_ν(γ) ω̂ √(1 + 1/J_c))`, `t_ν(γ)` Student's quantile (items 3, 5);
+  - the half-width on `F`'s rows in `c`: `q S_c` for the cells, `q S_c σ₋F(x)` for the continuous σ, `σ₋F` fitted
+    on the other four as §10.50 fits it; `q = Φ⁻¹(0.95)`. Each is scored as the normal of `σ = half-width/q`.
+
+  The six are `tolerance_cells_90`, `_95`, `_99` and `tolerance_continuous_90`, `_95`, `_99`, the suffix
+  `100 γ`. A family whose log scale is at the bound is covered at exactly 90 % (items 1, 2); `γ` is the
+  predictive chance that a new family's scale is below it. The noise of each `l_{G,c}` is inside `ω̂`, which
+  makes the bound wider, not narrower.
+- **V3, the reference rows, scored and deciding only as V6–V8 say.** `bins6`, the shipped six cells at `q`; and
+  `bins6_q95`, the same table at `q95 = Φ⁻¹(0.975)` = 1.959963984540054 read as a 90 % interval, the normal of
+  `σ' = (q95/q) σ` (item 8). `bins6_q95` is the remedy that needs no new number: a caller who asks the shipped
+  table for 95 %.
+- **V4, a coverage and its interval.** For a set of rows, `p̂` is the share covered. Its rows fall in `B` 27-day
+  blocks (whole 27-day steps from the corpus's first row, as `tools/uncertainty-scores.py` takes them), with
+  `S_b` rows covered of `n_b`. Its standard error is the block sandwich `se² = (B/(B − 1)) Σ_b (S_b − p̂ n_b)²/n²`
+  (items 6, 7). With fewer than 10 blocks no interval is formed.
+- **V5, the target.** The gated sets are every (family, cell) with at least 50 rows, and every cell of §10.2's
+  campaign rows with at least 50 (§10.50's second clause). `K` is their number, counted and printed, and
+  `z_K = Φ⁻¹(1 − 0.025/K)`: Bonferroni, jointly 95 % over the `K` sets. A set is **consistent with 90 %** when
+  `p̂ ≥ 0.90`, or when `B ≥ 10` and `p̂ + z_K se ≥ 0.90`. A form **meets the target** when every gated set is
+  consistent with 90 %. This is the exact place of the target: every family in every cell, which is the worst
+  family by cell, and the campaign's cells. The decision is computed on the `f64` values, and they are printed
+  to four decimals.
+
+  Rule 13: this accepts a set whose shortfall is inside its sampling noise. It errs on the accepting side, and
+  it says so. A calibration claim is refuted by evidence of a shortfall; it is not proven by a surplus, and a
+  point rule over `K` sets would demand a true coverage well above 90 % in each. V6 shows that the tolerance
+  still sees the known shortfall, and the blind row confirms (V10).
+- **V6, the guard.** `bins6` must fail V5. If it passes, the tolerance cannot see §10.50's shortfall, no candidate
+  is admitted, and the section says that the rule is void.
+- **V7, the price: a wider interval is not free.** For a candidate, the mean log score minus `bins6_q95`'s, paired
+  on the same rows, with its 95 % percentile interval from 4 000 draws of 27-day blocks, seed 20261101 (rule 11).
+  It passes when the upper end is below 0. A candidate that does not beat the shipped table read at 95 % puts its
+  width where the error is no better than a uniform widening does.
+- **V8, the decision.** A candidate is **admitted** when V6 holds and it meets V5 and passes V7. The **selected**
+  form is the admitted one with the lowest mean log score; m = 6 is printed beside its every number. If none is
+  admitted and `bins6_q95` meets V5, the section says that the shipped table at `q95` covers every family and
+  cell at 90 % held out, as a statement for `docs/limitations.md`, and no code changes. Otherwise the limitation
+  stays printed.
+- **V9, printed and deciding nothing.** For every form: coverage pooled, per family, and for the worst family in
+  each cell with its name; the mean half-width; the mean log score and CRPS, and their paired differences
+  against `bins6`, with their block intervals. For every gated set: `n`, `B`, `p̂` and `p̂ ± z_K se`. For each
+  candidate and fold: `ν`, `ω̂`, `t_ν(γ)` and `S_c`. For each candidate: the shipped table, the same estimator
+  on all five families.
+- **V10, what follows.** The selected form is an R2 interval candidate (`plans/20` §5.11). Its change is prepared
+  on the branch, in a commit of its own, and not applied: for the cells, a second six-cell table that
+  `DensityUncertainty` holds as it is; for the continuous σ, D-36's σ times a factor per cell. The point density
+  does not change. Whether it replaces the six cells as the default or ships beside them is the user's D-row.
+  Its test is a blind row, registered by a dated amendment of `docs/sdtm1-blind-protocol.md` before the first
+  blind file is fetched (A5's precedent); of the five families only GRACE-FO and Swarm fly in the blind months.
+- **V11, the trade-offs.** *Coverage against width:* `γ` buys a new family's coverage with width on every row; the
+  log score, a proper score, prices it, and V7 makes the price count. *Per cell against continuous:* the cells
+  need no new code and one table, but carry GOCE's narrow spread at 250 km into `ω̂`; the continuous σ takes the
+  height out first (σ grows about 23 % per 100 km, §10.50), so its families may differ less, at the cost of a
+  factor table beside D-36's eleven coefficients. *Pooled against family-robust:* `bins6` is the better forecast
+  for the pooled rows; a family-robust scale is the honest claim for a new satellite. The rule reports both.
+
+    timeout --kill-after=10 300 maxima --very-quiet -Q -b derivations/interval_tolerance.mac </dev/null
+    timeout 300 gp -q -f derivations/interval_tolerance.gp </dev/null
+    uv run --project tools --locked python -I tools/uncertainty-scores.py --field nitric_flux_wang_k2 --no-spread --rule r11
+
 ---
 
 ## 11 · Published errata as a second opinion

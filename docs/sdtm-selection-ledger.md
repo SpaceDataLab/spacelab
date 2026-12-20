@@ -138,6 +138,7 @@ printed whatever it shows, and it is never edited after its read: its outcome go
 | R7 | Ф23.N, for Ф30.Q | The solar-wind field's coupling map holds its last knot's `ap60` above the sample (§10.31). A saturating tail above the last knot lifts the largest storms where the drive outruns the sample (Love et al. 2026) and shrinks the field's February 2022 overshoot (§10.34). Written on 2026-12-07, before any fit with the tail | See "The coupling map's tail (row R7)" below | The tail ships with the solar-wind field's re-emit when (i) and (ii) are not larger with it than without and (iii) is smaller with it on each of the four satellites. Otherwise the field is re-emitted without it | Ф23.N, Ф30.Q, `docs/verification.md` |
 | R8 | Ф23.AC | The post-storm change of the density is a change of the exospheric temperature: two satellites at two heights see log changes in the ratio SDTM-1's profile gives for one change of `T∞` (F127: Halloween 2003 fits it, May 2024 does not) | The height ratio `R = Δ_upper/Δ_lower` of orbit-mean log densities, P4 against P1 of §10.14's storms, CHAMP with GRACE and Swarm A/C with Swarm B, with its Fieller 95 % interval; `tools/post-storm-anatomy.py`, by C1–C9 of `docs/verification.md` §10.66 | A decisive change is thermal when the interval meets the band of a pure temperature change over the storm's temperature bracket (C7, C8, C10). The share of thermal drops, with its Clopper–Pearson 95 % interval, per pairing and pooled (C11), is printed whatever it shows. It chooses no form: it routes the remedy as evidence (C12, C13) | Ф23.AC, `docs/verification.md` §10.66 |
 | R9 | Ф23.AG | F76's shortfall of the 90 % interval in the worst family per cell is a location (a satellite's level off the reference a new satellite gets, §10.45) rather than a scale (a wider spread). If it is, a between-satellite variance with a Student quantile covers a new satellite at its level | The between-satellite share `ρ = τ²/(τ² + σ_w²)` of the held-out standardised residual `z = r/σ_c⁽⁻ᶠ⁾`, pooled over the cells, eight satellites equally weighted, `τ²` by the method of moments less the 27-day-block noise of each satellite's mean, with its exact χ²₇ 95 % interval; read for R1 (`nitric_flux_wang_k2`) and the solar-wind field on their family folds by `tools/interval-location-scale.py`, by L1–L11 of `docs/verification.md` §10.67 | Location-led if the interval's lower end is above 1/4; scale-led if its upper end is below 1/4; otherwise undecided, which resolves to scale-led (L5). The chosen form's coverage per family is then printed whatever it shows (L8). It ships nothing: a location-led R1 is a recommendation for a D-30 ledger row (L11) | Ф23.AG, `docs/verification.md` §10.67 |
+| R10 | Ф23.AD | §10.42's gate: no `T∞` term reaches the column O/N₂, so a storm's composition change needs the boundary's oxygen to vary: a quiet level, and a depletion with latitude that outlasts the heating (§10.42, §10.66: May 2024's drop is regional). A boundary oxygen in two parts, on top of R1, is better than R1 on held-out density, at the largest storms first | The numbers "Ф23.AD's batch (row R10)" below names, and no other: `tools/cluster-intervals.py`'s paired differences of each candidate against R1 (`nitric_flux_wang_k2`) and against the candidates it nests, on the five family folds and the eleven storm-out folds, at the family and the storm level; the peak ratio at first-peak `ap` ≥ 300 of R5, R1 as the baseline; and the `C_d` of R5's sphere arms for a candidate that passes (1). `tools/batch-rule.py decide --baseline nitric_flux_wang_k2` reads them | B1–B7 of R3 on this list and this nesting, with R1 in the place of `default` as the baseline, and with nothing added. A candidate that enters is an R2 candidate (`plans/20` §5.11); it changes no shipped field and no frozen file. GOLD, TianMu-1 and GUVI are validation rows: never fitted, printed whatever they show, deciding nothing | Ф23.AD, `docs/verification.md` §10.69 |
 
 ## The coupling map's tail (row R7)
 
@@ -346,3 +347,76 @@ took the choice on 2026-12-06.
 
 R5's last sentence, "Today the worker reads only the frozen form's keys (§10.58)", described the worker before
 `d89d244`. Since that commit it reads every candidate of R4, so (2) can be read for each of them.
+
+## Ф23.AD's batch (row R10)
+
+Row R10 registers this on 2026-12-20, before any fit of its candidates and in a commit of its own (rule 24). It
+is `plans/18` Ф23.AD, and the first batch read for R2 (`plans/20` §5.11). The candidate code enters in a later
+commit than this text.
+
+- **The baseline is R1,** the shipped `nitric_flux_wang_k2` (§10.65): R3's clauses read with R1 wherever they
+  say `default`. Each candidate is R1 with the boundary's atomic oxygen times `e^c`, every other species where it
+  is (`tools/gen_sdtm_coefficients.profile`'s `oxygen`, `derivations/sdtm_composition.mac`), and nothing else:
+  R1's caps, cooling, sub-steps, `kn`, saturation and gain, the fitted `σ`, boundary scale and satellite scales.
+- **The candidates.** `S = ln(1 + X/15)`, with `X` the storm drive (R1's 3-hourly `ap`) through the unit-gain
+  filter `dX/dt = (H − X)/τ_c`, `H` held over each interval and `X` = 0 from 120 days before the fold's first row
+  (`fit-sdtm-corpus.py`'s `fast_grid`). `φ` is the row's geographic latitude, so the term needs no input that
+  `SdtmPoint` lacks; the weight `sin²φ − 1/3` averages to 0 over the sphere, so `d₀` is the sphere's mean
+  depletion per unit of `S` and `d₂` its rise toward the poles (`derivations/sdtm_oxygen_two_part.mac` 4, 5).
+
+| # | candidate | `c` | new parameters, bounds and start | nests |
+|---|---|---|---|---|
+| 1 | `r1_oxygen_quiet` | `c_q` | `c_q` in [−1, 1.5] from 0 | — |
+| 2 | `r1_oxygen_depletion` | `−S (d₀ + d₂ (sin²φ − 1/3))` | `d₀` in [−1, 1] from 0.05, `d₂` in [−3, 3] from 0.05, `ln τ_c` (hours) in [ln 3, ln 480] from ln 24 | — |
+| 3 | `r1_oxygen_two_part` | `c_q − S (d₀ + d₂ (sin²φ − 1/3))` | all four, as in 1 and 2 | 1, 2 |
+
+  The bounds are Ф23.J's (§10.46) where they exist: oxygen from e⁻¹ to e^1.5 of Jacchia's, a depletion of either
+  sign up to one e-fold per unit of `S` (3.04 at `ap` 300), its time from a heating's 3 h to 20 days. `d₂`'s
+  bound is three times `d₀`'s, because at the pole its weight is 2/3. The depletion's starts are off 0 so that
+  `τ_c` has a gradient. A parameter that ends at a bound is printed as such.
+- **m = 3,** this batch's. R2's further candidates (`plans/20` §5.11) join it as B1 says; m never falls.
+- **The fits.** Each candidate on the five family folds, the eleven storm-out folds and `frozen-2020`
+  (`tools/evaluate-sdtm.py run`), and through §10.33's storm protocol held out by family, five tables, with the
+  flags of R1's tables (`--fit-sigma --cooling --excess-saturation fit --storm-gain input-power --caps
+  storm-log1-lin --storms --folds FAMILY --storm-table T --rival NAME`). R1's five tables are rerun on the current
+  code beside them, and the read uses the rerun.
+- **Clause (1)** is B2–B3: for each candidate against R1, and for row 3 also against rows 1 and 2 (B6), the four
+  cells of `tools/cluster-intervals.py --field c --against b --kind K`, K = `family` and `storm`, group "all
+  rows", levels `family` and `storm`. A cell passes when its printed upper end is below zero.
+- **Clause (2)** is B4 with R5's draws, R1 as the baseline. *The peak ratio:* R1's interval from its five rerun
+  tables (4 000 draws of whole storms, seed 20261205, rounded inward), each candidate's median rounded to nearest.
+  *The spheres:* R1's band is the smallest and largest arm median over six fields of R1, its five family folds and
+  `frozen-2020`, exported and run by `tools/evaluate-sdtm.py spheres --whole-history` (R6); a candidate's value is
+  its `frozen-2020` field's. The sphere part is read only for a candidate that passes (1) against R1 and against
+  every candidate it nests: (2) can only refuse, so a candidate that fails (1) does not enter whatever its spheres
+  show, and they are printed as not run. A candidate that passes (1) needs its term in the lifetime worker
+  (`spacelab_propagation::sdtm_candidate`) before its spheres can be read; until it is there, by R5's last
+  paragraph, it fails (2).
+- **Entry and selection** are B5–B7 on this list. The union of rows 1 and 2 is row 3, so B7's second batch is row 3
+  itself: if rows 1 and 2 enter and row 3 does not, nothing is selected.
+
+**Printed for each candidate, deciding nothing.**
+
+- Its fitted `c_q`, `d₀`, `d₂` and `τ_c` in each fold, and which sit at a bound.
+- The peak ratio by `peak_ap` in the bins of `PEAK_AP_EDGES`, and the mean `|peak M/O − 1|` over all comparisons
+  and over §10.14's 16, as §10.63 prints them.
+- The named cases of the storm protocol: Halloween 2003's recovery (GRACE A, CHAMP), February 2022 (GRACE-FO C,
+  Swarm A) and 12 May 2024 (Swarm A, B).
+- The storm-out folds of 2003-10-29 and 2024-05-10: each MAPE and its difference from R1's, on the same rows; and
+  on the 2024-05-10 fold, the mean `ln(model/measured)` in 30° bands of geographic latitude, R1 beside it (§10.66
+  found that storm's drop at 40–60° N).
+- **Validation rows, never fitted.** Each field's `frozen-2020` fit, R1's beside the candidates'.
+  - *GOLD:* §10.42's table of bias by phase and magnetic-latitude band, and of each pixel's change from its own
+    pre-storm mean, on §10.42's 722 013 pixels. A field's column ratio at a pixel is the closed form of
+    `derivations/sdtm_oxygen_two_part.mac` 3 at its `c` there and its boundary scale, times the area factor of the
+    geometric column, read from §10.42's `pixels.out` as its ratio over its own closed form. G1 makes `T∞`
+    unnecessary for the column; the area factor carries the old field's `T∞`, which §10.42 shows moves it by at
+    most 0.6 % between 700 and 1500 K.
+  - *TianMu-1:* §10.42's local O/N₂ at 520 km, the quiet level and the changes by node and latitude, from each
+    field's own `T∞` and `c` at the points.
+  - *GUVI* (`guvi-on2`, internal-only, `number-public`): the same two tables as GOLD's where its files are on
+    disk; if they are not, the row says so.
+  - *The helium winter bulge:* every candidate leaves the boundary's helium where it is, so its helium at any
+    `T∞` is R1's. Printed as that statement; no helium data are read.
+  - *GOLD's disk temperature:* where GOLD's `TDISK` files are on disk, the change of each field's `T∞` beside it;
+    if they are not, the row says so.

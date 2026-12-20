@@ -13775,6 +13775,50 @@ blind test cannot resolve SDTM-1 on the largest storms with useful power within 
     uv run --no-project python -I tools/storm-events.py --markdown
     timeout 300 gp -q -f derivations/ap60_storm_tail.gp </dev/null
 
+### 10.69 Composition: the boundary's oxygen in two parts (Ф23.AD)
+
+§10.42 found SDTM-1's column O/N₂ half of GOLD's in every phase and without a storm response, and its gate showed
+why: the column ratio depends on the 120 km boundary alone. §10.66 found May 2024's post-storm drop regional,
+40–60° N, which points to composition rather than temperature. This section asks whether a boundary oxygen that
+varies, a quiet level and a storm depletion with latitude, is better than R1 on held-out density. The rule that
+decides it, its three candidates, m = 3 and the validation rows were committed alone as ledger row R10
+(`docs/sdtm-selection-ledger.md`, "Ф23.AD's batch (row R10)"), before any of the candidates' fits and before the
+candidates' code; that commit's place in the history is the proof of the order. GOLD, TianMu-1 and GUVI are never
+fitted.
+
+**The gate (G1).** `derivations/sdtm_oxygen_two_part.mac` has 11 lines that reduce to 0:
+
+1. Along the N₂ depth (N₂'s column 1e17 cm⁻²), the derivative of the column O/N₂ with respect to `T∞` is 0, for
+   the Bates profile, by implicit differentiation of the depth.
+2. So is its derivative with respect to `σ`.
+3. With oxygen's `e^c` and the boundary scale `e^s`, the column ratio is the shipped one times
+   `e^c e^((1 − b_O/b_N) s)`, `1 − b_O/b_N` = 0.42887. Nothing else moves it.
+4. The latitude weight `sin²φ − 1/3` averages to 0 over the sphere.
+5. `sin²φ` is `Y₁₀²/3` in the field's basis.
+6. The filter's held step `X = H + (X₀ − H) e^(−t/τ)` solves `dX/dt = (H − X)/τ`,
+7. and starts at `X₀`.
+8. `S = ln(1 + X/15)` has slope `1/(15 + X)`.
+9. `∂ln ρ/∂c_q` is the oxygen mass fraction `w`,
+10. `∂ln ρ/∂d₀` is `−S w`,
+11. and `∂ln ρ/∂d₂` is `−S (sin²φ − 1/3) w`.
+
+At R1's boundary the column ratio is 0.4817847255586440788 at `c` = 0. For contrast, the local O/N₂ at 520 km is
+not free of `T∞`: 172.1, 48.3 and 20.4 at 800, 1000 and 1200 K. `derivations/sdtm_oxygen_two_part.gp` (PARI/GP,
+60 digits) integrates the two columns by `intnum`, finds the depth by Newton's method on that integral, and
+finds the column ratio equal to the closed form to 1.9e-68 at `T∞` 700, 1000 and 1500 K and at R1's `σ` and
+0.8 of it. It checks the factor of item 3 at `c` = −1/2, `s` = 1/20 by two quadratures, the filter's recursion
+over 40 intervals against the explicit convolution sum to 1e-55, and item 4 by `intnum`. It pins the sample that
+`tools/test_oxygen_two_part.py` holds the `f64` code to: `c` = −0.031117681356105157 and a column ratio of
+0.47714623428274107, each within one ulp of the exact value (`binary64.gp`).
+
+**The planted defects (rule 16)**, each run through `verify.sh`'s own helpers on a scratch copy of
+`derivations/`:
+
+| defect | row | result |
+|---|---|---|
+| the ratio's derivative taken at a fixed height, not along the depth | `mac_zeros sdtm_oxygen_two_part.mac 11` | FAIL, 9 at 0 |
+| the closed form with a stray factor `e^(s/100)` | `second_engine sdtm_oxygen_two_part.gp` | FAIL |
+
 ---
 
 ## 11 · Published errata as a second opinion

@@ -56,15 +56,16 @@ are the harness's log of forms: a form scored on the harness's folds is a key in
 row with no key, or a count in the next line that differs from the rows makes it red. Where the run
 directories are on disk, each one must name a key.
 
-**46 forms in the harness's registries, 38 of them read since 2026-11-11.** Before 2026-11-11 the harness read
+**53 forms in the harness's registries, 45 of them read since 2026-11-11.** Before 2026-11-11 the harness read
 eight forms. Six are rows 3–7 above or their limits, read again by §10.36. `centred` is §10.36's window of the
 flux, which row 9 also rejects, and `bins6` is the shipped uncertainty. Since then it has read 34 fields of the
-density and 4 rival uncertainties. Two ablation rungs, `two_constant` and `nitric`, restate the two sides of row 3.
+density and 11 rival uncertainties. Two ablation rungs, `two_constant` and `nitric`, restate the two sides of row 3.
 The harness read them on the eleven storm-out folds as well, which row 3 never had, so they count again here. The
-table adds to rows 1–8's "at least 25", and so the paper's statement of the forks is at least 25 + 38 = 63 forms
+table adds to rows 1–8's "at least 25", and so the paper's statement of the forks is at least 25 + 45 = 70 forms
 read on the same five families. Eleven of them are Ф23.AA's batch (R4), first read on 2026-12-06 (§10.63); until
 then the statement was 25 + 23 = 48. Three more are Ф23.AD's batch (R10), first read on 2026-12-20 (§10.69);
-until then it was 25 + 35 = 60.
+until then it was 25 + 35 = 60. Seven more are R2 W3's six interval candidates and its reference row (R11),
+first read on 2026-12-21 (§10.70); until then it was 25 + 38 = 63.
 
 | form | registry | first read | where | read on | what it chose |
 |---|---|---|---|---|---|
@@ -114,6 +115,13 @@ until then it was 25 + 35 = 60.
 | `r1_oxygen_quiet` | `evaluate-sdtm.py` | 2026-12-20 | §10.69 | family, storm, frozen, storm protocol | Ф23.AD's batch (R10), m = 3: fails clause (1) against R1, does not enter; nothing selected (§10.69) |
 | `r1_oxygen_depletion` | `evaluate-sdtm.py` | 2026-12-20 | §10.69 | family, storm, frozen, storm protocol | Ф23.AD's batch (R10), m = 3: fails clause (1) against R1, does not enter; nothing selected (§10.69) |
 | `r1_oxygen_two_part` | `evaluate-sdtm.py` | 2026-12-20 | §10.69 | family, storm, frozen, storm protocol | Ф23.AD's batch (R10), m = 3: fails clause (1) against R1, does not enter; nothing selected (§10.69) |
+| `bins6_q95` | `uncertainty-scores.py` | 2026-12-21 | §10.70 | family | R2 W3's reference row (R11 V3): read by R11's rule in §10.70 |
+| `tolerance_cells_90` | `uncertainty-scores.py` | 2026-12-21 | §10.70 | family | R2 W3's batch (R11), m = 6: read by R11's rule in §10.70 |
+| `tolerance_cells_95` | `uncertainty-scores.py` | 2026-12-21 | §10.70 | family | R2 W3's batch (R11), m = 6: read by R11's rule in §10.70 |
+| `tolerance_cells_99` | `uncertainty-scores.py` | 2026-12-21 | §10.70 | family | R2 W3's batch (R11), m = 6: read by R11's rule in §10.70 |
+| `tolerance_continuous_90` | `uncertainty-scores.py` | 2026-12-21 | §10.70 | family | R2 W3's batch (R11), m = 6: read by R11's rule in §10.70 |
+| `tolerance_continuous_95` | `uncertainty-scores.py` | 2026-12-21 | §10.70 | family | R2 W3's batch (R11), m = 6: read by R11's rule in §10.70 |
+| `tolerance_continuous_99` | `uncertainty-scores.py` | 2026-12-21 | §10.70 | family | R2 W3's batch (R11), m = 6: read by R11's rule in §10.70 |
 
 **Read on the folds, but not a form.** `default-legacy` is the shipped form under the fit tool's penalty, a
 reproduction of rows 1–8 (§10.36). §10.47's thinnings fit the shipped form on every 5th and every 15th row; the

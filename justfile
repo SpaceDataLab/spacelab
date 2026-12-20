@@ -217,6 +217,7 @@ harness:
     uv run --project tools --locked python -I tools/test_post_storm_anatomy.py
     uv run --project tools --locked python -I tools/test_interval_location_scale.py
     uv run --project tools --locked python -I tools/test_oxygen_two_part.py
+    uv run --project tools --locked python -I tools/test_interval_tolerance.py
     cargo run -q -p spacelab-propagation --release --example column_on2 -- --check
     cargo run -q -p spacelab --release --example cpf_mean_state -- --check
     cargo run -q -p spacelab-propagation --release --example lifetime_campaign -- --check-field

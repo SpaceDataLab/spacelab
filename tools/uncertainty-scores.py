@@ -15,7 +15,12 @@ built from the other four families' held-out residuals only, as `tools/regime-co
 * `conformal_continuous`, the same rank on `|r|/sigma(x)`, so the interval is `q sigma(x)`;
 * `location`, Ф23.AG's form (`docs/verification.md` §10.67 L6, `tools/interval-location-scale.py`): in units of
   the `bins6` sigma, the calibration satellites' mean level as the centre, and Student's t on the within and
-  between-satellite variance as the half-width, Higgins, Thompson and Spiegelhalter (2009)'s predictive interval.
+  between-satellite variance as the half-width, Higgins, Thompson and Spiegelhalter (2009)'s predictive interval;
+* `bins6_q95`, R2 W3's reference row (`docs/verification.md` §10.70 V3): the shipped table at the 95 % quantile,
+  read as a 90 % interval;
+* `tolerance_cells_*` and `tolerance_continuous_*`, R2 W3's candidates (§10.70 V2, `tools/interval-tolerance.py`):
+  per cell a predictive bound on a new family's log scale from the calibration families' log scales, on the
+  raw residual or on the residual over the continuous sigma; the suffix is `100 gamma`.
 
 The calibration rows are not exchangeable with the forecast rows, being other satellites and other years, so the
 conformal rank's guarantee does not carry over; what is printed is what was measured. Each method is scored at
@@ -33,7 +38,9 @@ family covers at least 90 %, and on the campaign rows every cell with at least 5
 Otherwise the limitation stays printed. Between methods, the mean log score and CRPS decide, each paired against
 `bins6` with an interval resampling 27-day blocks.
 
-    uv run --project tools --locked python -I tools/uncertainty-scores.py [--field default]
+    uv run --project tools --locked python -I tools/uncertainty-scores.py [--field default] [--rule r11]
+
+`--rule r11` prints ledger row R11's decision (§10.70 V4-V9) after the tables.
 """
 
 from __future__ import annotations
@@ -54,7 +61,20 @@ CAMPAIGN_SATS = ("GC", "SA")
 CAMPAIGN_MONTHS = ("2019-01", "2021-11", "2022-04", "2023-04", "2024-05", "2025-06")
 LEVEL = 0.9
 MIN_CAMPAIGN_ROWS = 50
-METHODS = ("bins6", "continuous", "conformal_bins", "conformal_continuous", "location")
+METHODS = (
+    "bins6",
+    "continuous",
+    "conformal_bins",
+    "conformal_continuous",
+    "location",
+    "bins6_q95",
+    "tolerance_cells_90",
+    "tolerance_cells_95",
+    "tolerance_cells_99",
+    "tolerance_continuous_90",
+    "tolerance_continuous_95",
+    "tolerance_continuous_99",
+)
 
 
 def load(name: str, file: str):
@@ -136,16 +156,130 @@ def fold_spread(harness, rows, arg, sat, family) -> tuple[np.ndarray, np.ndarray
     return raw, level.std(axis=0, ddof=1)
 
 
+def rule_r11(
+    tol,
+    args,
+    rows,
+    held,
+    family,
+    cells,
+    n_cells,
+    campaign,
+    block,
+    covered,
+    scores,
+    half,
+    scales,
+    nested_logs,
+    maps,
+    intervals,
+) -> None:
+    """Ledger row R11, `docs/verification.md` §10.70 V4-V9: the target, the guard, the price, the decision."""
+    gated = [
+        (f"{fam}, cell {c}", (family == fam) & (cells == c))
+        for fam in FAMILIES
+        for c in range(n_cells)
+        if int(((family == fam) & (cells == c)).sum()) >= tol.MIN_ROWS
+    ] + [
+        (f"campaign, cell {c}", campaign & (cells == c))
+        for c in range(n_cells)
+        if int((campaign & (cells == c)).sum()) >= tol.MIN_ROWS
+    ]
+    k = len(gated)
+    z = tol.bonferroni_z(k)
+    print(
+        f"\nrule R11 (§10.70): {k} gated sets, z_K {z:.6f}; m = {len(tol.CANDIDATES)}"
+    )
+    print(
+        "form | set | n | blocks | covered | p - z_K se, p + z_K se | consistent with 90 %"
+    )
+    meets: dict[str, bool] = {}
+    for m in (tol.SHIPPED, tol.REFERENCE, *tol.CANDIDATES):
+        ok = True
+        for name, keep in gated:
+            cov = tol.block_coverage(covered[m][keep], block[keep])
+            good = tol.consistent(cov, z)
+            ok &= good
+            band = (
+                "no interval (fewer than 10 blocks)"
+                if cov.se is None
+                else f"[{cov.p - z * cov.se:.4f}, {cov.p + z * cov.se:.4f}]"
+            )
+            print(
+                f"{m} | {name} | {cov.n} | {cov.blocks} | {cov.p:.4f} | {band} | {'yes' if good else 'NO'}"
+            )
+        meets[m] = ok
+    every = np.ones(len(held), dtype=bool)
+    price_upper, log_score = {}, {}
+    print(
+        "\nprice (V7): mean log score minus bins6_q95's, paired, 27-day blocks, 4000 draws, seed 20261101"
+    )
+    for m in tol.CANDIDATES:
+        rng = np.random.default_rng(intervals.SEED)
+        d = maps.mean_interval(
+            scores[m][0] - scores[tol.REFERENCE][0], every, block, args.draws, rng
+        )
+        price_upper[m] = d[2]
+        log_score[m] = float(scores[m][0].mean())
+        print(
+            f"{m}: log score {log_score[m]:+.4f}, minus bins6_q95 {d[0]:+.4f} [{d[1]:+.4f}, {d[2]:+.4f}]; "
+            f"half-width ln x 100 {100 * np.mean(half[m]):.1f} (bins6 {100 * np.mean(half['bins6']):.1f})"
+        )
+    for m in tol.CANDIDATES:
+        print(
+            f"{m}: folds "
+            + "; ".join(
+                f"{fam} out nu {s.nu} omega {s.omega:.4f} t {s.t:.4f} S "
+                + "/".join("—" if not np.isfinite(f) else f"{f:.4f}" for f in s.factor)
+                for fam, s in scales[m]
+            )
+        )
+    raw_all, cont_all = nested_logs(every)
+    print("\nthe shipped table (V9): the same estimator on all five families")
+    for m in tol.CANDIDATES:
+        logs = raw_all if "_cells_" in m else cont_all
+        s = tol.predictive_scale(logs, tol.gamma_of(m))
+        print(
+            f"{m}: J {'/'.join(str(int(j)) for j in s.j)}, nu {s.nu}, omega {s.omega:.6f}, t {s.t:.6f}, "
+            "S " + ", ".join(repr(float(f)) for f in s.factor)
+        )
+    decision = tol.decide(meets, price_upper, log_score)
+    print("\ndecision (V6-V8):")
+    print(f"bins6 meets the target: {meets[tol.SHIPPED]} (the guard needs it not to)")
+    print(f"bins6_q95 meets the target: {meets[tol.REFERENCE]}")
+    for m in tol.CANDIDATES:
+        print(
+            f"{m}: target {'met' if meets[m] else 'not met'}, price upper end {price_upper[m]:+.4f} "
+            f"({'passes' if price_upper[m] < 0 else 'fails'}): {'admitted' if m in decision.admitted else 'not admitted'}"
+        )
+    if decision.void:
+        print(
+            "the rule is void: the tolerance cannot see the shipped table's shortfall (V6)"
+        )
+    elif decision.selected is not None:
+        print(
+            f"selected: {decision.selected}, among m = {len(tol.CANDIDATES)}; its test is a blind row (V10)"
+        )
+    elif decision.reference_meets:
+        print(
+            "selected: none; the shipped table at q95 meets the target, a statement for docs/limitations.md (V8)"
+        )
+    else:
+        print("selected: none; the limitation stays printed (V8)")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--field", default="default")
     parser.add_argument("--draws", type=int, default=4000)
     parser.add_argument("--no-spread", action="store_true")
+    parser.add_argument("--rule", choices=("r11",))
     args = parser.parse_args()
     harness = load("evaluate_sdtm", "evaluate-sdtm.py")
     maps = load("residual_maps", "residual-maps.py")
     intervals = load("cluster_intervals", "cluster-intervals.py")
     ils = load("interval_location_scale", "interval-location-scale.py")
+    tol = load("interval_tolerance", "interval-tolerance.py")
     fit, g = harness.fit, harness.g
     rows, drivers = fit.load_corpus(harness.STEP, phase=harness.PHASE)
     arg = g.fit_arguments(rows, drivers, 2)
@@ -158,6 +292,7 @@ def main() -> int:
     family = rows["family"].to_numpy()
     sat = rows["sat"].to_numpy()
     t = rows["t"].to_numpy()
+    tol.refuse_blind(t)
     block = (t - t.min()) // np.timedelta64(1, "D") // 27
     held = np.full(len(rows), np.nan)
     for fam in FAMILIES:
@@ -176,6 +311,24 @@ def main() -> int:
     sigma = {m: np.full(len(rows), np.nan) for m in METHODS}
     half = {m: np.full(len(rows), np.nan) for m in METHODS}
     centre = {m: np.zeros(len(rows)) for m in METHODS}
+    q95 = float(special.ndtri(0.975))
+    scales: dict[str, list[tuple[str, object]]] = {m: [] for m in tol.CANDIDATES}
+
+    def nested_logs(
+        keep: np.ndarray,
+    ) -> tuple[list[dict[str, float]], list[dict[str, float]]]:
+        """V2's family log scales over the rows `keep`: of the raw residual, and of the residual over the
+        continuous sigma fitted without the family itself."""
+        normed = np.full(len(rows), np.nan)
+        for other in np.unique(family[keep]):
+            mine = keep & (family == other)
+            beta_g = g.fit_log_sigma(x[keep & ~mine], held[keep & ~mine])
+            normed[mine] = held[mine] / np.exp(x[mine] @ beta_g)
+        return (
+            tol.family_log_scales(held[keep], family[keep], cells[keep], n_cells),
+            tol.family_log_scales(normed[keep], family[keep], cells[keep], n_cells),
+        )
+
     for fam in FAMILIES:
         here, cal = family == fam, family != fam
         table, _ = g.uncertainty(held[cal], f107a[cal], storm[cal])
@@ -183,6 +336,22 @@ def main() -> int:
         beta = g.fit_log_sigma(x[cal], held[cal])
         smooth = np.exp(x @ beta)
         sigma["continuous"][here] = smooth[here]
+        half["bins6_q95"][here] = q95 * table[cells[here]]
+        raw_logs, cont_logs = nested_logs(cal)
+        for gamma in tol.GAMMAS:
+            for base, logs, unit in (
+                ("cells", raw_logs, np.ones(len(rows))),
+                ("continuous", cont_logs, smooth),
+            ):
+                name = f"tolerance_{base}_{round(100 * gamma)}"
+                scale = tol.predictive_scale(logs, gamma)
+                factor = scale.factor[cells[here]]
+                if not np.isfinite(factor).all():
+                    sys.exit(
+                        f"{name}, {fam} out: a cell of its rows holds fewer than two families"
+                    )
+                half[name][here] = z90 * factor * unit[here]
+                scales[name].append((fam, scale))
         q_cells = np.array(
             [
                 conformal_quantile(np.abs(held[cal & (cells == c)]))
@@ -210,7 +379,13 @@ def main() -> int:
         )
     for m in ("bins6", "continuous"):
         half[m] = z90 * sigma[m]
-    for m in ("conformal_bins", "conformal_continuous", "location"):
+    for m in (
+        "conformal_bins",
+        "conformal_continuous",
+        "location",
+        "bins6_q95",
+        *tol.CANDIDATES,
+    ):
         sigma[m] = half[m] / z90
     covered = {m: np.abs(held - centre[m]) <= half[m] for m in METHODS}
     scores = {m: normal_scores(held - centre[m], sigma[m]) for m in METHODS}
@@ -308,6 +483,26 @@ def main() -> int:
     for m in METHODS:
         print(
             f"{m}: {'target met' if target_met[m] else 'target not met, the limitation stays printed'}"
+        )
+
+    if args.rule == "r11":
+        rule_r11(
+            tol,
+            args,
+            rows,
+            held,
+            family,
+            cells,
+            n_cells,
+            campaign,
+            block,
+            covered,
+            scores,
+            half,
+            scales,
+            nested_logs,
+            maps,
+            intervals,
         )
 
     if args.no_spread:

@@ -1,0 +1,96 @@
+/* R2 W3 (plans/20 §5.11): a family-robust scale for SDTM-1's 90 % interval. docs/verification.md §10.70 fixes
+ * the rule; this file derives the mathematics it uses.
+ *
+ * A family's log residual r ~ N(0, s^2) is covered by the interval |r| <= q S, q = Phi^-1(0.95), with
+ * probability Cs(S, s) = erf(q S/(s sqrt 2)). The interval's scale S of a cell is a predictive bound on the log
+ * scales l_G = ln s_G of the families: S = exp(mean(l) + t_nu(gamma) w sqrt(1 + 1/J)), w^2 the variance of
+ * the l about their cell's mean, pooled over the cells on nu = sum(J_c - 1) degrees of freedom.
+ *
+ * Shown here, each line printing `<name>: 0`:
+ *   1. dCs/dS = sqrt(2/pi) (q/s) exp(-(q S/s)^2/2) > 0: a wider scale covers more;
+ *   2. Cs(s, s) = erf(q/sqrt 2) = 0.9 at q, so a family is covered at 90 % or more exactly when S >= s;
+ *   3. Var(l_0 - mean(l_1..l_J)) = w^2 (1 + 1/J) for J = 2..6: a new family's log scale about the mean of J;
+ *   4. the centring matrix A = I - 1 1'/J has E[l' A l] = w^2 (J - 1), so the pooled variance on
+ *      sum(J_c - 1) degrees of freedom is unbiased whatever each cell's mean;
+ *   5. A 1 = 0: the deviations are uncorrelated with the mean, so for normal l they are independent of it
+ *      and (l_0 - mean)/(w_hat sqrt(1 + 1/J)) is Student's t on nu degrees of freedom (Cochran);
+ *   6. the block coverage interval. p = sum(S_b)/sum(n_b) over B blocks; its gradient is 1/n in S_b and -p/n
+ *      in n_b, so its linearised error is sum(S_b - p n_b)/n, and those residuals sum to 0 at p_hat;
+ *   7. for B blocks of equal size m whose sums are independent with one variance v, the sandwich
+ *      (B/(B - 1)) sum(S_b - p_hat m)^2/(B m)^2 has the expectation v/(B m^2) = Var(p_hat), B = 2..6;
+ *   8. the reference row: the shipped table at q95 read as a normal has sigma' = (q95/q) sigma, and covers a
+ *      standard normal with erf(q95/sqrt 2) = 0.95.
+ * derivations/interval_tolerance.gp recomputes the quantiles the tool uses at 60 digits, by quadrature and
+ * root finding, and a sample of the tool's scale at an exact input.
+ *
+ * Run: timeout --kill-after=10 300 maxima --very-quiet -Q -b derivations/interval_tolerance.mac </dev/null
+ */
+
+display2d : false$
+ratprint : false$
+fpprec : 45$
+
+zero(name, expr) := block([d : expr],
+  printf(true, "~a: ~a~%", name, d),
+  if d # 0 then error("identity does not reduce to zero:", name))$
+within(name, departure, bound) := zero(name, if is(abs(departure) < bound) then 0 else departure)$
+
+Cs(S, s) := erf(q*S/(s*sqrt(2)))$
+
+/* 1. */
+assume(s > 0, q > 0)$
+zero("1 dCs/dS = sqrt(2/pi) (q/s) exp(-(q S/s)^2/2)",
+     ratsimp(radcan(diff(Cs(S, s), S) - sqrt(2/%pi)*(q/s)*exp(-(q*S/s)^2/2))))$
+forget(s > 0, q > 0)$
+
+/* 2. q to 45 digits, the root derivations/interval_location_scale.gp finds. */
+q45 : 1.64485362695147271486384890799163213608319574b0$
+zero("2 Cs(s, s) = erf(q/sqrt 2)", ratsimp(Cs(s, s) - erf(q/sqrt(2))))$
+within("2 erf(q/sqrt 2) = 0.9 at q, within 1e-40", bfloat(erf(q45/sqrt(2))) - 9/10, 1b-40)$
+
+/* 3. l_0 the new family, l_1..l_J the cell's, independent with variance w2. */
+defect : 0$
+for J : 2 thru 6 do block([a, S0],
+  a : genmatrix(lambda([i, j], if j = 1 then 1 else -1/J), 1, J + 1),
+  S0 : w2*ident(J + 1),
+  defect : defect + abs(ratsimp(a . S0 . transpose(a) - w2*(1 + 1/J))))$
+zero("3 Var(l_0 - mean l) = w^2 (1 + 1/J), J = 2..6", defect)$
+
+/* 4 and 5. */
+centre(J) := ident(J) - genmatrix(lambda([i, j], 1/J), J, J)$
+defect4 : 0$
+defect5 : 0$
+for J : 2 thru 6 do block([A : centre(J)],
+  defect4 : defect4 + abs(ratsimp(mat_trace(A . (w2*ident(J))) - w2*(J - 1))),
+  defect5 : defect5 + lsum(abs(x), x, list_matrix_entries(A . genmatrix(lambda([i, j], 1), J, 1))))$
+zero("4 E[l' A l] = w^2 (J - 1) for J = 2..6", defect4)$
+/* The cell's mean cancels: A (l + mu 1) = A l. */
+zero("4 the centring removes any cell mean, J = 4",
+     lsum(abs(x), x, list_matrix_entries(ratsimp(centre(4) . genmatrix(lambda([i, j], mu), 4, 1)))))$
+zero("5 A 1 = 0 for J = 2..6", defect5)$
+
+/* 6. B = 4 blocks, symbolic sums and counts. */
+B : 4$
+p(Sv, nv) := lsum(x, x, Sv)/lsum(x, x, nv)$
+Sv : makelist(concat(S_, b), b, 1, B)$
+nv : makelist(concat(n_, b), b, 1, B)$
+ntot : lsum(x, x, nv)$
+zero("6 dp/dS_b = 1/n",
+     sum(abs(ratsimp(diff(p(Sv, nv), Sv[b]) - 1/ntot)), b, 1, B))$
+zero("6 dp/dn_b = -p/n",
+     sum(abs(ratsimp(diff(p(Sv, nv), nv[b]) + p(Sv, nv)/ntot)), b, 1, B))$
+zero("6 the linearised residuals sum to 0 at p_hat",
+     ratsimp(sum(Sv[b] - p(Sv, nv)*nv[b], b, 1, B)))$
+
+/* 7. Block sums S_b = mu + e_b, e_b independent with variance v; S_b - p_hat m = e_b - mean(e). */
+defect : 0$
+for BB : 2 thru 6 do block([A : centre(BB)],
+  /* E[sum (e_b - ebar)^2] = trace(A v I) */
+  defect : defect + abs(ratsimp((BB/(BB - 1))*mat_trace(A . (v*ident(BB)))/(BB*m)^2 - v/(BB*m^2))))$
+zero("7 E[sandwich] = Var(p_hat) = v/(B m^2), B = 2..6", defect)$
+
+/* 8. */
+q95 : 1.95996398454005423552459443052b0$
+zero("8 the half-width q95 sigma is the 90 % half-width q sigma' of sigma' = (q95/q) sigma",
+     ratsimp(q45*((q95/q45)*sigma) - q95*sigma))$
+within("8 erf(q95/sqrt 2) = 0.95, within 1e-28", bfloat(erf(q95/sqrt(2))) - 95/100, 1b-28)$

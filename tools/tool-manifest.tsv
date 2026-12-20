@@ -14,7 +14,7 @@ sollya	sollya 8.0	f25cc7df1cbdb41e43bf87670ad57e388b433a3653b2f7a1e836442e1d0713
 flint	3.6.0	2b4bcc20fbaa7e1588f72ac7f940ac6b12b4aa10f3240eefb71383692b379eb4	flint-3.6.0-2.fc45.x86_64	verify.sh: arb *
 julia	julia version 1.13.4	43613f711868069fa3603cdef76d4f9c235a9f5dfe7ffd3156793d9993c7e506	-	derivations/*.jl fixtures, the julia:* rows
 z3	Z3 version 5.3.2	5ed3f03633807a15daae26b7ee351a4a2a886e1c6671a6438c7f9c599596b559	z3-5.3.2-1.fc45.x86_64	verify.sh: smt *
-cvc5	cvc5 1.4.2	74243af51eee558d2d6ea3fd5c6c2be83e6e99da74f5ac8e0e251a92da26eb60	cvc5-1.4.2-1.fc45.x86_64	verify.sh: smt *
+cvc5	cvc5 1.5.0	2e8f6bbe6d7a7d54dcc2304fce918e487e3c066544dddbcdc14d0cec7e00dddc	cvc5-1.5.0-1.fc45.x86_64	verify.sh: smt *
 kani	Kani Rust Verifier 0.68.0 (CBMC 6.11.0)	e2d5594033842aca7bfdbffa6f8b5f46a67428eaf7e20e2a0020de49cfaf05f0	-	just kani
 singular	Singular for x86_64-Linux version 4.4.1	1929f034ff6265338700516965c126bab215e3d413e76b1724f9933ecc0bc589	Singular-4.4.1p5-6.fc45.x86_64	not in verify.sh
 msolve	0.11.0	726e6720aa77bce6e72cd44b4485fd6dbb89f53a0ba6eb54891187b2fb82ab5d	msolve-0.11.0-1.fc45.x86_64	not in verify.sh

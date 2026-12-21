@@ -126,9 +126,9 @@ read on 2026-12-21 (§10.71); until then it was 25 + 45 = 70. Three more are R2 
 | `tolerance_continuous_99` | `uncertainty-scores.py` | 2026-12-21 | §10.70 | family | R2 W3's batch (R11), m = 6: meets the target, fails the price against `bins6_q95` (V7); not admitted, nothing selected |
 | `r1_boundary_free` | `evaluate-sdtm.py` | 2026-12-21 | §10.71 | family, storm, frozen, storm protocol, lifetimes | R2 W2's batch (R12), m = 2: fails G and L against R1 and against `r1_goce_zero`, does not enter; nothing selected (§10.71) |
 | `r1_goce_zero` | `evaluate-sdtm.py` | 2026-12-21 | §10.71 | family, storm, frozen, storm protocol, lifetimes | R2 W2's batch (R12), m = 2: fails G and L against R1, does not enter; nothing selected (§10.71) |
-| `r1_helium` | `evaluate-sdtm.py` | 2026-12-21 | §10.72 | family, storm, frozen, storm protocol, lifetimes | R2 W4's batch (R13), m = 3: the outcome is §10.72's step 3 |
-| `r1_sigma_temperature` | `evaluate-sdtm.py` | 2026-12-21 | §10.72 | family, storm, frozen, storm protocol, lifetimes | R2 W4's batch (R13), m = 3: the outcome is §10.72's step 3 |
-| `r1_helium_sigma` | `evaluate-sdtm.py` | 2026-12-21 | §10.72 | family, storm, frozen, storm protocol, lifetimes | R2 W4's batch (R13), m = 3: the outcome is §10.72's step 3 |
+| `r1_helium` | `evaluate-sdtm.py` | 2026-12-21 | §10.72 | family, storm, frozen, storm protocol | R2 W4's batch (R13), m = 3: fails D against R1 and `r1_boundary_free`, and A (`σ₀` at its bound in all 17 fits); does not enter; nothing selected (§10.72) |
+| `r1_sigma_temperature` | `evaluate-sdtm.py` | 2026-12-21 | §10.72 | family, storm, frozen, storm protocol | R2 W4's batch (R13), m = 3: fails G against R1 and `r1_boundary_free`, B4 and A; does not enter; nothing selected (§10.72) |
+| `r1_helium_sigma` | `evaluate-sdtm.py` | 2026-12-21 | §10.72 | family, storm, frozen, storm protocol | R2 W4's batch (R13), m = 3: fails D against R1, `r1_boundary_free` and `r1_sigma_temperature`, G against `r1_helium`, B4 and A; does not enter; nothing selected (§10.72) |
 
 **Read on the folds, but not a form.** `default-legacy` is the shipped form under the fit tool's penalty, a
 reproduction of rows 1–8 (§10.36). §10.47's thinnings fit the shipped form on every 5th and every 15th row; the
@@ -606,3 +606,10 @@ in a private block only. Its confirmation is a blind row: an R2 registration nee
 sit at a bound; `tools/residual-structure.py night` and `projection` on its family folds; the night-side MAPE by
 family; the peak ratio by `peak_ap` bin; `tools/lifetime-campaign.py diagnose`'s height contrast on the calibration
 part with its interval.
+
+**The outcome (2026-12-21, §10.72 step 3).** No candidate enters; nothing is selected; R1 changes no form (B7, D-39).
+`r1_helium` fails D and A; `r1_sigma_temperature` fails G, B4 and A; `r1_helium_sigma` fails D, G, B4 and A. In
+all 51 fits `σ₀` sits at its upper bound, 6e-5 per m, as it already did in all 17 of `r1_boundary_free`'s, which
+the registration had not checked. L and L′ were not run, because no lifetime number could change the outcome; the
+verdict prints them as failing for "not printed". The sphere arms were not run (R10, R12). m stays 3 for this
+batch. A next batch that frees `σ` would be a new registration, with its own m.

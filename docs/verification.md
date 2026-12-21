@@ -14365,6 +14365,78 @@ read in §10.49. Helium's local-time terms: they cost in step 1. A free `T₀`: 
 of every height at once, as the boundary scale does. Oxygen's boundary: §10.69 (R10). §10.71's set N: R12 reads it
 once.
 
+**Step 3: the batch, fitted, read and decided once.** The code entered in a commit of its own after the registration:
+`derivations/sdtm_helium_shape.mac` (15 identities, all 0), its second engine `sdtm_helium_shape.gp` with the `f64`
+pins, `tools/test_helium_shape.py` and `sdtm_candidate`'s tests, each failing on a planted defect. The first fit
+started on 2026-12-21 at 10:04:45 +02:00, 1 h 28 min after the registration commit (08:36:42). Every candidate was
+fitted on the 17 splits and through the storm protocol (five tables). Its `frozen-2020` export reproduces the
+generator to 1.4e-14 in `ρ` (`lifetime_campaign --check-export --whole-history`), and each planted term defect is
+refused.
+
+B2's cells, `c − b` in points of MAPE, 95 % intervals clustered as `tools/cluster-intervals.py` prints them (group
+"all rows"):
+
+| `c` − `b` | family folds, family level | family folds, storm level | storm folds, family level | storm folds, storm level |
+|---|---|---|---|---|
+| `r1_helium` − R1 | −0.46 [−0.92, +0.28] | −0.46 [−0.61, −0.32] | −0.41 [−0.91, +0.08] | −0.41 [−0.76, −0.05] |
+| `r1_helium` − `r1_boundary_free` | −0.45 [−0.82, −0.26] | −0.45 [−0.54, −0.36] | −0.19 [−0.38, +0.03] | −0.19 [−0.47, +0.07] |
+| `r1_sigma_temperature` − R1 | −0.11 [−0.31, +0.65] | −0.11 [−0.23, +0.02] | −0.46 [−1.03, +0.14] | −0.46 [−1.39, +0.50] |
+| `r1_sigma_temperature` − `r1_boundary_free` | −0.10 [−0.38, +0.45] | −0.10 [−0.22, +0.03] | −0.24 [−0.54, +0.04] | −0.24 [−1.01, +0.56] |
+| `r1_helium_sigma` − R1 | −0.58 [−0.98, +0.34] | −0.58 [−0.78, −0.37] | −0.57 [−1.54, +0.42] | −0.57 [−1.63, +0.57] |
+| `r1_helium_sigma` − `r1_boundary_free` | −0.57 [−0.92, −0.06] | −0.57 [−0.73, −0.40] | −0.34 [−1.01, +0.33] | −0.34 [−1.24, +0.62] |
+| `r1_helium_sigma` − `r1_helium` | −0.12 [−0.32, +0.31] | −0.12 [−0.24, +0.01] | −0.15 [−0.63, +0.33] | −0.15 [−1.10, +0.87] |
+| `r1_helium_sigma` − `r1_sigma_temperature` | −0.47 [−0.91, −0.01] | −0.47 [−0.62, −0.31] | −0.10 [−0.51, +0.31] | −0.10 [−0.45, +0.22] |
+
+B4's peak ratio at first-peak `ap` ≥ 300, against R1's [0.473, 0.823]: `r1_helium` 0.575, `r1_sigma_temperature`
+0.450, `r1_helium_sigma` 0.394.
+
+A: in each of the 51 fits, `σ₀` sits at its upper bound, 6e-5 per m, and no other parameter sits at one. The
+reference `r1_boundary_free` was already there in all 17 of its fits. `tools/evaluate-sdtm.py bounds` printed this
+on 2026-12-21, after the code commit and before the first candidate fit; the registration had not checked it. R1's
+own fits have their boundary scale at −0.7, as R13 states. The fitted terms (ranges over the 17 fits): `r1_helium`
+`h₀` −1.18…−0.68, `h_c` +1.28…+1.73, `h₁`, `h₂` and `h_s` within ±0.31; `r1_sigma_temperature` `q` +1.04…+1.30;
+`r1_helium_sigma` `q` +1.23…+1.42, `h_c` +0.79…+1.39. The boundary scale is −1.37…−0.99 in all three.
+
+**The decision** (`tools/batch-rule.py decide`, row R13): **no candidate enters, nothing is selected, and R1 changes
+no form (B7, D-39).**
+
+- `r1_helium` fails D against R1 (the family-level cell of the family folds reaches +0.28) and against
+  `r1_boundary_free` (both storm-fold cells reach above 0, +0.03 and +0.07). It also fails A. Its B4 passes.
+- `r1_sigma_temperature` fails G against both forms (upper ends +0.65 and +0.50 against R1), B4 (0.450 is below R1's
+  interval) and A.
+- `r1_helium_sigma` fails D against R1 and against `r1_boundary_free` (storm-fold cells up to +0.62), G against
+  `r1_helium` (+0.87), D against `r1_sigma_temperature` (+0.31), B4 (0.394) and A.
+
+The clauses L and L′ were not run. The lifetime arm takes about 2.5 h of the machine, and no lifetime number can
+change the decision: every candidate already fails D or G, and A. `batch-rule.py` reads a missing lifetime cell as a
+failure, so the printed verdict lists L and L′ as failing for "not printed". The sphere arms of B4 were not run: as
+in R10 and R12 they are read only for a candidate that passes every other clause.
+
+**What the batch shows, deciding nothing.** Helium's latitude and season carry density on the held-out families:
+`r1_helium` against `r1_boundary_free` gains −0.45 [−0.82, −0.26] points on the family folds, with every cell's
+point value below 0, and its storm-fold cells reach just above 0. The annual term `h_c` is the one the fits move
+most, the winter helium bulge of step 1. The gain against R1 is the same size, but R1's family folds spread wider.
+The shape that follows `T∞` lands at `q` ≈ 1.0–1.4 in every fit: near `q` = 1, the constant lower-boundary gradient
+of MSIS-86 and NRLMSISE-00. With `σ₀` at its bound in every fit, the fitted shape is not the one the data choose.
+The bound did. So this batch cannot say whether helium and the shape fail on the data, or on R1's bound of `σ`.
+
+**A slip, disclosed.** `tools/evaluate-sdtm.py summary`, run on each candidate's folds for the per-fold numbers,
+also prints each candidate's `frozen-2020` row. Its `r1_helium` table was read on screen after the decision above.
+The registration reads `frozen-2020` rows only for a selected form. Nothing was selected, and the decision reads
+only the family and storm folds, so the row decides nothing. No number from it is printed here.
+
+No `frozen-2020` score, no comparison against a licensed model, and no blind-protocol amendment follow, because
+nothing is selected.
+
+Run (the fits and their read; results stay under `data/validation/sdtm-eval/`):
+
+    uv run --project tools --locked python -I tools/evaluate-sdtm.py run --kind family|storm|frozen --field F
+    uv run --project tools --locked python -I tools/fit-sdtm-corpus.py --fit-sigma --cooling --excess-saturation fit \
+        --storm-gain input-power --caps storm-log1-lin --storms --folds FAMILY --storm-table T --rival F
+    uv run --project tools --locked python -I tools/evaluate-sdtm.py bounds --field F
+    uv run --project tools --locked python -I tools/batch-rule.py decide --candidates C --differences D \
+        --quantities Q --baseline nitric_flux_wang_k2 --lifetimes L --requirements R --bounds B
+
 ---
 
 ## 11 · Published errata as a second opinion

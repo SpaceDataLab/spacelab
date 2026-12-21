@@ -14105,6 +14105,85 @@ without `1 + 1/J` holds 0.931 at `γ` 0.95.
   quantile the documentation names for which use is the user's. A blind confirmation would need an amendment of
   `docs/sdtm1-blind-protocol.md` before the first fetch, and the blind months hold only GRACE-FO and Swarm.
 
+### 10.71 The lifetime gap: a shape in height, and the bound that sets it (R2 W2)
+
+`plans/20` §5.11, W2: on §10.37's 146 held-out re-entries SDTM-1 is behind NRLMSISE-00 in the median
+`|ln T/T_true|` of a lifetime with a fitted `B`, +0.025 [+0.004, +0.042]. On the calibration part the gap is the
+same, +0.025 [+0.009, +0.035]. A fitted `B` absorbs the density's level (F66), so what is left is the shape in
+height and in time. §10.55 tested two leads on the calibration part and neither closed the gap. This section
+first finds where the gap lies, on the calibration part only. §10.37's test part is not read: it was opened once,
+and Ф23.S's verdict closes it for good.
+
+**Step 1: where the gap lies.** `tools/lifetime-campaign.py diagnose` reads the calibration part as §10.37's run
+recorded it: the 220 `(lead, launch)` objects both models fitted, on 129 launches, under the measured indices. It
+runs nothing. Every interval is 95 %, from 4 000 draws of launches, with all the leads of a drawn launch (seed
+20261111). The launch is the cluster, because the leads of one launch share its orbit and its Sun. The strata were
+chosen while reading this part, so every number here is descriptive.
+
+| stratum | objects | median `\|ln\|`, SDTM-1 − NRLMSISE-00 | mean `\|ln\|`, the same | median `ln(T/T_true)`, SDTM-1 | the same, NRLMSISE-00 |
+|---|---|---|---|---|---|
+| all | 220 | +0.025 [+0.007, +0.036] | +0.014 [+0.002, +0.026] | −0.014 [−0.039, +0.016] | −0.008 [−0.021, +0.008] |
+| start perigee below 260 km | 66 | +0.019 [−0.013, +0.038] | +0.008 [−0.007, +0.023] | +0.028 [−0.006, +0.081] | +0.000 [−0.042, +0.027] |
+| 260–300 km | 25 | +0.038 [−0.050, +0.065] | +0.010 [−0.011, +0.031] | −0.018 [−0.058, +0.055] | +0.007 [−0.022, +0.091] |
+| 300–400 km | 53 | **+0.037 [+0.005, +0.071]** | **+0.034 [+0.011, +0.060]** | **−0.073 [−0.110, −0.019]** | −0.013 [−0.059, +0.003] |
+| 400 km and above | 76 | +0.016 [−0.011, +0.049] | +0.006 [−0.016, +0.027] | −0.031 [−0.046, +0.006] | −0.008 [−0.036, +0.014] |
+| F10.7a at the start below 120 | 83 | +0.007 [−0.014, +0.029] | +0.009 [−0.004, +0.021] | −0.012 [−0.042, +0.014] | +0.010 [−0.009, +0.028] |
+| 120–153 | 40 | +0.028 [−0.012, +0.060] | +0.010 [−0.011, +0.031] | −0.031 [−0.056, +0.017] | −0.023 [−0.054, −0.010] |
+| 153 and above | 97 | **+0.033 [+0.005, +0.059]** | +0.020 [−0.001, +0.041] | +0.011 [−0.061, +0.049] | −0.009 [−0.040, +0.013] |
+| F10.7a leaves 65.8–231.9 between the fit and the decay | 15 | −0.015 [−0.064, +0.093] | −0.016 [−0.079, +0.058] | +0.075 [−0.083, +0.133] | −0.004 [−0.148, +0.033] |
+| F10.7a stays inside | 205 | +0.024 [+0.007, +0.036] | +0.016 [+0.006, +0.026] | −0.018 [−0.040, +0.014] | −0.009 [−0.021, +0.009] |
+
+By lead the median gap is +0.024, +0.004, +0.039, +0.029 and −0.016 at 7, 30, 90, 365 and 1 095 days; only the
+90-day interval is clear of zero, [+0.010, +0.071].
+
+Three candidate sources are ruled out.
+
+- **The field below 225 km.** Objects that start below 260 km spend most of their remaining time below 225 km,
+  where SDTM-1 is its Bates profile extrapolated. Their gap is +0.019 [−0.013, +0.038] in the median and +0.008
+  [−0.007, +0.023] in the mean: not where the gap is. An object from 300 km spends about a fifth of its time below
+  225 km at a scale height of 45 km (`e^(−75/45)` = 0.19), one from 400 km a fiftieth, and their gap is the largest. So the gap is mostly inside the fitted
+  envelope.
+- **The flux seam.** Outside F10.7a 65.8–231.9 a decay reads NRLMSISE-00 at every height, a step in the flux. The
+  15 objects whose flux leaves that range between the fit and the decay show no gap, −0.015 [−0.064, +0.093]. The
+  height seam is a C² blend of the log density over 10 km at 120 and at 545 km (`field_weight`). Since D-31 there
+  is no seam at 225 km in a decay, so Ф23.H (3)'s C¹ seam has nothing to act on here.
+- **The response in time.** The least-squares slope of `ln(T/T_true)` on `ln` of the mean F10.7a after the start
+  over its mean in the fit window is +0.006 [−0.091, +0.123] for SDTM-1 and +0.147 [+0.063, +0.236] for
+  NRLMSISE-00. A slope of zero is what a model with the right flux response gives, so SDTM-1 follows a change in
+  the flux better than NRLMSISE-00 does.
+
+**What is left is a shape in height.** NRLMSISE-00's own signed error does not depend on where the object starts.
+SDTM-1's does: it gives too long a lifetime from below 260 km (+0.028) and too short a one from 300–400 km
+(−0.073 [−0.110, −0.019]). The median `ln(T/T_true)` of the starts below 260 km minus that of the starts at
+300–400 km is **+0.100 [+0.031, +0.161]** for SDTM-1, +0.013 [−0.031, +0.072] for NRLMSISE-00, and +0.087
+[+0.023, +0.134] for the difference. The start's height and the lead go together here (the starts below 260 km are
+the 7- and 30-day leads), so the contrast is one of both. Read with `B` fitted above the start, the signs say
+this:
+
+- from below 260 km the object falls through a field whose density rises too little below about 240 km,
+  relative to 240–300 km, so the scale height there is too large;
+- from 300–400 km it falls through a field too dense at 200–330 km relative to 330–450 km, so the scale height
+  there is too small.
+
+So SDTM-1's scale height rises with height more slowly than the decays say, between about 200 and 450 km. The
+gap is the spread this adds: the median signed errors are close (−0.014 and −0.008), and the median absolute
+deviation of the signed error is 0.092 for SDTM-1 against 0.070 for NRLMSISE-00.
+
+**The hypothesis.** The shape near and below 300 km is set by a bound, not by the data. R1's boundary scale is
+0.49659, which is `e^−0.7`: the lower bound of its log (`tools/fit-sdtm-corpus.py`, `boundary_bound`; the shipped
+file says "on its bound"). In diffusive equilibrium a scale on every species at 120 km is a pure level, which a
+fitted `B` cancels. But §10.60 found that `c_σ` is close to the boundary scale's constant column (condition number
+54 with it, 4.8 without). With the level held at its bound, `σ` and the temperature's coefficients carry the rest
+of the level the fit wants, and they bend the shape to do so. A form whose boundary scale is free gives the level
+back to the level, and `σ` and `T∞` to the shape. A second form anchors the low heights to GOCE's own
+calibration, which ties the height gradient between GOCE's 225–290 km and the other satellites' heights to the
+measured levels: Ф23.AA's `goce_zero` (§10.63) on R1. This is the evidence for the hypothesis, and it is not a
+test: the strata above were read before it was written.
+
+Run (the element archive stays under `data/validation/reentry/`, never committed):
+
+    uv run --no-project python -I tools/lifetime-campaign.py diagnose
+
 ---
 
 ## 11 · Published errata as a second opinion

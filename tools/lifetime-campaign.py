@@ -17,6 +17,7 @@ way to know the truth, and it means the coverage below is of objects that did co
     tools/lifetime-campaign.py cases    # the three named cases
     tools/lifetime-campaign.py spheres  # Ф23.T: spheres of known area-to-mass, no fitted coefficient
     tools/lifetime-campaign.py halves [--whole-history]   # Ф23.S (1): B above and below 225 km on the calibration decays
+    tools/lifetime-campaign.py diagnose # R2 W2 step 1: where the calibration part's paired gap lies
 
 `tools/evaluate-sdtm.py spheres` and `lifetimes` run the spheres and the calibration part for any exported
 field, through `sphere_needs` and `calibration_scores` (Ф30.O).
@@ -91,6 +92,11 @@ PHASE_OFFSETS_DAYS = (-183, 0, 183)
 # SDTM-1's fitted envelope starts here; below it the field is the Bates profile extrapolated (Ф23.S).
 SPLIT_PERIGEE_M = 225_000.0
 TAU_GRID_DAYS = (30, 60, 90, 180, 365, 730, 1460)
+# The shipped envelope's flux limits (`sdtm::coefficients::ENVELOPE`): outside them a decay reads NRLMSISE-00.
+ENVELOPE_F107A_LOW, ENVELOPE_F107A_HIGH = 65.8, 231.9
+# R2 W2's descriptive strata (`docs/verification.md` §10.71): the start's perigee and the trailing F10.7a.
+DIAGNOSIS_PERIGEE_KM = ((0, 260), (260, 300), (300, 400), (400, 2000))
+DIAGNOSIS_FLUX = ((0, 120), (120, 153), (153, 1000))
 
 # WGS-72, the constants a TLE's mean motion is defined with (Hoots & Roehrich 1980).
 WGS72_RE_M = 6_378_135.0
@@ -1266,6 +1272,230 @@ def halves(args) -> int:
     return 0
 
 
+def clustered(
+    groups: dict[str, list[tuple[float, float]]],
+    stat,
+    draws: int = 4000,
+    seed: int = 20261111,
+) -> str:
+    """`stat` of the first values minus `stat` of the second, with its 95 % percentile interval, launches
+    resampled with every pair of a launch going with it: `groups` maps a launch to its `(first, second)`
+    pairs, one a lead. A launch's leads share its orbit and its Sun, so the launch is the cluster.
+    """
+    launches = list(groups)
+    first = [a for k in launches for a, _ in groups[k]]
+    second = [b for k in launches for _, b in groups[k]]
+    rng = random.Random(seed)
+    spread = []
+    for _ in range(draws):
+        pick = [launches[rng.randrange(len(launches))] for _ in launches]
+        spread.append(
+            stat([a for k in pick for a, _ in groups[k]])
+            - stat([b for k in pick for _, b in groups[k]])
+        )
+    spread.sort()
+    return (
+        f"{stat(first) - stat(second):+.3f} "
+        f"[{quantile(spread, 0.025):+.3f}, {quantile(spread, 0.975):+.3f}]"
+    )
+
+
+def calibration_runs(catalogue) -> list[dict]:
+    """§10.37's calibration part as its run recorded it: one row a `(lead, launch)` both models fitted,
+    with each model's signed `ln(T/T_true)` under the measured indices, and the start's perigee, the
+    trailing F10.7a at the start and over the fit window and the true remaining time.
+
+    The part is `scores.tsv`'s rows whose split is `cal`; no test row is read.
+    """
+    part = {(lead, launch) for _, lead, launch in recorded_calibration()}
+    jobs = {}
+    for line in (OUT / "jobs.tsv").read_text().splitlines():
+        cells = line.split("\t")
+        name, lead, _model = cells[0].split("|")
+        if (int(lead), catalogue[int(name[1:])]["Launch_Tag"]) in part:
+            jobs[cells[0]] = cells
+    found: dict[str, dict[str, tuple[str, str]]] = {}
+    with (OUT / "results.tsv").open() as handle:
+        for line in handle:
+            key, index, b, seconds = line.rstrip("\n").split("\t")
+            if key in jobs:
+                found.setdefault(key, {})[index] = (b, seconds)
+    by: dict[tuple[int, str], dict[str, dict]] = {}
+    for key, cells in jobs.items():
+        name, lead, model = key.split("|")
+        runs = found.get(key, {})
+        if "fit" in runs or "0" not in runs or runs["0"][1] == "nan":
+            continue
+        number = int(name[1:])
+        decay = decay_time(catalogue[number]["DDate"])
+        assert decay is not None, key  # `select` made no job without a decay date
+        t_fit, t0, horizon = float(cells[2]), float(cells[9]), float(cells[16])
+        seconds = runs["0"][1]
+        predicted = min(math.inf if seconds == "" else float(seconds), horizon)
+        a, e = float(cells[10]), float(cells[11])
+        by.setdefault((int(lead), catalogue[number]["Launch_Tag"]), {})[model] = {
+            "signed": math.log(predicted / (decay - t0)),
+            "perigee_km": (a * (1.0 - e) - 6_378_137.0) / 1_000.0,
+            "t_fit": t_fit,
+            "t0": t0,
+            "decay": decay,
+        }
+    rows = []
+    for (lead, launch), models in by.items():
+        if all(m in models for m in MODELS):
+            s = models["sdtm"]
+            rows.append(
+                {
+                    "lead": lead,
+                    "launch": launch,
+                    "sdtm": models["sdtm"]["signed"],
+                    "msis": models["msis"]["signed"],
+                    "perigee_km": s["perigee_km"],
+                    "t_fit": s["t_fit"],
+                    "t0": s["t0"],
+                    "decay": s["decay"],
+                }
+            )
+    return rows
+
+
+def diagnose(_args) -> int:
+    """R2 W2 step 1 (`plans/20` §5.11): where, in height and activity, SDTM-1's calibration gap to
+    NRLMSISE-00 in `|ln T/T_true|` lies, under the measured indices, with `B` fitted as §10.37 fits it.
+
+    Reads §10.37's calibration part as its run recorded it (`calibration_runs`); runs nothing. Every
+    interval resamples launches (`clustered`). The strata were chosen while reading this part, so every
+    number here is descriptive: it frames a hypothesis, and decides nothing.
+    """
+    catalogue = read_catalogue()
+    feed = Feed(FEED)
+    rows = calibration_runs(catalogue)
+    flux_exit = (ENVELOPE_F107A_LOW, ENVELOPE_F107A_HIGH)
+    for r in rows:
+        r["f81"] = feed.f81_at(r["t0"])
+        start = bisect.bisect_left(feed.days, r["t_fit"])
+        stop = bisect.bisect_right(feed.days, r["decay"])
+        span = feed.f81[start:stop] or [r["f81"]]
+        r["leaves"] = min(span) < flux_exit[0] or max(span) > flux_exit[1]
+        before = feed.f81[start : bisect.bisect_right(feed.days, r["t0"])] or [r["f81"]]
+        after = feed.f81[bisect.bisect_left(feed.days, r["t0"]) : stop] or [r["f81"]]
+        r["d_flux"] = math.log(statistics.fmean(after) / statistics.fmean(before))
+    print(
+        f"{len(rows)} objects of §10.37's calibration part both models fitted, on "
+        f"{len({r['launch'] for r in rows})} launches"
+    )
+
+    def groups(chosen, first, second) -> dict[str, list[tuple[float, float]]]:
+        out: dict[str, list[tuple[float, float]]] = {}
+        for r in chosen:
+            out.setdefault(r["launch"], []).append((first(r), second(r)))
+        return out
+
+    strata = {
+        "all": lambda r: True,
+        **{f"lead {lead} d": (lambda r, lead=lead: r["lead"] == lead) for lead in LEADS_DAYS},
+        **{
+            f"start perigee {lo}-{hi} km": (
+                lambda r, lo=lo, hi=hi: lo <= r["perigee_km"] < hi
+            )
+            for lo, hi in DIAGNOSIS_PERIGEE_KM
+        },
+        **{
+            f"F10.7a at the start {lo}-{hi}": (lambda r, lo=lo, hi=hi: lo <= r["f81"] < hi)
+            for lo, hi in DIAGNOSIS_FLUX
+        },
+        f"F10.7a leaves {flux_exit[0]}-{flux_exit[1]} between the fit and the decay": (
+            lambda r: r["leaves"]
+        ),
+        "F10.7a stays inside": lambda r: not r["leaves"],
+    }
+    print(
+        "\nstratum | objects | median |ln|, SDTM-1 minus NRLMSISE-00 | mean |ln|, the same | "
+        "median ln(T/T_true), SDTM-1 | the same, NRLMSISE-00"
+    )
+    for name, wanted in strata.items():
+        chosen = [r for r in rows if wanted(r)]
+        if not chosen:
+            print(f"{name} | 0")
+            continue
+        gaps = groups(chosen, lambda r: abs(r["sdtm"]), lambda r: abs(r["msis"]))
+        own = {m: groups(chosen, lambda r, m=m: r[m], lambda r: 0.0) for m in MODELS}
+        print(
+            f"{name} | {len(chosen)} | {clustered(gaps, statistics.median)} | "
+            f"{clustered(gaps, statistics.mean)} | {clustered(own['sdtm'], statistics.median)} | "
+            f"{clustered(own['msis'], statistics.median)}"
+        )
+
+    print("\nmedian absolute deviation of ln(T/T_true) about its median")
+    for model in MODELS:
+        signed = [r[model] for r in rows]
+        centre = statistics.median(signed)
+        print(f"{model} | {statistics.median(abs(v - centre) for v in signed):.3f}")
+
+    def slope(pairs: list[tuple[float, float]]) -> float:
+        mx = statistics.fmean(x for x, _ in pairs)
+        my = statistics.fmean(y for _, y in pairs)
+        return sum((x - mx) * (y - my) for x, y in pairs) / sum(
+            (x - mx) ** 2 for x, _ in pairs
+        )
+
+    print(
+        "\nleast-squares slope of ln(T/T_true) on ln(mean F10.7a after the start / over the fit window)"
+    )
+    for model in MODELS:
+        by_launch = groups(rows, lambda r: r["d_flux"], lambda r, m=model: r[m])
+        launches = list(by_launch)
+        rng = random.Random(20261111)
+        spread = []
+        for _ in range(4000):
+            pick = [launches[rng.randrange(len(launches))] for _ in launches]
+            spread.append(slope([p for k in pick for p in by_launch[k]]))
+        spread.sort()
+        print(
+            f"{model} | {slope([p for v in by_launch.values() for p in v]):+.3f} "
+            f"[{quantile(spread, 0.025):+.3f}, {quantile(spread, 0.975):+.3f}]"
+        )
+    low, mid = DIAGNOSIS_PERIGEE_KM[0], DIAGNOSIS_PERIGEE_KM[2]
+    print(
+        f"\nmedian ln(T/T_true), starts at {low[0]}-{low[1]} km minus starts at {mid[0]}-{mid[1]} km"
+    )
+    contrast = {}
+    for model in MODELS:
+        contrast[model] = {}
+        for r in rows:
+            band = (
+                "low" if low[0] <= r["perigee_km"] < low[1]
+                else "mid" if mid[0] <= r["perigee_km"] < mid[1]
+                else None
+            )
+            if band:
+                contrast[model].setdefault(r["launch"], []).append((band, r[model]))
+
+    def height_contrast(pick, model) -> float:
+        values = [x for k in pick for x in contrast[model].get(k, [])]
+        return statistics.median(v for b, v in values if b == "low") - statistics.median(
+            v for b, v in values if b == "mid"
+        )
+
+    launches = sorted({r["launch"] for r in rows})
+    rng = random.Random(20261111)
+    draws = [
+        [launches[rng.randrange(len(launches))] for _ in launches] for _ in range(4000)
+    ]
+    spreads = {m: sorted(height_contrast(pick, m) for pick in draws) for m in MODELS}
+    both = sorted(height_contrast(p, "sdtm") - height_contrast(p, "msis") for p in draws)
+    for model in MODELS:
+        print(
+            f"{model} | {height_contrast(launches, model):+.3f} "
+            f"[{quantile(spreads[model], 0.025):+.3f}, {quantile(spreads[model], 0.975):+.3f}]"
+        )
+    print(
+        f"sdtm minus msis | {height_contrast(launches, 'sdtm') - height_contrast(launches, 'msis'):+.3f} "
+        f"[{quantile(both, 0.025):+.3f}, {quantile(both, 0.975):+.3f}]"
+    )
+    return 0
+
+
 def cases(_args) -> int:
     case_ssw()
     print()
@@ -1317,6 +1547,7 @@ def main() -> int:
         help="run SDTM-1's storm state over the whole feed: docs/sdtm-selection-ledger.md R6",
     )
     split.set_defaults(func=halves)
+    sub.add_parser("diagnose").set_defaults(func=diagnose)
     args = parser.parse_args()
     return args.func(args)
 

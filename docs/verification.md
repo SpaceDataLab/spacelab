@@ -14352,6 +14352,18 @@ Run (results stay under `data/validation/sdtm-eval/`):
 
     uv run --project tools --locked python -I tools/residual-structure.py night|spread|projection
 
+**Step 2: the batch, registered before any of its numbers.** Ledger row R13 and the section "R2 W4's batch (row
+R13)" of `docs/sdtm-selection-ledger.md` fix the three candidates (`r1_helium`, `r1_sigma_temperature` and their
+union `r1_helium_sigma`; m = 3), each `r1_boundary_free` with terms added, and the clauses each must pass: the
+density gain D (B3), R12's guard G and lifetime clause L, a lifetime guard L′ (upper ends below +0.010), B4 with R1
+as the baseline, and A, no bound active in any of a candidate's 17 fits. They were committed alone, before the
+candidates' code, their derivation and any fit. That commit's place in the history is the proof of the order.
+
+**Not registered, and why.** A local-time term of `T∞`: the unread ones cost in step 1, and degree 3 is `degree3`,
+read in §10.49. Helium's local-time terms: they cost in step 1. A free `T₀`: it costs in step 1 and moves the level
+of every height at once, as the boundary scale does. Oxygen's boundary: §10.69 (R10). §10.71's set N: R12 reads it
+once.
+
 ---
 
 ## 11 · Published errata as a second opinion

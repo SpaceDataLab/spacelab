@@ -152,6 +152,7 @@ printed whatever it shows, and it is never edited after its read: its outcome go
 | R9 | Ф23.AG | F76's shortfall of the 90 % interval in the worst family per cell is a location (a satellite's level off the reference a new satellite gets, §10.45) rather than a scale (a wider spread). If it is, a between-satellite variance with a Student quantile covers a new satellite at its level | The between-satellite share `ρ = τ²/(τ² + σ_w²)` of the held-out standardised residual `z = r/σ_c⁽⁻ᶠ⁾`, pooled over the cells, eight satellites equally weighted, `τ²` by the method of moments less the 27-day-block noise of each satellite's mean, with its exact χ²₇ 95 % interval; read for R1 (`nitric_flux_wang_k2`) and the solar-wind field on their family folds by `tools/interval-location-scale.py`, by L1–L11 of `docs/verification.md` §10.67 | Location-led if the interval's lower end is above 1/4; scale-led if its upper end is below 1/4; otherwise undecided, which resolves to scale-led (L5). The chosen form's coverage per family is then printed whatever it shows (L8). It ships nothing: a location-led R1 is a recommendation for a D-30 ledger row (L11) | Ф23.AG, `docs/verification.md` §10.67 |
 | R10 | Ф23.AD | §10.42's gate: no `T∞` term reaches the column O/N₂, so a storm's composition change needs the boundary's oxygen to vary: a quiet level, and a depletion with latitude that outlasts the heating (§10.42, §10.66: May 2024's drop is regional). A boundary oxygen in two parts, on top of R1, is better than R1 on held-out density, at the largest storms first | The numbers "Ф23.AD's batch (row R10)" below names, and no other: `tools/cluster-intervals.py`'s paired differences of each candidate against R1 (`nitric_flux_wang_k2`) and against the candidates it nests, on the five family folds and the eleven storm-out folds, at the family and the storm level; the peak ratio at first-peak `ap` ≥ 300 of R5, R1 as the baseline; and the `C_d` of R5's sphere arms for a candidate that passes (1). `tools/batch-rule.py decide --baseline nitric_flux_wang_k2` reads them | B1–B7 of R3 on this list and this nesting, with R1 in the place of `default` as the baseline, and with nothing added. A candidate that enters is an R2 candidate (`plans/20` §5.11); it changes no shipped field and no frozen file. GOLD, TianMu-1 and GUVI are validation rows: never fitted, printed whatever they show, deciding nothing | Ф23.AD, `docs/verification.md` §10.69 |
 | R11 | R2 W3 (`plans/20` §5.11) | R1's 90 % interval misses the worst family per cell (82.2–87.8 %, §10.65) because a held-out family can be wider than the families that calibrate it (§10.67: scale-led). A scale per cell that bounds a new family's log scale by Student's predictive interval on the other families' log scales covers every family and cell at 90 %, and is a better forecast than the shipped table read at 95 % | Six candidates, `tolerance_cells_{90,95,99}` and `tolerance_continuous_{90,95,99}`, and the reference rows `bins6` and `bins6_q95`, each built for a held-out family from the other four only (V2, V3); the coverage of every (family, cell) and campaign cell with at least 50 rows, with its 27-day block sandwich interval, Bonferroni over the `K` sets (V4, V5); the mean log score against `bins6_q95`, paired, 4 000 draws of 27-day blocks, seed 20261101 (V7); read on R1's family folds by `tools/uncertainty-scores.py --rule r11`, by V1–V11 of `docs/verification.md` §10.70 | A candidate is admitted when `bins6` fails the target (V6), every gated set is consistent with 90 % (`p̂ ≥ 0.90`, or `B ≥ 10` and `p̂ + z_K se ≥ 0.90`) and its log-score difference against `bins6_q95` has its upper end below 0. The admitted one with the lowest mean log score is selected among m = 6 (V8). It is an R2 interval candidate: its change is prepared, not applied, and its test is a blind row (V10); the point field does not change | R2 W3, `docs/verification.md` §10.70 |
+| R12 | R2 W2 (`plans/20` §5.11) | SDTM-1's lifetime gap to NRLMSISE-00 with a fitted `B` is a shape in height: its own signed error depends on the start's height (§10.71, step 1), because R1's boundary scale sits on its bound and `σ` and `T∞` carry the level the fit wants (§10.60). A form with the boundary scale free, or with the low heights anchored to GOCE's own level, removes the dependence and closes the gap without a worse density | The numbers "R2 W2's batch (row R12)" below names, and no other: `tools/cluster-intervals.py`'s paired MAPE differences of each candidate against R1 and against the candidate it nests; the paired, launch-clustered differences in median and mean `\|ln T/T_true\|` against R1 on §10.37's calibration part and on the new set N; B4's peak ratio and sphere `C_d` with R1 as the baseline | A candidate enters when it passes G, L and B4 against R1 and G and L against the candidate it nests; B7 selects; the selection holds only if it passes C on N. A selected form is an R2 candidate (`plans/20` §5.11): it changes no shipped field and no frozen file | R2 W2, `docs/verification.md` §10.71 |
 
 ## The coupling map's tail (row R7)
 
@@ -433,3 +434,79 @@ commit than this text.
     `T∞` is R1's. Printed as that statement; no helium data are read.
   - *GOLD's disk temperature:* where GOLD's `TDISK` files are on disk, the change of each field's `T∞` beside it;
     if they are not, the row says so.
+
+## R2 W2's batch (row R12)
+
+Row R12 registers this on 2026-12-21, in a commit of its own, before any candidate's code, fit or score, and
+before the new set N is built or run (rule 24). The rule is Ф30.P's (B1, B2, B4–B7), with two changes, both
+stated here: B3 is replaced by the guard G, because the target of this batch is the lifetime and the density is
+what it must not spend; and the lifetime clause L and the confirmation C are added.
+
+**The baseline** is R1, `nitric_flux_wang_k2`: its fits of the five family folds, the eleven storm-out folds and
+`frozen-2020` as they stand, its five storm tables, and its `frozen-2020` export for the lifetime and sphere arms.
+
+**The batch, m = 2.** Each candidate is R1 with the change its row names and nothing else.
+
+| # | candidate | the change to R1 | new parameters | nests |
+|---|---|---|---|---|
+| 1 | `r1_boundary_free` | The boundary's log scale bounded at ±3 instead of ±0.7 | 0 | 2 |
+| 2 | `r1_goce_zero` | 1, and GOCE's log scale held at 0, as the reference's is (Ф23.AA's `goce_zero`, §10.63, on R1) | −1 | — |
+
+Row 1 nests row 2, since row 2 is row 1 with GOCE's scale at a limit, 0. Neither changes a formula: the density,
+the profile and every Rust path are R1's, and only the bounds of the fit and one held scale differ. So there is no
+new derivation; the lifetime worker reads each export as it reads R1's (§10.58). Each is fitted on the 17 splits
+and run through §10.33's storm protocol held out by family, by the commands §10.69 used.
+
+**G, the density guard (in the place of B3).** For a candidate c against a form b, the four cells of B2:
+`tools/cluster-intervals.py --field c --against b --kind K`, K = `family` and `storm`, group "all rows", levels
+`family` and `storm`, the cell `c - b` in points of MAPE. c passes G against b when each printed upper end is
+below **+0.20**. A printed +0.20 does not pass, and a cell not printed does not pass (rule 13). Why 0.20: it is
+1 % of R1's pooled 20.78 % on the family folds (§10.69), a change no user of a density reads, while a
+lifetime gain of 0.01–0.03 in `|ln|` is the size of the gap. A margin on the upper end, not a point, so that a
+noisy fold cannot let a worse density through.
+
+**L, the lifetime clause, on §10.37's calibration part.** The objects are §10.37's calibration part, as
+`tools/evaluate-sdtm.py lifetimes` reads it (Ф30.O): the 220 `(lead, launch)` objects, under the measured indices,
+`B` fitted as §10.37 fits it. Each field is its `frozen-2020` export, read through `--field-file` with
+`--whole-history` (R6); R1 is read the same way, never through the compiled-in field. A pair is an object both
+fields fitted. The statistic is `stat(|ln T/T_true|, c) − stat(|ln T/T_true|, b)` for `stat` the median and the
+mean, with its 95 % percentile interval from 4 000 draws of launches, every pair of a drawn launch going with it,
+seed 20261111 (`tools/lifetime-campaign.py`'s `clustered`). c passes L against b when both printed upper ends
+(three decimals) are below 0; a printed −0.000 or +0.000 does not pass.
+
+**B4 with R1 as the baseline.** As R5 draws it: the peak ratio at first-peak `ap` ≥ 300, R1's interval
+[0.473, 0.823] as §10.69 printed it, and each candidate's median from its five storm tables; the sphere arms'
+`C_d`, R1's band from its six fields (five family folds and `frozen-2020`), each candidate's value from its
+`frozen-2020` export, all with `--whole-history`. As in R10, the sphere arms are run only for a candidate that
+passes G and L against R1; (2) can only refuse, so this changes no outcome.
+
+**Entry and selection.** c enters when it passes G, L and B4 against R1 and G and L against every candidate it
+nests (B5, B6). B7 selects.
+
+**N, the new set.** §10.37's objects come from `data/validation/reentry/` as it stands: `satcat.tsv` (sha256
+`51f785acac27bd4d…`) and 4 383 element files (`elements/`, the sha256 of their sorted `name size` lines is
+`27d6915afc44bee1…`). N is every `(lead, launch)` that `select`'s rules admit, unchanged (GCAT types D, R and C, the
+last set within 5 days of the decay, eccentricity below 0.02, perigee above 180 km at the start, a drop of at
+least 1 km over the fit window and no rise above 3 km, a start in 1990 or later, an analog cycle), whose launch has
+**no job in `jobs.tsv` at any lead**. Each `(lead, launch)` takes the lowest catalogue number that passes. Nothing
+is thinned. Its jobs are `select`'s, with the members `O;P`: no ensemble. Each field and NRLMSISE-00 run them. A
+scratch count of these rules on 2026-12-21, before this row, gave 76 `(lead, launch)` on 43 launches (33, 20, 12, 7
+and 4 at 7, 30, 90, 365 and 1 095 days); the code that builds N prints its count, and if it differs this
+definition holds and the difference is explained. N is not later in time than §10.37's set. The archive holds no
+later re-entry that `select` admits: its 464 objects that decayed after 2013-04-22, the last decay of §10.37's
+jobs, have a last element set a median of 357 days before the decay. So N interleaves with §10.37's parts over
+1990–2013 and shares their Sun; it holds no object of either. Its drivers are the indices of 1990–2013, and no
+density row is read, so `docs/sdtm1-blind-protocol.md` is not touched.
+
+**C, the confirmation, on N.** N is built and run once, after every calibration clause above is decided, for R1,
+both candidates and NRLMSISE-00, and its scores are read once. The selected form passes C when the point values of
+both its median and its mean difference against R1 on N, as L computes them, are below 0 as printed. If it fails,
+the batch selects nothing. If nothing is selected, N is still read once and every field is printed.
+
+**When W2 leaves "where we are not ahead".** Only when the selected form minus NRLMSISE-00 on N has the upper end
+of its median difference below 0 (`plans/20` §5.11: a number on held-out data). Printed whatever it shows.
+
+**Printed for each field, deciding nothing.** On both sets: its own median, mean and signed median of `|ln|` by
+lead; the persistence errors; its difference from NRLMSISE-00 and from R1, median and mean; `diagnose`'s height
+contrast (the median `ln(T/T_true)` of the starts below 260 km minus that of the starts at 300–400 km) with its
+interval. For each candidate's fold: its `σ` and its boundary scale, and whether either sits on a bound.

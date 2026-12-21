@@ -14184,6 +14184,20 @@ Run (the element archive stays under `data/validation/reentry/`, never committed
 
     uv run --no-project python -I tools/lifetime-campaign.py diagnose
 
+**Step 2: the batch, registered before any of its numbers.** Ledger row R12 and the section "R2 W2's batch (row
+R12)" of `docs/sdtm-selection-ledger.md` fix the two candidates (`r1_boundary_free`, `r1_goce_zero`; m = 2), the
+density guard G (each of the four cluster cells' upper ends below +0.20 points against R1), the lifetime clause L
+(on this calibration part, launch-clustered, both the median and the mean difference against R1 with their upper
+ends below 0), B4 with R1 as the baseline, the new set N (every admitted `(lead, launch)` of a launch with no job
+in §10.37), and the confirmation C on N. They were committed alone, before the candidates' code, before any fit and
+before N was built. That commit's place in the history is the proof of the order.
+
+**Not registered, and why.** A flux-dependent `σ` below 225 km only, with a C¹ seam at the lowest corpus height:
+the starts below 260 km, where it would act, show no gap (+0.019 [−0.013, +0.038]), and the largest gap, from
+300–400 km, lies mostly above 225 km. Making the field denser below 225 km would also shorten the lifetimes from
+300–400 km, which are already too short. Ф23.AA's `sigma_flux` changed the shape everywhere and failed (1) by +0.99
+points at the storm level (§10.63). A seam at 225 km does not exist in a decay since D-31.
+
 ---
 
 ## 11 · Published errata as a second opinion

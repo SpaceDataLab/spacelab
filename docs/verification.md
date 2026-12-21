@@ -14281,6 +14281,77 @@ Run (scratch paths are the runner's own):
     uv run --project tools --locked python -I tools/batch-rule.py decide --candidates <c> --differences <d> \
         --quantities <q> --baseline nitric_flux_wang_k2 --guard 0.20 --lifetimes <cells>
 
+### 10.72 The structure SDTM-1 lacks on GRACE-FO and Swarm: helium's boundary, and the profile's shape (R2 W4)
+
+`plans/20` §5.11, W4: SDTM-1 is to be ahead on GRACE-FO C and Swarm in 2020–2026, the rows of §10.38.
+§10.71 left a second lead: with the boundary scale free, `σ` ends on its upper bound in every fold, so the
+single-`σ` Bates profile lacks a shape. This section first finds which structure R1's own held-out residual
+carries, on the family folds only. No `frozen-2020` row is read here; those rows are scored once, at the end, and
+only for a selected form.
+
+**Step 1: what R1's residual carries.** `tools/residual-structure.py` reads R1's five family folds (365 214 rows,
+held-out MAPE 20.78 %). It fits nothing. Every interval is 95 %, from 4 000 draws of 27-day blocks.
+
+*The night side is not one structure.* The mean `ln(model/measured)` at local time 0–9 h minus that at 12–18 h,
+each satellite's mean removed, in percent:
+
+| rows | R1 | NRLMSISE-00 |
+|---|---|---|
+| all | +1.59 [+0.67, +2.51] | +4.63 [+3.46, +5.80] |
+| before 2020 | −0.10 [−1.26, +1.02] | +3.89 [+2.35, +5.34] |
+| `\|lat\|` < 40° | −1.67 [−2.88, −0.48] | +4.00 [+2.50, +5.46] |
+| `\|lat\|` ≥ 60° | +4.00 [+3.16, +4.82] | +4.66 [+3.66, +5.65] |
+| F10.7a ≥ 150 | +5.05 [+2.93, +7.04] | +6.40 [+4.64, +8.25] |
+| GOCE | −6.40 [−8.29, −4.39] | +2.93 [+1.33, +4.57] |
+| GRACE | −3.35 [−4.88, −1.71] | +1.81 [−0.52, +4.03] |
+| GRACE-FO | −1.61 [−3.85, +0.51] | +1.91 [−1.62, +5.07] |
+| Swarm | +6.81 [+5.46, +8.04] | +7.19 [+5.42, +8.77] |
+
+The contrast changes sign with latitude and between families. Swarm's +6.81 is NRLMSISE-00's +7.19 as well, so it
+is shared by two models fitted to different data, and Swarm's densities are the only ones from orbit determination
+(§10.49). Before 2020 the contrast is zero. What the night side has is spread: R1's MAPE at 0–3 h is 32.4 % on
+GRACE-FO and 29.6 % on Swarm against 19.8 % and 18.4 % at 15–18 h, and at F10.7a < 90 it is 46.2 % and 40.0 %
+(`spread`). That is where helium carries a large share of the density at 500 km: at `T∞` = 700 K its mass
+fraction in R1's profile is 0.19 at 500 km and 0.35 at 550 km, at 1 000 K 0.03 and 0.06.
+
+*Which structure transfers.* `projection` regresses a structure's columns, each satellite's mean removed, on four
+families' residuals and applies the fit to the fifth: the pooled MAPE after minus before, in points, first order:
+
+| structure | columns | pooled | CHAMP | GOCE | GRACE | GRACE-FO | Swarm |
+|---|---|---|---|---|---|---|---|
+| helium's boundary, its level | 1 | +0.049 | −0.00 | +0.00 | +0.03 | −0.04 | +0.10 |
+| **helium's boundary, `Y00 Y10 Y20` and the annual `Y10`** | 5 | **−0.149** | +0.13 | +0.03 | −0.02 | **−0.71** | **−0.21** |
+| helium's boundary, degree 2 and the annual `Y10` | 11 | −0.105 | +0.14 | +0.02 | −0.02 | −0.70 | −0.11 |
+| helium's boundary, local time alone (`Y11 Y21 Y22`) | 6 | +0.095 | +0.01 | −0.00 | +0.11 | −0.02 | +0.14 |
+| oxygen's boundary, degree 2 | 9 | +0.378 | +0.39 | +0.15 | +0.25 | +0.02 | +0.57 |
+| `T∞`, degree 3 of the mean field (the form `degree3`, read in §10.49) | 7 | −0.064 | −0.12 | −0.01 | −0.05 | −0.15 | −0.04 |
+| `T∞`, flux × degree 2 (`flux_latitude`'s, §10.49) | 5 | +0.056 | +0.69 | +0.17 | +0.00 | −0.16 | −0.03 |
+| `T∞`, season × degree 2 | 10 | +0.091 | +0.08 | −0.07 | +0.03 | −0.17 | +0.21 |
+| `T∞`, storm × degree 2 | 5 | +0.229 | +0.33 | +0.14 | +0.24 | +0.05 | +0.24 |
+| `σ` by `ln(T∞ − T₀)` | 1 | +0.182 | +0.10 | −0.03 | +0.24 | +0.01 | +0.22 |
+| `σ` and `σ` × flux | 2 | +0.117 | +0.37 | +0.09 | +0.12 | +0.00 | +0.08 |
+| `T₀` and `T₀` × flux | 2 | +0.236 | +0.13 | −0.06 | +0.41 | −0.07 | +0.24 |
+| helium zonal and `σ` by `ln(T∞ − T₀)` | 6 | −0.029 | +0.71 | −0.23 | +0.08 | −0.71 | −0.13 |
+
+- **Helium's boundary density, with latitude and season, is the structure that transfers to GRACE-FO and Swarm**:
+  −0.71 and −0.21 points, on families whose rows never entered the regression. Its level alone does nothing, and
+  its local-time terms cost. So the night side's spread at 500 km is helium's latitude and season, not a
+  local-time harmonic: the winter helium bulge (Keating & Prior 1968) and its polar structure, which R1's
+  Jacchia (1971) boundary holds at one global value.
+- **No local-time term of `T∞` that has not been read transfers.** Degree 3 gains −0.064 in every family, as
+  `degree3` did in §10.49 (−0.08), and it is a read form. Flux, season and storm × degree 2 cost.
+- **No profile term transfers at first order.** `σ` by `T∞`, `σ` by flux and a free `T₀` each cost 0.12–0.24.
+  This screen holds every other parameter where R1 put it; §10.71 found that the shape and the level trade when
+  the boundary is free, which a first-order screen cannot see. So the profile's lead is tested by a refit, not
+  dropped here.
+
+These numbers were read while choosing the structures, so they are descriptive, and the family folds that judge
+the batch below are not a test for it. The blind months are.
+
+Run (results stay under `data/validation/sdtm-eval/`):
+
+    uv run --project tools --locked python -I tools/residual-structure.py night|spread|projection
+
 ---
 
 ## 11 · Published errata as a second opinion

@@ -212,6 +212,15 @@ FIELDS: dict[str, dict[str, Any]] = {
     "r1_helium": {**FORM, **fit.RIVALS["r1_helium"]},
     "r1_sigma_temperature": {**FORM, **fit.RIVALS["r1_sigma_temperature"]},
     "r1_helium_sigma": {**FORM, **fit.RIVALS["r1_helium_sigma"]},
+    # R2 W5's batch, registered before its first fit (`docs/sdtm-selection-ledger.md` R14): `r1_boundary_free` on
+    # MSIS's profile form with the 120 km gradient in 10-50 K/km, alone, with the boundary's oxygen and helium
+    # levels, and with R13's helium structure too (`derivations/sdtm_gradient_composition.mac`).
+    "r1_gradient": {**FORM, **fit.RIVALS["r1_gradient"]},
+    "r1_gradient_composition": {**FORM, **fit.RIVALS["r1_gradient_composition"]},
+    "r1_gradient_composition_helium": {
+        **FORM,
+        **fit.RIVALS["r1_gradient_composition_helium"],
+    },
 }
 # The fields `export` writes, which `examples/lifetime_campaign.rs` rebuilds: the shipped form and its solar-wind
 # one, the one-step forms two of the batch take in sub-steps, and Ф23.AA's batch (`docs/sdtm-selection-ledger.md`
@@ -237,6 +246,7 @@ EXPORTS = (
     "r1_helium",
     "r1_sigma_temperature",
     "r1_helium_sigma",
+    "r1_gradient",
 )
 
 
@@ -545,6 +555,7 @@ def fold_model(
         oxygen=settings.get("oxygen"),
         helium=settings.get("helium", False),
         sigma_temperature=settings.get("sigma_temperature", False),
+        sigma_gradient=settings.get("sigma_gradient", False),
     )
 
 
@@ -795,7 +806,9 @@ def command_export(args) -> int:
     (`share`, `knot_coupling`, `knot_ap60`). A candidate of Ф23.AA's batch adds its terms' keys, each only
     where its form has the term (`substeps`, `nitric_flux_exponent`, `flux_memory_s`, `excess_window_days`,
     `storm_kelvin`, `weimer_floor_k`, `sigma_flux_exponent`, `lyman_alpha`), R2 W4's batch its own (`helium`, the
-    five `h`; `sigma_temperature_exponent`, `q`), and a form without a gain has no `gain_exponent`.
+    five `h`; `sigma_temperature_exponent`, `q`, which R2 W5's gradient form writes as 1), and a form without a gain
+    has no `gain_exponent`. R2 W5's forms with the boundary's oxygen are not exported: the Rust worker has no oxygen
+    term (ledger R14 adds it only for a candidate that reaches the lifetime arm).
 
     The second file has the columns of `crates/spacelab-propagation/tests/fixtures/sdtm_reference.csv`, the
     field alone with no satellite's log scale as `fit-sdtm-corpus.py`'s `emit` writes it, and two more: the
@@ -884,14 +897,18 @@ def command_export(args) -> int:
         "weimer_floor_k": float(p[pk.i_eps]) if pk.weimer else None,
         "sigma_flux_exponent": float(p[pk.i_p]) if pk.sigma_flux else None,
         "lyman_alpha": 1.0 if lyman else None,
-        "sigma_temperature_exponent": float(p[pk.i_q]) if pk.sigma_temperature else None,
+        "sigma_temperature_exponent": model.exponent_q(p)
+        if pk.sigma_temperature or pk.sigma_gradient
+        else None,
     }
     lines += [f"{key} {g.literal(v)}" for key, v in terms.items() if v is not None]
     if pk.kelvin:
         theta = p[pk.i_theta : pk.i_theta + 4]
         lines.append(f"storm_kelvin {' '.join(g.literal(x) for x in theta)}")
     if pk.helium:
-        h = p[pk.i_helium : pk.i_helium + 5]
+        # The level alone is the five terms with the four structure terms at 0.
+        h = np.zeros(5)
+        h[: pk.n_helium] = p[pk.i_helium : pk.i_helium + pk.n_helium]
         lines.append(f"helium {' '.join(g.literal(x) for x in h)}")
     stem = OUT / args.field / args.split
     stem.with_suffix(".field").write_text("\n".join(lines) + "\n")
@@ -1046,7 +1063,7 @@ def slot_names(pk) -> dict[int, str]:
             if isinstance(value, int) and 0 <= value < pk.size:
                 names.setdefault(value, attr.removeprefix("i_"))
     if getattr(pk, "helium", False):
-        for k, term in enumerate(("h0", "h1", "h2", "hc", "hs")):
+        for k, term in enumerate(("h0", "h1", "h2", "hc", "hs")[: pk.n_helium]):
             names[pk.i_helium + k] = f"helium {term}"
     for k, sat in enumerate(pk.scaled):
         names[pk.i_scale + k] = f"scale {sat}"

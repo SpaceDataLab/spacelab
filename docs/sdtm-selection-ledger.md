@@ -56,18 +56,19 @@ are the harness's log of forms: a form scored on the harness's folds is a key in
 row with no key, or a count in the next line that differs from the rows makes it red. Where the run
 directories are on disk, each one must name a key.
 
-**58 forms in the harness's registries, 50 of them read since 2026-11-11.** Before 2026-11-11 the harness read
+**61 forms in the harness's registries, 53 of them read since 2026-11-11.** Before 2026-11-11 the harness read
 eight forms. Six are rows 3–7 above or their limits, read again by §10.36. `centred` is §10.36's window of the
-flux, which row 9 also rejects, and `bins6` is the shipped uncertainty. Since then it has read 39 fields of the
+flux, which row 9 also rejects, and `bins6` is the shipped uncertainty. Since then it has read 42 fields of the
 density and 11 rival uncertainties. Two ablation rungs, `two_constant` and `nitric`, restate the two sides of row 3.
 The harness read them on the eleven storm-out folds as well, which row 3 never had, so they count again here. The
-table adds to rows 1–8's "at least 25", and so the paper's statement of the forks is at least 25 + 50 = 75 forms
+table adds to rows 1–8's "at least 25", and so the paper's statement of the forks is at least 25 + 53 = 78 forms
 read on the same five families. Eleven of them are Ф23.AA's batch (R4), first read on 2026-12-06 (§10.63); until
 then the statement was 25 + 23 = 48. Three more are Ф23.AD's batch (R10), first read on 2026-12-20 (§10.69);
 until then it was 25 + 35 = 60. Seven more are R2 W3's six interval candidates and its reference row (R11),
 first read on 2026-12-21 (§10.70); until then it was 25 + 38 = 63. Two more are R2 W2's batch (R12), first
 read on 2026-12-21 (§10.71); until then it was 25 + 45 = 70. Three more are R2 W4's batch (R13), first read on
-2026-12-21 (§10.72); until then it was 25 + 47 = 72.
+2026-12-21 (§10.72); until then it was 25 + 47 = 72. Three more are R2 W5's batch (R14), first read on
+2026-12-21 (§10.73); until then it was 25 + 50 = 75.
 
 | form | registry | first read | where | read on | what it chose |
 |---|---|---|---|---|---|
@@ -129,6 +130,9 @@ read on 2026-12-21 (§10.71); until then it was 25 + 45 = 70. Three more are R2 
 | `r1_helium` | `evaluate-sdtm.py` | 2026-12-21 | §10.72 | family, storm, frozen, storm protocol | R2 W4's batch (R13), m = 3: fails D against R1 and `r1_boundary_free`, and A (`σ₀` at its bound in all 17 fits); does not enter; nothing selected (§10.72) |
 | `r1_sigma_temperature` | `evaluate-sdtm.py` | 2026-12-21 | §10.72 | family, storm, frozen, storm protocol | R2 W4's batch (R13), m = 3: fails G against R1 and `r1_boundary_free`, B4 and A; does not enter; nothing selected (§10.72) |
 | `r1_helium_sigma` | `evaluate-sdtm.py` | 2026-12-21 | §10.72 | family, storm, frozen, storm protocol | R2 W4's batch (R13), m = 3: fails D against R1, `r1_boundary_free` and `r1_sigma_temperature`, G against `r1_helium`, B4 and A; does not enter; nothing selected (§10.72) |
+| `r1_gradient` | `evaluate-sdtm.py` | 2026-12-21 | §10.73 | family, storm, frozen, storm protocol | R2 W5's batch (R14), m = 3: fails G against R1 and `r1_boundary_free`; passes A and B4's peak ratio; does not enter; nothing selected (§10.73) |
+| `r1_gradient_composition` | `evaluate-sdtm.py` | 2026-12-21 | §10.73 | family, storm, frozen, storm protocol | R2 W5's batch (R14), m = 3: fails D against R1, `r1_boundary_free` and `r1_gradient`, A (`c_O` at −1 in 15 fits) and B4; does not enter; nothing selected (§10.73) |
+| `r1_gradient_composition_helium` | `evaluate-sdtm.py` | 2026-12-21 | §10.73 | family, storm, frozen, storm protocol | R2 W5's batch (R14), m = 3: fails D against R1, `r1_boundary_free`, `r1_gradient_composition` and `r1_gradient`, A (`c_O` at −1 in 15 fits) and B4; does not enter; nothing selected (§10.73) |
 
 **Read on the folds, but not a form.** `default-legacy` is the shipped form under the fit tool's penalty, a
 reproduction of rows 1–8 (§10.36). §10.47's thinnings fit the shipped form on every 5th and every 15th row; the
@@ -161,6 +165,7 @@ printed whatever it shows, and it is never edited after its read: its outcome go
 | R11 | R2 W3 (`plans/20` §5.11) | R1's 90 % interval misses the worst family per cell (82.2–87.8 %, §10.65) because a held-out family can be wider than the families that calibrate it (§10.67: scale-led). A scale per cell that bounds a new family's log scale by Student's predictive interval on the other families' log scales covers every family and cell at 90 %, and is a better forecast than the shipped table read at 95 % | Six candidates, `tolerance_cells_{90,95,99}` and `tolerance_continuous_{90,95,99}`, and the reference rows `bins6` and `bins6_q95`, each built for a held-out family from the other four only (V2, V3); the coverage of every (family, cell) and campaign cell with at least 50 rows, with its 27-day block sandwich interval, Bonferroni over the `K` sets (V4, V5); the mean log score against `bins6_q95`, paired, 4 000 draws of 27-day blocks, seed 20261101 (V7); read on R1's family folds by `tools/uncertainty-scores.py --rule r11`, by V1–V11 of `docs/verification.md` §10.70 | A candidate is admitted when `bins6` fails the target (V6), every gated set is consistent with 90 % (`p̂ ≥ 0.90`, or `B ≥ 10` and `p̂ + z_K se ≥ 0.90`) and its log-score difference against `bins6_q95` has its upper end below 0. The admitted one with the lowest mean log score is selected among m = 6 (V8). It is an R2 interval candidate: its change is prepared, not applied, and its test is a blind row (V10); the point field does not change | R2 W3, `docs/verification.md` §10.70 |
 | R12 | R2 W2 (`plans/20` §5.11) | SDTM-1's lifetime gap to NRLMSISE-00 with a fitted `B` is a shape in height: its own signed error depends on the start's height (§10.71, step 1), because R1's boundary scale sits on its bound and `σ` and `T∞` carry the level the fit wants (§10.60). A form with the boundary scale free, or with the low heights anchored to GOCE's own level, removes the dependence and closes the gap without a worse density | The numbers "R2 W2's batch (row R12)" below names, and no other: `tools/cluster-intervals.py`'s paired MAPE differences of each candidate against R1 and against the candidate it nests; the paired, launch-clustered differences in median and mean `\|ln T/T_true\|` against R1 on §10.37's calibration part and on the new set N; B4's peak ratio and sphere `C_d` with R1 as the baseline | A candidate enters when it passes G, L and B4 against R1 and G and L against the candidate it nests; B7 selects; the selection holds only if it passes C on N. A selected form is an R2 candidate (`plans/20` §5.11): it changes no shipped field and no frozen file | R2 W2, `docs/verification.md` §10.71 |
 | R13 | R2 W4 (`plans/20` §5.11) | What R1 lacks on GRACE-FO and Swarm at 450–550 km is helium's boundary density with latitude and season, which R1 holds at Jacchia's one global value (§10.72, step 1); and what its profile lacks is a shape that lets the boundary scale and `σ` both rest off their bounds (§10.71). A helium boundary with a zonal and annual structure is better than R1 on held-out density without a worse lifetime; a shape `σ` that follows `T∞` closes lifetime without a worse density; their union does both | The numbers "R2 W4's batch (row R13)" below names, and no other: `tools/cluster-intervals.py`'s paired MAPE differences of each candidate against R1, against `r1_boundary_free` and against the candidates it nests; the paired, launch-clustered differences in median and mean `\|ln T/T_true\|` on §10.37's calibration part; B4's peak ratio and sphere `C_d` with R1 as the baseline; and each candidate's 17 fitted parameter vectors against their bounds | A candidate enters when it passes the clauses its row below names against each form named there, B4 against R1, and A (no bound active in any of its 17 fits); B7 selects. A selected form is an R2 candidate (`plans/20` §5.11): it changes no shipped field and no frozen file, and its `frozen-2020` score is printed once, deciding nothing | R2 W4, `docs/verification.md` §10.72 |
+| R14 | R2 W5 (`plans/20` §5.11) | `σ` on its upper bound is not a profile the data choose: at 225–550 km it is a mass-proportional boundary composition (§10.73, step 1), and R1 holds N₂, O and He in Jacchia's fixed ratios. A boundary with its own oxygen and helium levels, and the 120 km gradient `T′₁₂₀` of MSIS's form held inside its published range of 10–50 K/km, rests off every bound and is better than R1 on held-out density without a worse lifetime; with no composition term `T′₁₂₀` sits on 50 K/km | The numbers "R2 W5's batch (row R14)" below names, and no other: `tools/cluster-intervals.py`'s paired MAPE differences of each candidate against R1, against `r1_boundary_free` and against the candidates it nests; the paired, launch-clustered differences in median and mean `\|ln T/T_true\|` on §10.37's calibration part; B4's peak ratio and sphere `C_d` with R1 as the baseline; and each candidate's 17 fitted parameter vectors against their bounds | R13's clauses D, G, L, L′, B4 and A, per candidate as its row below names; B7 selects. A selected form is an R2 candidate (`plans/20` §5.11): it changes no shipped field and no frozen file, and its `frozen-2020` score is printed once, deciding nothing | R2 W5, `docs/verification.md` §10.73 |
 
 ## The coupling map's tail (row R7)
 
@@ -613,3 +618,74 @@ all 51 fits `σ₀` sits at its upper bound, 6e-5 per m, as it already did in al
 the registration had not checked. L and L′ were not run, because no lifetime number could change the outcome; the
 verdict prints them as failing for "not printed". The sphere arms were not run (R10, R12). m stays 3 for this
 batch. A next batch that frees `σ` would be a new registration, with its own m.
+
+## R2 W5's batch (row R14)
+
+Row R14 registers this on 2026-12-21, in a commit of its own, before any candidate's code, fit or score (rule 24).
+It follows §10.73's step 1, which fits nothing and reads no density row. The rule is R13's: Ф30.P's B1, B2 and
+B4–B7 with the clauses D, G, L, L′ and the check A exactly as "R2 W4's batch (row R13)" defines them, read against
+the forms each candidate's row below names.
+
+**The baseline** is R1, `nitric_flux_wang_k2`, as R12 and R13 read it: its 17 fits, five storm tables, `frozen-2020`
+export and §10.71's run of §10.37's calibration part. **The reference** is `r1_boundary_free`, as R13 reads it: its
+17 fits, storm tables, export and calibration run are §10.71's. It is not a candidate and does not enter m.
+
+**The profile of every candidate.** MSIS's form (Hedin 1987; Picone et al. 2002), `σ = T′₁₂₀/(T∞ − T₀)` at each point,
+so the boundary's gradient is `T′(120 km) = T′₁₂₀` for every `T∞` (`derivations/sdtm_gradient_composition.mac` 11). `T′₁₂₀` is
+fitted in **[10, 50] K/km**, the published range of §10.73 (Donahue & Carignan 1975; Jacchia 1971's largest
+gradient, about 10 K/km, at its lower end), from 12 K/km. In R13's code this is `σ₀ ((T∞ − T₀)/600 K)^(−q)` with `q`
+held at 1 and `σ₀ = T′₁₂₀/600 K` in [1/60 000, 1/12 000] per m, from 2e-5 per m. No coefficient of any model is read:
+`T′₁₂₀` and every composition term are fitted here.
+
+**The batch, m = 3.** Each candidate is `r1_boundary_free` (R1 with the boundary's log scale in ±3) with the profile
+above and the change its row names, and nothing else.
+
+| # | candidate | the change | new parameters, bounds, start | nests |
+|---|---|---|---|---|
+| 1 | `r1_gradient` | the profile alone | `T′₁₂₀` | — |
+| 2 | `r1_gradient_composition` | and the boundary's oxygen `n_O,J71 e^(c_O)` and helium `n_He,J71 e^(h₀)`, every other species where it is | `c_O` in R10's bounds of `c_q`, [−1, 1.5]; `h₀` in R13's [−3, 3]; each from 0 | `r1_gradient` |
+| 3 | `r1_gradient_composition_helium` | and helium's `h₁ Y₁₀ + h₂ Y₂₀ + Y₁₀ (h_c cos ω + h_s sin ω)`, R13's terms | the four `h` in [−3, 3], from 0 | `r1_gradient_composition`, `r1_gradient` |
+
+`c_O` is R10's quiet oxygen level and the helium terms are R13's, each with the harmonics and the annual phase R13
+defines. The boundary scale moves N₂ with every species, so with `c_O` and `h₀` the boundary's three main species
+each have a level of their own; O₂ and Ar follow N₂.
+
+**The fits** are R13's: each candidate on the 17 splits and through §10.33's storm protocol held out by family, five
+tables, by the commands §10.72 used. The `frozen-2020` fit is written, and its scored rows are not read until the end,
+and only for a selected form.
+
+**The clauses**, as R13 defines D, G, L, L′, B4 and A:
+
+| candidate | its aim | against R1 | against `r1_boundary_free` | against the candidates it nests | and |
+|---|---|---|---|---|---|
+| `r1_gradient` | the profile on a physical bound | G, L | G, L | — | B4, A |
+| `r1_gradient_composition` | density, with `T′₁₂₀` off its bounds | D, L′ | D, L′ | `r1_gradient`: D, L′ | B4, A |
+| `r1_gradient_composition_helium` | density on GRACE-FO and Swarm (W4) | D, L′ | D, L′ | `r1_gradient_composition`: D, L′; `r1_gradient`: D, L′ | B4, A |
+
+**The order of the arms.** The lifetime arm (L, L′ on §10.37's calibration part) and B4's sphere arms are run only
+for a candidate that passes every density clause of its row, B4's peak ratio and A. For any other candidate they
+are printed as not run, and `tools/batch-rule.py` reads a missing cell as a failure, so a candidate can enter only
+if they were run. The Rust worker's oxygen level, which the export and the lifetime arm need for rows 2 and 3,
+enters in code only if one of them reaches that arm.
+
+**Entry and selection** are B5–B7: the selected form is the entrant that no other entrant nests. If nothing is
+selected, R1 changes no form (D-39).
+
+**Not read.** §10.71's set N. §10.37's test part. Any row on or after 2026-05-01.
+
+**After the selection, deciding nothing.** For a selected form only: its `frozen-2020` rows are read once, §10.38's
+table and paired differences (days, years, storms) against R1 and against NRLMSISE-00, and §10.38's Ф30.M contrasts,
+public; against the best licensed model in a private block only. Its confirmation is a blind row: an R2
+registration needs a dated amendment of `docs/sdtm1-blind-protocol.md`, which this batch drafts and does not apply.
+
+**Printed for each candidate, deciding nothing.** Each fold's `T′₁₂₀`, boundary scale, `c_O` and `h`, and which sit at a
+bound, against §10.73's two predictions (`r1_gradient`'s `T′₁₂₀` on 50 K/km in every fit; rows 2 and 3 with `T′₁₂₀` inside
+in every fit); the boundary's column O/N₂ by `derivations/sdtm_oxygen_two_part.mac` 3, R1's 0.4818 times
+`e^(c_O) e^(0.42887 s)`, against GOLD's level (§10.69); the peak ratio by `peak_ap` bin.
+
+**The outcome (2026-12-21, §10.73 step 3).** No candidate enters; nothing is selected; R1 changes no form (B7, D-39).
+`r1_gradient` fails G and passes A: its `T′₁₂₀` rests at 27–48 K/km in all 17 fits, inside the published range, so
+§10.73's first prediction (on 50 K/km) is refuted. `r1_gradient_composition` fails D, A and B4, and
+`r1_gradient_composition_helium` fails D, A and B4: in 15 of their 17 fits `c_O` sits at its lower bound −1, while
+`T′₁₂₀` falls to 16–29 K/km, as the second prediction says. L and L′ and the sphere arms were not run, as this row
+registers; the verdict prints them as failing for "not printed". m stays 3 for this batch.

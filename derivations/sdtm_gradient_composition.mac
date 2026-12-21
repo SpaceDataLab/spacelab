@@ -1,0 +1,100 @@
+/* What sigma does at the corpus's heights, and what a fit that drives it to its bound is reaching for: R2 W5
+   (docs/verification.md §10.73).
+
+   The profile is the shipped Bates form T(z) = T_inf - (T_inf - T0) e^(-sigma z), z the geopotential height
+   above the 120 km boundary, T0 = 380 K, and each species
+     ln n_i = ln n_i0 + (1 + alpha_i) ln(T0/T) - b_i I1,   I1 = (sigma z + ln(T/T0))/(sigma T_inf),
+   b_i = m_i g0/k. Shown here, each line printing `<name>: 0`:
+     1. sigma is the boundary's temperature gradient over the temperature it still has to rise:
+        T'(0) = sigma (T_inf - T0);
+     2. I1 = (z + delta)/T_inf + ln(T/T_inf)/(sigma T_inf) exactly, delta = ln(T_inf/T0)/sigma;
+     3. the last term tends to 0 far above the boundary, so there every species is an isothermal column at
+        T_inf hung from the height -delta;
+     4. far above, d ln n_i/d(1/sigma) tends to -b_i ln(T_inf/T0)/T_inf,
+     5. so the ratio of two species' responses is their mass ratio: a change of 1/sigma is a change of every
+        species' boundary log-density by -kappa m_i, one constant kappa for all of them;
+     6. f(T) = ln(T/T0)/T, the factor of 4, is stationary at T = e T0,
+     7. where it is a maximum, f'' = -1/(e T0)^3,
+     8. of value 1/(e T0): so over the corpus's T_inf the factor hardly moves, and far above the boundary
+        sigma is almost exactly a mass-proportional boundary composition;
+     9. as sigma -> oo at fixed z > 0, I1 -> z/T_inf: the limit a fit with sigma at its upper bound reaches for
+        is an isothermal atmosphere at T_inf from 120 km, a boundary gradient T'(0) without bound;
+    10. the 120 km temperature acts the same way far above: d ln n_i/d ln T0 tends to (1 + alpha_i)
+        + b_i/(sigma T_inf), a species-independent part and a mass-proportional one;
+    11. MSIS's form sigma = G/(T_inf - T0) (Hedin 1987; Picone et al. 2002) has T'(0) = G for every T_inf;
+    12. the same far-above limit in that form: d ln n_i/d(1/G) tends to -b_i (T_inf - T0) ln(T_inf/T0)/T_inf,
+        a factor that grows with T_inf, so G is not degenerate with a constant composition.
+   Then the numbers (40-digit bfloat): the gradient sigma (T_inf - T0) at R1's sigma and at the bound 0.06/km;
+   f over 700-1300 K against its maximum; and the boundary composition, relative to N2, that a move of sigma
+   from R1's value to the bound, and from the bound to oo, stands for at 1000 K.
+   derivations/sdtm_gradient_composition.gp recomputes 2-12 and the numbers at 60 digits by quadrature and
+   central differences.
+
+   Run: timeout --kill-after=10 300 maxima --very-quiet -Q -b derivations/sdtm_gradient_composition.mac </dev/null */
+
+ratprint : false$
+display2d : false$
+linel : 200$
+assume(Ti > T0, T0 > 0, sg > 0, z > 0, b > 0, b2 > 0, G > 0, u > 0, v > 0)$
+
+T(z) := Ti - (Ti - T0)*exp(-sg*z)$
+I1 : (sg*z + log(T(z)/T0))/(sg*Ti)$
+lnn : log(n0) + (1 + al)*log(T0/T(z)) - b*I1$
+
+print("1 T'(0) = sigma (T_inf - T0):", ratsimp(subst(z = 0, diff(T(z), z)) - sg*(Ti - T0)))$
+dl : log(Ti/T0)/sg$
+print("2 I1 = (z + delta)/T_inf + ln(T/T_inf)/(sigma T_inf):",
+      ratsimp(radcan(I1 - ((z + dl)/Ti + log(T(z)/Ti)/(sg*Ti)))))$
+print("3 the remainder tends to 0 far above:", limit(log(T(z)/Ti)/(sg*Ti), z, inf))$
+
+/* 4-5: write the profile in u = 1/sigma. */
+lnu : subst(sg = 1/u, lnn)$
+far : limit(diff(lnu, u), z, inf)$
+print("4 d ln n_i/d(1/sigma) far above:", ratsimp(radcan(subst(u = 1/sg, far) + b*log(Ti/T0)/Ti)))$
+print("5 the response is proportional to b_i = m_i g0/k:",
+      ratsimp(radcan(subst(u = 1/sg, far)/b - subst([u = 1/sg, b = b2], far)/b2)))$
+
+f(t) := log(t/T0)/t$
+print("6 f' = 0 at e T0:", ratsimp(radcan(subst(t = %e*T0, diff(f(t), t)))))$
+print("7 f'' = -1/(e T0)^3 < 0 there:", ratsimp(radcan(subst(t = %e*T0, diff(f(t), t, 2)) + 1/(%e*T0)^3)))$
+print("8 its maximum is 1/(e T0):", ratsimp(radcan(f(%e*T0) - 1/(%e*T0))))$
+
+print("9 sigma -> oo at fixed z > 0: I1 -> z/T_inf:", ratsimp(limit(I1, sg, inf) - z/Ti))$
+
+farT0 : limit(T0*diff(lnn, T0), z, inf)$
+print("10 d ln n_i/d ln T0 far above:", ratsimp(radcan(farT0 - ((1 + al) + b/(sg*Ti)))))$
+
+print("11 sigma = G/(T_inf - T0) has T'(0) = G:",
+      ratsimp(subst(sg = G/(Ti - T0), subst(z = 0, diff(T(z), z))) - G))$
+lnG : subst(sg = 1/(v*(Ti - T0)), lnn)$
+farG : limit(diff(lnG, v), z, inf)$
+print("12 d ln n_i/d(1/G) far above:", ratsimp(radcan(farG + b*(Ti - T0)*log(Ti/T0)/Ti)))$
+
+/* The numbers. Constants as derivations/sdtm_profile_identifiability.mac's, exact from their decimal literals. */
+fpprec : 40$
+R : 6356766$
+zb : 120000$
+g0 : 980665/100000*(R/(R + zb))^2$
+kB : 1380649/10^29$
+amu : 166053906892/10^38$
+TB : 380$
+mN2 : 280134/10^4$ mO : 159994/10^4$ mHe : 40026/10^4$
+bm(m) := m*amu*g0/kB$
+fB(t) := log(t/TB)/t$
+r1 : 299/10^7$
+cap : 6/10^5$
+for t in [700, 1000, 1300] do
+  print("T_inf", t, "K: T'(120 km) at R1's 0.0299/km", float(bfloat(r1*(t - TB)*1000)), "K/km; at the bound 0.06/km",
+        float(bfloat(cap*(t - TB)*1000)), "K/km")$
+print("f(700)/f_max", float(bfloat(fB(700)*%e*TB)), "; f(1300)/f_max", float(bfloat(fB(1300)*%e*TB)),
+      "; e T0 =", float(bfloat(%e*TB)), "K")$
+/* Far above, the log-density of species i moves by -b_i f(T_inf) d(1/sigma); relative to N2 by (b_N2 - b_i) f. */
+rel(m, s1, s2, t) := bfloat((bm(mN2) - bm(m))*fB(t)*(1/s1 - 1/s2))$
+print("1000 K, sigma 0.0299 -> 0.06/km stands for ln(n_O/n_N2)", float(-rel(mO, r1, cap, 1000)),
+      ", ln(n_He/n_N2)", float(-rel(mHe, r1, cap, 1000)))$
+print("1000 K, sigma 0.06/km -> oo stands for ln(n_O/n_N2)", float(-bfloat((bm(mN2) - bm(mO))*fB(1000)/cap)),
+      ", ln(n_He/n_N2)", float(-bfloat((bm(mN2) - bm(mHe))*fB(1000)/cap)))$
+uG(t) := (t - TB)*log(t/TB)/t$
+print("MSIS form: (T_inf - T0) ln(T_inf/T0)/T_inf at 700 and 1300 K:", float(bfloat(uG(700))), float(bfloat(uG(1300))))$
+print("MSIS-form bounds sigma0 = G/600 K for G = 10 and 50 K/km:", float(bfloat(10/600/1000)),
+      float(bfloat(50/600/1000)), "per m")$

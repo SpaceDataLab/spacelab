@@ -266,6 +266,31 @@ RIVALS: dict[str, dict] = {
         "helium": True,
         "sigma_temperature": True,
     },
+    # R2 W5's batch (`docs/sdtm-selection-ledger.md` R14): `r1_boundary_free` on MSIS's profile form with the 120 km
+    # gradient in its published range, alone, with the boundary's oxygen and helium levels, and with R13's helium
+    # structure too.
+    "r1_gradient": {
+        "nitric_flux": WANG_KN,
+        "substeps": 2,
+        "boundary_bound": 3.0,
+        "sigma_gradient": True,
+    },
+    "r1_gradient_composition": {
+        "nitric_flux": WANG_KN,
+        "substeps": 2,
+        "boundary_bound": 3.0,
+        "sigma_gradient": True,
+        "oxygen": "quiet",
+        "helium": "level",
+    },
+    "r1_gradient_composition_helium": {
+        "nitric_flux": WANG_KN,
+        "substeps": 2,
+        "boundary_bound": 3.0,
+        "sigma_gradient": True,
+        "oxygen": "quiet",
+        "helium": True,
+    },
 }
 """Ф23.AA's candidates (`docs/sdtm-selection-ledger.md` R4) as `CorpusModel`'s keywords. `storm_kelvin` and
 `storm_kelvin_weimer` take the caps `storm-kelvin` and no gain, `season_flux` is only the caps
@@ -289,6 +314,11 @@ SIGMA_TEMPERATURE_REFERENCE = 600.0
 """`T_inf - T0`, K, at which R2 W4's shape `sigma0 ((T_inf - T0)/600)^(-q)` is `sigma0` (ledger R13)."""
 SIGMA_TEMPERATURE_BOUNDS = (-3.0, 3.0)
 """`q`'s bounds (ledger R13), as the flux-dependent shape's `p`; the start is 0, Bates's constant shape."""
+GRADIENT_BOUNDS = (10.0, 50.0)
+"""R2 W5's 120 km temperature gradient `T'(120 km)`, K/km (ledger R14, `docs/verification.md` §10.73): the published
+range, Donahue & Carignan (1975) with Jacchia (1971)'s largest gradient at its lower end."""
+HELIUM_FORMS = (False, True, "level")
+"""`CorpusModel`'s `helium`: none, R13's five terms, or R14's level `h0` alone."""
 EPOCH_2000 = dt.datetime.fromisoformat("2000-01-01")
 
 
@@ -706,12 +736,14 @@ class Packing:
     oxygen_depletion: bool = False
     """Ф23.AD's storm depletion `-S (d0 + d2 (sin^2 phi - 1/3))`, `S = ln(1 + X/15)`, `X` the drive filtered with
     `tau_c`: `d0`, `d2` and `ln tau_c` in hours, after `c_q`."""
-    helium: bool = False
+    helium: bool | str = False
     """R2 W4's helium boundary `n_He e^c`, `c = h0 + h1 Y10 + h2 Y20 + Y10 (hc cos w + hs sin w)`: the five `h`,
     after every other slot of the forms before it (`docs/sdtm-selection-ledger.md` R13,
-    `derivations/sdtm_helium_shape.mac`)."""
+    `derivations/sdtm_helium_shape.mac`); `"level"` is R2 W5's `h0` alone (R14)."""
     sigma_temperature: bool = False
     """R2 W4's shape `sigma0 ((T_inf - T0)/600)^(-q)` at each row: `q`, last."""
+    sigma_gradient: bool = False
+    """R2 W5's MSIS form, that shape with `q` held at 1, so `sigma0` is `T'(120 km)/600 K`: no slot of its own."""
     limit: str | None = None
     """A rung of the ablation below the kernels (Ф30.F, `derivations/sdtm_ablation.mac`):
     `"first-order"`, the heating alone, `cooling_grid` at `H_s -> inf`, with its time in the onset slot;
@@ -887,8 +919,8 @@ class Packing:
 
     @property
     def n_helium(self) -> int:
-        """R2 W4's helium slots, after the forms before it: `h0`, `h1`, `h2`, `hc`, `hs`."""
-        return 5 * int(self.helium)
+        """R2 W4's helium slots, after the forms before it: `h0`, `h1`, `h2`, `hc`, `hs`; R2 W5's level, `h0`."""
+        return 1 if self.helium == "level" else 5 * int(bool(self.helium))
 
     @property
     def i_helium(self) -> int:
@@ -1128,8 +1160,9 @@ class CorpusModel:
         zero_scales: tuple[str, ...] = (),
         boundary_bound: float = 0.7,
         oxygen: str | None = None,
-        helium: bool = False,
+        helium: bool | str = False,
         sigma_temperature: bool = False,
+        sigma_gradient: bool = False,
     ):
         """`penalty_rows` are the rows whose scale sets the ridge, every row when `None`; a harness
         that holds rows out passes the training rows, so that nothing of a test row reaches the fit
@@ -1172,7 +1205,11 @@ class CorpusModel:
         R2 W4's batch (`docs/sdtm-selection-ledger.md` R13, `derivations/sdtm_helium_shape.mac`): `helium` multiplies
         the boundary's helium by `e^c`, `c = h0 + h1 Y10 + h2 Y20 + Y10 (hc cos w + hs sin w)`, so at degree 2 or
         more; `sigma_temperature` makes the shape `sigma0 ((T_inf - T0)/600)^(-q)` at each row, on a fitted
-        `sigma0`, not with the flux-dependent shape or the kelvin form."""
+        `sigma0`, not with the flux-dependent shape or the kelvin form.
+
+        R2 W5's batch (`docs/sdtm-selection-ledger.md` R14, `derivations/sdtm_gradient_composition.mac`):
+        `sigma_gradient` is that shape with `q` held at 1, MSIS's `sigma = T'(120 km)/(T_inf - T0)`, its `sigma0`
+        bounded by `GRADIENT_BOUNDS`; `helium="level"` is helium's `h0` alone."""
         if limit is not None and (cooling or mix or fast or wind):
             raise ValueError(f"the {limit} rung has no cooling, mix, fast mode or wind")
         rivals = int(delta) + int(linear) + int(nitric_flux is not None)
@@ -1222,12 +1259,16 @@ class CorpusModel:
             raise ValueError(f"oxygen is one of {OXYGEN_FORMS}, not {oxygen!r}")
         if oxygen is not None and composition:
             raise ValueError("Ф23.AD's oxygen and Ф23.J's composition move the same oxygen")
-        if helium and arg["k"] < 9:
+        if helium not in HELIUM_FORMS:
+            raise ValueError(f"helium is one of {HELIUM_FORMS}, not {helium!r}")
+        if helium is True and arg["k"] < 9:
             raise ValueError("helium's boundary structure needs degree-2 harmonics")
-        if sigma_temperature and (sigma is not None or sigma_flux or kelvin):
+        if (sigma_temperature or sigma_gradient) and (sigma is not None or sigma_flux or kelvin):
             raise ValueError(
                 "the shape that follows T_inf scales a fitted sigma0, alone, on the exponent's T_inf"
             )
+        if sigma_temperature and sigma_gradient:
+            raise ValueError("the gradient form holds the shape's q at 1; it does not fit it")
         self.a = arg
         self.sat = sat
         self.sigma = sigma
@@ -1283,6 +1324,7 @@ class CorpusModel:
             oxygen_depletion=oxygen in ("depletion", "two-part"),
             helium=helium,
             sigma_temperature=sigma_temperature,
+            sigma_gradient=sigma_gradient,
         )
         self.gain_form = gain
         # 120 days before the first sample: the slowest admitted state (480 h) has forgotten its
@@ -1313,7 +1355,7 @@ class CorpusModel:
                     y10 * np.cos(omega),
                     y10 * np.sin(omega),
                 ]
-            )
+            )[:, : self.pack.n_helium]
             if helium
             else np.zeros((sat.size, 0))
         )
@@ -1601,20 +1643,26 @@ class CorpusModel:
             sigma = (
                 sigma * (self.a["f107a"][index] / g.REFERENCE_F107) ** p[self.pack.i_p]
             )
-        if self.pack.sigma_temperature:
+        if self.pack.sigma_temperature or self.pack.sigma_gradient:
             if t_inf is None:
                 raise ValueError("the shape that follows T_inf needs the rows' T_inf")
             sigma = sigma * (
                 (t_inf - g.BOUNDARY_TEMPERATURE) / SIGMA_TEMPERATURE_REFERENCE
-            ) ** (-p[self.pack.i_q])
+            ) ** (-self.exponent_q(p))
         return sigma
+
+    def exponent_q(self, p: np.ndarray) -> float:
+        """`q` of the shape that follows `T_inf`: fitted (R13), 1 in the gradient form (R14), 0 otherwise."""
+        if self.pack.sigma_temperature:
+            return float(p[self.pack.i_q])
+        return 1.0 if self.pack.sigma_gradient else 0.0
 
     def helium(self, p: np.ndarray, index: np.ndarray) -> np.ndarray | None:
         """R2 W4's `c` of the boundary's helium on `index`, or `None` without it."""
         if not self.pack.helium:
             return None
         i = self.pack.i_helium
-        return self.helium_terms[index] @ p[i : i + 5]
+        return self.helium_terms[index] @ p[i : i + self.pack.n_helium]
 
     def score(self, p: np.ndarray, index: np.ndarray, design: np.ndarray | None = None):
         """`(ln(model/measured), d/d coefficients factor)` on `index`."""
@@ -1636,11 +1684,11 @@ class CorpusModel:
         residual = ln_rho + p[self.pack.i_boundary] + scales - self.a["ln_rho"][index]
         if self.pack.kelvin:
             return residual, d_ln * quiet
-        if self.pack.sigma_temperature:
+        if self.pack.sigma_temperature or self.pack.sigma_gradient:
             # sigma follows D = T_inf - T0 = e^E, so d ln rho/dE = D d_T ln rho - q sigma d_sigma ln rho
             # (`derivations/sdtm_helium_shape.mac` 8).
             d_sigma = profile_sigma(t_inf, sigma, self.a["zeta"][index], oxygen, helium)
-            return residual, d_ln * quiet - p[self.pack.i_q] * sigma * d_sigma
+            return residual, d_ln * quiet - self.exponent_q(p) * sigma * d_sigma
         return residual, d_ln * (t_inf - g.BOUNDARY_TEMPERATURE)
 
     def oxygen(self, p: np.ndarray, index: np.ndarray) -> np.ndarray | None:
@@ -1723,7 +1771,7 @@ class CorpusModel:
         slots += (pk.i_eps, *self.quiet_global) if pk.weimer else ()
         slots += (pk.i_p,) if pk.sigma_flux else ()
         slots += (pk.i_quiet,) if pk.oxygen_quiet else ()
-        slots += tuple(range(pk.i_helium, pk.i_helium + 5)) if pk.helium else ()
+        slots += tuple(range(pk.i_helium, pk.i_helium + pk.n_helium)) if pk.helium else ()
         slots += (pk.i_q,) if pk.sigma_temperature else ()
         slots += (
             tuple(range(pk.i_depletion, pk.i_depletion + 3))
@@ -1806,7 +1854,7 @@ class CorpusModel:
         if pk.sigma_flux:
             lower[pk.i_p], upper[pk.i_p] = -3.0, 3.0
         if pk.helium:
-            h = slice(pk.i_helium, pk.i_helium + 5)
+            h = slice(pk.i_helium, pk.i_helium + pk.n_helium)
             lower[h], upper[h] = HELIUM_BOUNDS
         if pk.sigma_temperature:
             lower[pk.i_q], upper[pk.i_q] = SIGMA_TEMPERATURE_BOUNDS
@@ -1817,6 +1865,9 @@ class CorpusModel:
         if pk.free_sigma:
             start[pk.i_sigma] = 2.0
             lower[pk.i_sigma], upper[pk.i_sigma] = 0.5, 6.0
+            if pk.sigma_gradient:
+                # sigma0 = T'(120 km)/600 K in 1e-5/m: a gradient in K/km over 6 (ledger R14); 2 is 12 K/km.
+                lower[pk.i_sigma], upper[pk.i_sigma] = (b / 6.0 for b in GRADIENT_BOUNDS)
         if pk.free_excess:
             # 2 to 1000 sfu: from a term that is a sign to one that is linear across the corpus.
             start[pk.i_excess] = np.log(0.5)

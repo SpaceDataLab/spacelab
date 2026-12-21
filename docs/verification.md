@@ -14437,6 +14437,176 @@ Run (the fits and their read; results stay under `data/validation/sdtm-eval/`):
     uv run --project tools --locked python -I tools/batch-rule.py decide --candidates C --differences D \
         --quantities Q --baseline nitric_flux_wang_k2 --lifetimes L --requirements R --bounds B
 
+### 10.73 What `σ` stands for at the corpus's heights: the boundary's composition (R2 W5)
+
+`plans/20` §5.11, W4's next step: in §10.71 and §10.72, `σ` ends on its upper bound in every fit once the boundary
+scale is free (0.0600/km in all 17 fits of `r1_boundary_free`; `σ₀` at 6e-5/m in all 51 fits of R13). So R13 could
+not tell whether its forms fail on the data or on that bound. This section first asks what `σ` is physically, what
+value is admissible, and what the fit buys with it. It fits nothing and reads no density row.
+
+**Step 1: the physics of `σ`.** In Bates's profile (1959, *Proc. R. Soc. A* 253, 451),
+`T(ζ) = T∞ − (T∞ − T₀) e^(−σζ)`, `ζ` the geopotential height above 120 km and `T₀` = 380 K, so
+
+    σ = T′(120 km) / (T∞ − T₀),
+
+the boundary's temperature gradient over the rise still to come. It is a property of the lower thermosphere, and it
+has a measured range. Donahue & Carignan (1975, *J. Geophys. Res.* 80) found that Ogo 6's oxygen profiles need a
+gradient near 120 km of 10–20 K/km for a low eddy coefficient and 30–50 K/km for a high one, and that Jacchia's
+(1971, SAO Special Report 332) largest gradient is about 10 K/km. MSIS-86 and NRLMSISE-00 (Hedin 1987,
+*J. Geophys. Res.* 92, 4649; Picone et al. 2002, *J. Geophys. Res.* 107, 1468) fit the gradient itself,
+`σ = T′₁₂₀/(T∞ − T₀)`, with a mean `T′₁₂₀` near 16 K/km (`PTM(4) PS(1)` of NRL's FORTRAN, `nrlmsise00/tables.rs`). So the physically admissible gradient at 120 km is
+**10–50 K/km**: the envelope of the published values, its upper end the steepest case Donahue & Carignan admit.
+
+In R1's constant-`σ` form the gradient is `σ (T∞ − T₀)`, so it moves with `T∞` (Maxima, 40 digits):
+
+| `T∞` | R1's `frozen-2020` `σ`, 0.0299/km | the bound, 0.0600/km |
+|---|---|---|
+| 700 K | 9.6 K/km | 19.2 K/km |
+| 1000 K | 18.5 K/km | 37.2 K/km |
+| 1300 K | 27.5 K/km | **55.2 K/km** |
+
+R1's `σ` is inside the envelope. The bound is outside it at high activity already, and the fits push against it.
+
+**What the fit reaches for.** `derivations/sdtm_gradient_composition.mac` (12 identities, all 0; second engine
+`sdtm_gradient_composition.gp`, PARI/GP at 60 digits) shows:
+
+- `I₁ = (ζ + δ)/T∞ + ln(T/T∞)/(σT∞)` exactly, `δ = ln(T∞/T₀)/σ`, and the last term tends to 0. Far above the
+  boundary every species is an isothermal column at `T∞` hung from the height `−δ`. At 225 km, GOCE's lowest
+  height, the remainder is 3.0 % of `δ` at R1's `σ` and 0.13 % at the bound (1000 K). So the corpus, at 225–550 km,
+  sees `σ` only through `δ`.
+- Far above, `∂ ln nᵢ/∂(1/σ) = −bᵢ ln(T∞/T₀)/T∞`, `bᵢ = mᵢg₀/k`. Its ratio between two species is their mass
+  ratio. **A change of `σ` is a change of every species' boundary density by `e^(−κ mᵢ)`, one `κ` for all**: a
+  mass-proportional boundary composition.
+- Its factor `ln(T∞/T₀)/T∞` is stationary at `T∞ = e T₀` = 1 033 K, where it has its maximum `1/(eT₀)`. Over
+  700–1 300 K it stays within 0.90–1.00 of that maximum. So `σ` has almost no `T∞` dependence of its own to tell it
+  from a fixed composition.
+- As `σ → ∞` at a fixed height, `I₁ → ζ/T∞`: an isothermal atmosphere at `T∞` from 120 km, a gradient without
+  bound. A fit with `σ` on its upper bound reaches for this limit, which is not a physical profile.
+- `T₀` acts the same way far above: `∂ ln nᵢ/∂ ln T₀ → (1 + αᵢ) + bᵢ/(σT∞)`, a common part and a
+  mass-proportional part. MSIS's `T′₁₂₀` does not: `∂ ln nᵢ/∂(1/T′₁₂₀) → −bᵢ (T∞ − T₀) ln(T∞/T₀)/T∞`, and that factor
+  grows with `T∞` (0.28 at 700 K to 0.87 at 1 300 K), so a fitted `T′₁₂₀` is not the same as a fixed composition.
+
+At 1 000 K, `σ` from R1's 0.0299 to the bound 0.0600/km stands for `ln(n_O/n_N₂)` −0.22 and `ln(n_He/n_N₂)` −0.44
+at the boundary. From the bound to infinity it stands for −0.22 and −0.44 again. So the fit is asking for an oxygen
+and a helium below Jacchia's (1971) 120 km values, relative to N₂, of about that size, and no bound on `σ` can give
+it without an unphysical gradient. This agrees with what other fits already chose, read here and not tested:
+R10's quiet oxygen level `c_q` fell to −0.05…−0.25 (§10.69), and R13's helium level `h₀` to −1.18…−0.68 (§10.72),
+with `σ₀` still on its bound while the oxygen stayed fixed. It disagrees with GOLD, whose column O/N₂ is about
+twice SDTM-1's (§10.42, §10.69). Density alone may be choosing a composition that the composition data reject;
+step 3 prints GOLD's and TianMu-1's rows for each candidate, deciding nothing, as R10 did.
+
+**The hypothesis.** `σ` on its bound is not a profile the data choose. It is the only knob, in R1's form, that
+moves the boundary composition: with N₂, O and He held in Jacchia's fixed ratios, the fit spends `σ` as a
+mass-proportional composition. A boundary with its own oxygen and helium levels, and the gradient held inside its
+physical range in MSIS's form, gives the composition to the composition and leaves `T′₁₂₀` to the profile.
+Two predictions, written before any fit: with the boundary scale free and no composition term, `T′₁₂₀` sits on its
+upper bound of 50 K/km; with the oxygen and helium levels free, `T′₁₂₀` lies inside 10–50 K/km in every fit.
+
+**Not registered, and why.** A wider bound on `σ`: in R1's form the bound already exceeds 50 K/km at 1 300 K, and
+the limit the fit reaches for is a gradient without bound. A free `T₀`: far above it is a common level and a
+mass-proportional composition, so it would trade with the boundary scale and the composition (§10.72, step 1: it
+costs). A free boundary height: the same column, shifted.
+
+Run:
+
+    timeout --kill-after=10 300 maxima --very-quiet -Q -b derivations/sdtm_gradient_composition.mac </dev/null
+    timeout 300 gp -q -f derivations/sdtm_gradient_composition.gp </dev/null
+
+The two planted defects, each through `verify.sh`'s own helpers on a scratch copy of `derivations/`: item 4 with
+`σT∞` for `T∞` in the denominator (`mac_zeros … 12`: FAIL, 11 at 0); the far-above response in the second engine
+divided by `T∞ − T₀` (`second_engine`: FAIL).
+
+**Step 2: the batch, registered before any of its numbers.** Ledger row R14 and the section "R2 W5's batch (row
+R14)" of `docs/sdtm-selection-ledger.md` fix the three candidates (`r1_gradient`, `r1_gradient_composition` and
+`r1_gradient_composition_helium`; m = 3), each `r1_boundary_free` with MSIS's profile form and `T′₁₂₀` in
+[10, 50] K/km, the second with the boundary's oxygen and helium levels, the third with R13's helium structure too;
+and the clauses each must pass, R13's D, G, L, L′, B4 and A. They were committed alone, before the candidates' code
+and any fit. That commit's place in the history is the proof of the order.
+
+**Step 3: the batch, fitted, read and decided once.** The code entered in a commit of its own after the
+registration (14:28:50): `tools/test_gradient_composition.py` (7 tests, each failing on a planted defect) pins the
+gradient form to R13's shape at `q` = 1 bit for bit, the composition forms to the forms they nest at 0, and the
+oxygen and helium columns to their mass fractions. The first fit started on 2026-12-21 at 14:49:21 +02:00, 20 min
+after the registration commit. Every candidate was fitted on the 17 splits and through the storm protocol (five
+tables). The read started at 17:46:43, after the last fit.
+
+B2's cells, `c − b` in points of MAPE, 95 % intervals clustered as `tools/cluster-intervals.py` prints them (group
+"all rows"). The family folds' MAPE is 20.78 % for R1 and 20.73, 20.64 and 20.11 % for the candidates; the
+storm-out folds' is 23.34 % for R1 and 22.77, 22.96 and 22.71 %.
+
+| `c` − `b` | family folds, family level | family folds, storm level | storm folds, family level | storm folds, storm level |
+|---|---|---|---|---|
+| `r1_gradient` − R1 | −0.05 [−0.26, **+0.72**] | −0.05 [−0.15, +0.06] | −0.57 [−1.10, −0.03] | −0.57 [−1.31, **+0.22**] |
+| `r1_gradient` − `r1_boundary_free` | −0.04 [−0.19, **+0.51**] | −0.04 [−0.13, +0.07] | −0.35 [−0.62, −0.00] | −0.35 [−0.90, **+0.22**] |
+| `r1_gradient_composition` − R1 | −0.14 [−0.42, +0.35] | −0.14 [−0.27, +0.00] | −0.38 [−1.11, +0.38] | −0.38 [−1.26, +0.54] |
+| `r1_gradient_composition` − `r1_boundary_free` | −0.12 [−0.84, +0.48] | −0.12 [−0.24, −0.01] | −0.16 [−0.58, +0.27] | −0.16 [−0.83, +0.59] |
+| `r1_gradient_composition` − `r1_gradient` | −0.09 [−0.87, +0.34] | −0.09 [−0.17, −0.01] | +0.19 [−0.15, +0.56] | +0.19 [+0.01, +0.40] |
+| `r1_gradient_composition_helium` − R1 | −0.67 [−0.97, −0.20] | −0.67 [−0.88, −0.45] | −0.63 [−1.66, +0.41] | −0.63 [−1.77, +0.57] |
+| `r1_gradient_composition_helium` − `r1_boundary_free` | −0.66 [−1.47, +0.05] | −0.66 [−0.85, −0.47] | −0.41 [−1.13, +0.32] | −0.41 [−1.36, +0.62] |
+| `r1_gradient_composition_helium` − `r1_gradient_composition` | −0.53 [−1.02, −0.20] | −0.53 [−0.64, −0.42] | −0.25 [−0.55, +0.13] | −0.25 [−0.62, +0.10] |
+| `r1_gradient_composition_helium` − `r1_gradient` | −0.62 [−1.33, −0.26] | −0.62 [−0.77, −0.47] | −0.06 [−0.56, +0.44] | −0.06 [−0.56, +0.44] |
+
+B4's peak ratio at first-peak `ap` ≥ 300, against R1's [0.473, 0.823]: `r1_gradient` 0.506, `r1_gradient_composition`
+0.458, `r1_gradient_composition_helium` 0.410.
+
+A (`tools/evaluate-sdtm.py bounds`): **`r1_gradient` has no parameter at a bound in any of its 17 fits**, the first
+form with the boundary scale free of which that holds (`r1_boundary_free`: `σ` at 6 in all 17). In
+`r1_gradient_composition` and `r1_gradient_composition_helium` the oxygen level `c_O` sits at its lower bound −1 in
+15 of 17 fits (all but the GRACE and Swarm family folds), and nothing else does. The fitted terms
+(`tools/evaluate-sdtm.py`'s fold model on the saved parameters, no scored row):
+
+| form | `T′₁₂₀`, 17 fits | boundary scale | `c_O` | `h₀` | `h_c` | column O/N₂ (§10.69 item 3) |
+|---|---|---|---|---|---|---|
+| `r1_gradient` | 27.4–48.0 K/km (storm folds 39.7–40.2) | 0.242–0.402 | — | — | — | — |
+| `r1_gradient_composition` | 18.8–29.1 K/km | 0.416–0.768 | −1.000…−0.943 | −0.48…+0.07 | — | 0.169–0.214 |
+| `r1_gradient_composition_helium` | 16.1–21.8 K/km | 0.449–0.865 | −1.000…−0.828 | −1.21…−0.62 | +1.06…+1.50 | 0.174–0.225 |
+
+R1's column O/N₂ is 0.482, and GOLD's is about twice R1's (§10.69).
+
+**The decision** (`tools/batch-rule.py decide`, row R14 read with R13's clauses): **no candidate enters, nothing is
+selected, and R1 changes no form (B7, D-39).**
+
+- `r1_gradient` fails G against R1 (+0.72 at the family folds' family level, +0.22 at the storm folds' storm level)
+  and against `r1_boundary_free` (+0.51, +0.22). It passes A and B4's peak ratio.
+- `r1_gradient_composition` fails D against all three forms, A (`c_O`) and B4 (0.458).
+- `r1_gradient_composition_helium` fails D against all four forms on the storm-out folds and against
+  `r1_boundary_free` at the family folds' family level (+0.05), A (`c_O`) and B4 (0.410).
+
+L and L′, and B4's sphere arms, were not run: the registration runs them only for a candidate that passes every
+density clause, B4's peak ratio and A, and none does. `batch-rule.py` prints them as failing for "not printed".
+
+**What the batch shows, deciding nothing.**
+
+- *The hypothesis, read against its two predictions.* The first is refuted: with no composition term, `T′₁₂₀` does
+  not sit on 50 K/km; it rests at 27–48 K/km, inside the published range, in every fit. MSIS's form with a physical
+  bound is enough to take the profile off its bound, at the price of a wider family-level interval than R1's. The
+  second holds: with the oxygen and helium levels free, `T′₁₂₀` falls to 16–29 K/km in every fit, inside the range and
+  close to NRLMSISE-00's mean of about 16. So `σ`'s bound in R12 and R13 was carrying composition, as step 1 derived.
+- *The composition the density chooses is not a physical one.* The oxygen level goes to e^−1 of Jacchia's, its lower
+  bound, and the column O/N₂ to 0.17–0.23, 0.35–0.47 of R1's and about a fifth of GOLD's. R10's quiet level went the same
+  way (−0.05…−0.25 on R1's bound). So the fit now spends the oxygen level where it spent `σ`: density on 225–550 km
+  wants less oxygen relative to N₂ than diffusive equilibrium on this profile gives, while GOLD measures more near
+  the boundary. That points at the profile between 120 and about 250 km, which no form here can bend without a bound
+  or an unphysical composition, rather than at the boundary itself. A wider `c_O` bound would be the same mistake as a
+  wider `σ`, so it is not the next step.
+- *Helium's structure carries density.* Against R1, `r1_gradient_composition_helium` has both family-fold cells clear
+  of 0 (−0.67 [−0.97, −0.20] and −0.67 [−0.88, −0.45]), the first candidate of R10, R12, R13 and R14 with the
+  family-level cell against R1 below 0; its annual term `h_c` = +1.06…+1.50 is R13's winter helium bulge again. It fails on the storm-out
+  folds and on B4.
+
+No `frozen-2020` score, no comparison against a licensed model, and no blind-protocol amendment follow, because
+nothing is selected.
+
+Run (the fits and their read; results stay under the scratch mirror of `data/validation/sdtm-eval/`):
+
+    uv run --project tools --locked python -I tools/evaluate-sdtm.py run --kind family|storm|frozen --field F --only S
+    uv run --project tools --locked python -I tools/fit-sdtm-corpus.py --fit-sigma --cooling --excess-saturation fit \
+        --storm-gain input-power --caps storm-log1-lin --storms --folds FAMILY --storm-table T --rival F
+    uv run --project tools --locked python -I tools/cluster-intervals.py --field C --against B --kind family|storm
+    uv run --project tools --locked python -I tools/evaluate-sdtm.py bounds --field F
+    uv run --project tools --locked python -I tools/batch-rule.py decide --candidates C --differences D \
+        --quantities Q --baseline nitric_flux_wang_k2 --lifetimes L --requirements R --bounds B
+
 ---
 
 ## 11 · Published errata as a second opinion

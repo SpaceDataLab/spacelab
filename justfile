@@ -218,6 +218,7 @@ harness:
     uv run --project tools --locked python -I tools/test_interval_location_scale.py
     uv run --project tools --locked python -I tools/test_oxygen_two_part.py
     uv run --project tools --locked python -I tools/test_helium_shape.py
+    uv run --project tools --locked python -I tools/test_gradient_composition.py
     uv run --project tools --locked python -I tools/test_interval_tolerance.py
     cargo run -q -p spacelab-propagation --release --example column_on2 -- --check
     cargo run -q -p spacelab --release --example cpf_mean_state -- --check

@@ -201,6 +201,10 @@ FIELDS: dict[str, dict[str, Any]] = {
     "r1_oxygen_quiet": {**FORM, **fit.RIVALS["r1_oxygen_quiet"]},
     "r1_oxygen_depletion": {**FORM, **fit.RIVALS["r1_oxygen_depletion"]},
     "r1_oxygen_two_part": {**FORM, **fit.RIVALS["r1_oxygen_two_part"]},
+    # R2 W2's batch, registered before its first fit (`docs/sdtm-selection-ledger.md` R12): R1 with the boundary's
+    # log scale bounded at +-3, and that with GOCE's log scale held at 0.
+    "r1_boundary_free": {**FORM, **fit.RIVALS["r1_boundary_free"]},
+    "r1_goce_zero": {**FORM, **fit.RIVALS["r1_goce_zero"]},
 }
 # The fields `export` writes, which `examples/lifetime_campaign.rs` rebuilds: the shipped form and its solar-wind
 # one, the one-step forms two of the batch take in sub-steps, and Ф23.AA's batch (`docs/sdtm-selection-ledger.md`
@@ -221,6 +225,8 @@ EXPORTS = (
     "level_reference",
     "goce_zero",
     "lyman_alpha",
+    "r1_boundary_free",
+    "r1_goce_zero",
 )
 
 
@@ -1060,15 +1066,16 @@ def command_lifetimes(args) -> int:
     models = ("sdtm", "msis") if args.msis else ("sdtm",)
     print(f"field: {field_label(args)}", flush=True)
     by = lc.calibration_scores(
-        models, args.processes, worker_field(args), tuple(args.leads)
+        models, args.processes, worker_field(args), tuple(args.leads), args.part
     )
-    if not args.msis:
+    if not args.msis and args.part == "cal":
         recorded = lc.recorded_calibration()
         for key, v in by.items():
             if "msis" in recorded[key]:
                 v["msis"] = recorded[key]["msis"]
     print(
-        "§10.37's calibration part, |ln T/T_true|, T the predicted and T_true the true remaining time\n"
+        ("§10.37's calibration part" if args.part == "cal" else "R2 W2's new set N")
+        + ", |ln T/T_true|, T the predicted and T_true the true remaining time\n"
         "model | lead d | objects | median, observed | mean, observed | median ln(T/T_true), observed | "
         "median, persistence"
     )
@@ -1081,7 +1088,7 @@ def command_lifetimes(args) -> int:
             empty_string_is_null=False,
         )
         for r in other.filter(pl.col("model") == "sdtm").iter_rows(named=True):
-            key = ("cal", int(r["lead"]), r["launch"])
+            key = (args.part, int(r["lead"]), r["launch"])
             if key in by:
                 by[key]["against"] = {
                     "ln_observed": r["ln_observed"],
@@ -1089,7 +1096,7 @@ def command_lifetimes(args) -> int:
                 }
     msis = "NRLMSISE-00" if args.msis else "NRLMSISE-00 as §10.37's run recorded it"
     for second, label in (("msis", msis), ("against", str(args.against))):
-        lines = lc.paired_lines(by, ("cal",), first="sdtm", second=second)
+        lines = lc.paired_lines(by, (args.part,), first="sdtm", second=second)
         if lines:
             print(
                 f"\nthis field minus {label}, paired by launch: part | leads | objects | "
@@ -1175,6 +1182,12 @@ def main() -> int:
         nargs="+",
         default=(7, 30, 90, 365, 1095),
         help="only these leads, days",
+    )
+    sub.choices["lifetimes"].add_argument(
+        "--part",
+        choices=("cal", "new"),
+        default="cal",
+        help="§10.37's calibration part, or R2 W2's new set N (docs/sdtm-selection-ledger.md R12)",
     )
     sub.choices["lifetimes"].add_argument(
         "--against",

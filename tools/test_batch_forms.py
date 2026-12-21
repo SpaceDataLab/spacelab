@@ -182,6 +182,18 @@ def test_every_candidate_is_a_field_of_the_harness() -> None:
     assert harness.FIELDS["level_reference"]["reuse"] == "default"
 
 
+def test_r12_s_candidates_are_r1_with_only_their_change() -> None:
+    """Ledger R12: each candidate is R1 with the bound of the boundary's log scale at 3, and the second with
+    GOCE's log scale held at 0 as well; nothing else of R1's form moves."""
+    r1 = harness.FIELDS["nitric_flux_wang_k2"]
+    free, zero = harness.FIELDS["r1_boundary_free"], harness.FIELDS["r1_goce_zero"]
+    assert free == {**r1, "boundary_bound": 3.0}, free
+    assert zero == {**free, "zero_scales": ("GO",)}, zero
+    assert {"r1_boundary_free", "r1_goce_zero"} <= set(harness.EXPORTS)
+    model = fit.CorpusModel.__init__.__code__.co_varnames
+    assert "boundary_bound" in model and "zero_scales" in model
+
+
 if __name__ == "__main__":
     for name, test in sorted(globals().items()):
         if name.startswith("test_"):

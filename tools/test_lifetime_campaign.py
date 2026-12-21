@@ -101,6 +101,36 @@ def test_needed_cd_is_exact_on_a_power_law_and_refuses_outside_the_grid() -> Non
     assert campaign.needed_cd(survivor, 100.0 / 1.4**1.3) is None
 
 
+def test_the_clustered_difference_draws_whole_launches() -> None:
+    # Launch A's two leads both gain 0.2, launch B's one lead loses 0.1. Every draw takes whole launches, so a
+    # mean difference can only be a mix of A's +0.2 (weight two) and B's -0.1: never outside [-0.1, +0.2].
+    groups = {"A": [(0.5, 0.3), (0.6, 0.4)], "B": [(0.2, 0.3)]}
+    text = campaign.clustered(groups, lambda v: sum(v) / len(v))
+    point, low, high = (float(x) for x in text.replace("[", "").replace("]", "").replace(",", "").split())
+    assert math.isclose(point, (1.3 / 3) - (1.0 / 3), abs_tol=5e-4), text
+    assert -0.1 - 1e-9 <= low <= point <= high <= 0.2 + 1e-9, text
+    # One launch alone: every draw is that launch, so the interval has no width.
+    assert campaign.clustered({"A": groups["A"]}, max) == "+0.200 [+0.200, +0.200]"
+
+
+def test_the_height_contrast_reads_the_two_bands() -> None:
+    rows = {
+        (7, "A"): {"signed": 0.10, "perigee_km": 220.0},
+        (30, "B"): {"signed": 0.06, "perigee_km": 250.0},
+        (90, "C"): {"signed": -0.05, "perigee_km": 350.0},
+        (365, "D"): {"signed": -0.07, "perigee_km": 399.0},
+        (365, "E"): {"signed": 9.0, "perigee_km": 280.0},
+    }
+    point = campaign.height_contrast(rows).split()[0]
+    assert point == "+0.140", point
+    assert campaign.height_contrast({k: v for k, v in rows.items() if k[1] in "AB"}).startswith("no starts")
+
+
+def test_the_diagnosis_reads_the_shipped_flux_envelope() -> None:
+    text = (Path(__file__).parent.parent / "crates/spacelab-propagation/src/sdtm/coefficients.rs").read_text()
+    assert f"f107a: {campaign.ENVELOPE_F107A_LOW}..={campaign.ENVELOPE_F107A_HIGH}," in text
+
+
 if __name__ == "__main__":
     for name, test in sorted(globals().items()):
         if name.startswith("test_"):

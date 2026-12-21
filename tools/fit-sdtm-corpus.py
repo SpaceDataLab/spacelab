@@ -236,6 +236,15 @@ RIVALS: dict[str, dict] = {
         "oxygen": "depletion",
     },
     "r1_oxygen_two_part": {"nitric_flux": WANG_KN, "substeps": 2, "oxygen": "two-part"},
+    # R2 W2's batch (`docs/sdtm-selection-ledger.md` R12): R1 with the boundary's log scale off its bound, and
+    # that with GOCE's log scale held at 0 as the reference's.
+    "r1_boundary_free": {"nitric_flux": WANG_KN, "substeps": 2, "boundary_bound": 3.0},
+    "r1_goce_zero": {
+        "nitric_flux": WANG_KN,
+        "substeps": 2,
+        "zero_scales": ("GO",),
+        "boundary_bound": 3.0,
+    },
 }
 """Ф23.AA's candidates (`docs/sdtm-selection-ledger.md` R4) as `CorpusModel`'s keywords. `storm_kelvin` and
 `storm_kelvin_weimer` take the caps `storm-kelvin` and no gain, `season_flux` is only the caps

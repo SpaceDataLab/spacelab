@@ -8,8 +8,8 @@ storm-out storm-level cell spans zero; a loser at a printed `-0.00`; a candidate
 (2) on the peak ratio, on the peak ratio past 1 and on a sphere arm's `C_d`; and a nested pair, the larger
 failing (1) against the smaller. Then the same batch with the larger passing it, two entrants that nest
 neither other, a missing cell, row R10's batch whose every candidate fails (1) decided without its sphere
-arms, and a cluster-intervals printout read back to its cells. Last, row R5's draw of
-B4's two quantities from storm tables and sphere tables.
+arms, and a cluster-intervals printout read back to its cells. Then row R12's guard G and lifetime clause L on a
+planted batch. Last, row R5's draw of B4's two quantities from storm tables and sphere tables.
 """
 
 from __future__ import annotations
@@ -327,6 +327,97 @@ def drawn_quantities(root: Path) -> None:
         assert evaluate.SPHERE_ARMS[key] == numbers, (arm, key)
 
 
+def lifetime_rows(candidate: str, against: str, median: str, mean: str) -> list[dict[str, str]]:
+    rows = []
+    for stat, text in (("median", median), ("mean", mean)):
+        match = rule.CELL.fullmatch(text)
+        assert match is not None, text
+        rows.append(
+            {
+                "candidate": candidate,
+                "against": against,
+                "statistic": stat,
+                "difference": match.group(1),
+                "low": match.group(2),
+                "high": match.group(3),
+            }
+        )
+    return rows
+
+
+def r12() -> None:
+    """Row R12: G reads an upper end against +0.20, not zero; L needs both lifetime upper ends below zero,
+    against the baseline and against the nested candidate; B3's rule is unchanged without the options."""
+    base = "nitric_flux_wang_k2"
+    worse = ("+0.05 [-0.10, +0.19]", "+0.05 [-0.02, +0.15]", "+0.10 [-0.20, +0.18]", "+0.10 [-0.05, +0.19]")
+    at_margin = (*worse[:3], "+0.10 [-0.05, +0.20]")
+    candidates = frame(
+        [
+            {"candidate": "free", "nests": "zero"},
+            {"candidate": "zero", "nests": ""},
+            {"candidate": "edge", "nests": ""},
+            {"candidate": "longer", "nests": ""},
+        ],
+        "candidates",
+    )
+    differences = frame(
+        cells("free", base, worse)
+        + cells("free", "zero", worse)
+        + cells("zero", base, worse)
+        + cells("edge", base, at_margin)
+        + cells("longer", base, worse),
+        "differences",
+    )
+    good = ("-0.020 [-0.040, -0.004]", "-0.012 [-0.025, -0.001]")
+    lifetimes = frame(
+        lifetime_rows("free", base, *good)
+        + lifetime_rows("free", "zero", "-0.010 [-0.030, +0.006]", good[1])
+        + lifetime_rows("zero", base, *good)
+        + lifetime_rows("edge", base, *good)
+        # Its median gains, its mean's interval reaches zero as printed.
+        + lifetime_rows("longer", base, good[0], "-0.012 [-0.025, -0.000]"),
+        "lifetimes",
+    )
+    q = quantities(
+        {"free": ("0.80", "2.60"), "zero": ("0.80", "2.60"), "edge": ("0.80", "2.60"), "longer": ("0.80", "2.60")}
+    ).with_columns(pl.col("form").replace(BASE, base))
+    margin = rule.number("0.20")
+    verdict = rule.decide(candidates, differences, q, base, margin, lifetimes)
+    text = "\n".join(rule.report(verdict))
+    print("\n" + text)
+    by_name = {o.candidate: o for o in verdict.outcomes}
+    assert entered(verdict) == {"zero"} and verdict.selected == "zero", entered(verdict)
+    assert by_name["edge"].failures["G against nitric_flux_wang_k2"]
+    assert not by_name["edge"].failures["L against nitric_flux_wang_k2"]
+    assert by_name["longer"].failures["L against nitric_flux_wang_k2"]
+    assert not by_name["free"].failures["G against zero"]
+    assert by_name["free"].failures["L against zero"]
+    assert "ledger row R12" in text
+    # Without the guard the same cells fail B3, and without L nothing reads the lifetimes.
+    plain = rule.decide(candidates, differences, q, base)
+    assert not entered(plain) and "ledger row R3" in "\n".join(rule.report(plain))
+    # A lifetime cell that was not printed fails L.
+    missing = rule.decide(
+        candidates, differences, q, base, margin,
+        lifetimes.filter(~((pl.col("candidate") == "zero") & (pl.col("statistic") == "mean"))),
+    )
+    assert "zero" not in entered(missing)
+    try:
+        rule.decide(
+            candidates, differences, q, base, margin,
+            lifetimes.with_columns(
+                pl.when((pl.col("candidate") == "edge") & (pl.col("statistic") == "mean"))
+                .then(pl.lit("trimmed"))
+                .otherwise("statistic")
+                .alias("statistic")
+            ),
+        )
+    except rule.InputError as error:
+        print(f"refused: {error}")
+    else:
+        raise AssertionError("a lifetime statistic outside L was read")
+
+
 def main() -> int:
     verdict = rule.decide(*batch(larger_beats_smaller=False), BASE)
     text = "\n".join(rule.report(verdict))
@@ -574,6 +665,8 @@ family | 5 | 20.0 [1, 2] | 1 [1, 2] | 20.0 [1, 2] | -0.50 [-0.90, -0.10] | 9
         pass
     else:
         raise AssertionError("a printout without 'all rows' was read")
+
+    r12()
 
     with tempfile.TemporaryDirectory() as root:
         drawn_quantities(Path(root))

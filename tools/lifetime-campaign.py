@@ -33,6 +33,7 @@ import calendar
 import concurrent.futures
 import csv
 import datetime as dt
+import hashlib
 import itertools
 import math
 import os
@@ -314,14 +315,11 @@ def read_catalogue() -> dict[int, dict[str, str]]:
     return rows
 
 
-def select(_args) -> int:
-    feed = Feed(FEED)
-    tau_days, means = blend_tau_days(feed)
-    print("tau, days -> mean |ln(F81 / blended analog)| on flux before the test era:")
-    for tau, mean in means.items():
-        print(f"  {tau:5d} {mean:.4f}{'  chosen' if tau == tau_days else ''}")
-    catalogue = read_catalogue()
-    reasons: dict[str, int] = {}
+def admitted(
+    catalogue, feed: Feed, tau_days: int, reasons: dict[str, int]
+) -> dict[int, dict[str, tuple[int, dict]]]:
+    """Every object `select`'s rules admit, by lead and launch: one a launch, the lowest catalogue number
+    that passes. `reasons` counts what was left out and why."""
     by_lead: dict[int, dict[str, tuple[int, dict]]] = {lead: {} for lead in LEADS_DAYS}
     for path in sorted((OUT / "elements").iterdir()):
         number = int(path.name[1:])
@@ -352,8 +350,34 @@ def select(_args) -> int:
                 reasons[job] = reasons.get(job, 0) + 1
                 continue
             by_lead[lead][row["Launch_Tag"]] = (number, job)
+    return by_lead
+
+
+def job_cells(number: int, lead: int, model: str, job: dict, members: str) -> list[str]:
+    """One worker job as `jobs.tsv` holds it."""
+    return [
+        f"S{number:05d}|{lead}|{model}",
+        model,
+        f"{job['th']:.3f}",
+        *(f"{x:.17g}" for x in job["start"]),
+        f"{job['t0']:.3f}",
+        *(f"{x:.17g}" for x in job["state"]),
+        f"{job['horizon']:.1f}",
+        members,
+    ]
+
+
+def select(args) -> int:
+    feed = Feed(FEED)
+    tau_days, means = blend_tau_days(feed)
+    print("tau, days -> mean |ln(F81 / blended analog)| on flux before the test era:")
+    for tau, mean in means.items():
+        print(f"  {tau:5d} {mean:.4f}{'  chosen' if tau == tau_days else ''}")
+    catalogue = read_catalogue()
+    reasons: dict[str, int] = {}
+    by_lead = admitted(catalogue, feed, tau_days, reasons)
     jobs = 0
-    with (OUT / "jobs.tsv").open("w") as out:
+    with args.jobs.open("w") as out:
         for lead, launches in by_lead.items():
             ordered = sorted(launches.values(), key=lambda entry: entry[1]["t0"])
             step = max(len(ordered) - 1, 1) / max(OBJECTS_PER_LEAD[lead] - 1, 1)
@@ -365,17 +389,7 @@ def select(_args) -> int:
                     members = job["members"]
                     if model == "msis" and lead > MSIS_ENSEMBLE_MAX_LEAD_DAYS:
                         members = "O;P"
-                    cells = [
-                        f"S{number:05d}|{lead}|{model}",
-                        model,
-                        f"{job['th']:.3f}",
-                        *(f"{x:.17g}" for x in job["start"]),
-                        f"{job['t0']:.3f}",
-                        *(f"{x:.17g}" for x in job["state"]),
-                        f"{job['horizon']:.1f}",
-                        members,
-                    ]
-                    out.write("\t".join(cells) + "\n")
+                    out.write("\t".join(job_cells(number, lead, model, job, members)) + "\n")
                     jobs += 1
     print(f"{jobs} jobs")
     for reason, count in sorted(reasons.items(), key=lambda kv: -kv[1]):
@@ -1030,13 +1044,44 @@ def recorded_calibration() -> dict[tuple[str, int, str], dict[str, dict[str, str
     return part
 
 
+def new_set_jobs(catalogue) -> list[list[str]]:
+    """R2 W2's new set N (`docs/sdtm-selection-ledger.md` R12): every `(lead, launch)` `select`'s rules
+    admit whose launch has no job in `jobs.tsv` at any lead, the lowest catalogue number of each, nothing
+    thinned; both models, the measured indices and persistence only. Ordered by lead, then launch."""
+    listing = "".join(
+        f"{path.name} {path.stat().st_size}\n" for path in sorted((OUT / "elements").iterdir())
+    )
+    print(
+        f"N's inputs: satcat.tsv sha256 {hashlib.sha256((OUT / 'satcat.tsv').read_bytes()).hexdigest()[:16]}; "
+        f"{listing.count(chr(10))} element files, their sorted `name size` lines sha256 "
+        f"{hashlib.sha256(listing.encode()).hexdigest()[:16]}",
+        flush=True,
+    )
+    feed = Feed(FEED)
+    tau_days, _ = blend_tau_days(feed)
+    used = {
+        catalogue[int(line.split("|", 1)[0][1:])]["Launch_Tag"]
+        for line in (OUT / "jobs.tsv").read_text().splitlines()
+    }
+    by_lead = admitted(catalogue, feed, tau_days, {})
+    return [
+        job_cells(number, lead, model, job, "O;P")
+        for lead, launches in by_lead.items()
+        for launch, (number, job) in sorted(launches.items())
+        if launch not in used
+        for model in MODELS
+    ]
+
+
 def calibration_scores(
     models: tuple[str, ...],
     processes: int,
     extra: tuple[str, ...] = (),
     leads: tuple[int, ...] = LEADS_DAYS,
+    part_name: str = "cal",
 ) -> dict[tuple[str, int, str], dict[str, dict[str, str]]]:
-    """Each model's errors on §10.37's calibration part, as `paired_lines` reads them.
+    """Each model's errors on §10.37's calibration part, or on R2 W2's new set N for `part_name` `"new"`, as
+    `paired_lines` reads them.
 
     The jobs are `select`'s, with the measured indices and persistence only: the analog ensemble is the
     Sun's forecast, not the field's. An object whose fit or run broke down has no row, as in `score`.
@@ -1044,13 +1089,32 @@ def calibration_scores(
     `extra` goes to the worker, as `("--field", path)`; `leads` picks a part of the part.
     """
     catalogue = read_catalogue()
-    order = [
-        (lead, launch) for _, lead, launch in recorded_calibration() if lead in leads
-    ]
+    if part_name == "cal":
+        order = [
+            (lead, launch) for _, lead, launch in recorded_calibration() if lead in leads
+        ]
+        source = [line.split("\t") for line in (OUT / "jobs.tsv").read_text().splitlines()]
+    elif part_name == "new":
+        source = new_set_jobs(catalogue)
+        order = list(
+            dict.fromkeys(
+                (int(c[0].split("|")[1]), catalogue[int(c[0].split("|")[0][1:])]["Launch_Tag"])
+                for c in source
+                if int(c[0].split("|")[1]) in leads
+            )
+        )
+        print(
+            f"N: {len(order)} (lead, launch) on {len({launch for _, launch in order})} launches; "
+            + ", ".join(
+                f"{sum(1 for lead, _ in order if lead == k)} at {k} d" for k in LEADS_DAYS
+            ),
+            flush=True,
+        )
+    else:
+        raise ValueError(f"no part {part_name!r}")
     part = set(order)
     jobs = []
-    for line in (OUT / "jobs.tsv").read_text().splitlines():
-        cells = line.split("\t")
+    for cells in source:
         name, lead, model = cells[0].split("|")
         if (
             model in models
@@ -1064,7 +1128,7 @@ def calibration_scores(
     for key, index, b, seconds in lines:
         runs.setdefault(key, {"b": b})[index] = seconds
     by: dict[tuple[str, int, str], dict[str, dict[str, str]]] = {
-        ("cal", lead, launch): {} for lead, launch in order
+        (part_name, lead, launch): {} for lead, launch in order
     }
     for cells in jobs:
         key = cells[0]
@@ -1083,10 +1147,12 @@ def calibration_scores(
             for t in (found["0"], found["1"])
         )
         launch = catalogue[int(name[1:])]["Launch_Tag"]
-        by[("cal", int(lead), launch)][model] = {
+        a, e = float(cells[10]), float(cells[11])
+        by[(part_name, int(lead), launch)][model] = {
             "ln_observed": f"{abs(observed):.6g}",
             "ln_persistence": f"{abs(persistence):.6g}",
             "signed_observed": f"{observed:.6g}",
+            "perigee_km": f"{(a * (1.0 - e) - 6_378_137.0) / 1_000.0:.3f}",
             # The worker's own text, which reads back exactly.
             "b": found["b"],
             "seconds_observed": found["0"],
@@ -1496,6 +1562,149 @@ def diagnose(_args) -> int:
     return 0
 
 
+def read_lifetimes(path: pathlib.Path, model: str) -> dict[tuple[int, str], dict[str, float]]:
+    """One model's rows of a `tools/evaluate-sdtm.py lifetimes --out` table, by `(lead, launch)`."""
+    with path.open() as handle:
+        return {
+            (int(r["lead"]), r["launch"]): {
+                "abs": float(r["ln_observed"]),
+                "signed": float(r["signed_observed"]),
+                "persistence": float(r["ln_persistence"]),
+                "perigee_km": float(r["perigee_km"]),
+            }
+            for r in csv.DictReader(handle, delimiter="\t")
+            if r["model"] == model
+        }
+
+
+def recorded_msis() -> dict[tuple[int, str], dict[str, float]]:
+    """NRLMSISE-00 on §10.37's calibration part as its run recorded it: it reads no field, so it is the same
+    under every field. Its persistence errors are `scores.tsv`'s."""
+    catalogue = read_catalogue()
+    persistence = {
+        (lead, launch): float(v["msis"]["ln_persistence"])
+        for (_, lead, launch), v in recorded_calibration().items()
+        if "msis" in v
+    }
+    return {
+        (r["lead"], r["launch"]): {
+            "abs": abs(r["msis"]),
+            "signed": r["msis"],
+            "persistence": persistence[(r["lead"], r["launch"])],
+            "perigee_km": r["perigee_km"],
+        }
+        for r in calibration_runs(catalogue)
+    }
+
+
+def height_contrast(rows: dict[tuple[int, str], dict[str, float]]) -> str:
+    """`diagnose`'s contrast on a field's rows: the median signed error of the starts below 260 km minus that
+    of the starts at 300-400 km, launches resampled."""
+    low, mid = DIAGNOSIS_PERIGEE_KM[0], DIAGNOSIS_PERIGEE_KM[2]
+    groups: dict[str, list[tuple[float, float]]] = {}
+    for (_, launch), r in rows.items():
+        h = r["perigee_km"]
+        if low[0] <= h < low[1]:
+            groups.setdefault(launch, []).append((r["signed"], math.nan))
+        elif mid[0] <= h < mid[1]:
+            groups.setdefault(launch, []).append((math.nan, r["signed"]))
+
+    def contrast(pick: list[str]) -> float:
+        a = [x for k in pick for x, _ in groups[k] if not math.isnan(x)]
+        b = [y for k in pick for _, y in groups[k] if not math.isnan(y)]
+        return statistics.median(a) - statistics.median(b) if a and b else math.nan
+
+    launches = list(groups)
+    rng = random.Random(20261111)
+    spread = sorted(
+        v
+        for v in (
+            contrast([launches[rng.randrange(len(launches))] for _ in launches])
+            for _ in range(4000)
+        )
+        if not math.isnan(v)
+    )
+    if not spread:
+        return "no starts in one of the two bands"
+    return (
+        f"{contrast(launches):+.3f} [{quantile(spread, 0.025):+.3f}, {quantile(spread, 0.975):+.3f}]"
+    )
+
+
+def w2(args) -> int:
+    """R2 W2's lifetime numbers (`docs/sdtm-selection-ledger.md` R12): L on the calibration part, C on N.
+
+    Reads `tools/evaluate-sdtm.py lifetimes --out` tables; runs nothing. The pairs of two fields are the
+    `(lead, launch)` both fitted. `--rule-out` writes L's or C's cells, as printed, for `batch-rule.py decide
+    --lifetimes`.
+    """
+    fields = {"R1": read_lifetimes(args.baseline, "sdtm")}
+    for entry in args.candidate:
+        name, path = entry.split("=", 1)
+        fields[name] = read_lifetimes(pathlib.Path(path), "sdtm")
+    if args.msis is not None:
+        fields["NRLMSISE-00"] = read_lifetimes(args.msis, "msis")
+    elif args.part == "cal":
+        fields["NRLMSISE-00"] = recorded_msis()
+    part = "§10.37's calibration part" if args.part == "cal" else "the new set N"
+    print(f"R2 W2 (ledger R12) on {part}; intervals 95 %, 4 000 draws of launches, seed 20261111")
+    print(
+        "\nfield | lead d | objects | median |ln| | mean |ln| | median ln(T/T_true) | median |ln|, persistence"
+    )
+    for name, rows in fields.items():
+        for label, wanted in (
+            *((f"{lead}", lambda k, lead=lead: k[0] == lead) for lead in LEADS_DAYS),
+            ("all", lambda k: True),
+        ):
+            chosen = [r for k, r in rows.items() if wanted(k)]
+            if chosen:
+                print(
+                    f"{name} | {label} | {len(chosen)} | "
+                    f"{statistics.median(r['abs'] for r in chosen):.3f} | "
+                    f"{statistics.fmean(r['abs'] for r in chosen):.3f} | "
+                    f"{statistics.median(r['signed'] for r in chosen):+.3f} | "
+                    f"{statistics.median(r['persistence'] for r in chosen):.3f}"
+                )
+    nests = dict(entry.split(":", 1) for entry in args.nests)
+    comparisons = [(c, "R1") for c in fields if c not in ("R1", "NRLMSISE-00")]
+    comparisons += [(c, s) for c, s in nests.items()]
+    if "NRLMSISE-00" in fields:
+        comparisons += [(c, "NRLMSISE-00") for c in fields if c != "NRLMSISE-00"]
+    print("\nfirst | minus | objects | median |ln| | mean |ln|")
+    cells = []
+    for first, second in comparisons:
+        keys = [k for k in fields[first] if k in fields[second]]
+        groups: dict[str, list[tuple[float, float]]] = {}
+        for k in keys:
+            groups.setdefault(k[1], []).append(
+                (fields[first][k]["abs"], fields[second][k]["abs"])
+            )
+        printed = {stat: clustered(groups, fn) for stat, fn in (("median", statistics.median), ("mean", statistics.mean))}
+        print(f"{first} | {second} | {len(keys)} | {printed['median']} | {printed['mean']}")
+        if second != "NRLMSISE-00":
+            for stat, text in printed.items():
+                value, low, high = re.match(r"(\S+) \[(\S+), (\S+)\]", text).groups()
+                cells.append((first, second, stat, value, low, high))
+    print("\nfield | the height contrast: median ln(T/T_true), starts below 260 km minus starts at 300-400 km")
+    for name, rows in fields.items():
+        print(f"{name} | {height_contrast(rows)}")
+    if args.part == "new":
+        print("\nC (ledger R12): both point values against R1 below 0, as printed")
+        for first, second, stat, value, _low, _high in cells:
+            if second == "R1" and stat == "median":
+                mean = next(v for f, s, t, v, _, _ in cells if (f, s, t) == (first, "R1", "mean"))
+                # As printed: a "-0.000" is zero, and zero is not below it.
+                below = all(float(v) < 0.0 for v in (value, mean))
+                verdict = "passes" if below else "fails"
+                print(f"{first} | median {value} | mean {mean} | {verdict}")
+    if args.rule_out is not None:
+        with args.rule_out.open("w") as out:
+            out.write("candidate\tagainst\tstatistic\tdifference\tlow\thigh\n")
+            for row in cells:
+                out.write("\t".join(row) + "\n")
+    return 0
+
+
 def cases(_args) -> int:
     case_ssw()
     print()
@@ -1508,7 +1717,11 @@ def cases(_args) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(required=True)
-    sub.add_parser("select").set_defaults(func=select)
+    chooser = sub.add_parser("select")
+    chooser.add_argument(
+        "--jobs", type=pathlib.Path, default=OUT / "jobs.tsv", help="write the jobs here"
+    )
+    chooser.set_defaults(func=select)
     runner = sub.add_parser("run")
     runner.add_argument("--processes", type=int, default=(os.cpu_count() or 2) // 2)
     runner.add_argument(
@@ -1548,6 +1761,20 @@ def main() -> int:
     )
     split.set_defaults(func=halves)
     sub.add_parser("diagnose").set_defaults(func=diagnose)
+    reader = sub.add_parser("w2")
+    reader.add_argument("--part", choices=("cal", "new"), required=True)
+    reader.add_argument("--baseline", type=pathlib.Path, required=True, help="R1's lifetimes --out table")
+    reader.add_argument(
+        "--candidate", action="append", default=[], metavar="NAME=TABLE", help="a candidate's table"
+    )
+    reader.add_argument(
+        "--msis", type=pathlib.Path, help="a table with NRLMSISE-00's rows; on cal, the recorded run by default"
+    )
+    reader.add_argument(
+        "--nests", action="append", default=[], metavar="C:S", help="candidate C nests candidate S"
+    )
+    reader.add_argument("--rule-out", type=pathlib.Path, help="write the cells against R1 and the nested here")
+    reader.set_defaults(func=w2)
     args = parser.parse_args()
     return args.func(args)
 

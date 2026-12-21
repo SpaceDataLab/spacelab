@@ -56,16 +56,17 @@ are the harness's log of forms: a form scored on the harness's folds is a key in
 row with no key, or a count in the next line that differs from the rows makes it red. Where the run
 directories are on disk, each one must name a key.
 
-**53 forms in the harness's registries, 45 of them read since 2026-11-11.** Before 2026-11-11 the harness read
+**55 forms in the harness's registries, 47 of them read since 2026-11-11.** Before 2026-11-11 the harness read
 eight forms. Six are rows 3–7 above or their limits, read again by §10.36. `centred` is §10.36's window of the
-flux, which row 9 also rejects, and `bins6` is the shipped uncertainty. Since then it has read 34 fields of the
+flux, which row 9 also rejects, and `bins6` is the shipped uncertainty. Since then it has read 36 fields of the
 density and 11 rival uncertainties. Two ablation rungs, `two_constant` and `nitric`, restate the two sides of row 3.
 The harness read them on the eleven storm-out folds as well, which row 3 never had, so they count again here. The
-table adds to rows 1–8's "at least 25", and so the paper's statement of the forks is at least 25 + 45 = 70 forms
+table adds to rows 1–8's "at least 25", and so the paper's statement of the forks is at least 25 + 47 = 72 forms
 read on the same five families. Eleven of them are Ф23.AA's batch (R4), first read on 2026-12-06 (§10.63); until
 then the statement was 25 + 23 = 48. Three more are Ф23.AD's batch (R10), first read on 2026-12-20 (§10.69);
 until then it was 25 + 35 = 60. Seven more are R2 W3's six interval candidates and its reference row (R11),
-first read on 2026-12-21 (§10.70); until then it was 25 + 38 = 63.
+first read on 2026-12-21 (§10.70); until then it was 25 + 38 = 63. Two more are R2 W2's batch (R12), first
+read on 2026-12-21 (§10.71); until then it was 25 + 45 = 70.
 
 | form | registry | first read | where | read on | what it chose |
 |---|---|---|---|---|---|
@@ -122,6 +123,8 @@ first read on 2026-12-21 (§10.70); until then it was 25 + 38 = 63.
 | `tolerance_continuous_90` | `uncertainty-scores.py` | 2026-12-21 | §10.70 | family | R2 W3's batch (R11), m = 6: meets the target, fails the price against `bins6_q95` (V7); not admitted, nothing selected |
 | `tolerance_continuous_95` | `uncertainty-scores.py` | 2026-12-21 | §10.70 | family | R2 W3's batch (R11), m = 6: meets the target, fails the price against `bins6_q95` (V7); not admitted, nothing selected |
 | `tolerance_continuous_99` | `uncertainty-scores.py` | 2026-12-21 | §10.70 | family | R2 W3's batch (R11), m = 6: meets the target, fails the price against `bins6_q95` (V7); not admitted, nothing selected |
+| `r1_boundary_free` | `evaluate-sdtm.py` | 2026-12-21 | §10.71 | family, storm, frozen, storm protocol, lifetimes | R2 W2's batch (R12), m = 2; read in §10.71 |
+| `r1_goce_zero` | `evaluate-sdtm.py` | 2026-12-21 | §10.71 | family, storm, frozen, storm protocol, lifetimes | R2 W2's batch (R12), m = 2; read in §10.71 |
 
 **Read on the folds, but not a form.** `default-legacy` is the shipped form under the fit tool's penalty, a
 reproduction of rows 1–8 (§10.36). §10.47's thinnings fit the shipped form on every 5th and every 15th row; the

@@ -16,6 +16,11 @@ code and before any joint fit (`plans/18` rule 24). This tool applies them and a
   whatever its spheres show. Without them a candidate that fails (1) has its arms printed as not run;
 * the selected form is the one entrant that no other entrant nests; m is printed beside its every number.
 
+Row R12 (R2 W2) reads the same rule with two changes, each an option: `--guard MARGIN` puts its density guard G in
+the place of B3, an upper end below MARGIN instead of below zero; `--lifetimes L` adds its lifetime clause L, read
+against the baseline and every nested candidate: the printed upper ends of the median and the mean difference
+both below zero, as `tools/lifetime-campaign.py w2 --rule-out` writes them.
+
 Numbers are read as the decimal text that was printed, never through a binary float, so a tie stays a tie.
 A cell or a quantity that is missing fails its clause (rule 13: a missing number never accepts).
 
@@ -64,6 +69,7 @@ COLUMNS = {
         "low",
         "high",
     ),
+    "lifetimes": ("candidate", "against", "statistic", "difference", "low", "high"),
     "quantities": (
         "form",
         "quantity",
@@ -137,6 +143,7 @@ class Verdict:
     outcomes: list[Outcome]
     selected: str | None
     unresolved: tuple[str, ...]
+    row: str = "R3"
 
 
 def number(text: str | None) -> Decimal | None:
@@ -179,10 +186,32 @@ def worse_side(q: Quantity, x: Decimal) -> bool:
     return d > ZERO and d >= reach
 
 
-def clause_one(
-    cells: dict[tuple[str, str], Cell], against: str
+LIFETIME_STATISTICS = ("median", "mean")
+
+
+def clause_lifetime(
+    cells: dict[str, Cell], against: str
 ) -> tuple[list[str], list[str]]:
-    """B3 against one form: the failures, and the four cells as read."""
+    """Row R12's L against one form: the failures, and the two cells as read."""
+    failures, numbers = [], []
+    for stat in LIFETIME_STATISTICS:
+        where = f"L - {against}, {stat} |ln T/T_true|"
+        cell = cells.get(stat)
+        if cell is None:
+            failures.append(f"{where}: not printed")
+            numbers.append(f"{where}: not printed")
+            continue
+        numbers.append(f"{where}: {cell.text()}")
+        if not cell.high < ZERO:
+            failures.append(f"{where}: the upper end {cell.high} is not below zero")
+    return failures, numbers
+
+
+def clause_one(
+    cells: dict[tuple[str, str], Cell], against: str, margin: Decimal = ZERO
+) -> tuple[list[str], list[str]]:
+    """B3 against one form, or row R12's G for a `margin` above zero: the failures, and the four cells as
+    read."""
     failures, numbers = [], []
     for folds in FOLDS:
         for level in LEVELS:
@@ -193,8 +222,9 @@ def clause_one(
                 numbers.append(f"{where}: not printed")
                 continue
             numbers.append(f"{where}: {cell.text()}")
-            if not cell.high < ZERO:
-                failures.append(f"{where}: the upper end {cell.high} is not below zero")
+            if not cell.high < margin:
+                bound = "zero" if margin == ZERO else str(margin)
+                failures.append(f"{where}: the upper end {cell.high} is not below {bound}")
     return failures, numbers
 
 
@@ -244,6 +274,8 @@ def decide(
     differences: pl.DataFrame,
     quantities: pl.DataFrame,
     baseline: str,
+    margin: Decimal = ZERO,
+    lifetimes: pl.DataFrame | None = None,
 ) -> Verdict:
     unique(candidates, ["candidate"], "candidates")
     unique(differences, ["candidate", "against", "folds", "level"], "differences")
@@ -302,6 +334,22 @@ def decide(
     if extra:
         raise InputError(f"quantities: {sorted(extra)} printed without the baseline's")
 
+    life: dict[tuple[str, str], dict[str, Cell]] = {}
+    if lifetimes is not None:
+        unique(lifetimes, ["candidate", "against", "statistic"], "lifetimes")
+        bad = lifetimes.filter(
+            ~pl.col("statistic").is_in(LIFETIME_STATISTICS)
+            | ~pl.col("candidate").is_in(list(nests))
+            | ~pl.col("against").is_in(list(known))
+        )
+        if bad.height:
+            raise InputError(f"lifetimes: a row outside the batch: {bad.row(0)}")
+        for row in lifetimes.iter_rows(named=True):
+            values = [number(row[k]) for k in ("difference", "low", "high")]
+            if any(v is None for v in values):
+                continue
+            life.setdefault((row["candidate"], row["against"]), {})[row["statistic"]] = Cell(*values)
+    one = "(1)" if margin == ZERO else "G"
     outcomes = []
     for c, direct in nests.items():
         outcome = Outcome(c, direct)
@@ -309,9 +357,13 @@ def decide(
             baseline,
             *sorted(inside[c], key=lambda s: (len(inside[s]), s)),
         ]:
-            failures, numbers = clause_one(cells.get((c, against), {}), against)
-            outcome.failures[f"(1) against {against}"] = failures
+            failures, numbers = clause_one(cells.get((c, against), {}), against, margin)
+            outcome.failures[f"{one} against {against}"] = failures
             outcome.numbers += numbers
+            if lifetimes is not None:
+                failures, numbers = clause_lifetime(life.get((c, against), {}), against)
+                outcome.failures[f"L against {against}"] = failures
+                outcome.numbers += numbers
         outcomes.append(outcome)
     passing = [o.candidate for o in outcomes if o.enters]
     if passing and not spheres:
@@ -334,12 +386,13 @@ def decide(
         sorted(e for e in entrants if not any(e in inside[o] for o in entrants))
     )
     selected = top[0] if len(top) == 1 else None
-    return Verdict(len(nests), outcomes, selected, top if len(top) > 1 else ())
+    row = "R3" if margin == ZERO and lifetimes is None else "R12"
+    return Verdict(len(nests), outcomes, selected, top if len(top) > 1 else (), row)
 
 
 def report(verdict: Verdict) -> list[str]:
     m = verdict.m
-    lines = [f"The batch rule (ledger row R3) on m = {m} candidates."]
+    lines = [f"The batch rule (ledger row {verdict.row}) on m = {m} candidates."]
     for o in verdict.outcomes:
         nested = f", nests {', '.join(o.nests)}" if o.nests else ""
         lines.append(
@@ -352,7 +405,8 @@ def report(verdict: Verdict) -> list[str]:
     if verdict.selected is not None:
         chosen = next(o for o in verdict.outcomes if o.candidate == verdict.selected)
         lines.append(
-            f"\nSelected: {verdict.selected}, a selection among m = {m}; its confirmation is a blind row"
+            f"\nSelected: {verdict.selected}, a selection among m = {m}; its confirmation is "
+            + ("a blind row" if verdict.row == "R3" else "C on the new set N (ledger R12)")
         )
         lines += [f"  {n} (m = {m})" for n in chosen.numbers]
     elif verdict.unresolved:
@@ -557,6 +611,12 @@ def main() -> int:
     run.add_argument("--differences", required=True)
     run.add_argument("--quantities", nargs="+", required=True)
     run.add_argument("--baseline", default="default")
+    run.add_argument(
+        "--guard",
+        default="0",
+        help="row R12's G: a cell's upper end must be below this, in points, instead of below zero",
+    )
+    run.add_argument("--lifetimes", help="row R12's L: lifetime-campaign.py w2 --rule-out's table")
     args = parser.parse_args()
     try:
         if args.command == "intervals":
@@ -582,6 +642,8 @@ def main() -> int:
             read(args.differences, "differences"),
             pl.concat([read(p, "quantities") for p in args.quantities]),
             args.baseline,
+            number(args.guard) or ZERO,
+            None if args.lifetimes is None else read(args.lifetimes, "lifetimes"),
         )
     except InputError as error:
         print(f"batch-rule: {error}", file=sys.stderr)

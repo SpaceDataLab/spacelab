@@ -93,6 +93,7 @@ MASS = SPECIES[:, 0] * ATOMIC_MASS
 NUMBER = SPECIES[:, 1]
 ALPHA = SPECIES[:, 2]
 OXYGEN = 2
+HELIUM = 4
 
 # Regime edges of the shipped uncertainty table, in the model's own drivers: the 81-day mean flux, and
 # the storm kernel's response in units of `ap`. Both are quantities a caller already has to have in
@@ -291,12 +292,14 @@ def profile(
     sigma: float,
     zeta: np.ndarray,
     oxygen: np.ndarray | None = None,
+    helium: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """`(ln rho, d ln rho / d T_inf)` of the shipped profile, both analytic.
 
     `oxygen`, per row, is `c` of `plans/17` Ф23.J's composition rival: the boundary's atomic oxygen
     `n_O0 e^c`, the other species where they are, so that `d ln rho / dc` is the oxygen mass fraction
-    (`derivations/sdtm_composition.mac`). `None` is the shipped boundary.
+    (`derivations/sdtm_composition.mac`). `None` is the shipped boundary. `helium`, per row, is R2 W4's
+    `c` of the boundary's helium the same way (`derivations/sdtm_helium_shape.mac` 11).
     """
     decay = np.exp(-sigma * zeta)
     t = t_inf - (t_inf - BOUNDARY_TEMPERATURE) * decay
@@ -311,6 +314,8 @@ def profile(
     )
     if oxygen is not None:
         partial[:, OXYGEN] *= np.exp(oxygen)
+    if helium is not None:
+        partial[:, HELIUM] *= np.exp(helium)
     rho = partial.sum(axis=1)
     # dT/dT_inf = 1 - e^{-sigma zeta}; dI1/dT_inf follows from I1's own closed form.
     dt_dinf = 1.0 - decay

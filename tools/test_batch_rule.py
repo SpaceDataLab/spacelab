@@ -9,7 +9,8 @@ storm-out storm-level cell spans zero; a loser at a printed `-0.00`; a candidate
 failing (1) against the smaller. Then the same batch with the larger passing it, two entrants that nest
 neither other, a missing cell, row R10's batch whose every candidate fails (1) decided without its sphere
 arms, and a cluster-intervals printout read back to its cells. Then row R12's guard G and lifetime clause L on a
-planted batch. Last, row R5's draw of B4's two quantities from storm tables and sphere tables.
+planted batch, and row R13's per-candidate clauses (D, G, L, L') and its check A on another. Last, row R5's
+draw of B4's two quantities from storm tables and sphere tables.
 """
 
 from __future__ import annotations
@@ -418,6 +419,97 @@ def r12() -> None:
         raise AssertionError("a lifetime statistic outside L was read")
 
 
+def r13() -> None:
+    """Row R13: each candidate passes the clauses its row names against the forms its row names, a reference
+    that is neither candidate nor baseline among them, and A on its 17 fits; the union nests both parts."""
+    base, ref = "nitric_flux_wang_k2", "r1_boundary_free"
+    gain = ("-0.30 [-0.45, -0.12]", "-0.30 [-0.60, -0.05]", "-0.40 [-0.90, -0.10]", "-0.40 [-1.10, -0.02]")
+    guard = ("+0.05 [-0.10, +0.19]", "+0.05 [-0.02, +0.15]", "+0.10 [-0.20, +0.18]", "+0.10 [-0.05, +0.19]")
+    rounded = (*gain[:3], "-0.40 [-1.10, -0.00]")
+    better = ("-0.020 [-0.040, -0.004]", "-0.012 [-0.025, -0.001]")
+    small_loss = ("+0.002 [-0.004, +0.008]", "+0.001 [-0.003, +0.009]")
+    at_guard = ("+0.002 [-0.004, +0.008]", "+0.004 [-0.002, +0.010]")
+    no_gain = ("-0.003 [-0.010, +0.002]", better[1])
+    candidates = frame(
+        [
+            {"candidate": "helium", "nests": ""},
+            {"candidate": "shape", "nests": ""},
+            {"candidate": "both", "nests": "helium,shape"},
+        ],
+        "candidates",
+    )
+    need = [
+        ("helium", base, "D,L'"), ("helium", ref, "D,L'"),
+        ("shape", base, "G,L"), ("shape", ref, "G,L"),
+        ("both", base, "D,L"), ("both", ref, "D,L"), ("both", "helium", "G,L"), ("both", "shape", "D,L'"),
+    ]
+    requirements = frame([{"candidate": c, "against": a, "clauses": k} for c, a, k in need], "requirements")
+
+    def decide(diffs, lives, active=None, fits=None):
+        active = active or {}
+        fits = fits or {}
+        bounds = frame(
+            [{"candidate": c, "fits": str(fits.get(c, 17)), "active": str(active.get(c, 0))} for c in ("helium", "shape", "both")],
+            "bounds",
+        )
+        q = quantities(dict.fromkeys(("helium", "shape", "both"), ("0.80", "2.60"))).with_columns(
+            pl.col("form").replace(BASE, base)
+        )
+        return rule.decide(
+            candidates, frame(diffs, "differences"), q, base, rule.ZERO, frame(lives, "lifetimes"), requirements, bounds
+        )
+
+    diffs = (
+        cells("helium", base) + cells("helium", ref)
+        + cells("shape", base, guard) + cells("shape", ref, guard)
+        + cells("both", base) + cells("both", ref) + cells("both", "helium", guard) + cells("both", "shape")
+    )
+    lives = (
+        lifetime_rows("helium", base, *small_loss) + lifetime_rows("helium", ref, *small_loss)
+        + lifetime_rows("shape", base, *better) + lifetime_rows("shape", ref, *no_gain)
+        + lifetime_rows("both", base, *better) + lifetime_rows("both", ref, *better)
+        + lifetime_rows("both", "helium", *better) + lifetime_rows("both", "shape", *small_loss)
+    )
+    verdict = decide(diffs, lives)
+    text = "\n".join(rule.report(verdict))
+    print("\n" + text)
+    by_name = {o.candidate: o for o in verdict.outcomes}
+    assert entered(verdict) == {"helium", "both"} and verdict.selected == "both", entered(verdict)
+    assert by_name["shape"].failures[f"L against {ref}"] and not by_name["shape"].failures[f"G against {ref}"]
+    assert not by_name["helium"].failures[f"L' against {ref}"]
+    assert "ledger row R13" in text and "a blind row" in text
+    # A parameter at a bound in one of the union's fits: the helium alone is selected.
+    assert decide(diffs, lives, active={"both": 1}).selected == "helium"
+    # Sixteen fits read are not A's seventeen.
+    assert "both" not in entered(decide(diffs, lives, fits={"both": 16}))
+    # L' at its printed +0.010 does not pass, nor does D at a printed -0.00.
+    edge = [r for r in lives if not (r["candidate"] == "helium" and r["against"] == ref)]
+    assert "helium" not in entered(decide(diffs, edge + lifetime_rows("helium", ref, *at_guard)))
+    flat = [r for r in diffs if not (r["candidate"] == "helium" and r["against"] == base)]
+    assert "helium" not in entered(decide(flat + cells("helium", base, rounded), lives))
+    # A candidate with no requirement row, or a clause the row does not know, is refused.
+    for bad in (
+        requirements.filter(pl.col("candidate") != "shape"),
+        requirements.with_columns(pl.col("clauses").replace("G,L", "G,M")),
+    ):
+        try:
+            rule.decide(candidates, frame(diffs, "differences"), quantities({}).with_columns(pl.col("form").replace(BASE, base)),
+                        base, rule.ZERO, frame(lives, "lifetimes"), bad, frame([], "bounds"))
+        except rule.InputError as error:
+            print(f"refused: {error}")
+        else:
+            raise AssertionError("a requirement table that names no form for a candidate was read")
+    # evaluate-sdtm.py bounds's verdict line, both ways.
+    assert rule.parse_bounds("x: y\nA on helium, 17 fits: holds\n") == [{"candidate": "helium", "fits": "17", "active": "0"}]
+    assert rule.parse_bounds("A on both, 17 fits: fails, 3 parameter(s) at a bound")[0]["active"] == "3"
+    try:
+        rule.parse_bounds("A on both, 17 fits: maybe")
+    except rule.InputError:
+        pass
+    else:
+        raise AssertionError("a bounds printout without its verdict was read")
+
+
 def main() -> int:
     verdict = rule.decide(*batch(larger_beats_smaller=False), BASE)
     text = "\n".join(rule.report(verdict))
@@ -667,6 +759,7 @@ family | 5 | 20.0 [1, 2] | 1 [1, 2] | 20.0 [1, 2] | -0.50 [-0.90, -0.10] | 9
         raise AssertionError("a printout without 'all rows' was read")
 
     r12()
+    r13()
 
     with tempfile.TemporaryDirectory() as root:
         drawn_quantities(Path(root))

@@ -405,10 +405,10 @@ the round-off legs of Ф28.K–M.
 **`pow`.** It gets a domain check, not a constant. libm 0.2.16's `pow` is FreeBSD's. When
 2³¹ + 2¹¹ ≤ |y| < 2⁶⁴ + 2⁴⁴ and |x| is in [1 − 2⁻²¹, 1 + 2⁻²⁰), it approximates log x by a short
 series, and there it is 635 ulp off at a published input. `derivations/libm_pow_sites.tsv` reads all
-161 calls of `libm::pow` in `crates/` and writes down the range of each base and exponent: 101 in
+162 calls of `libm::pow` in `crates/` and writes down the range of each base and exponent: 102 in
 library code, 56 in tests and 4 in examples. 143 cannot reach that region, because the exponent is
 bounded far below 2³¹ or the base is far from 1. No caller in the tree passes an exponent anywhere
-near 2³¹. 18 calls take the exponent from their caller and do not refuse one above 2³¹, with a base
+near 2³¹. 19 calls take the exponent from their caller and do not refuse one above 2³¹, with a base
 that can be next to 1. They are open:
 
 - the five generic forwarders, `Scalar::powf` for f64, `Dual::powf`, `HyperDual::powf`,
@@ -417,8 +417,9 @@ that can be next to 1. They are open:
   well; `CoronaSeries::new` checks only that k is positive and finite.
 - `mie.rs` (the gamma size distribution's (1 − 3v)/v, v not held in (0, 1/3)), `richardson.rs`
   (three calls, α unchecked), `harris_priester` (n − 2, a public field), `lightcurve` (the Phong
-  exponent, a public field), `sdtm`'s storm gain and the two exponents of Ф23.AA's candidate forms
-  in `sdtm_candidate`, the nitric oxide's `kn` and the shape's `p` (each checked only for finiteness);
+  exponent, a public field), `sdtm`'s storm gain and the three exponents of the candidate forms in
+  `sdtm_candidate`, the nitric oxide's `kn`, the shape's `p` and R2 W4's `q` (each checked only for
+  finiteness);
 - `dtm2020` and `nrlmsise00`'s diffusive profile, (T₁₂₀/T)^(1 + α + γ): as the temperature gradient
   vanishes, γ grows without bound and the base goes to 1 at the same time.
 - the step controller of `driver::integrate` (two calls), whose exponents are `step_exponent` and

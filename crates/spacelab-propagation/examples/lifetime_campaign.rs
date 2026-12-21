@@ -30,7 +30,8 @@
 //! **A candidate of Ф23.AA's batch.** A field file may add the keys of a candidate form
 //! (`spacelab_propagation::sdtm_candidate`, `docs/sdtm-selection-ledger.md` R4): `substeps`,
 //! `nitric_flux_exponent`, `flux_memory_s`, `excess_window_days`, `storm_kelvin` (four numbers, and then
-//! no `gain_exponent`), `weimer_floor_k`, `sigma_flux_exponent` and `lyman_alpha`. The worker then runs the
+//! no `gain_exponent`), `weimer_floor_k`, `sigma_flux_exponent` and `lyman_alpha`; R2 W4's `helium` (five
+//! numbers) and `sigma_temperature_exponent` (`docs/sdtm-selection-ledger.md` R13). The worker then runs the
 //! form's storm state and flux over the same history; `--lyman-alpha PATH` is LISIRD's composite
 //! (`composite_lyman_alpha.csv`), which the last key reads.
 //! `lifetime_campaign --check-export FIELD FIXTURE SW-All.csv [--lyman-alpha PATH] [--whole-history]` holds
@@ -108,7 +109,7 @@ const FIELD_KEYS: [&str; 7] = [
     "gain_exponent",
 ];
 /// The one-number keys a candidate of Ф23.AA's batch adds (`sdtm_candidate::CandidateForm`).
-const CANDIDATE_KEYS: [&str; 7] = [
+const CANDIDATE_KEYS: [&str; 8] = [
     "substeps",
     "nitric_flux_exponent",
     "flux_memory_s",
@@ -116,6 +117,7 @@ const CANDIDATE_KEYS: [&str; 7] = [
     "weimer_floor_k",
     "sigma_flux_exponent",
     "lyman_alpha",
+    "sigma_temperature_exponent",
 ];
 /// The storm-state warm-up of `--check-export` for the shipped form, 3-hourly intervals: the 120 days the
 /// fit runs its state from (`tools/fit-sdtm-corpus.py`, `CorpusModel.first`), as `blind_rows` runs it. A
@@ -142,6 +144,7 @@ fn parse_field(text: &str, path: &str) -> (Thermosphere<HARMONICS>, CandidateFor
     let mut value = HashMap::new();
     let mut rows = Vec::new();
     let mut kelvin = None;
+    let mut helium = None;
     for line in text
         .lines()
         .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
@@ -161,6 +164,11 @@ fn parse_field(text: &str, path: &str) -> (Thermosphere<HARMONICS>, CandidateFor
                 .try_into()
                 .unwrap_or_else(|_| panic!("{path}: storm_kelvin is four numbers"));
             assert!(kelvin.replace(theta).is_none(), "{path}: {key} twice");
+        } else if key == "helium" {
+            let h: [f64; 5] = numbers
+                .try_into()
+                .unwrap_or_else(|_| panic!("{path}: helium is five numbers"));
+            assert!(helium.replace(h).is_none(), "{path}: {key} twice");
         } else if FIELD_KEYS.contains(&key) || CANDIDATE_KEYS.contains(&key) {
             let [number] = numbers[..] else {
                 panic!("{path}: {key} is one number");
@@ -175,7 +183,14 @@ fn parse_field(text: &str, path: &str) -> (Thermosphere<HARMONICS>, CandidateFor
         .unwrap_or_else(|_| panic!("{path}: one coefficient row per driver"));
     let get = |k: &str| *value.get(k).unwrap_or_else(|| panic!("{path}: no {k}"));
     let optional = |k: &str| value.get(k).copied();
-    let form = candidate_form(&optional, &coefficients, kelvin, get("excess_scale"), path);
+    let form = candidate_form(
+        &optional,
+        &coefficients,
+        kelvin,
+        helium,
+        get("excess_scale"),
+        path,
+    );
     let gain = optional("gain_exponent");
     assert!(
         gain.is_some() != form.kelvin.is_some(),
@@ -222,6 +237,7 @@ fn candidate_form(
     optional: &dyn Fn(&str) -> Option<f64>,
     coefficients: &[[f64; HARMONICS]; DRIVERS],
     kelvin: Option<[f64; 4]>,
+    helium: Option<[f64; 5]>,
     excess_scale: f64,
     path: &str,
 ) -> CandidateForm {
@@ -260,6 +276,8 @@ fn candidate_form(
         }),
         sigma_flux_exponent: optional("sigma_flux_exponent"),
         lyman_alpha,
+        helium,
+        sigma_temperature_exponent: optional("sigma_temperature_exponent"),
     };
     assert!(
         form.usable::<HARMONICS>(),
@@ -788,7 +806,30 @@ fn planted(form: &CandidateForm) -> Vec<(&'static str, CandidateForm)> {
             },
         ));
     }
+    planted_r13(form, &mut out);
     out
+}
+
+/// [`planted`]'s defects in R2 W4's terms (`docs/sdtm-selection-ledger.md` R13).
+fn planted_r13(form: &CandidateForm, out: &mut Vec<(&'static str, CandidateForm)>) {
+    if let Some(h) = form.helium {
+        out.push((
+            "the helium's annual terms swapped",
+            CandidateForm {
+                helium: Some([h[0], h[1], h[2], h[4], h[3]]),
+                ..*form
+            },
+        ));
+    }
+    if let Some(q) = form.sigma_temperature_exponent {
+        out.push((
+            "the T∞ shape's exponent negated",
+            CandidateForm {
+                sigma_temperature_exponent: Some(-q),
+                ..*form
+            },
+        ));
+    }
 }
 
 /// `--check-export FIELD FIXTURE SW-All.csv`: the exported field and the history this worker builds for

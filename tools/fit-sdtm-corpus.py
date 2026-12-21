@@ -245,6 +245,27 @@ RIVALS: dict[str, dict] = {
         "zero_scales": ("GO",),
         "boundary_bound": 3.0,
     },
+    # R2 W4's batch (`docs/sdtm-selection-ledger.md` R13): `r1_boundary_free` with helium's boundary structure, the
+    # shape that follows T_inf, and both.
+    "r1_helium": {
+        "nitric_flux": WANG_KN,
+        "substeps": 2,
+        "boundary_bound": 3.0,
+        "helium": True,
+    },
+    "r1_sigma_temperature": {
+        "nitric_flux": WANG_KN,
+        "substeps": 2,
+        "boundary_bound": 3.0,
+        "sigma_temperature": True,
+    },
+    "r1_helium_sigma": {
+        "nitric_flux": WANG_KN,
+        "substeps": 2,
+        "boundary_bound": 3.0,
+        "helium": True,
+        "sigma_temperature": True,
+    },
 }
 """Ф23.AA's candidates (`docs/sdtm-selection-ledger.md` R4) as `CorpusModel`'s keywords. `storm_kelvin` and
 `storm_kelvin_weimer` take the caps `storm-kelvin` and no gain, `season_flux` is only the caps
@@ -261,7 +282,46 @@ OXYGEN_DEPLETION_BOUNDS = (
 """`d0`, `d2` and `ln tau_c` (hours), ledger R10: a depletion of either sign up to one e-fold per unit of `S`, `d2`
 three times that because its weight is 2/3 at the pole, the time from a heating's 3 h to 20 days; started off 0
 so that `tau_c` has a gradient."""
+HELIUM_BOUNDS = (-3.0, 3.0)
+"""Each `h` of R2 W4's helium boundary (ledger R13): helium from e^-3 to e^3 of Jacchia's per unit of its harmonic;
+the start is 0."""
+SIGMA_TEMPERATURE_REFERENCE = 600.0
+"""`T_inf - T0`, K, at which R2 W4's shape `sigma0 ((T_inf - T0)/600)^(-q)` is `sigma0` (ledger R13)."""
+SIGMA_TEMPERATURE_BOUNDS = (-3.0, 3.0)
+"""`q`'s bounds (ledger R13), as the flux-dependent shape's `p`; the start is 0, Bates's constant shape."""
 EPOCH_2000 = dt.datetime.fromisoformat("2000-01-01")
+
+
+def profile_sigma(
+    t_inf: np.ndarray,
+    sigma: np.ndarray | float,
+    zeta: np.ndarray,
+    oxygen: np.ndarray | None = None,
+    helium: np.ndarray | None = None,
+) -> np.ndarray:
+    """`d ln rho / d sigma` of the shipped profile with the boundary factors of `g.profile`, analytic: each species'
+    `-(1 + alpha) z D e^(-sigma z)/T - b dI1/dsigma`, weighted by its mass fraction
+    (`derivations/sdtm_helium_shape.mac` 9, 10)."""
+    decay = np.exp(-sigma * zeta)
+    drop = (t_inf - g.BOUNDARY_TEMPERATURE) * decay
+    t = t_inf - drop
+    integral = (sigma * zeta + np.log(t / g.BOUNDARY_TEMPERATURE)) / (sigma * t_inf)
+    d_integral = zeta * (1.0 + drop / t) / (sigma * t_inf) - integral / sigma
+    barometric = g.MASS * g.BOUNDARY_GRAVITY / g.BOLTZMANN
+    partial = (
+        g.MASS
+        * g.NUMBER
+        * (g.BOUNDARY_TEMPERATURE / t)[:, None] ** (1.0 + g.ALPHA)
+        * np.exp(-np.outer(integral, barometric))
+    )
+    if oxygen is not None:
+        partial[:, g.OXYGEN] *= np.exp(oxygen)
+    if helium is not None:
+        partial[:, g.HELIUM] *= np.exp(helium)
+    per_species = -(1.0 + g.ALPHA) * (zeta * drop / t)[:, None] - np.outer(
+        d_integral, barometric
+    )
+    return (partial * per_species).sum(axis=1) / partial.sum(axis=1)
 OUT_RS = g.ROOT / "crates" / "spacelab-propagation" / "src" / "sdtm" / "coefficients.rs"
 OUT_FIXTURE = (
     g.ROOT
@@ -645,7 +705,13 @@ class Packing:
     (`docs/sdtm-selection-ledger.md` R10, `derivations/sdtm_oxygen_two_part.mac`)."""
     oxygen_depletion: bool = False
     """Ф23.AD's storm depletion `-S (d0 + d2 (sin^2 phi - 1/3))`, `S = ln(1 + X/15)`, `X` the drive filtered with
-    `tau_c`: `d0`, `d2` and `ln tau_c` in hours, last."""
+    `tau_c`: `d0`, `d2` and `ln tau_c` in hours, after `c_q`."""
+    helium: bool = False
+    """R2 W4's helium boundary `n_He e^c`, `c = h0 + h1 Y10 + h2 Y20 + Y10 (hc cos w + hs sin w)`: the five `h`,
+    after every other slot of the forms before it (`docs/sdtm-selection-ledger.md` R13,
+    `derivations/sdtm_helium_shape.mac`)."""
+    sigma_temperature: bool = False
+    """R2 W4's shape `sigma0 ((T_inf - T0)/600)^(-q)` at each row: `q`, last."""
     limit: str | None = None
     """A rung of the ablation below the kernels (Ф30.F, `derivations/sdtm_ablation.mac`):
     `"first-order"`, the heating alone, `cooling_grid` at `H_s -> inf`, with its time in the onset slot;
@@ -776,7 +842,7 @@ class Packing:
     @property
     def tail_end(self) -> int:
         """One past the rivals' tail: where the boundary's latitude slots start."""
-        return self.size - self.n_latitude - self.n_batch - self.n_oxygen
+        return self.core - self.n_latitude - self.n_batch - self.n_oxygen
 
     @property
     def n_batch(self) -> int:
@@ -802,7 +868,7 @@ class Packing:
 
     @property
     def i_p(self) -> int:
-        return self.size - 1 - self.n_oxygen if self.sigma_flux else -1
+        return self.core - 1 - self.n_oxygen if self.sigma_flux else -1
 
     @property
     def n_oxygen(self) -> int:
@@ -812,15 +878,34 @@ class Packing:
     @property
     def i_quiet(self) -> int:
         """`c_q`; absent without the quiet level."""
-        return self.size - self.n_oxygen if self.oxygen_quiet else -1
+        return self.core - self.n_oxygen if self.oxygen_quiet else -1
 
     @property
     def i_depletion(self) -> int:
         """`d0`, then `d2` and `ln tau_c`; absent without the depletion."""
-        return self.size - 3 if self.oxygen_depletion else -1
+        return self.core - 3 if self.oxygen_depletion else -1
+
+    @property
+    def n_helium(self) -> int:
+        """R2 W4's helium slots, after the forms before it: `h0`, `h1`, `h2`, `hc`, `hs`."""
+        return 5 * int(self.helium)
+
+    @property
+    def i_helium(self) -> int:
+        return self.core if self.helium else -1
+
+    @property
+    def i_q(self) -> int:
+        """`q` of the shape that follows `T_inf`; absent without it."""
+        return self.core + self.n_helium if self.sigma_temperature else -1
 
     @property
     def size(self) -> int:
+        return self.core + self.n_helium + int(self.sigma_temperature)
+
+    @property
+    def core(self) -> int:
+        """The slots of every form before R2 W4's, which keep their places."""
         return (
             self.n_oxygen
             + self.n_batch
@@ -1043,6 +1128,8 @@ class CorpusModel:
         zero_scales: tuple[str, ...] = (),
         boundary_bound: float = 0.7,
         oxygen: str | None = None,
+        helium: bool = False,
+        sigma_temperature: bool = False,
     ):
         """`penalty_rows` are the rows whose scale sets the ridge, every row when `None`; a harness
         that holds rows out passes the training rows, so that nothing of a test row reaches the fit
@@ -1080,7 +1167,12 @@ class CorpusModel:
 
         Ф23.AD's batch (`docs/sdtm-selection-ledger.md` R10): `oxygen` multiplies the boundary's atomic oxygen by
         `e^c`, `"quiet"` with `c = c_q`, `"depletion"` with `c = -S (d0 + d2 (sin^2 phi - 1/3))`, `"two-part"` with
-        both; not with Ф23.J's `composition`, which moves the same oxygen."""
+        both; not with Ф23.J's `composition`, which moves the same oxygen.
+
+        R2 W4's batch (`docs/sdtm-selection-ledger.md` R13, `derivations/sdtm_helium_shape.mac`): `helium` multiplies
+        the boundary's helium by `e^c`, `c = h0 + h1 Y10 + h2 Y20 + Y10 (hc cos w + hs sin w)`, so at degree 2 or
+        more; `sigma_temperature` makes the shape `sigma0 ((T_inf - T0)/600)^(-q)` at each row, on a fitted
+        `sigma0`, not with the flux-dependent shape or the kelvin form."""
         if limit is not None and (cooling or mix or fast or wind):
             raise ValueError(f"the {limit} rung has no cooling, mix, fast mode or wind")
         rivals = int(delta) + int(linear) + int(nitric_flux is not None)
@@ -1130,6 +1222,12 @@ class CorpusModel:
             raise ValueError(f"oxygen is one of {OXYGEN_FORMS}, not {oxygen!r}")
         if oxygen is not None and composition:
             raise ValueError("Ф23.AD's oxygen and Ф23.J's composition move the same oxygen")
+        if helium and arg["k"] < 9:
+            raise ValueError("helium's boundary structure needs degree-2 harmonics")
+        if sigma_temperature and (sigma is not None or sigma_flux or kelvin):
+            raise ValueError(
+                "the shape that follows T_inf scales a fitted sigma0, alone, on the exponent's T_inf"
+            )
         self.a = arg
         self.sat = sat
         self.sigma = sigma
@@ -1183,6 +1281,8 @@ class CorpusModel:
             limit=limit,
             oxygen_quiet=oxygen in ("quiet", "two-part"),
             oxygen_depletion=oxygen in ("depletion", "two-part"),
+            helium=helium,
+            sigma_temperature=sigma_temperature,
         )
         self.gain_form = gain
         # 120 days before the first sample: the slowest admitted state (480 h) has forgotten its
@@ -1201,6 +1301,20 @@ class CorpusModel:
                 [arg["harmonics"][:, 4], y10 * np.cos(omega), y10 * np.sin(omega)]
             )
             if boundary_latitude
+            else np.zeros((sat.size, 0))
+        )
+        # R2 W4's helium terms: Y00, Y10, Y20 and the annual Y10 (`derivations/sdtm_helium_shape.mac` 11-15).
+        self.helium_terms = (
+            np.column_stack(
+                [
+                    arg["harmonics"][:, 0],
+                    y10,
+                    arg["harmonics"][:, 4],
+                    y10 * np.cos(omega),
+                    y10 * np.sin(omega),
+                ]
+            )
+            if helium
             else np.zeros((sat.size, 0))
         )
         self.ridge = ridge
@@ -1477,24 +1591,39 @@ class CorpusModel:
             )
         return t_inf, quiet
 
-    def shape_rows(self, p: np.ndarray, index: np.ndarray) -> float | np.ndarray:
-        """The Bates shape on `index`: `shape(p)`, or `sigma0 (F10.7a/150)^p` with the flux-dependent one."""
+    def shape_rows(
+        self, p: np.ndarray, index: np.ndarray, t_inf: np.ndarray | None = None
+    ) -> float | np.ndarray:
+        """The Bates shape on `index`: `shape(p)`, or `sigma0 (F10.7a/150)^p` with the flux-dependent one, or
+        `sigma0 ((T_inf - T0)/600)^(-q)` with R2 W4's, which reads the rows' `t_inf`."""
         sigma = self.shape(p)
         if self.pack.sigma_flux:
             sigma = (
                 sigma * (self.a["f107a"][index] / g.REFERENCE_F107) ** p[self.pack.i_p]
             )
+        if self.pack.sigma_temperature:
+            if t_inf is None:
+                raise ValueError("the shape that follows T_inf needs the rows' T_inf")
+            sigma = sigma * (
+                (t_inf - g.BOUNDARY_TEMPERATURE) / SIGMA_TEMPERATURE_REFERENCE
+            ) ** (-p[self.pack.i_q])
         return sigma
+
+    def helium(self, p: np.ndarray, index: np.ndarray) -> np.ndarray | None:
+        """R2 W4's `c` of the boundary's helium on `index`, or `None` without it."""
+        if not self.pack.helium:
+            return None
+        i = self.pack.i_helium
+        return self.helium_terms[index] @ p[i : i + 5]
 
     def score(self, p: np.ndarray, index: np.ndarray, design: np.ndarray | None = None):
         """`(ln(model/measured), d/d coefficients factor)` on `index`."""
         if design is None:
             design = self.design_at(p)
         t_inf, quiet = self.temperature(p, index, design)
-        sigma = self.shape_rows(p, index)
-        ln_rho, d_ln = g.profile(
-            t_inf, sigma, self.a["zeta"][index], self.oxygen(p, index)
-        )
+        sigma = self.shape_rows(p, index, t_inf)
+        oxygen, helium = self.oxygen(p, index), self.helium(p, index)
+        ln_rho, d_ln = g.profile(t_inf, sigma, self.a["zeta"][index], oxygen, helium)
         scales = (
             self.indicator[index]
             @ p[self.pack.i_scale : self.pack.i_scale + len(self.pack.scaled)]
@@ -1507,6 +1636,11 @@ class CorpusModel:
         residual = ln_rho + p[self.pack.i_boundary] + scales - self.a["ln_rho"][index]
         if self.pack.kelvin:
             return residual, d_ln * quiet
+        if self.pack.sigma_temperature:
+            # sigma follows D = T_inf - T0 = e^E, so d ln rho/dE = D d_T ln rho - q sigma d_sigma ln rho
+            # (`derivations/sdtm_helium_shape.mac` 8).
+            d_sigma = profile_sigma(t_inf, sigma, self.a["zeta"][index], oxygen, helium)
+            return residual, d_ln * quiet - p[self.pack.i_q] * sigma * d_sigma
         return residual, d_ln * (t_inf - g.BOUNDARY_TEMPERATURE)
 
     def oxygen(self, p: np.ndarray, index: np.ndarray) -> np.ndarray | None:
@@ -1589,6 +1723,8 @@ class CorpusModel:
         slots += (pk.i_eps, *self.quiet_global) if pk.weimer else ()
         slots += (pk.i_p,) if pk.sigma_flux else ()
         slots += (pk.i_quiet,) if pk.oxygen_quiet else ()
+        slots += tuple(range(pk.i_helium, pk.i_helium + 5)) if pk.helium else ()
+        slots += (pk.i_q,) if pk.sigma_temperature else ()
         slots += (
             tuple(range(pk.i_depletion, pk.i_depletion + 3))
             if pk.oxygen_depletion
@@ -1605,7 +1741,8 @@ class CorpusModel:
         out[n:, : pk.n_c] = np.diag(np.sqrt(n) * self.penalty)
         return out
 
-    def fit(self, index: np.ndarray) -> np.ndarray:
+    def start_and_bounds(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """The fit's start and its lower and upper bounds, one per parameter (R13's check A reads them)."""
         pk = self.pack
         start = np.zeros(pk.size)
         start[0] = np.log(700.0)
@@ -1668,6 +1805,11 @@ class CorpusModel:
             lower[pk.i_eps], upper[pk.i_eps] = g.BOUNDARY_TEMPERATURE, 2000.0
         if pk.sigma_flux:
             lower[pk.i_p], upper[pk.i_p] = -3.0, 3.0
+        if pk.helium:
+            h = slice(pk.i_helium, pk.i_helium + 5)
+            lower[h], upper[h] = HELIUM_BOUNDS
+        if pk.sigma_temperature:
+            lower[pk.i_q], upper[pk.i_q] = SIGMA_TEMPERATURE_BOUNDS
         # The accelerometer-to-accelerometer and accelerometer-to-POD scales, bounded as
         # `gen_sdtm_coefficients.fit` bounds its one mission scale and for the same reason.
         scales = slice(pk.i_scale, pk.i_scale + len(pk.scaled))
@@ -1711,6 +1853,11 @@ class CorpusModel:
             # From the shipped cooling, 0, to an offset well past any saturation level the fit has found.
             start[pk.i_delta] = 10.0
             lower[pk.i_delta], upper[pk.i_delta] = 0.0, 2000.0
+        return start, lower, upper
+
+    def fit(self, index: np.ndarray) -> np.ndarray:
+        pk = self.pack
+        start, lower, upper = self.start_and_bounds()
         out = least_squares(
             self.residual,
             start,

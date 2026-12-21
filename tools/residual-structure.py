@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import itertools
 import pathlib
 import sys
 
@@ -52,18 +53,22 @@ def load_harness():
     return harness
 
 
-def species(g, t_inf: np.ndarray, sigma, zeta: np.ndarray, t0: float) -> np.ndarray:
-    """Each species' mass density of the Bates profile with boundary temperature `t0`: rows x species."""
+def species(g, t_inf: np.ndarray, sigma, zeta: np.ndarray, t0: float, helium=None) -> np.ndarray:
+    """Each species' mass density of the Bates profile with boundary temperature `t0`, helium's times `e^helium`
+    where a field carries R2 W4's helium term: rows x species."""
     decay = np.exp(-sigma * zeta)
     t = t_inf - (t_inf - t0) * decay
     integral = (sigma * zeta + np.log(t / t0)) / (sigma * t_inf)
     barometric = g.MASS * g.BOUNDARY_GRAVITY / g.BOLTZMANN
-    return (
+    out = (
         g.MASS
         * g.NUMBER
         * (t0 / t)[:, None] ** (1.0 + g.ALPHA)
         * np.exp(-np.outer(integral, barometric))
     )
+    if helium is not None:
+        out[:, g.HELIUM] *= np.exp(helium)
+    return out
 
 
 def demeaned(values: np.ndarray, sat: np.ndarray) -> np.ndarray:
@@ -156,14 +161,14 @@ def main() -> int:
         print("MAPE of the field by local time, 3-hour bins from 0 h")
         print(
             "| family | flux | "
-            + " | ".join(f"{a:.0f}-{b:.0f} h" for a, b in zip(edges[:-1], edges[1:]))
+            + " | ".join(f"{a:.0f}-{b:.0f} h" for a, b in itertools.pairwise(edges))
             + " |"
         )
         for f in np.unique(family):
             for band in ((0.0, 1e9), *FLUX_BANDS):
                 k = (family == f) & (f107a >= band[0]) & (f107a < band[1])
                 cells = []
-                for a, b in zip(edges[:-1], edges[1:]):
+                for a, b in itertools.pairwise(edges):
                     m = k & (lst >= a) & (lst < b)
                     cells.append(
                         f"{g.mape(residual[m]):.1f}" if m.sum() >= 100 else "-"
@@ -187,15 +192,16 @@ def main() -> int:
         )
         design = model.design_at(p)
         t_inf, _ = model.temperature(p, index, design)
-        sigma = model.shape_rows(p, index)
+        sigma = model.shape_rows(p, index, t_inf)
         zeta = arg["zeta"][index]
-        part = species(g, t_inf, sigma, zeta, g.BOUNDARY_TEMPERATURE)
+        helium = model.helium(p, index)
+        part = species(g, t_inf, sigma, zeta, g.BOUNDARY_TEMPERATURE, helium)
         ln_rho = np.log(part.sum(axis=1))
         w_he = part[:, -1] / part.sum(axis=1)
         w_o = part[:, g.OXYGEN] / part.sum(axis=1)
         s_t = (
             np.log(
-                species(g, t_inf * (1 + STEP), sigma, zeta, g.BOUNDARY_TEMPERATURE).sum(
+                species(g, t_inf * (1 + STEP), sigma, zeta, g.BOUNDARY_TEMPERATURE, helium).sum(
                     axis=1
                 )
             )
@@ -203,7 +209,7 @@ def main() -> int:
         ) / STEP
         s_s = (
             np.log(
-                species(g, t_inf, sigma * (1 + STEP), zeta, g.BOUNDARY_TEMPERATURE).sum(
+                species(g, t_inf, sigma * (1 + STEP), zeta, g.BOUNDARY_TEMPERATURE, helium).sum(
                     axis=1
                 )
             )
@@ -211,7 +217,7 @@ def main() -> int:
         ) / STEP
         s_0 = (
             np.log(
-                species(g, t_inf, sigma, zeta, g.BOUNDARY_TEMPERATURE * (1 + STEP)).sum(
+                species(g, t_inf, sigma, zeta, g.BOUNDARY_TEMPERATURE * (1 + STEP), helium).sum(
                     axis=1
                 )
             )

@@ -41,6 +41,7 @@ reconstruction: every fold reads the measured indices, as `plans/17` rule 12 say
     tools/evaluate-sdtm.py export --split frozen-2020 [--field solar_wind]   # for a Rust caller (Ф30.H, J)
     tools/evaluate-sdtm.py spheres [--field-file F] [--msis] [--whole-history] [--out T]    # needs the lifetime worker built
     tools/evaluate-sdtm.py lifetimes [--field-file F] [--msis] [--whole-history] [--against T] [--out T]
+    tools/evaluate-sdtm.py bounds --field F            # R13's check A: which fitted parameters sit at a bound
 
 NRLMSISE-00's answer on the corpus rows is computed once per corpus and cached as `msis.npy`, beside a JSON
 file that holds a fingerprint of what made it: the NRLMSISE-00 sources and the evaluator, the locked `libm`,
@@ -205,6 +206,12 @@ FIELDS: dict[str, dict[str, Any]] = {
     # log scale bounded at +-3, and that with GOCE's log scale held at 0.
     "r1_boundary_free": {**FORM, **fit.RIVALS["r1_boundary_free"]},
     "r1_goce_zero": {**FORM, **fit.RIVALS["r1_goce_zero"]},
+    # R2 W4's batch, registered before its first fit (`docs/sdtm-selection-ledger.md` R13): `r1_boundary_free` with
+    # helium's boundary in latitude and season, with the shape that follows T_inf, and with both
+    # (`derivations/sdtm_helium_shape.mac`).
+    "r1_helium": {**FORM, **fit.RIVALS["r1_helium"]},
+    "r1_sigma_temperature": {**FORM, **fit.RIVALS["r1_sigma_temperature"]},
+    "r1_helium_sigma": {**FORM, **fit.RIVALS["r1_helium_sigma"]},
 }
 # The fields `export` writes, which `examples/lifetime_campaign.rs` rebuilds: the shipped form and its solar-wind
 # one, the one-step forms two of the batch take in sub-steps, and Ф23.AA's batch (`docs/sdtm-selection-ledger.md`
@@ -227,6 +234,9 @@ EXPORTS = (
     "lyman_alpha",
     "r1_boundary_free",
     "r1_goce_zero",
+    "r1_helium",
+    "r1_sigma_temperature",
+    "r1_helium_sigma",
 )
 
 
@@ -533,6 +543,8 @@ def fold_model(
         zero_scales=settings.get("zero_scales", ()),
         boundary_bound=settings.get("boundary_bound", 0.7),
         oxygen=settings.get("oxygen"),
+        helium=settings.get("helium", False),
+        sigma_temperature=settings.get("sigma_temperature", False),
     )
 
 
@@ -782,8 +794,8 @@ def command_export(args) -> int:
     and for the solar-wind field the share and the coupling map the fold rebuilt from its training hours
     (`share`, `knot_coupling`, `knot_ap60`). A candidate of Ф23.AA's batch adds its terms' keys, each only
     where its form has the term (`substeps`, `nitric_flux_exponent`, `flux_memory_s`, `excess_window_days`,
-    `storm_kelvin`, `weimer_floor_k`, `sigma_flux_exponent`, `lyman_alpha`), and a form without a gain has
-    no `gain_exponent`.
+    `storm_kelvin`, `weimer_floor_k`, `sigma_flux_exponent`, `lyman_alpha`), R2 W4's batch its own (`helium`, the
+    five `h`; `sigma_temperature_exponent`, `q`), and a form without a gain has no `gain_exponent`.
 
     The second file has the columns of `crates/spacelab-propagation/tests/fixtures/sdtm_reference.csv`, the
     field alone with no satellite's log scale as `fit-sdtm-corpus.py`'s `emit` writes it, and two more: the
@@ -872,18 +884,28 @@ def command_export(args) -> int:
         "weimer_floor_k": float(p[pk.i_eps]) if pk.weimer else None,
         "sigma_flux_exponent": float(p[pk.i_p]) if pk.sigma_flux else None,
         "lyman_alpha": 1.0 if lyman else None,
+        "sigma_temperature_exponent": float(p[pk.i_q]) if pk.sigma_temperature else None,
     }
     lines += [f"{key} {g.literal(v)}" for key, v in terms.items() if v is not None]
     if pk.kelvin:
         theta = p[pk.i_theta : pk.i_theta + 4]
         lines.append(f"storm_kelvin {' '.join(g.literal(x) for x in theta)}")
+    if pk.helium:
+        h = p[pk.i_helium : pk.i_helium + 5]
+        lines.append(f"helium {' '.join(g.literal(x) for x in h)}")
     stem = OUT / args.field / args.split
     stem.with_suffix(".field").write_text("\n".join(lines) + "\n")
 
     test = saved["test"]
     index = test[np.linspace(0, test.size - 1, 64).astype(int)]
     t_inf, _ = model.temperature(p, index, design)
-    ln_rho, _ = g.profile(t_inf, model.shape_rows(p, index), arg["zeta"][index])
+    ln_rho, _ = g.profile(
+        t_inf,
+        model.shape_rows(p, index, t_inf),
+        arg["zeta"][index],
+        None,
+        model.helium(p, index),
+    )
     f107 = model.field_flux(memory)
     shift = np.zeros(sat.size) if window is None else model.window_shift(window)
     unix = rows["t"].dt.epoch("us").to_numpy() / 1.0e6
@@ -1009,6 +1031,70 @@ def arm_lines(rows: list[dict[str, Any]], models: tuple[str, ...]) -> list[str]:
         spheres = len({r["number"] for r in mine})
         lines.append(f"{arm} | {spheres} | " + " | ".join(cells))
     return lines
+
+
+BOUND_REACH = 1.0e-6
+"""R13's check A: a parameter within this fraction of its bound interval's width from an end is at the bound."""
+
+
+def slot_names(pk) -> dict[int, str]:
+    """A name for each slot of `pk` that has one: its `i_*` index, the helium's five, the satellites' scales."""
+    names = {}
+    for attr in dir(pk):
+        if attr.startswith("i_") and attr not in ("i_helium", "i_scale"):
+            value = getattr(pk, attr)
+            if isinstance(value, int) and 0 <= value < pk.size:
+                names.setdefault(value, attr.removeprefix("i_"))
+    if getattr(pk, "helium", False):
+        for k, term in enumerate(("h0", "h1", "h2", "hc", "hs")):
+            names[pk.i_helium + k] = f"helium {term}"
+    for k, sat in enumerate(pk.scaled):
+        names[pk.i_scale + k] = f"scale {sat}"
+    return names
+
+
+def at_bounds(parameters: np.ndarray, lower: np.ndarray, upper: np.ndarray) -> np.ndarray:
+    """The indices of the parameters with a finite bound interval that lie within `BOUND_REACH` of its width
+    from either end."""
+    width = upper - lower
+    finite = np.isfinite(lower) & np.isfinite(upper)
+    reach = BOUND_REACH * np.where(finite, width, 0.0)
+    near = (parameters - lower <= reach) | (upper - parameters <= reach)
+    return np.flatnonzero(finite & near)
+
+
+def command_bounds(args) -> int:
+    """R13's check A on a field's saved fits: each fitted parameter against the bounds its fit had
+    (`CorpusModel.start_and_bounds`). Reads the fits' parameters only, no scored row."""
+    settings = FIELDS[args.field]
+    paths = sorted((OUT / args.field).glob("*.npz"))
+    if not paths:
+        sys.exit(f"{OUT / args.field}: no saved fit")
+    rows, drivers = fit.load_corpus(
+        STEP,
+        trailing_mean=True,
+        phase=PHASE,
+        ap60=settings["ap60"],
+        wind=settings["wind"] is not None,
+    )
+    arg = g.fit_arguments(rows, drivers, 2)
+    sat = rows["sat"].to_numpy()
+    active = 0
+    for path in paths:
+        saved = np.load(path)
+        model = fold_model(arg, sat, tuple(saved["train_sats"]), settings, None)
+        _, lower, upper = model.start_and_bounds()
+        p = saved["parameters"]
+        if p.size != lower.size:
+            sys.exit(f"{path.name}: {p.size} parameters, the form has {lower.size}")
+        names = slot_names(model.pack)
+        hit = at_bounds(p, lower, upper)
+        active += hit.size
+        cells = [f"{names.get(int(j), f'slot {j}')} = {p[j]:.6g} in [{lower[j]:.6g}, {upper[j]:.6g}]" for j in hit]
+        print(f"{path.stem}: {'; '.join(cells) if cells else 'no parameter at a bound'}")
+    verdict = "holds" if active == 0 else f"fails, {active} parameter(s) at a bound"
+    print(f"A on {args.field}, {len(paths)} fits: {verdict}")
+    return 0
 
 
 def command_spheres(args) -> int:
@@ -1145,6 +1231,11 @@ def main() -> int:
     export.add_argument("--split", required=True)
     export.add_argument("--field", default="default", choices=sorted(FIELDS))
     export.set_defaults(func=command_export)
+    bounds = sub.add_parser(
+        "bounds", help="R13's check A: which fitted parameters sit at a bound, in each saved fit"
+    )
+    bounds.add_argument("--field", required=True, choices=sorted(FIELDS))
+    bounds.set_defaults(func=command_bounds)
     for name, command in (
         ("spheres", command_spheres),
         ("lifetimes", command_lifetimes),

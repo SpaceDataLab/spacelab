@@ -26,6 +26,11 @@
 //! - **The shape by the flux** (`sigma_flux_exponent`): `σ₀ (F̄₈₁/150)^p` (`derivations/sdtm_sigma_flux.mac`).
 //! - **The Lyman-α arm** (`lyman_alpha`): `F̄₈₁ L/L̄₈₁` in place of the day before's F10.7
 //!   (`derivations/sdtm_lyman_excess.mac`).
+//! - **Helium's boundary in latitude and season** (`helium`): the boundary's helium `n_He e^c`,
+//!   `c = h₀ + h₁ Y₁₀ + h₂ Y₂₀ + Y₁₀ (h_c cos ω + h_s sin ω)`, `ω = 2π d/365.25`
+//!   (`derivations/sdtm_helium_shape.mac`, `docs/sdtm-selection-ledger.md` R13).
+//! - **The shape that follows `T∞`** (`sigma_temperature_exponent`): `σ₀ ((T∞ − T₀)/600 K)^(−q)`
+//!   (`derivations/sdtm_helium_shape.mac`).
 //!
 //! The arithmetic is `tools/fit-sdtm-corpus.py`'s, in its order, so that a fold's exported field
 //! reproduces the generator's own values at its rows (`lifetime_campaign --check-export`,
@@ -113,7 +118,20 @@ pub struct CandidateForm {
     pub sigma_flux_exponent: Option<f64>,
     /// The day before's flux is `F̄₈₁ L/L̄₈₁`, `L` the Lyman-α composite.
     pub lyman_alpha: bool,
+    /// `[h₀, h₁, h₂, h_c, h_s]` of the boundary helium's `e^c`, on `[Y₀₀, Y₁₀, Y₂₀, Y₁₀ cos ω,
+    /// Y₁₀ sin ω]`, or `None` for the boundary's own helium.
+    pub helium: Option<[f64; 5]>,
+    /// `q` of `σ₀ ((T∞ − T₀)/600 K)^(−q)`, or `None` for a shape that does not follow `T∞`.
+    pub sigma_temperature_exponent: Option<f64>,
 }
+
+/// The reference excess `T∞ − T₀` of the shape that follows `T∞`, K (`tools/fit-sdtm-corpus.py`'s
+/// `SIGMA_TEMPERATURE_REFERENCE`).
+const SIGMA_TEMPERATURE_REFERENCE: f64 = 600.0;
+/// Helium's place in [`BOUNDARY`], the generator's `HELIUM`.
+const HELIUM: usize = 4;
+/// The length of the year the helium's annual terms turn over, days (`tools/fit-sdtm-corpus.py`).
+const YEAR_DAYS: f64 = 365.25;
 
 /// A daily series that starts at its first value, `NaN` where a later day has none. A day before it
 /// is no `NaN` but no day of the series: the running sums [`lyman_alpha_flux`] differences would carry a
@@ -147,19 +165,24 @@ impl CandidateForm {
         weimer: None,
         sigma_flux_exponent: None,
         lyman_alpha: false,
+        helium: None,
+        sigma_temperature_exponent: None,
     };
 
     /// [`Self::terms_usable`], for a field of `K` harmonics: the kelvins read the four of degree ≤ 1,
-    /// so they need `K ≥ 4`.
+    /// so they need `K ≥ 4`, and the helium reads `Y₂₀`, so it needs `K ≥ 9`.
     #[must_use]
     pub fn usable<const K: usize>(&self) -> bool {
-        self.terms_usable() && (self.kelvin.is_none() || K >= 4)
+        self.terms_usable()
+            && (self.kelvin.is_none() || K >= 4)
+            && (self.helium.is_none() || K >= 9)
     }
 
     /// Whether the terms describe a form: a step at least, finite exponents, a positive memory time, a
     /// window in `[1, 81]` days with a positive saturation, finite kelvins, Weimer's loss only with
     /// them and a positive `θ₀`, since `δ` divides by it, and not both the memory and the Lyman-α arm,
-    /// which each replace the day before's flux.
+    /// which each replace the day before's flux; finite helium terms, and not both shapes, since the fit
+    /// takes the one that follows `T∞` alone.
     #[must_use]
     pub fn terms_usable(&self) -> bool {
         let finite = |x: Option<f64>| x.is_none_or(f64::is_finite);
@@ -182,6 +205,9 @@ impl CandidateForm {
             && kelvin
             && weimer
             && !(self.lyman_alpha && self.flux_memory.is_some())
+            && self.helium.is_none_or(|h| h.iter().all(|x| x.is_finite()))
+            && finite(self.sigma_temperature_exponent)
+            && !(self.sigma_temperature_exponent.is_some() && self.sigma_flux_exponent.is_some())
     }
 
     /// Whether the storm state is the field's own: its steps, its time and no loss.
@@ -309,12 +335,38 @@ impl CandidateForm {
         if t_inf < floor { floor } else { t_inf }
     }
 
-    /// The Bates shape at the 81-day flux `f107a`, m⁻¹: `σ₀ (F̄₈₁/150)^p`.
-    fn sigma<const K: usize>(&self, field: &Thermosphere<K>, f107a: f64) -> f64 {
-        match self.sigma_flux_exponent {
+    /// The Bates shape at the 81-day flux `f107a` and at `t_inf`, m⁻¹: `σ₀ (F̄₈₁/150)^p` or
+    /// `σ₀ ((T∞ − T₀)/600 K)^(−q)`.
+    fn sigma<const K: usize>(&self, field: &Thermosphere<K>, f107a: f64, t_inf: f64) -> f64 {
+        let sigma = match self.sigma_flux_exponent {
             None => field.sigma(),
             Some(p) => field.sigma() * libm::pow(f107a / REFERENCE_F107, p),
+        };
+        match self.sigma_temperature_exponent {
+            None => sigma,
+            Some(q) => {
+                sigma
+                    * libm::pow(
+                        (t_inf - BOUNDARY_TEMPERATURE) / SIGMA_TEMPERATURE_REFERENCE,
+                        -q,
+                    )
+            }
         }
+    }
+
+    /// `c` of the boundary helium's `e^c` at `point`, 0 without the term.
+    fn helium<const K: usize>(&self, point: &SdtmPoint) -> f64 {
+        let Some(h) = self.helium else {
+            return 0.0;
+        };
+        let y = DensityCorrection::<K>::basis(point.latitude, point.local_solar_time);
+        let omega = core::f64::consts::TAU * point.day_of_year / YEAR_DAYS;
+        let y10 = y[1];
+        h[0] * y[0]
+            + h[1] * y10
+            + h[2] * y[4]
+            + h[3] * (y10 * libm::cos(omega))
+            + h[4] * (y10 * libm::sin(omega))
     }
 
     /// Total mass density of `field` with these terms, kg/m³, under
@@ -329,33 +381,45 @@ impl CandidateForm {
         drivers: &SdtmDrivers,
         shift: f64,
     ) -> f64 {
-        if self.kelvin.is_none() && self.sigma_flux_exponent.is_none() {
+        if self.kelvin.is_none()
+            && self.sigma_flux_exponent.is_none()
+            && self.helium.is_none()
+            && self.sigma_temperature_exponent.is_none()
+        {
             return field.density(point, &self.excess_drivers(drivers, shift));
         }
         if point.altitude <= BOUNDARY_ALTITUDE {
             return field.boundary_scale() * boundary_density();
         }
         let t_inf = self.exospheric_temperature(field, point, drivers, shift);
-        let sigma = self.sigma(field, drivers.f107a);
-        field.boundary_scale() * profile_density(t_inf, sigma, geopotential_height(point.altitude))
+        let sigma = self.sigma(field, drivers.f107a, t_inf);
+        let helium = self.helium::<K>(point);
+        field.boundary_scale()
+            * profile_density(t_inf, sigma, geopotential_height(point.altitude), helium)
     }
 }
 
-/// The density of `sdtm`'s Bates profile at geopotential height `zeta`, its arithmetic in its order.
+/// The density of `sdtm`'s Bates profile at geopotential height `zeta`, its arithmetic in its order,
+/// the boundary's helium times `e^helium`.
 ///
 /// A copy, because the profile is private to the frozen module; a test holds it to
-/// [`Thermosphere::density`] bit for bit.
-fn profile_density(t_inf: f64, sigma: f64, zeta: f64) -> f64 {
+/// [`Thermosphere::density`] bit for bit at `helium` 0, where the factor is 1 exactly.
+fn profile_density(t_inf: f64, sigma: f64, zeta: f64, helium: f64) -> f64 {
     let t = t_inf - (t_inf - BOUNDARY_TEMPERATURE) * libm::exp(-sigma * zeta);
     let integral = (sigma * zeta + libm::log(t / BOUNDARY_TEMPERATURE)) / (sigma * t_inf);
     let ratio = BOUNDARY_TEMPERATURE / t;
     let mut rho = 0.0;
-    for s in &BOUNDARY {
+    for (i, s) in BOUNDARY.iter().enumerate() {
         let barometric = s.mass * BOUNDARY_GRAVITY / BOLTZMANN;
-        rho += s.mass
+        let partial = s.mass
             * s.number_density
             * libm::pow(ratio, 1.0 + s.thermal_diffusion)
             * libm::exp(-barometric * integral);
+        rho += if i == HELIUM {
+            partial * libm::exp(helium)
+        } else {
+            partial
+        };
     }
     rho
 }
@@ -588,6 +652,160 @@ mod tests {
             / (2.0 * h);
         let want = c_sigma * libm::log(f107a / 150.0);
         assert!((d_p - want).abs() < 1.0e-6 * want.abs(), "{d_p} {want}");
+    }
+
+    /// `field` with its shape `sigma` in place of its own.
+    fn with_sigma(sigma: f64) -> Thermosphere<HARMONICS> {
+        Thermosphere::<HARMONICS>::from_coefficients(
+            *FIELD.coefficients(),
+            sigma,
+            FIELD.boundary_scale(),
+            *FIELD.storm(),
+        )
+        .and_then(|f| f.with_flux_excess(*FIELD.flux_excess()))
+        .and_then(|f| f.with_storm_gain(*FIELD.storm_gain()))
+        .unwrap()
+    }
+
+    /// The f64 samples `derivations/sdtm_helium_shape.gp` pins, each within one ulp of its 60-digit value:
+    /// `T∞` 900 K at 450 km, `σ₀` 3.3e-5 per m, `q` 0.4, `h` (0.2, −0.1, 0.3, 0.05, −0.07), latitude
+    /// 50°, day 80.5, boundary scale 1. A sign flipped in `q`, or the helium's annual terms swapped,
+    /// misses by far more.
+    #[test]
+    fn the_helium_and_the_shape_are_the_pinned_samples() {
+        let form = CandidateForm {
+            helium: Some([0.2, -0.1, 0.3, 0.05, -0.07]),
+            sigma_temperature_exponent: Some(0.4),
+            ..CandidateForm::SHIPPED
+        };
+        let point = SdtmPoint {
+            altitude: 450.0e3,
+            latitude: 50.0_f64.to_radians(),
+            local_solar_time: 7.0,
+            day_of_year: 80.5,
+        };
+        let sigma = form.sigma(&with_sigma(3.3e-5), 150.0, 900.0);
+        let c = form.helium::<HARMONICS>(&point);
+        let rho = profile_density(900.0, sigma, geopotential_height(point.altitude), c);
+        let close =
+            |got: f64, want: f64, ulps: f64| (got - want).abs() <= ulps * want.abs() * f64::EPSILON;
+        assert!(close(sigma, 3.494_403_909_537_989e-5, 4.0), "{sigma:e}");
+        assert!(close(c, 0.243_379_958_728_156_24, 8.0), "{c}");
+        // ln ρ is about −27.6, so the exponentials carry about 28 ulp of it.
+        assert!(close(rho, 9.936_778_105_587_378e-13, 64.0), "{rho:e}");
+        let flipped = CandidateForm {
+            sigma_temperature_exponent: Some(-0.4),
+            ..form
+        };
+        assert!(!close(
+            flipped.sigma(&with_sigma(3.3e-5), 150.0, 900.0),
+            sigma,
+            1.0e6
+        ));
+        let swapped = CandidateForm {
+            helium: Some([0.2, -0.1, 0.3, -0.07, 0.05]),
+            ..form
+        };
+        assert!(!close(swapped.helium::<HARMONICS>(&point), c, 1.0e6));
+    }
+
+    /// Every R13 candidate nests R1's form: at `h = 0` and `q = 0` it is the shipped field to the bit,
+    /// since `e^0` and `x^(−0)` are 1 exactly.
+    #[test]
+    fn at_zero_the_helium_and_the_shape_are_the_frozen_field_bit_for_bit() {
+        let form = CandidateForm {
+            helium: Some([0.0; 5]),
+            sigma_temperature_exponent: Some(0.0),
+            ..CandidateForm::SHIPPED
+        };
+        for (point, drivers) in points() {
+            assert_eq!(
+                form.density(&FIELD, &point, &drivers, 0.0).to_bits(),
+                FIELD.density(&point, &drivers).to_bits(),
+                "{point:?}"
+            );
+        }
+    }
+
+    /// `sdtm_helium_shape.mac` 6: at `q = 1` the gradient `σ (T∞ − T₀)` is `600 K σ₀` at every `T∞`;
+    /// at `q = 0` the shape is `σ₀`.
+    #[test]
+    fn the_shape_that_follows_t_inf_is_its_derivation() {
+        let field = with_sigma(3.1e-5);
+        let one = CandidateForm {
+            sigma_temperature_exponent: Some(1.0),
+            ..CandidateForm::SHIPPED
+        };
+        for t_inf in [700.0, 1500.0] {
+            let gradient = one.sigma(&field, 150.0, t_inf) * (t_inf - BOUNDARY_TEMPERATURE);
+            let want = 600.0 * 3.1e-5;
+            assert!(
+                (gradient - want).abs() <= 4.0 * f64::EPSILON * want,
+                "{gradient}"
+            );
+        }
+        let zero = CandidateForm {
+            sigma_temperature_exponent: Some(0.0),
+            ..CandidateForm::SHIPPED
+        };
+        assert_eq!(
+            zero.sigma(&field, 150.0, 1234.5).to_bits(),
+            3.1e-5_f64.to_bits()
+        );
+    }
+
+    /// `sdtm_helium_shape.mac` 11: `∂ln ρ/∂h_k` is helium's mass fraction times the term's harmonic, by
+    /// central differences through the density.
+    #[test]
+    fn each_helium_term_moves_the_density_by_helium_s_mass_fraction() {
+        let base = [0.2, -0.1, 0.3, 0.05, -0.07];
+        let point = SdtmPoint {
+            altitude: 520.0e3,
+            latitude: -0.7,
+            local_solar_time: 3.0,
+            day_of_year: 200.0,
+        };
+        let drivers = SdtmDrivers {
+            f107: 90.0,
+            f107a: 95.0,
+            storm: 6.0,
+        };
+        let ln_rho = |h: [f64; 5]| {
+            let form = CandidateForm {
+                helium: Some(h),
+                ..CandidateForm::SHIPPED
+            };
+            libm::log(form.density(&FIELD, &point, &drivers, 0.0))
+        };
+        let t_inf = CandidateForm::SHIPPED.exospheric_temperature(&FIELD, &point, &drivers, 0.0);
+        let zeta = geopotential_height(point.altitude);
+        let form = CandidateForm {
+            helium: Some(base),
+            ..CandidateForm::SHIPPED
+        };
+        let c = form.helium::<HARMONICS>(&point);
+        let total = profile_density(t_inf, FIELD.sigma(), zeta, c);
+        let without = profile_density(t_inf, FIELD.sigma(), zeta, f64::NEG_INFINITY);
+        let fraction = (total - without) / total;
+        let y = DensityCorrection::<HARMONICS>::basis(point.latitude, point.local_solar_time);
+        let omega = core::f64::consts::TAU * point.day_of_year / 365.25;
+        let terms = [
+            y[0],
+            y[1],
+            y[4],
+            y[1] * libm::cos(omega),
+            y[1] * libm::sin(omega),
+        ];
+        let e = 1.0e-5;
+        for (k, term) in terms.iter().enumerate() {
+            let (mut up, mut down) = (base, base);
+            up[k] += e;
+            down[k] -= e;
+            let d = (ln_rho(up) - ln_rho(down)) / (2.0 * e);
+            let want = fraction * term;
+            assert!((d - want).abs() < 1.0e-7, "{k}: {d} {want}");
+        }
+        assert!(fraction > 0.05, "{fraction}");
     }
 
     /// `sdtm_storm_kelvin.mac` 1 and 2: at no storm the candidate is the quiet field, and `T∞` moves by
@@ -952,6 +1170,8 @@ mod tests {
             }),
             sigma_flux_exponent: Some(0.3),
             lyman_alpha: true,
+            helium: Some([0.2, -0.1, 0.3, 0.05, -0.07]),
+            sigma_temperature_exponent: None,
         };
         let ok_lyman = CandidateForm {
             flux_memory: None,
@@ -1003,10 +1223,28 @@ mod tests {
                 sigma_flux_exponent: Some(f64::INFINITY),
                 ..ok
             },
+            CandidateForm {
+                helium: Some([0.0, 0.0, f64::NAN, 0.0, 0.0]),
+                ..ok
+            },
+            CandidateForm {
+                sigma_temperature_exponent: Some(0.4),
+                ..ok
+            },
+            CandidateForm {
+                sigma_flux_exponent: None,
+                sigma_temperature_exponent: Some(f64::NAN),
+                ..ok
+            },
         ] {
             assert!(!bad.usable::<9>(), "{bad:?}");
         }
         assert!(!ok.usable::<1>());
+        let helium = CandidateForm {
+            helium: ok.helium,
+            ..CandidateForm::SHIPPED
+        };
+        assert!(helium.usable::<9>() && !helium.usable::<4>());
         assert!(!ok.shipped_flux() && !ok.shipped_state());
         assert!(CandidateForm::SHIPPED.shipped_flux() && CandidateForm::SHIPPED.shipped_state());
     }

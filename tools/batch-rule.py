@@ -21,6 +21,13 @@ the place of B3, an upper end below MARGIN instead of below zero; `--lifetimes L
 against the baseline and every nested candidate: the printed upper ends of the median and the mean difference
 both below zero, as `tools/lifetime-campaign.py w2 --rule-out` writes them.
 
+Row R13 (R2 W4) names, per candidate, the clauses it must pass and against which forms: `--requirements R`, one
+row per candidate and form, its clauses comma-separated from D (B3's cells below zero), G (below +0.20), L (R12's
+lifetime clause) and L' (the two lifetime upper ends below +0.010). A form named there need not be a candidate or
+the baseline (R13's reference `r1_boundary_free` is neither). `--bounds B` adds R13's check A: each candidate's 17
+fits with no parameter at a bound, as `tools/evaluate-sdtm.py bounds` prints it (`batch-rule.py bounds` reads the
+printout). B4 is read against the baseline as before.
+
 Numbers are read as the decimal text that was printed, never through a binary float, so a tie stays a tie.
 A cell or a quantity that is missing fails its clause (rule 13: a missing number never accepts).
 
@@ -35,6 +42,8 @@ Inputs, tab-separated with a header row, an empty field where nothing was printe
     tools/batch-rule.py intervals --folds family PRINTED...  > differences.tsv   # from cluster-intervals.py
     tools/batch-rule.py quantities --form F --storm-tables T*5 --spheres S [--baseline]  > F.tsv   # row R5
     tools/batch-rule.py decide --candidates C --differences D --quantities Q... [--baseline default]
+    tools/batch-rule.py bounds PRINTED...  > bounds.tsv        # from evaluate-sdtm.py bounds, row R13's A
+    tools/batch-rule.py decide ... --lifetimes L --requirements R --bounds B             # row R13
 
 `quantities` draws B4's two quantities as row R5 fixes them, from a form's five storm tables
 (`fit-sdtm-corpus.py --storms --folds FAMILY --storm-table T`) and its sphere tables (`evaluate-sdtm.py spheres
@@ -70,6 +79,8 @@ COLUMNS = {
         "high",
     ),
     "lifetimes": ("candidate", "against", "statistic", "difference", "low", "high"),
+    "requirements": ("candidate", "against", "clauses"),
+    "bounds": ("candidate", "fits", "active"),
     "quantities": (
         "form",
         "quantity",
@@ -90,6 +101,10 @@ SEED = 20261205
 STORM_TABLES = 5
 BASELINE_FIELDS = 6
 THOUSANDTH = Decimal("0.001")
+# Row R13: its clauses' margins, the number of fits A reads, and how `evaluate-sdtm.py bounds` prints its verdict.
+R13_MARGINS = {"D": ZERO, "G": Decimal("0.20"), "L": ZERO, "L'": Decimal("0.010")}
+R13_FITS = 17
+BOUNDS_LINE = re.compile(r"^A on (\S+), (\d+) fits: (?:holds|fails, (\d+) parameter\(s\) at a bound)$")
 # B4's sphere arms (§10.43) by catalogue number, as `tools/evaluate-sdtm.py`'s `SPHERE_ARMS` holds them, and
 # each arm's smooth-sphere band (Moe & Bowman 2005).
 ARMS = {
@@ -190,21 +205,50 @@ LIFETIME_STATISTICS = ("median", "mean")
 
 
 def clause_lifetime(
-    cells: dict[str, Cell], against: str
+    cells: dict[str, Cell], against: str, margin: Decimal = ZERO
 ) -> tuple[list[str], list[str]]:
-    """Row R12's L against one form: the failures, and the two cells as read."""
+    """Row R12's L against one form, or row R13's L' for a `margin` above zero: the failures, and the two cells
+    as read."""
     failures, numbers = [], []
+    name = "L" if margin == ZERO else "L'"
     for stat in LIFETIME_STATISTICS:
-        where = f"L - {against}, {stat} |ln T/T_true|"
+        where = f"{name} - {against}, {stat} |ln T/T_true|"
         cell = cells.get(stat)
         if cell is None:
             failures.append(f"{where}: not printed")
             numbers.append(f"{where}: not printed")
             continue
         numbers.append(f"{where}: {cell.text()}")
-        if not cell.high < ZERO:
-            failures.append(f"{where}: the upper end {cell.high} is not below zero")
+        if not cell.high < margin:
+            bound = "zero" if margin == ZERO else str(margin)
+            failures.append(f"{where}: the upper end {cell.high} is not below {bound}")
     return failures, numbers
+
+
+def clause_bounds(row: dict[str, str] | None) -> tuple[list[str], list[str]]:
+    """Row R13's A: the candidate's 17 fits, none with a parameter at a bound."""
+    if row is None:
+        return ["A: not printed"], ["A: not printed"]
+    fits, active = int(row["fits"]), int(row["active"])
+    numbers = [f"A: {active} parameter(s) at a bound in {fits} fits"]
+    failures = []
+    if fits != R13_FITS:
+        failures.append(f"A: {fits} fits read, not {R13_FITS}")
+    if active:
+        failures.append(f"A: {active} parameter(s) at a bound")
+    return failures, numbers
+
+
+def parse_bounds(text: str) -> list[dict[str, str]]:
+    """`evaluate-sdtm.py bounds`'s verdict line as a bounds row."""
+    rows = []
+    for line in text.splitlines():
+        hit = BOUNDS_LINE.match(line.strip())
+        if hit:
+            rows.append({"candidate": hit[1], "fits": hit[2], "active": hit[3] or "0"})
+    if len(rows) != 1:
+        raise InputError(f"a bounds printout holds {len(rows)} verdict lines, not one")
+    return rows
 
 
 def clause_one(
@@ -276,6 +320,8 @@ def decide(
     baseline: str,
     margin: Decimal = ZERO,
     lifetimes: pl.DataFrame | None = None,
+    requirements: pl.DataFrame | None = None,
+    bounds: pl.DataFrame | None = None,
 ) -> Verdict:
     unique(candidates, ["candidate"], "candidates")
     unique(differences, ["candidate", "against", "folds", "level"], "differences")
@@ -294,6 +340,27 @@ def decide(
                 raise InputError(f"{c} nests {s}, which is not a candidate")
     inside = closure(nests)
     known = set(nests) | {baseline}
+    required: dict[str, list[tuple[str, tuple[str, ...]]]] = {}
+    if requirements is not None:
+        unique(requirements, ["candidate", "against"], "requirements")
+        for row in requirements.iter_rows(named=True):
+            clauses = tuple(c.strip() for c in (row["clauses"] or "").split(",") if c.strip())
+            if row["candidate"] not in nests:
+                raise InputError(f"requirements: {row['candidate']} is not a candidate")
+            if not clauses or any(c not in R13_MARGINS for c in clauses):
+                raise InputError(f"requirements: {row['candidate']} against {row['against']}: {row['clauses']!r}")
+            if row["against"] == row["candidate"]:
+                raise InputError(f"requirements: {row['candidate']} against itself")
+            required.setdefault(row["candidate"], []).append((row["against"], clauses))
+        missing = sorted(set(nests) - set(required))
+        if missing:
+            raise InputError(f"requirements: no row for {', '.join(missing)}")
+        known |= {a for rows in required.values() for a, _ in rows}
+        if lifetimes is None:
+            raise InputError("requirements: row R13 needs the lifetimes")
+        if bounds is None:
+            raise InputError("requirements: row R13 needs A's bounds")
+        unique(bounds, ["candidate"], "bounds")
     bad = differences.filter(
         ~pl.col("folds").is_in(FOLDS)
         | ~pl.col("level").is_in(LEVELS)
@@ -353,6 +420,26 @@ def decide(
     outcomes = []
     for c, direct in nests.items():
         outcome = Outcome(c, direct)
+        if requirements is not None:
+            for against, clauses in required[c]:
+                for clause in clauses:
+                    if clause in ("D", "G"):
+                        failures, numbers = clause_one(
+                            cells.get((c, against), {}), against, R13_MARGINS[clause]
+                        )
+                    else:
+                        failures, numbers = clause_lifetime(
+                            life.get((c, against), {}), against, R13_MARGINS[clause]
+                        )
+                    outcome.failures[f"{clause} against {against}"] = failures
+                    outcome.numbers += [f"{clause} {n}" if clause in ("D", "G") else n for n in numbers]
+            if bounds is not None:
+                found = bounds.filter(pl.col("candidate") == c)
+                failures, numbers = clause_bounds(found.row(0, named=True) if found.height == 1 else None)
+                outcome.failures["A"] = failures
+                outcome.numbers += numbers
+            outcomes.append(outcome)
+            continue
         for against in [
             baseline,
             *sorted(inside[c], key=lambda s: (len(inside[s]), s)),
@@ -372,6 +459,8 @@ def decide(
             f"{', '.join(passing)} pass(es) (1)"
         )
     passed = one if lifetimes is None else f"{one} and L"
+    if requirements is not None:
+        passed = "its other clauses"
     for outcome in outcomes:
         failures, numbers = clause_two(
             base_quantities, by_form.get(outcome.candidate, {})
@@ -388,6 +477,8 @@ def decide(
     )
     selected = top[0] if len(top) == 1 else None
     row = "R3" if margin == ZERO and lifetimes is None else "R12"
+    if requirements is not None:
+        row = "R13"
     return Verdict(len(nests), outcomes, selected, top if len(top) > 1 else (), row)
 
 
@@ -407,7 +498,7 @@ def report(verdict: Verdict) -> list[str]:
         chosen = next(o for o in verdict.outcomes if o.candidate == verdict.selected)
         lines.append(
             f"\nSelected: {verdict.selected}, a selection among m = {m}; its confirmation is "
-            + ("a blind row" if verdict.row == "R3" else "C on the new set N (ledger R12)")
+            + ("C on the new set N (ledger R12)" if verdict.row == "R12" else "a blind row")
         )
         lines += [f"  {n} (m = {m})" for n in chosen.numbers]
     elif verdict.unresolved:
@@ -618,6 +709,10 @@ def main() -> int:
         help="row R12's G: a cell's upper end must be below this, in points, instead of below zero",
     )
     run.add_argument("--lifetimes", help="row R12's L: lifetime-campaign.py w2 --rule-out's table")
+    run.add_argument("--requirements", help="row R13: each candidate's clauses by form")
+    run.add_argument("--bounds", help="row R13's A: batch-rule.py bounds's table")
+    printed_bounds = sub.add_parser("bounds", help="evaluate-sdtm.py bounds printouts to bounds rows")
+    printed_bounds.add_argument("printed", nargs="+")
     args = parser.parse_args()
     try:
         if args.command == "intervals":
@@ -628,6 +723,13 @@ def main() -> int:
             pl.DataFrame(rows, schema=list(COLUMNS["differences"])).write_csv(
                 sys.stdout, separator="\t"
             )
+            return 0
+        if args.command == "bounds":
+            rows = []
+            for path in args.printed:
+                with open(path, encoding="utf-8") as handle:
+                    rows += parse_bounds(handle.read())
+            pl.DataFrame(rows, schema=list(COLUMNS["bounds"])).write_csv(sys.stdout, separator="\t")
             return 0
         if args.command == "quantities":
             rows = [
@@ -645,6 +747,8 @@ def main() -> int:
             args.baseline,
             number(args.guard) or ZERO,
             None if args.lifetimes is None else read(args.lifetimes, "lifetimes"),
+            None if args.requirements is None else read(args.requirements, "requirements"),
+            None if args.bounds is None else read(args.bounds, "bounds"),
         )
     except InputError as error:
         print(f"batch-rule: {error}", file=sys.stderr)

@@ -1,0 +1,69 @@
+/* Helium's boundary with latitude and season, and a profile shape that follows T_inf: R2 W4's batch
+   (docs/sdtm-selection-ledger.md R13, docs/verification.md §10.72).
+
+   The candidates keep the shipped Bates profile T(z) = T_inf - (T_inf - T0) e^(-sigma z), z the geopotential
+   height above 120 km, and change two things:
+     - r1_helium: helium's boundary density n_He e^c, c = h0 + h1 Y10 + h2 Y20 + Y10 (hc cos w + hs sin w);
+     - r1_sigma_temperature: sigma = s0 (D/600)^(-q) at each point, D = T_inf - T0 = e^E, E the field's
+       exponent; q = 0 is Bates's constant shape, q = 1 MSIS's constant gradient T'(0) = 600 s0.
+   Shown here, each line printing `<name>: 0`:
+     1. the closed form I1 = (sigma z + ln(T/T0))/(sigma T_inf) has dI1/dz = 1/T,
+     2. and I1(0) = 0, so it is the defining integral of 1/T from the boundary;
+     3. dT/dz = sigma (T_inf - T): with sigma > 0 and T0 < T_inf, T rises monotonely from T0 towards T_inf;
+     4. a species' ln rho_i = ln(m n0) + (1 + alpha) ln(T0/T) - b I1 has d ln rho_i/dz = -((1 + alpha) T' + b)/T,
+        negative for T' >= 0, 1 + alpha > 0 (helium's alpha = -0.38) and b = m g0/k > 0;
+     5. q = 0 is the shipped sigma = s0;
+     6. at q = 1 the boundary gradient sigma D = 600 s0 does not depend on T_inf;
+     7. d ln sigma/d ln D = -q;
+     8. the coefficients' chain: with D = e^E, d ln rho/dE = D d_T ln rho - q sigma d_sigma ln rho;
+     9. dI1/dsigma's closed form, z (1 + D e^(-sigma z)/T)/(sigma T_inf) - I1/sigma;
+    10. d ln rho_i/dsigma = -(1 + alpha) z D e^(-sigma z)/T - b dI1/dsigma, from 4 and 9;
+    11. helium's factor: d ln rho/dc = w_He, the helium mass fraction, so d ln rho/dh_k = w_He Y_k;
+    12. Y20 = sqrt(5) (3 sin^2 phi - 1)/2 averages to 0 over the sphere,
+    13. and its mean square is 1: the field's full normalisation;
+    14. Y10 = sqrt(3) sin(phi) has mean square 1 too;
+    15. the annual term's mean over a year is 0, so h0 alone is helium's mean level.
+   derivations/sdtm_helium_shape.gp checks 1-11 on the five-species profile at 60 digits, by quadrature and
+   central differences, and pins the f64 samples the Python and Rust tests hold.
+
+   Run: timeout --kill-after=10 300 maxima --very-quiet -Q -b derivations/sdtm_helium_shape.mac </dev/null */
+
+ratprint : false$
+display2d : false$
+assume(Tinf > T0, T0 > 0, s > 0, z >= 0, s0 > 0, D > 0, b > 0)$
+
+T : Tinf - (Tinf - T0)*exp(-s*z)$
+I1 : (s*z + log(T/T0))/(s*Tinf)$
+print("1 dI1/dz = 1/T:", ratsimp(radcan(diff(I1, z) - 1/T)))$
+print("2 I1(0) = 0:", ratsimp(radcan(subst(z = 0, I1))))$
+print("3 dT/dz = sigma (T_inf - T):", ratsimp(diff(T, z) - s*(Tinf - T)))$
+lnr : log(m*n0) + (1 + alpha)*log(T0/T) - b*I1$
+print("4 d ln rho_i/dz = -((1 + alpha) T' + b)/T:",
+  ratsimp(radcan(diff(lnr, z) + ((1 + alpha)*diff(T, z) + b)/T)))$
+
+sig : s0*(D/600)^(-q)$
+print("5 q = 0 is the shipped sigma:", ratsimp(subst(q = 0, sig) - s0))$
+print("6 at q = 1 the boundary gradient is 600 s0 for every T_inf:",
+  ratsimp(radcan(subst(q = 1, sig*D) - 600*s0)))$
+print("7 d ln sigma/d ln D = -q:", ratsimp(radcan(D*diff(log(sig), D) + q)))$
+
+gradef(L(u, v), LT(u, v), LS(u, v))$
+sE : s0*(exp(E)/600)^(-q)$
+chain : diff(L(T0 + exp(E), sE), E) - (exp(E)*LT(T0 + exp(E), sE) - q*sE*LS(T0 + exp(E), sE))$
+print("8 d ln rho/dE = D d_T ln rho - q sigma d_sigma ln rho:", ratsimp(radcan(chain)))$
+
+dI1 : z*(1 + (Tinf - T0)*exp(-s*z)/T)/(s*Tinf) - I1/s$
+print("9 dI1/dsigma's closed form:", ratsimp(radcan(diff(I1, s) - dI1)))$
+print("10 d ln rho_i/dsigma:",
+  ratsimp(radcan(diff(lnr, s) - (-(1 + alpha)*z*(Tinf - T0)*exp(-s*z)/T - b*dI1))))$
+
+print("11 d ln rho/dc is helium's mass fraction:",
+  ratsimp(diff(log(A + B*exp(c)), c) - B*exp(c)/(A + B*exp(c))))$
+
+Y10 : sqrt(3)*sin(phi)$
+Y20 : sqrt(5)*(3*sin(phi)^2 - 1)/2$
+print("12 Y20 averages to 0 over the sphere:", ratsimp(integrate(Y20*cos(phi), phi, -%pi/2, %pi/2)/2))$
+print("13 Y20's mean square is 1:", ratsimp(integrate(Y20^2*cos(phi), phi, -%pi/2, %pi/2)/2 - 1))$
+print("14 Y10's mean square is 1:", ratsimp(integrate(Y10^2*cos(phi), phi, -%pi/2, %pi/2)/2 - 1))$
+print("15 the annual term's mean over a year is 0:",
+  ratsimp(integrate(hc*cos(w) + hs*sin(w), w, 0, 2*%pi)))$

@@ -10,10 +10,14 @@ only, like the campaign.
 
 from __future__ import annotations
 
+import argparse
+import contextlib
 import datetime as dt
 import importlib.util
+import io
 import math
 import sys
+import tempfile
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location(
@@ -129,6 +133,26 @@ def test_the_height_contrast_reads_the_two_bands() -> None:
 def test_the_diagnosis_reads_the_shipped_flux_envelope() -> None:
     text = (Path(__file__).parent.parent / "crates/spacelab-propagation/src/sdtm/coefficients.rs").read_text()
     assert f"f107a: {campaign.ENVELOPE_F107A_LOW}..={campaign.ENVELOPE_F107A_HIGH}," in text
+
+
+
+def test_w2_names_r1_by_its_form_for_the_rule() -> None:
+    # `batch-rule.py decide --lifetimes` refuses a row against a form outside the batch, and "R1" is none.
+    header = "model\tlead\tlaunch\tln_observed\tsigned_observed\tln_persistence\tperigee_km\n"
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for name, model, ln in (("r1", "sdtm", 0.2), ("c", "sdtm", 0.1), ("m", "msis", 0.3)):
+            (root / name).write_text(
+                header + "".join(f"{model}\t7\t{launch}\t{ln}\t{ln}\t0.5\t250\n" for launch in "AB")
+            )
+        args = argparse.Namespace(
+            part="new", baseline=root / "r1", candidate=[f"c={root / 'c'}"], msis=root / "m", nests=[],
+            rule_out=root / "out",
+        )
+        with contextlib.redirect_stdout(io.StringIO()):
+            assert campaign.w2(args) == 0
+        rows = [line.split("\t") for line in (root / "out").read_text().splitlines()[1:]]
+    assert [r[:3] for r in rows] == [["c", campaign.R1_FORM, "median"], ["c", campaign.R1_FORM, "mean"]], rows
 
 
 if __name__ == "__main__":

@@ -14198,6 +14198,89 @@ the starts below 260 km, where it would act, show no gap (+0.019 [−0.013, +0.0
 300–400 km, which are already too short. Ф23.AA's `sigma_flux` changed the shape everywhere and failed (1) by +0.99
 points at the storm level (§10.63). A seam at 225 km does not exist in a decay since D-31.
 
+**Step 3: the read, by R12.** The fits started at 01:38 on 2026-12-21, after the registration commit (01:29). Every
+candidate was fitted on the 17 splits and run through §10.33's storm protocol; its `frozen-2020` export passed
+`lifetime_campaign --check-export --whole-history` (`T∞` to 2.2e-15, `ρ` to 1.5e-14, every planted defect
+refused). A first calibration run of all leads at once was stopped unread after 55 minutes and run again by lead.
+The calibration part was read at 07:03-07:13, N was built at 07:20, and N was read once, at 07:55.
+
+Each fold's boundary scale and `σ`, deciding nothing:
+
+| form | boundary scale, five family folds | `σ`, five family folds, per km | `frozen-2020` |
+|---|---|---|---|
+| R1 | 0.497 in each (on its bound) | 0.0265–0.0369 | 0.497, 0.0299 |
+| `r1_boundary_free` | 0.269–0.331 | 0.0600 in each (on its bound) | 0.290, 0.0600 (on its bound) |
+| `r1_goce_zero` | 0.309–0.386 | 0.0600 in each (on its bound) | 0.382, 0.0600 (on its bound) |
+
+The hypothesis is refuted in its mechanism. With the boundary free, the fit takes a boundary scale below R1's bound
+and moves `σ` to its own upper bound in every fold. So the bound on the boundary did not hold `σ` back. The two
+were traded, and the shape is still set by a bound.
+
+G, the four cells in points of MAPE (`c − b`, 95 %):
+
+| candidate, against | family folds, family level | family folds, storm level | storm folds, family level | storm folds, storm level |
+|---|---|---|---|---|
+| `r1_boundary_free` − R1 | −0.01 [−0.33, **+0.64**] | −0.01 [−0.08, +0.06] | −0.22 [−0.53, **+0.21**] | −0.22 [−0.51, +0.09] |
+| `r1_goce_zero` − R1 | −0.00 [−0.33, **+0.60**] | −0.00 [−0.09, +0.08] | −0.11 [−0.29, +0.17] | −0.11 [−0.25, +0.02] |
+| `r1_boundary_free` − `r1_goce_zero` | −0.01 [−0.36, **+0.34**] | −0.01 [−0.14, +0.12] | −0.11 [−0.52, **+0.23**] | −0.11 [−0.44, **+0.22**] |
+
+L, on §10.37's calibration part (220 objects on 129 launches, every field through its `frozen-2020` export with
+`--whole-history`), the difference in `|ln T/T_true|`:
+
+| first − minus | median | mean |
+|---|---|---|
+| `r1_boundary_free` − R1 | −0.010 [−0.018, **+0.002**] | +0.002 [−0.002, **+0.006**] |
+| `r1_goce_zero` − R1 | +0.000 [−0.008, **+0.016**] | +0.003 [−0.001, **+0.006**] |
+| `r1_boundary_free` − `r1_goce_zero` | −0.010 [−0.025, −0.001] | −0.001 [−0.005, **+0.004**] |
+| R1 − NRLMSISE-00 | +0.024 [+0.006, +0.037] | +0.016 [+0.003, +0.029] |
+| `r1_boundary_free` − NRLMSISE-00 | +0.014 [−0.001, +0.029] | +0.018 [+0.005, +0.032] |
+| `r1_goce_zero` − NRLMSISE-00 | +0.025 [+0.008, +0.046] | +0.019 [+0.007, +0.032] |
+
+B4's peak ratio at first-peak `ap` ≥ 300 is 0.575 for `r1_boundary_free` and 0.585 for `r1_goce_zero`, inside
+R1's [0.473, 0.823]. The sphere arms were not run, as R12 says: no candidate passes G and L.
+
+**The verdict.** `tools/batch-rule.py decide --guard 0.20 --lifetimes` reads: neither candidate enters. Each fails
+G against R1 at the family folds' family level (+0.64 and +0.60 against +0.20). Each fails L against R1: no upper
+end is below 0. `r1_boundary_free` also fails G and L against `r1_goce_zero`. **Nothing is selected**, and R1
+changes no form (B7). The free boundary moves the median the right way (−0.010) but not clear of zero, and it moves
+the mean the wrong way. The height contrast grows: +0.111 [+0.024, +0.154] for R1, +0.135 [+0.068, +0.191] and
++0.137 [+0.067, +0.194] for the two candidates, +0.013 [−0.032, +0.073] for NRLMSISE-00.
+
+**N, read once, deciding nothing.** N's inputs printed the registered hashes (`51f785acac27bd4d`,
+`27d6915afc44bee1`, 4 383 files) and its count, 76 `(lead, launch)` on 43 launches (33, 20, 12, 7 and 4), as the
+scratch count gave. Each field fitted 74 of them; one object at 7 days and one at 30 days broke down for every
+model and have no row.
+
+| first − minus, on N | median | mean |
+|---|---|---|
+| `r1_boundary_free` − R1 | +0.003 [−0.015, +0.026] | −0.001 [−0.012, +0.010] |
+| `r1_goce_zero` − R1 | −0.012 [−0.024, +0.012] | −0.008 [−0.016, +0.001] |
+| R1 − NRLMSISE-00 | +0.001 [−0.035, +0.022] | +0.004 [−0.013, +0.020] |
+| `r1_boundary_free` − NRLMSISE-00 | +0.004 [−0.032, +0.030] | +0.003 [−0.017, +0.023] |
+| `r1_goce_zero` − NRLMSISE-00 | −0.011 [−0.051, +0.021] | −0.004 [−0.021, +0.013] |
+
+C binds only a selected form, and none is selected. W2 does not leave "where we are not ahead": no selected form
+exists to read against NRLMSISE-00 on N. On N, R1 is level with NRLMSISE-00 (+0.001 [−0.035, +0.022]), not behind
+it. But N is not later in time than §10.37's set and is about a third of its size, so this does not overturn
+§10.37's held-out gap. The height contrast on N has the other sign for every model: −0.114 [−0.171, −0.033] for
+R1, −0.109 [−0.207, −0.013] for NRLMSISE-00, −0.053 and −0.060 for the candidates. So step 1's shape in height
+does not replicate on N. It was read on the part that chose the strata, and step 1 calls it descriptive.
+
+What this leaves: the gap is not a bound on the boundary scale. A free boundary trades that bound for `σ`'s, and
+this costs density at the family level. A next form would need a profile in which the scale height can rise faster
+between 200 and 450 km without a bound being active. That would be a new formula with its own derivation, and it
+is not registered here.
+
+Run (scratch paths are the runner's own):
+
+    uv run --project tools --locked python -I tools/evaluate-sdtm.py lifetimes --part cal --whole-history \
+        --field-file <field>/frozen-2020.field --leads <lead> --out <table>
+    uv run --project tools --locked python -I tools/lifetime-campaign.py w2 --part cal --baseline <R1 table> \
+        --candidate r1_boundary_free=<table> --candidate r1_goce_zero=<table> \
+        --nests r1_boundary_free:r1_goce_zero --rule-out <cells>
+    uv run --project tools --locked python -I tools/batch-rule.py decide --candidates <c> --differences <d> \
+        --quantities <q> --baseline nitric_flux_wang_k2 --guard 0.20 --lifetimes <cells>
+
 ---
 
 ## 11 · Published errata as a second opinion

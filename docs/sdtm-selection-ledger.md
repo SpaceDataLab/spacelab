@@ -123,8 +123,8 @@ read on 2026-12-21 (§10.71); until then it was 25 + 45 = 70.
 | `tolerance_continuous_90` | `uncertainty-scores.py` | 2026-12-21 | §10.70 | family | R2 W3's batch (R11), m = 6: meets the target, fails the price against `bins6_q95` (V7); not admitted, nothing selected |
 | `tolerance_continuous_95` | `uncertainty-scores.py` | 2026-12-21 | §10.70 | family | R2 W3's batch (R11), m = 6: meets the target, fails the price against `bins6_q95` (V7); not admitted, nothing selected |
 | `tolerance_continuous_99` | `uncertainty-scores.py` | 2026-12-21 | §10.70 | family | R2 W3's batch (R11), m = 6: meets the target, fails the price against `bins6_q95` (V7); not admitted, nothing selected |
-| `r1_boundary_free` | `evaluate-sdtm.py` | 2026-12-21 | §10.71 | family, storm, frozen, storm protocol, lifetimes | R2 W2's batch (R12), m = 2; read in §10.71 |
-| `r1_goce_zero` | `evaluate-sdtm.py` | 2026-12-21 | §10.71 | family, storm, frozen, storm protocol, lifetimes | R2 W2's batch (R12), m = 2; read in §10.71 |
+| `r1_boundary_free` | `evaluate-sdtm.py` | 2026-12-21 | §10.71 | family, storm, frozen, storm protocol, lifetimes | R2 W2's batch (R12), m = 2: fails G and L against R1 and against `r1_goce_zero`, does not enter; nothing selected (§10.71) |
+| `r1_goce_zero` | `evaluate-sdtm.py` | 2026-12-21 | §10.71 | family, storm, frozen, storm protocol, lifetimes | R2 W2's batch (R12), m = 2: fails G and L against R1, does not enter; nothing selected (§10.71) |
 
 **Read on the folds, but not a form.** `default-legacy` is the shipped form under the fit tool's penalty, a
 reproduction of rows 1–8 (§10.36). §10.47's thinnings fit the shipped form on every 5th and every 15th row; the

@@ -371,13 +371,14 @@ def decide(
             f"quantities: B4 needs at least one {SPHERES}<arm> of the baseline, as "
             f"{', '.join(passing)} pass(es) (1)"
         )
+    passed = one if lifetimes is None else f"{one} and L"
     for outcome in outcomes:
         failures, numbers = clause_two(
             base_quantities, by_form.get(outcome.candidate, {})
         )
         if not spheres:
             numbers.append(
-                f"{SPHERES}<arm>: not run; no candidate passes (1), so (2) cannot change the outcome"
+                f"{SPHERES}<arm>: not run; no candidate passes {passed}, so (2) cannot change the outcome"
             )
         outcome.failures[f"(2) against {baseline}"] = failures
         outcome.numbers += numbers

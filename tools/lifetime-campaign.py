@@ -98,6 +98,8 @@ ENVELOPE_F107A_LOW, ENVELOPE_F107A_HIGH = 65.8, 231.9
 # R2 W2's descriptive strata (`docs/verification.md` §10.71): the start's perigee and the trailing F10.7a.
 DIAGNOSIS_PERIGEE_KM = ((0, 260), (260, 300), (300, 400), (400, 2000))
 DIAGNOSIS_FLUX = ((0, 120), (120, 153), (153, 1000))
+# Row R1's form (`docs/sdtm-selection-ledger.md`), the baseline `w2` prints as "R1".
+R1_FORM = "nitric_flux_wang_k2"
 
 # WGS-72, the constants a TLE's mean motion is defined with (Hoots & Roehrich 1980).
 WGS72_RE_M = 6_378_135.0
@@ -1700,8 +1702,10 @@ def w2(args) -> int:
     if args.rule_out is not None:
         with args.rule_out.open("w") as out:
             out.write("candidate\tagainst\tstatistic\tdifference\tlow\thigh\n")
-            for row in cells:
-                out.write("\t".join(row) + "\n")
+            for first, second, *rest in cells:
+                # `batch-rule.py decide` names every form by its key, R1 too.
+                second = R1_FORM if second == "R1" else second
+                out.write("\t".join((first, second, *rest)) + "\n")
     return 0
 
 

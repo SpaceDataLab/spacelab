@@ -191,19 +191,26 @@ pub(crate) fn mean_to_eccentric(k: f64, h: f64, lambda: f64) -> Result<f64, Dsst
     if !elliptic {
         return Err(refused);
     }
-    let mut le = lambda;
-    let mut le_m_lm = 0.0;
+    // The iterate is the offset `d = F − λ`, and `sin F`, `cos F` come from `sin λ`, `cos λ` and
+    // `d` by the addition formulas. Rounding `λ + d` to a double at every step, as Orekit does,
+    // quantises `F` to the spacing of doubles near `λ`; past |λ| ≈ 1e5 that spacing exceeds the
+    // tolerance, the Halley shift then hops between neighbouring doubles of `F` and never falls
+    // under it, and the solve is refused for most states. `d` stays below `e` in size, so its
+    // spacing is never the limit, and `λ + d` is rounded once, at the end.
+    let (sl, cl) = (sin(lambda), cos(lambda));
+    let mut d = 0.0;
     for _ in 0..KEPLER_MAX_ITER {
-        let (s, c) = (sin(le), cos(le));
+        let (sd, cd) = (sin(d), cos(d));
+        let s = sl * cd + cl * sd;
+        let c = cl * cd - sl * sd;
         let f2 = k * s - h * c;
         let f1 = 1.0 - k * c - h * s;
-        let f0 = le_m_lm - f2;
+        let f0 = d - f2;
         let f12 = 2.0 * f1;
         let shift = f0 * f12 / (f1 * f12 - f0 * f2);
-        le_m_lm -= shift;
-        le = lambda + le_m_lm;
+        d -= shift;
         if fabs(shift) <= KEPLER_TOLERANCE {
-            return Ok(le);
+            return Ok(lambda + d);
         }
     }
     Err(refused)
@@ -271,6 +278,35 @@ mod tests {
                     assert!(
                         residual < 1e-14,
                         "e = {e}, λ = {lambda}: residual {residual:e}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// The root exists for every finite `λ`, not only for one in the first turn: a mean longitude
+    /// counted over many revolutions is a valid input. The solve answers, and its residual is that
+    /// of rounding `F` to a double near `λ`, a few spacings of doubles there, whatever `|λ|`.
+    #[test]
+    fn the_kepler_solve_answers_at_a_mean_longitude_of_many_turns() {
+        for e in [0.1, 0.5, 0.9, 0.999] {
+            for varpi in [0.4_f64, 2.5] {
+                let (k, h) = (e * cos(varpi), e * sin(varpi));
+                for lambda in [
+                    1.0e5 + 0.3,
+                    -3.7e7,
+                    2.2e10,
+                    -4.1e12,
+                    2.2e14,
+                    1.0e16,
+                    1.0e300,
+                ] {
+                    let le = mean_to_eccentric(k, h, lambda).unwrap();
+                    let spacing = fabs(lambda).next_up() - fabs(lambda);
+                    let residual = fabs(le - k * sin(le) + h * cos(le) - lambda);
+                    assert!(
+                        residual <= 4.0 * spacing,
+                        "e = {e}, λ = {lambda}: residual {residual:e}, spacing {spacing:e}"
                     );
                 }
             }

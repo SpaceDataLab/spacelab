@@ -15507,8 +15507,8 @@ def one_row(x):
     }
 
     /// What the library refuses is a `ValueError`, not a `PanicException`: a NaN state, an
-    /// eccentricity of 1, the step collapse at `e = 1 − 1e-12`, a negative time and a field without
-    /// J2 each panicked inside the library before.
+    /// eccentricity of 1, the perigee inside the body at `e = 1 − 1e-12`, a negative time and a field
+    /// without J2 each panicked inside the library before.
     #[test]
     fn the_dsst_bindings_raise_on_what_the_library_refuses() {
         let initial = [7_200e3, 1.0e-3, 5.0e-4, 0.2, 0.1, 0.3];

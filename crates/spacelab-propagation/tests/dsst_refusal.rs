@@ -11,9 +11,10 @@
 //!
 //! The contract each test holds is the refusal order the entry points document: a mean state that
 //! is not a finite ellipse is [`DsstError::MeanState`] before anything else is looked at, a span
-//! that is not finite and forward is [`DsstError::Span`] next, a mean longitude whose eccentric
-//! longitude does not exist is [`DsstError::Kepler`], and past those any outcome but a panic is
-//! accepted — this file decides refusal, not accuracy.
+//! that is not finite and forward is [`DsstError::Span`] next, a propagated state whose perigee is
+//! not above the zonal reference radius is [`DsstError::Perigee`] after that, a mean longitude
+//! whose eccentric longitude does not exist is [`DsstError::Kepler`], and past those any outcome
+//! but a panic is accepted — this file decides refusal, not accuracy.
 //!
 //! Spans are drawn within a day: past that the mean-element integration of a valid state runs
 //! hundreds of steps and the unoptimised test build spends seconds on a single case, with nothing
@@ -99,12 +100,17 @@ fn aux(s: [f64; 6]) -> DsstAuxiliary {
     DsstAuxiliary::new(s[0], s[1], s[2], s[3], s[4], s[5], MU)
 }
 
+fn perigee(s: &[f64; 6]) -> f64 {
+    s[0] * (1.0 - libm::sqrt(s[1] * s[1] + s[2] * s[2]))
+}
+
 fn is_ellipse(s: &[f64; 6]) -> bool {
     s.iter().all(|x| x.is_finite()) && s[0] > 0.0 && s[1] * s[1] + s[2] * s[2] < 1.0
 }
 
 /// A state-taking entry point: `MeanState` for anything but a finite ellipse, then `Span` for a
-/// span that is not finite and forward, then anything but a panic.
+/// span that is not finite and forward, then, for a propagation, `Perigee` for an orbit that dips
+/// inside the sphere of radius `RE`, then anything but a panic.
 fn holds_the_order(
     got: &Result<[f64; 6], DsstError>,
     s: [f64; 6],
@@ -115,8 +121,15 @@ fn holds_the_order(
             matches!(got, Err(DsstError::MeanState { .. })),
             "{s:?}: {got:?}"
         );
-    } else if let Some(dt) = dt.filter(|dt| !(dt.is_finite() && *dt >= 0.0)) {
-        prop_assert!(matches!(got, Err(DsstError::Span { .. })), "{dt}: {got:?}");
+    } else if let Some(dt) = dt {
+        if !(dt.is_finite() && dt >= 0.0) {
+            prop_assert!(matches!(got, Err(DsstError::Span { .. })), "{dt}: {got:?}");
+        } else if perigee(&s) <= RE {
+            prop_assert!(
+                matches!(got, Err(DsstError::Perigee { .. })),
+                "{s:?}: {got:?}"
+            );
+        }
     }
     Ok(())
 }
@@ -388,8 +401,8 @@ const LEO: [f64; 6] = [
 ];
 
 /// `[NaN; 6]` and `e = 1 − 1e-12`, the two states the ticket names, through both propagators: the
-/// first is no ellipse; the second is one, and its mean rates carry `1/B` with `B = √(1 − e²)` at
-/// 1.4e-6, so the step collapses and the driver says so.
+/// first is no ellipse; the second is one, but its perigee lies 7 µm from the centre, far inside the
+/// sphere the zonal series converges outside, so it is refused before any step is taken.
 #[test]
 fn a_nan_state_and_a_grazing_ellipse_are_errors() {
     let f = forces();
@@ -412,15 +425,43 @@ fn a_nan_state_and_a_grazing_ellipse_are_errors() {
         prop.propagate(grazing, 3600.0),
         prop.propagate_osculating(grazing, 3600.0),
     ] {
-        assert!(
-            matches!(
-                got,
-                Err(DsstError::Integration(
-                    IntegrationError::StepUnderflow { .. }
-                ))
-            ),
-            "{got:?}"
-        );
+        assert!(matches!(got, Err(DsstError::Perigee { .. })), "{got:?}");
+    }
+}
+
+/// The smallest state the combined property test drew that ran for half an hour: `a = 4e7 m` at
+/// `e = 0.999`, a perigee 40 km from the centre. Inside the reference sphere the zonal rates grow
+/// like `(R/p)ⁿ` with `p = a(1 − e²)` = 80 km, the eccentricity vector turns in tens of seconds, and
+/// DOP853 held legal steps of hundredths of a second until the 100 000-step budget, a day's span
+/// costing 80 s of the optimised build. The orbit is outside the model, so it is refused at once,
+/// at any span; one whose perigee is 1 % above the radius at the same `a` answers a day in a
+/// few dozen steps.
+#[test]
+fn a_perigee_inside_the_body_is_refused_not_crawled() {
+    let f = forces();
+    let prop = propagator(&f);
+    let inside = [4.0e7, 0.999, 0.0, 0.0, 0.0, 0.0];
+    for dt in [0.0, 60.0, 86_400.0] {
+        for got in [
+            f.zonal.propagate_mean(inside, dt),
+            f.zonal.propagate_osculating(inside, dt),
+            prop.propagate(inside, dt),
+            prop.propagate_osculating(inside, dt),
+        ] {
+            assert!(
+                matches!(got, Err(DsstError::Perigee { perigee, radius })
+                    if (perigee - 4.0e4).abs() < 1e-3 && radius == RE),
+                "{dt}: {got:?}"
+            );
+        }
+    }
+    let above = [4.0e7, 1.0 - 1.01 * RE / 4.0e7, 0.0, 0.1, 0.1, 0.0];
+    for got in [
+        f.zonal.propagate_mean(above, 86_400.0),
+        prop.propagate(above, 86_400.0),
+        prop.propagate_osculating(above, 86_400.0),
+    ] {
+        assert!(got.is_ok(), "{got:?}");
     }
 }
 
@@ -448,6 +489,49 @@ fn the_full_circle_drag_arc_needs_an_eccentric_longitude() {
     assert!(
         drag.l_limits(&straddling).is_ok(),
         "the partial arc is centred on perigee, not on a true longitude"
+    );
+}
+
+/// A mean longitude of many turns, `λ = 2.2e10`, drawn by the combined property test: the
+/// eccentric longitude used to be solved at `F = λ + d` rounded each step, whose double spacing
+/// near `λ` (3.8e-6) is above the solve's 1e-11 tolerance, so most stage states had no SRP window,
+/// the rates came back NaN and DOP853 alternated rejections and tiny steps until its 100 000-step
+/// budget, 42 s of the optimised build for a day. The dynamics are 2π-periodic in `λ`: the day
+/// takes a handful of steps, as from the same state with `λ` reduced to one turn, and both reach
+/// the same elements and the same advance of `λ`, to the double spacing near `λ`.
+#[test]
+fn a_mean_longitude_of_many_turns_propagates_as_its_first_turn() {
+    use spacelab_propagation::Tolerance;
+    use spacelab_propagation::driver::{Controls, integrate_dop853};
+
+    let f = forces();
+    let prop = propagator(&f);
+    let lambda = 2.2e10;
+    let turns = [1.6e7, -0.36, -0.28, 0.0, 0.0, lambda];
+    let mut first = turns;
+    first[5] = libm::remainder(lambda, core::f64::consts::TAU);
+    // The controls `propagate` uses, with a ceiling a healthy day stays far under.
+    let controls = Controls::new(Tolerance::new(1e-14, 1e-12), 1e-6).with_max_steps(200);
+    let run = integrate_dop853(&prop, 0.0, &turns, 86_400.0, 60.0, controls);
+    assert!(run.is_ok(), "{:?}", run.err());
+
+    let (a, b) = (
+        prop.propagate(turns, 86_400.0).unwrap(),
+        prop.propagate(first, 86_400.0).unwrap(),
+    );
+    for i in 0..5 {
+        assert!(
+            (a[i] - b[i]).abs() <= 1e-12 * b[i].abs().max(1e-3),
+            "element {i}: {} against {}",
+            a[i],
+            b[i]
+        );
+    }
+    let spacing = lambda.next_up() - lambda;
+    let (advance, first_advance) = (a[5] - lambda, b[5] - first[5]);
+    assert!(
+        (advance - first_advance).abs() <= 2.0 * spacing,
+        "λ advanced {advance} against {first_advance}"
     );
 }
 

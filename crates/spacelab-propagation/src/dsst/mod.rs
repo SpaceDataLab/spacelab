@@ -114,6 +114,17 @@ pub enum DsstError {
         /// The mean longitude `λ`, radians.
         lambda: f64,
     },
+    /// A mean state whose perigee radius `a·(1 − e)` is not above the reference radius of the
+    /// zonal field. The zonal series is an expansion in `R/r` that converges only outside the
+    /// sphere of radius `R`, so its averaged rates have no meaning for an orbit that dips inside:
+    /// they grow like `(R/p)ⁿ` and turn the state in seconds, and the integration would crawl to
+    /// its step budget rather than answer.
+    Perigee {
+        /// `a·(1 − e)` of the state, metres.
+        perigee: f64,
+        /// The reference radius `R` of the zonal field, metres.
+        radius: f64,
+    },
     /// The mean-element integration failed.
     Integration(IntegrationError),
     /// A Gauss–Legendre order that is not one of [`gaussian::GAUSS_ORDER`].
@@ -165,6 +176,11 @@ impl core::fmt::Display for DsstError {
                 "no eccentric longitude for k = {k}, h = {h}, λ = {lambda}: e is not below 1, or \
                  the equinoctial Kepler equation did not converge"
             ),
+            Self::Perigee { perigee, radius } => write!(
+                f,
+                "the perigee radius {perigee} m is not above the zonal reference radius {radius} m: \
+                 the geopotential series diverges inside it"
+            ),
             Self::Integration(e) => write!(f, "the mean-element integration failed: {e:?}"),
             Self::GaussOrder { order } => write!(
                 f,
@@ -207,6 +223,18 @@ pub(crate) fn mean_state(state: [f64; 6]) -> Result<[f64; 6], DsstError> {
         Ok(state)
     } else {
         Err(DsstError::MeanState { state })
+    }
+}
+
+/// `Ok` if the perigee of the mean ellipse `state` lies above `radius`, else [`DsstError::Perigee`].
+/// `state` has passed [`mean_state`]; a NaN `radius` clears no state.
+pub(crate) fn clears_the_body(state: [f64; 6], radius: f64) -> Result<(), DsstError> {
+    let [a, k, h, ..] = state;
+    let perigee = a * (1.0 - libm::sqrt(k * k + h * h));
+    if perigee > radius {
+        Ok(())
+    } else {
+        Err(DsstError::Perigee { perigee, radius })
     }
 }
 
@@ -369,6 +397,30 @@ mod tests {
         }
     }
 
+    /// The perigee gate is strict at its edge: a circle of radius exactly `R` touches the sphere and
+    /// is refused, the next double above it clears; a NaN radius clears nothing.
+    #[test]
+    fn the_perigee_must_clear_the_reference_sphere() {
+        let r = AE;
+        let on = [r, 0.0, 0.0, 0.3, 0.4, 0.5];
+        assert_eq!(
+            clears_the_body(on, r),
+            Err(DsstError::Perigee {
+                perigee: r,
+                radius: r
+            })
+        );
+        let mut above = on;
+        above[0] = r.next_up();
+        assert_eq!(clears_the_body(above, r), Ok(()));
+        assert!(clears_the_body(above, f64::NAN).is_err());
+        let eccentric = [2.0 * r, 0.5, 0.0, 0.0, 0.0, 0.0];
+        assert!(
+            clears_the_body(eccentric, r).is_err(),
+            "a(1 − e) = R exactly"
+        );
+    }
+
     /// A refusal says what it refused, in the numbers it was given: the message is what reaches a C
     /// caller through `sl_last_error` and a Python caller as the `ValueError`.
     #[test]
@@ -388,6 +440,13 @@ mod tests {
                     lambda: 3.5,
                 },
                 ["k = 1.25, h = 0.5, λ = 3.5", "e is not below 1"],
+            ),
+            (
+                DsstError::Perigee {
+                    perigee: 40000.5,
+                    radius: 6378136.5,
+                },
+                ["40000.5 m", "6378136.5 m"],
             ),
             (
                 DsstError::Integration(IntegrationError::StepLimit { steps: 2e5 }),

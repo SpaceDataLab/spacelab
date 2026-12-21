@@ -17,7 +17,7 @@ use std::vec::Vec;
 use super::auxiliary::{DsstAuxiliary, I};
 use super::coefficients;
 use super::hansen::HansenZonal;
-use super::{DsstError, mean_state, span};
+use super::{DsstError, clears_the_body, mean_state, span};
 use crate::driver::{Controls, integrate_dop853};
 use crate::{DynamicalSystem, Tolerance};
 
@@ -250,12 +250,14 @@ impl DsstZonal {
     /// # Errors
     ///
     /// [`DsstError::MeanState`] when `initial` is not a finite ellipse, [`DsstError::Span`] when
-    /// `dt` is negative or not finite, and [`DsstError::Integration`] when DOP853 does not reach
-    /// `dt`: the step collapses (a state the mean rates cannot follow, such as one whose perigee
-    /// lies deep inside the body) or the run passes its step budget.
+    /// `dt` is negative or not finite, [`DsstError::Perigee`] when the perigee of `initial` is not
+    /// above [`Self::re`], and [`DsstError::Integration`] when DOP853 does not reach `dt`: the step
+    /// collapses (a state the mean rates cannot follow) or the run passes its step budget.
     pub fn propagate_mean(&self, initial: [f64; 6], dt: f64) -> Result<[f64; 6], DsstError> {
         let initial = mean_state(initial)?;
-        if span(dt)? == 0.0 {
+        let dt = span(dt)?;
+        clears_the_body(initial, self.re)?;
+        if dt == 0.0 {
             return Ok(initial);
         }
         let aux0 = DsstAuxiliary::new(

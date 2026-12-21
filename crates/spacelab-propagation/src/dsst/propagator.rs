@@ -13,7 +13,10 @@
 
 use super::auxiliary::DsstAuxiliary;
 use super::tesseral::DsstTesseral;
-use super::{DsstError, DsstSolarRadiationPressure, DsstThirdBody, DsstZonal, mean_state, span};
+use super::{
+    DsstError, DsstSolarRadiationPressure, DsstThirdBody, DsstZonal, clears_the_body, mean_state,
+    span,
+};
 use crate::driver::{Controls, integrate_dop853};
 use crate::{DynamicalSystem, Tolerance};
 
@@ -58,12 +61,15 @@ where
     /// # Errors
     ///
     /// [`DsstError::MeanState`] when `initial` is not a finite ellipse, [`DsstError::Span`] when
-    /// `dt` is negative or not finite, and [`DsstError::Integration`] when DOP853 does not reach
-    /// `dt`: the step collapses (a state the mean rates cannot follow, including one the SRP window
-    /// has no eccentric longitude for) or the run passes its step budget.
+    /// `dt` is negative or not finite, [`DsstError::Perigee`] when the perigee of `initial` is not
+    /// above the zonal field's reference radius, and [`DsstError::Integration`] when DOP853 does
+    /// not reach `dt`: the step collapses (a state the mean rates cannot follow, including one the
+    /// SRP window has no eccentric longitude for) or the run passes its step budget.
     pub fn propagate(&self, initial: [f64; 6], dt: f64) -> Result<[f64; 6], DsstError> {
         let initial = mean_state(initial)?;
-        if span(dt)? == 0.0 {
+        let dt = span(dt)?;
+        clears_the_body(initial, self.zonal.re)?;
+        if dt == 0.0 {
             return Ok(initial);
         }
         // Match DsstZonal::propagate_mean so an only-zonal configuration reproduces it.

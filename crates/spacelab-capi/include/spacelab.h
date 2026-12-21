@@ -1351,9 +1351,10 @@ void sl_dsst_params_init(sl_dsst_params *p);
  *
  * A non-finite input, a `zonal_count` outside 1..=SL_DSST_MAX_ZONAL or `n == 0` is
  * `SL_ERR_INVALID_ARGUMENT`; a non-positive semi-major axis, an eccentricity `sqrt(k^2 + h^2)` of
- * 1 or more, or a negative epoch is `SL_ERR_DOMAIN`; a propagation that starts and fails, as the
- * integrator's step does when it collapses close to e = 1, is `SL_ERR_COMPUTE`. Nothing is written
- * to `out` unless every epoch was answered.
+ * 1 or more, a perigee radius `a (1 - e)` not above `earth_radius_m` (the zonal series diverges
+ * inside that sphere), or a negative epoch is `SL_ERR_DOMAIN`; a propagation that starts and
+ * fails, as when the integrator's step collapses or the run passes its step budget, is
+ * `SL_ERR_COMPUTE`. Nothing is written to `out` unless every epoch was answered.
  */
 sl_status sl_dsst_zonal_mean(const sl_dsst_params *params, const double *initial,
                              const double *times_seconds, size_t n, double *out);

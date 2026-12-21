@@ -2612,7 +2612,9 @@ fn dsst_zonal_field(who: &str, p: &SlDsstParams) -> Result<DsstZonal, i32> {
 /// argument; the rest started and failed.
 fn dsst_status(who: &str, e: &DsstError) -> i32 {
     let status = match e {
-        DsstError::MeanState { .. } | DsstError::Span { .. } => SL_ERR_DOMAIN,
+        DsstError::MeanState { .. } | DsstError::Span { .. } | DsstError::Perigee { .. } => {
+            SL_ERR_DOMAIN
+        }
         DsstError::ZonalField { .. }
         | DsstError::TesseralField { .. }
         | DsstError::Truncation { .. }
@@ -17703,8 +17705,8 @@ mod tests {
     }
 
     /// What the library refuses comes back as a status rather than `SL_ERR_PANIC`: a negative
-    /// epoch, an eccentricity of 1, and the step collapse at `e = 1 − 1e-12` each panicked inside
-    /// the library before. A request refused at its last epoch writes nothing at all.
+    /// epoch, an eccentricity of 1, and the perigee inside the body at `e = 1 − 1e-12` each panicked
+    /// inside the library before. A request refused at its last epoch writes nothing at all.
     #[test]
     fn a_dsst_refusal_is_a_status_not_a_panic() {
         type Entry = unsafe extern "C" fn(
@@ -17740,9 +17742,11 @@ mod tests {
                 "{}",
                 last_error()
             );
-            assert_eq!(
-                dsst_run(entry, &p, &grazing, &[3600.0]),
-                Err(SL_ERR_COMPUTE)
+            assert_eq!(dsst_run(entry, &p, &grazing, &[3600.0]), Err(SL_ERR_DOMAIN));
+            assert!(
+                last_error().contains("not above the zonal reference radius"),
+                "{}",
+                last_error()
             );
             assert_eq!(dsst_run(entry, &p, &y0, &[0.0, -60.0]), Err(SL_ERR_DOMAIN));
             assert!(last_error().contains("forward only"), "{}", last_error());
